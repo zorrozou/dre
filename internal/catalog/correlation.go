@@ -36,7 +36,7 @@ func exactOrigin(x *c.Candidate) (origin, bool) {
 	cursor := int64(0)
 	for _, part := range x.Content {
 		known := part.SourceID != "" && part.State == c.Data && (c.Span{Offset: part.Physical, Length: part.Length}).Valid()
-		if part.Offset != cursor || !part.Span.Valid() || part.End() > x.Readable || !known && !content.Reconstructed(part) {
+		if part.Decoding != nil || part.Offset != cursor || !part.Span.Valid() || part.End() > x.Readable || !known && !content.Reconstructed(part) {
 			return origin{}, false
 		}
 		cursor = part.End()

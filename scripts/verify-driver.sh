@@ -11,7 +11,8 @@ root=$(pwd -P)
 dir=$(mktemp -d)
 trap 'rm -rf -- "$dir"' EXIT
 trap 'exit 1' INT TERM
-mkdir "$dir/tinyfs" "$dir/pairfs" "$dir/sections" "$dir/trees" "$dir/trace" "$dir/overlay"
+mkdir "$dir/tinyfs" "$dir/pairfs" "$dir/sections" "$dir/trees" "$dir/trace" "$dir/overlay" "$dir/units"
+cp examples/units/units_test.go "$dir/units/"
 cp examples/overlay/overlay_test.go "$dir/overlay/"
 cp examples/trace/trace_test.go "$dir/trace/"
 cp examples/trees/trees_test.go "$dir/trees/"

@@ -238,8 +238,8 @@ func forward(ctx context.Context, parent View, src c.Span, dst int64, emit func(
 			if len(p.Bytes) != 0 {
 				failed = c.ErrCorrupt
 			}
-		case c.Data, c.Zero, c.Inferred, c.Rebuilt:
-			if int64(len(p.Bytes)) != p.Length {
+		case c.Data, c.Zero, c.Inferred, c.Rebuilt, c.Decoded:
+			if int64(len(p.Bytes)) != p.Length || p.State == c.Decoded && !Decoded(p.Extent) {
 				failed = c.ErrCorrupt
 			}
 		default:

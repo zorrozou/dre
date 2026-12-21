@@ -1,0 +1,221 @@
+package content
+
+import (
+	"bytes"
+	"compress/zlib"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io"
+
+	c "github.com/zorrozou/dre/internal/contracts"
+)
+
+// Units are small random access objects. Files can consist of many units,
+// with independent readable ranges and independent failure boundaries.
+const MaxUnit = 1 << 20
+const maxUnitProof = 1024
+
+type unitView struct {
+	d         c.ViewDescriptor
+	stored    View
+	codec     string
+	alignment int64
+}
+
+func supported(codec string) bool { return codec == "zlib" }
+func NewUnit(d c.ViewDescriptor, stored View, codec string, align int64) (View, error) {
+	if stored == nil || !supported(codec) || d.ID == "" || d.Version == "" || !d.Read.Valid() || d.Read.Offset != 0 || d.Read.Length > MaxUnit {
+		return nil, c.ErrRange
+	}
+	in := stored.Descriptor()
+	if in.ID == "" || !in.Read.Valid() || in.Read.Offset != 0 || in.Read.Length > MaxUnit {
+		return nil, c.ErrRange
+	}
+	if align != 0 && (align < 2 || align > 65536 || align&(align-1) != 0 || in.Read.Length%align != 0) {
+		return nil, c.ErrRange
+	}
+	d.Kind = "decode-" + codec
+	d.Parents = []string{in.ID}
+	return &unitView{d: d, stored: stored, codec: codec, alignment: align}, nil
+}
+func (u *unitView) Descriptor() c.ViewDescriptor {
+	d := u.d
+	d.Parents = []string{d.Parents[0]}
+	return d
+}
+func hashBytes(p []byte) string {
+	sum := sha256.Sum256(p)
+	return hex.EncodeToString(sum[:])
+}
+
+type stoppedReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (r stoppedReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.r.Read(p)
+}
+
+func inflate(ctx context.Context, encoded []byte, size int64) ([]byte, int64, error) {
+	buf := bytes.NewReader(encoded)
+	r, err := zlib.NewReader(buf)
+	if err != nil {
+		return nil, 0, c.ErrCorrupt
+	}
+	out, err := io.ReadAll(io.LimitReader(stoppedReader{ctx, r}, size+1))
+	closed := r.Close()
+	if e := ctx.Err(); e != nil {
+		return nil, 0, e
+	}
+	if err != nil || closed != nil || int64(len(out)) != size {
+		return nil, 0, c.ErrCorrupt
+	}
+	return out, int64(buf.Len()), nil
+}
+
+// Decode only registered algorithms. The input is never passed to an
+// external executable. Verify the entire object before emitting any prefix.
+func (u *unitView) decode(ctx context.Context, encoded []byte) ([]byte, int64, error) {
+	var out []byte
+	var pad int64
+	var err error
+	switch u.codec {
+	case "zlib":
+		out, pad, err = inflate(ctx, encoded, u.d.Read.Length)
+	default:
+		return nil, 0, c.ErrCorrupt
+	}
+	if err != nil {
+		return nil, 0, err
+	}
+	if pad < 0 || pad >= int64(len(encoded)) || pad != 0 && (u.alignment == 0 || pad >= u.alignment) {
+		return nil, 0, c.ErrCorrupt
+	}
+	for _, b := range encoded[int64(len(encoded))-pad:] {
+		if b != 0 {
+			return nil, 0, c.ErrCorrupt
+		}
+	}
+	return out, pad, nil
+}
+
+func (u *unitView) Read(ctx context.Context, w c.Span, emit func(Piece) error) error {
+	if !u.d.Read.Contains(w) || emit == nil {
+		return c.ErrRange
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	input := u.stored.Descriptor().Read
+	if input.Offset != 0 || !input.Valid() || input.Length > MaxUnit {
+		return c.ErrCorrupt
+	}
+	d := &c.Decoding{Codec: u.codec, EncodedSize: input.Length, DecodedSize: u.d.Read.Length, OutputOffset: w.Offset}
+	x := c.Extent{Span: w, State: c.Missing, Decoding: d}
+	buf := make([]byte, 0, input.Length)
+	refs := 0
+	err := forward(ctx, u.stored, input, 0, func(p Piece) error {
+		if p.Decoding != nil || p.State == c.Decoded {
+			return c.ErrCorrupt
+		}
+		ext, n, e := ownedTrace(p.Extent)
+		if e != nil {
+			return e
+		}
+		before := len(d.Inputs)
+		d.Inputs = AppendExtent(d.Inputs, ext)
+		if before != len(d.Inputs) {
+			refs += n + 1
+			if refs > maxUnitProof {
+				return c.ErrBudget
+			}
+		}
+		if p.State != c.Data && !Reconstructed(p.Extent) {
+			if x.Reason == "" {
+				x.Reason = "compressed input unavailable"
+			}
+			if p.Reason == HistoricalGap {
+				x.Reason = HistoricalGap
+			}
+		} else {
+			buf = append(buf, p.Bytes...)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if err = ctx.Err(); err != nil {
+		return err
+	}
+	if x.Reason != "" {
+		return emit(Piece{Extent: x})
+	}
+	if int64(len(buf)) != input.Length {
+		return c.ErrCorrupt
+	}
+	d.InputSHA256 = hashBytes(buf)
+	out, pad, e := u.decode(ctx, buf)
+	if err = ctx.Err(); err != nil {
+		return err
+	}
+	if e != nil {
+		if e != c.ErrCorrupt {
+			return e
+		}
+		x.Reason = fmt.Sprintf("invalid %s stream, output length or padding", u.codec)
+		return emit(Piece{Extent: x})
+	}
+	d.Padding = pad
+	d.OutputSHA256 = hashBytes(out)
+	x.State = c.Decoded
+	return emit(Piece{Extent: x, Bytes: out[w.Offset:w.End():w.End()]})
+}
+
+func digest(s string) bool {
+	if len(s) != 64 {
+		return false
+	}
+	for _, b := range []byte(s) {
+		if !(b >= '0' && b <= '9' || b >= 'a' && b <= 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// Decoded requires a complete one-level input proof. A bare state or digest
+// cannot create file bytes. Publication reopens and decodes the same mapping.
+func Decoded(e c.Extent) bool {
+	d := e.Decoding
+	if e.State != c.Decoded || !e.Span.Valid() || e.SourceID != "" || e.Physical != 0 || e.Derivation != nil || d == nil || !supported(d.Codec) {
+		return false
+	}
+	if d.EncodedSize <= 0 || d.EncodedSize > MaxUnit || d.DecodedSize <= 0 || d.DecodedSize > MaxUnit || d.OutputOffset < 0 || d.OutputOffset > d.DecodedSize-e.Length || d.Padding < 0 || d.Padding >= d.EncodedSize || !digest(d.InputSHA256) || !digest(d.OutputSHA256) {
+		return false
+	}
+	if len(d.Inputs) == 0 || len(d.Inputs) > maxUnitProof {
+		return false
+	}
+	pos := int64(0)
+	for _, p := range d.Inputs {
+		if !p.Span.Valid() || p.Offset != pos || p.End() > d.EncodedSize || p.Decoding != nil || !ValidMapping(p.Mapping, p.Length) {
+			return false
+		}
+		if p.State == c.Data {
+			if p.SourceID == "" || !(c.Span{Offset: p.Physical, Length: p.Length}).Valid() {
+				return false
+			}
+		} else if !Reconstructed(p) {
+			return false
+		}
+		pos = p.End()
+	}
+	return pos == d.EncodedSize
+}

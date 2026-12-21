@@ -50,12 +50,17 @@ func Parts(p c.PlanSpec, x c.Candidate, v content.View) ([]Part, error) {
 			if e != nil {
 				return nil, e
 			}
-			v, e = vol.MapObject(x.ID, *obj)
+			v, e = vol.MapObjectLimit(x.ID, *obj, p.Request.MaxExpanded)
 			if e != nil {
 				return nil, e
 			}
 		} else if len(obj.Runs) != 0 {
 			return nil, c.ErrCorrupt
+		}
+		var err error
+		v, err = checkUnits(v, x)
+		if err != nil {
+			return nil, err
 		}
 		if x.Disposition == "mapped" && x.Grade == "mapped" && x.Readable == obj.Size {
 			return []Part{{v, x.ID, x.ID + ".bin", x.Region, x.Region}}, nil
@@ -74,7 +79,7 @@ func Parts(p c.PlanSpec, x c.Candidate, v content.View) ([]Part, error) {
 		if !(c.Span{Length: x.Region.Length}).Contains(e.Span) {
 			return nil, c.ErrRange
 		}
-		if e.State != c.Data && !(e.State == c.Zero && x.File != nil) && !content.Reconstructed(e) {
+		if e.State != c.Data && !(e.State == c.Zero && x.File != nil) && !content.Reconstructed(e) && !(x.File != nil && content.Decoded(e)) {
 			continue
 		}
 		parts = append(parts, Part{v, x.ID, fmt.Sprintf("%s.at-%016x.part", x.ID, e.Offset), c.Span{Offset: x.Region.Offset + e.Offset, Length: e.Length}, e.Span})
@@ -136,7 +141,7 @@ func Stage(ctx context.Context, dir *os.Root, v content.View, part Part, reserve
 	var written int64
 	if part.Source.Length > 0 {
 		err = v.Read(ctx, part.Source, func(p content.Piece) error {
-			if (p.State != c.Data && p.State != c.Zero && !content.Reconstructed(p.Extent)) || int64(len(p.Bytes)) != p.Length {
+			if (p.State != c.Data && p.State != c.Zero && !content.Reconstructed(p.Extent) && !content.Decoded(p.Extent)) || int64(len(p.Bytes)) != p.Length {
 				return c.ErrIdentity
 			}
 			n, e := out.Write(p.Bytes)
