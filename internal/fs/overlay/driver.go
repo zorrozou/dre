@@ -221,18 +221,7 @@ func (Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error
 	return s, nil
 }
 func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, error) {
-	if err := ctx.Err(); err != nil {
-		return f.Batch{}, err
-	}
-	if cursor > uint64(len(s.files)) || limit <= 0 {
-		return f.Batch{}, f.ErrRange
-	}
-	end := int(cursor) + min(limit, 128, len(s.files)-int(cursor))
-	out := f.Batch{Objects: s.files[cursor:end], Next: uint64(end), Done: end == len(s.files)}
-	if cursor == 0 {
-		out.Issues = s.issues
-	}
-	return out, nil
+	return (f.ObjectList{Objects: s.files, Issues: s.issues, Mode: f.ByObjects}).Next(ctx, cursor, limit)
 }
 
 func (Driver) Features() f.Features { return f.Features{Live: true, MergedNamespace: true} }

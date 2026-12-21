@@ -45,13 +45,15 @@ def originals(page):
     return files
 
 
-def bridge():
+def bridge(extra=None):
     with TemporaryDirectory() as tmp:
         root = Path(tmp)
         src = root / "tree"
         src.mkdir()
         files = {"top": b"optical root", "docs/base": Random(742).randbytes(15837),
                  "docs/short": b"table", "docs/empty": b"", "docs/deep/last": bytes(10313)}
+        if extra:
+            files.update(extra)
         for name, data in files.items():
             path = src / name
             path.parent.mkdir(exist_ok=True, parents=True)

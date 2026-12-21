@@ -146,25 +146,5 @@ func (cfg Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, e
 }
 
 func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, error) {
-	if e := ctx.Err(); e != nil {
-		return f.Batch{}, e
-	}
-	if limit < 1 || cursor > uint64(len(s.objects)) {
-		return f.Batch{}, f.ErrRange
-	}
-	batch := f.Batch{}
-	if cursor == 0 {
-		batch.Issues = slices.Clone(s.issues)
-	}
-	i := int(cursor)
-	runs := 0
-	for i < len(s.objects) && i-int(cursor) < min(limit, 64) && runs < 4096 {
-		o := s.objects[i]
-		batch.Objects = append(batch.Objects, o)
-		runs += len(o.Runs)
-		i++
-	}
-	batch.Next = uint64(i)
-	batch.Done = i == len(s.objects)
-	return batch, nil
+	return (f.ObjectList{Objects: s.objects, Issues: s.issues, Mode: f.ByRuns}).Next(ctx, cursor, limit)
 }

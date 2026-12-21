@@ -33,6 +33,7 @@
 | `WalkPages` | [`fsdriver.WalkPages`](../pkg/fsdriver/pages.go) | 一次顺序读取，按历史起点对齐多种页长。缺一个字节就不把该页报告为完整命中 | [仓库外示例](../examples/pages/pages_test.go) |
 | `filecheck.Scan` | [`filecheck.Scan`](../pkg/filecheck/scan.go) | 在单一逻辑视图上检查明确指定的格式。结果不提供新目录、版本或交付授权 | [仓库外示例](../examples/streams/streams_test.go) |
 | `NewXXH64` | [`fsdriver.NewXXH64`](../pkg/fsdriver/xxh64.go) | 分段计算 XXH64，格式层选择种子、覆盖范围及存储字节序 | [仓库外示例](../examples/checksums/xxh64_test.go) |
+| `ObjectList` | [`fsdriver.ObjectList`](../pkg/fsdriver/objectlist.go) | 有界目录清单的分页、独立批次和跨进程续扫 | [仓库外示例](../examples/objectlist/objectlist_test.go) |
 | `CRC16IBM` | [`fsdriver.CRC16IBM`](../pkg/fsdriver/crc16.go) | 低位先入的 0x8005，格式负责初值和跳过的字段 | [仓库外示例](../examples/checksums/crc16_test.go) |
 | `CRC16ITU` | [`fsdriver.CRC16ITU`](../pkg/fsdriver/crc16.go) | 高位先入的 0x1021，描述符正文独立校验 | [仓库外示例](../examples/checksums/crc16_test.go) |
 | `IndexCRC32` | [`fsdriver.IndexCRC32`](../pkg/fsdriver/crc.go) | 一次读取重合的候选范围，核对有界的 CRC32 或 CRC32C，不跨缺口推断 | [仓库外示例](../examples/checksums/crc_test.go) |
@@ -105,18 +106,18 @@
 | VxFS | `Key` `MapSections` | 匹配盘面代别的格式资料与样本 | — |
 | F2FS | `WalkPages` `IndexCRC32` `Select` `PairTable` `Table` `WalkGuard` | 检查点内的地址表、段有效位和摘要 | [`f2fs`](../test/f2fs.py) |
 | UBIFS / UBI | `NewPages` `Choose` `NewBlocks` `ResolveRanges` `history.Index` `MapSections` `PageReader` | [UBI 卷](UBI.md)之后仍要解析 UBIFS 日志、索引与压缩节点 | — |
-| JFFS2 | `IndexCRC32` `NewPages` `ResolveRanges` `SliceRun` `Unit` `Key` | 节点和目录校验、压缩标记、版本排序 | [`jffs2`](../test/jffs2.py) |
+| JFFS2 | `ObjectList` `IndexCRC32` `NewPages` `ResolveRanges` `SliceRun` `Unit` `Key` | 节点和目录校验、压缩标记、版本排序 | [`jffs2`](../test/jffs2.py) |
 | YAFFS2 | `NewPages` `Choose` `NewBlocks` `ResolveRanges` `history.Index` `Key` `FragmentObject` | 页数据与带外标签、块状态及对象版本 | — |
-| EROFS | `MultiDevice` `MapChunks` `ExtractBits` `FindOverlaps` `Unit` `PageReader` | 数据簇索引、外部设备顺序和合法重复引用 | [`erofs`](../test/erofs.py) |
+| EROFS | `ObjectList` `MultiDevice` `MapChunks` `ExtractBits` `FindOverlaps` `Unit` `PageReader` | 数据簇索引、外部设备顺序和合法重复引用 | [`erofs`](../test/erofs.py) |
 | SquashFS | `filecheck.Scan` `Unit` `PageReader` `WalkGuard` | 压缩元数据、内嵌目录与共享尾片 | [`squashfs`](../test/squashfs.py) |
-| CramFS | `Unit` `IndexCRC32` `WalkGuard` `Path` `FindOverlaps` | 整卷校验、逐页终点、空洞、原始页和压缩页 | [`cramfs`](../test/cramfs.py) |
-| ISO 9660 | `filecheck.Scan` `FindOverlaps` `JoinParts` `WalkGuard` `Key` `Path` | 两种字节序、多段文件、三种目录来源。多会话待补 | [`iso9660`](../test/iso9660.py) |
-| UDF | `CRC16ITU` `Bitmap` `FindOverlaps` `Key` `Path` | 主备描述符、物理分区和目录。虚拟表与备用块待补 | [`udf`](../test/udf.py) |
+| CramFS | `ObjectList` `Unit` `IndexCRC32` `WalkGuard` `Path` `FindOverlaps` | 整卷校验、逐页终点、空洞、原始页和压缩页 | [`cramfs`](../test/cramfs.py) |
+| ISO 9660 | `ObjectList` `filecheck.Scan` `FindOverlaps` `JoinParts` `WalkGuard` `Key` `Path` | 两种字节序、多段文件、三种目录来源。多会话待补 | [`iso9660`](../test/iso9660.py) |
+| UDF | `ObjectList` `CRC16ITU` `Bitmap` `FindOverlaps` `Key` `Path` | 主备描述符、物理分区和目录。虚拟表与备用块待补 | [`udf`](../test/udf.py) |
 | ROMFS | `WalkGuard` `Path` `Key` | 对齐、条目和硬链接解析 | — |
 | QNX6 | `Select` `Table` `WalkGuard` `Path` | 两个根各自的地址树和长名字表 | — |
 | ZoneFS | `MapSections` `Key` | 区域类型、可用容量与固定写指针 | — |
-| OverlayFS | `BindDirectoryMoves` `filecheck.Scan` `MultiDevice` `Bind` `Path` `Key` | 合并层、删除遮蔽、元数据与下层正文的绑定 | [`overlay`](../test/overlay.py) |
-| OCI 镜像层 | `Bind` `Path` `Key` | 归档目录边界、变更顺序与删除标记 | [`overlay`](../test/oci.py) |
+| OverlayFS | `ObjectList` `BindDirectoryMoves` `filecheck.Scan` `MultiDevice` `Bind` `Path` `Key` | 合并层、删除遮蔽、元数据与下层正文的绑定 | [`overlay`](../test/overlay.py) |
+| OCI 镜像层 | `ObjectList` `Bind` `Path` `Key` | 归档目录边界、变更顺序与删除标记 | [`overlay`](../test/oci.py) |
 | eCryptfs | `Key` `Path` | 已授权可读的内容和可信的名字关联 | — |
 | GFS2 | `NewCut` `ResolveCut` `MultiDevice` `NewRing` `history.Index` | 多份日志与跨节点可证明时点 | — |
 | OCFS2 | `NewCut` `ResolveCut` `MultiDevice` `NewRing` `history.Index` | 槽位、节点和按卷时点关联的日志 | — |

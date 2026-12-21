@@ -62,3 +62,5 @@
 | `DRE_HADOOP=1` | [HDFS 校验单元](INVENTORY.md)，Java 21 和测试类路径 `DRE_HADOOP_CP` |
 
 以上可选项只依赖远端的测试工具。`DRE_MEDIA=1` 和 `DRE_QEMU=1` 的用途见上文。默认构建不依赖这些外部包。更新 exFAT 驱动时，`exfat/2` 的索引不能视作 `exfat/3` 的结果，须重新跑卷上大小写表两组反例。
+
+目录清单类驱动接手先看 [ObjectList 与跨版本验证](OBJECT_LIST.md)。在指定服务器提供同一旧提交的 `DRE_BEFORE_LIST` 和 `DRE_BEFORE_LIST_WORKER` 两个可执行文件，再开 `DRE_FLASH=1` 复查六组双向中断、封存和选取。若改变对象次序或批次边界，应重新评估驱动版本。

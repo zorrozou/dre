@@ -8,7 +8,6 @@ import (
 	"encoding/binary"
 	"fmt"
 	"hash/crc32"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -241,25 +240,6 @@ func (s *scanner) note(why string) {
 		s.notes = append(s.notes, f.Finding{Check: "EROFS namespace", Result: "unavailable", Reason: why})
 	}
 }
-func (s *scanner) Next(ctx context.Context, cur uint64, limit int) (f.Batch, error) {
-	if e := ctx.Err(); e != nil {
-		return f.Batch{}, e
-	}
-	if limit < 1 || cur > uint64(len(s.files)) {
-		return f.Batch{}, f.ErrRange
-	}
-	var b f.Batch
-	if cur == 0 {
-		b.Issues = slices.Clone(s.notes)
-	}
-	i, cost := int(cur), 0
-	for i < len(s.files) && len(b.Objects) < min(limit, 64) && cost < 4096 {
-		obj := s.files[i]
-		b.Objects = append(b.Objects, obj)
-		cost += len(obj.Runs) + len(obj.Links)
-		i++
-	}
-	b.Next = uint64(i)
-	b.Done = i == len(s.files)
-	return b, nil
+func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, error) {
+	return (f.ObjectList{Objects: s.files, Issues: s.notes}).Next(ctx, cursor, limit)
 }
