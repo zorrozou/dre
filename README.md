@@ -30,6 +30,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [复用索引](docs/INDEX.md) 可在常规文件系统恢复时加 `--save-index`。后续计划用 `--from-index KEY`，继续独立检查来源、正文和交付范围。单独建索引与顺便保存的读量见实测表。
 
+[核对输入成员](docs/MEMBER_CHECKS.md) 可以在计划里加 `--member-sha256 ID=HEX`，先核实主卷或独立附件与采集摘要一致。没有外部清单时可以省略。
+
 [先列候选和按版本恢复](docs/SELECTION.md) 用 `plan --list-only` 生成文件系统清单，无需输出目录。恢复时用 `--object` 选没有歧义的对象，用 `--candidate` 明确指定一个或多个版本及数据流。已有原件摘要时可用 `--match-sha256` 将交付限制为内容匹配的完整文件或流。
 
 [目录查询](docs/TREE.md) 用 `dre query --work DIR --job PLAN_ID --tree` 只看一层。`--directory 相对路径` 进入目录，`--unplaced` 单独列出无法确认的名字、无名对象和雕刻结果。可分页，复用已保存作业。

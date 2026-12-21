@@ -13,6 +13,7 @@ TinyFS 是教学格式，盘面由测试代码独立写入。它没有注册到�
 | 按已核实的事务时点查询元数据 | [history.Index](../pkg/history/index.go) 与[外部示例](../examples/history/history_test.go) | 需要应用增量、处理跨卷时钟或重建中断事务时 |
 | 日志只保存了元数据页的几个区域 | [history.Buffer](../pkg/history/buffer.go) 和[独立示例](../examples/buffer/buffer_test.go) | 需要经过多笔修改才能凑出字段时必须另行证明基线及顺序 |
 | 同一驱动内选择不同恢复方法 | [fsdriver.MethodSelector](../pkg/fsdriver/features.go) 和[并发示例](../examples/methods/methods_test.go) | 需要新授权、独立来源或新的交付判据时 |
+| 调用方提供了采集时的完整输入摘要 | [成员 SHA-256](MEMBER_CHECKS.md) 和[探测顺序示例](../examples/pairfs/pairfs_test.go) | 仍由驱动核对盘面身份、版本与成员关系 |
 | 多个位置都应该是同一段字节 | [完整副本读取](REPLICAS.md)、[独立示例](../examples/replicas/replicas_test.go) | 同代同范围逐份检查，有效内容冲突不按多数决定 |
 | 外部设备位图、整字内位序 | [cluster.Bitmap.Walk](CLUSTER.md)、[独立示例](../examples/bitmap/bitmap_test.go) | 空闲位含义、所属成员、机器字节序和独立汇总由驱动验证 |
 | 按位图确定两个版本中哪页有效 | [cluster.PairTable](CLUSTER.md)、[F2FS 地址表与段表](verification/FS-f2fs.md) | 非活动页不能替代当前页，日志增量只在所属检查点内有效 |
