@@ -10,6 +10,7 @@ import (
 	c "github.com/zorrozou/dre/internal/contracts"
 	"github.com/zorrozou/dre/internal/driver"
 	"github.com/zorrozou/dre/internal/source"
+	f "github.com/zorrozou/dre/pkg/fsdriver"
 	"io/fs"
 	"strings"
 )
@@ -52,18 +53,30 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if len(q.Gaps) > 4096 {
 		return c.PlanSpec{}, c.ErrRange
 	}
+	if q.FindVolumes {
+		q.LayoutOnly = true
+		if len(q.Drivers) == 0 {
+			q.Drivers = reg.Locators()
+		}
+		if len(q.Drivers) == 0 {
+			return p, fmt.Errorf("%w: no volume locators", c.ErrGrant)
+		}
+	}
 	if q.Partition < 0 || q.Partition > 16384 || q.SectorSize != 0 && q.SectorSize != 512 && q.SectorSize != 4096 {
 		return p, c.ErrRange
 	}
 	if q.SectorSize != 0 && !q.LayoutOnly && q.Partition == 0 {
 		return p, fmt.Errorf("%w: sector size needs a layout request or partition", c.ErrGrant)
 	}
-	if q.LayoutOnly && (q.Partition != 0 || len(q.Drivers) != 0 || q.Directory != "" || q.AllowPartial || q.IncludeLive) {
+	if q.LayoutOnly && (q.Partition != 0 || !q.FindVolumes && len(q.Drivers) != 0 || q.Directory != "" || q.AllowPartial || q.IncludeLive) {
 		return p, fmt.Errorf("%w: layout inspection cannot select recovery", c.ErrGrant)
 	}
 	drivers, filesystems, err := reg.Resolve(q.Drivers)
 	if err != nil {
 		return c.PlanSpec{}, err
+	}
+	if q.FindVolumes && len(drivers) > 0 {
+		return p, fmt.Errorf("%w: volume search requires filesystem drivers", c.ErrGrant)
 	}
 	if q.LayoutOnly {
 		drivers = nil
@@ -73,6 +86,17 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		q.Drivers = append(q.Drivers, d.Name)
 	}
 	for _, entry := range filesystems {
+		if q.FindVolumes {
+			l, ok := entry.Driver.(f.Locator)
+			if !ok {
+				return p, fmt.Errorf("%w: %s has no volume locator", c.ErrGrant, entry.Spec.Name)
+			}
+			pattern, offset := l.Anchor()
+			if len(pattern) < 2 || len(pattern) > 256 || offset < 0 || offset > 16<<20 {
+				return p, c.ErrRange
+			}
+			p.Anchors = append(p.Anchors, c.Anchor{Driver: entry.Spec.Name, Offset: offset, Bytes: append([]byte(nil), pattern...)})
+		}
 		p.Filesystems = append(p.Filesystems, entry.Spec)
 		q.Drivers = append(q.Drivers, entry.Spec.Name)
 	}

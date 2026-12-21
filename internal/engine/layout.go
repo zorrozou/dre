@@ -35,6 +35,8 @@ func resolveView(ctx context.Context, v content.View, q c.Request) (content.View
 		if e != nil {
 			return nil, nil, "", e
 		}
+	}
+	if layout.Selected != nil || q.FindVolumes {
 		id, e := fingerprint(ctx, v)
 		if e != nil {
 			return nil, nil, "", e

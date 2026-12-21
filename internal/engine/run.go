@@ -190,16 +190,17 @@ func (x *run) save(kind string) error {
 	s.Scanned = st.Cursor - bound.Offset
 	s.Unscanned = bound.End() - st.Cursor
 	s.Gaps = st.Markers.Gaps
-	if len(st.Plan.Filesystems) == len(st.Plan.Request.Drivers) {
+	if !st.Plan.Request.FindVolumes && len(st.Plan.Filesystems) == len(st.Plan.Request.Drivers) {
 		s.Scanned = 0
 		s.Unscanned = 0
 		s.Gaps = intersectGaps(bound, st.Plan.Request.Gaps)
 	}
-	if layoutReportOnly(st) {
+	if layoutReportOnly(st) && !st.Plan.Request.FindVolumes {
 		s.Scanned = 0
 		s.Unscanned = 0
 		s.Gaps = nil
 	}
+	s.Volumes = len(st.Report.Volumes)
 	s.Candidates = len(st.Report.Candidates)
 	s.Delivered = len(st.Report.Receipts)
 	if err := x.store.Save(st); err != nil {
@@ -216,6 +217,11 @@ func (x *run) process() error {
 		if len(st.Report.Candidates) != 0 || len(st.Report.Receipts) != 0 || st.Pending != nil || st.Staging != nil || st.Cleanup != "" {
 			return c.ErrCorrupt
 		}
+		if q.FindVolumes {
+			if err := x.findVolumes(); err != nil {
+				return err
+			}
+		}
 		if e := x.ctx.Err(); e != nil {
 			return e
 		}
@@ -224,7 +230,7 @@ func (x *run) process() error {
 		}
 		st.Phase = "done"
 		s.Status = "completed"
-		if st.Report.Layout.Status != "consistent" {
+		if st.Report.Layout.Status != "consistent" || len(st.Markers.Gaps) > 0 {
 			s.Status = "partial"
 		}
 		return x.save("done")

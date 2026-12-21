@@ -1,5 +1,20 @@
 package contracts
 
+// Anchor binds a locator pattern to an approved driver and relative offset.
+type Anchor struct {
+	Driver string `json:"driver"`
+	Offset int64  `json:"offset"`
+	Bytes  []byte `json:"bytes"`
+}
+
+// LocatedVolume is evidence only. A match does not grant recovery.
+type LocatedVolume struct {
+	Driver DriverSpec `json:"driver"`
+	Span   Span       `json:"span"`
+	Probe  Probe      `json:"probe"`
+	Tables []string   `json:"matching_partitions,omitempty"`
+}
+
 // Layout holds alternatives, including conflicting and incomplete tables.
 // A non-nil Selected is the only partition eligible to feed file drivers.
 type Layout struct {

@@ -144,7 +144,51 @@ def filesystem(exe):
         disk[MIB:33*MIB] = path.read_bytes()
     _, items, _ = check(exe, disk, ["--driver", "ext4", "--partition", 1], "consistent", [body])
     assert len(items) == 1 and items[0]["content"][0]["physical"] == disk.index(body)
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        s, _, rec = run_job(exe, base, disk, ["--find-volumes", "--driver", "ext4"])
+        found = cli(exe, "query", "--work", base / "work", "--job", s["job_id"])["volumes"]
+        assert len(found) == 1 and found[0]["span"] == {"offset": MIB, "length": 32*MIB}
+        assert sorted(found[0]["matching_partitions"]) == ["gpt/512/backup/1", "gpt/512/primary/1"]
+        assert s["volumes"] == 1 and not rec and s["status"] == "completed"
     print("GPT -> ext4 -> deleted data, absolute source address passed", flush=True)
+
+
+def orphan_volumes(exe):
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        image = bytearray(b"!" * (4*MIB-1081))
+        expected = {}
+        # Place the ext magic across a 4 MiB batch boundary. Backup superblocks
+        # and misleading signatures in the gaps must not create extra volumes.
+        for kind, size, args in (("ext4", 32, ["mkfs.ext4", "-F", "-q", "-b", "1024"]),
+                                 ("ntfs", 64, ["mkntfs", "-Q", "-F", "-s", "512", "-c", "4096",
+                                               "-p", "0", "-H", "255", "-S", "63"]),
+                                 ("xfs", 384, ["mkfs.xfs", "-q", "-f", "-m", "crc=1"])):
+            path = root / (kind + ".img")
+            with path.open("xb") as out:
+                out.truncate(size*MIB)
+            tool(*args, path)
+            expected[kind] = (len(image), size*MIB)
+            image += path.read_bytes()
+            image += b"XFSB" + b"\x53\xef" + b"NTFS    " + b"!" * 1539
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        s, c, r = run_job(exe, base, image, ["--find-volumes", "--window", 65537])
+        info = cli(exe, "query", "--work", base / "work", "--job", s["job_id"])
+        found = info.get("volumes", [])
+        assert not c and not r and s["status"] == "partial" and s["scanned"] == len(image)
+        assert info["layout"]["status"] == "unknown"
+        got = {item["driver"]["name"]: (item["span"]["offset"], item["span"]["length"]) for item in found}
+        assert s.get("volumes") == len(found) == 3 and expected == got, (expected, got)
+        assert all("matching_partitions" not in item for item in found)
+    with tempfile.TemporaryDirectory() as tmp:
+        # A gap intersecting the signature prevents discovery.
+        data = image[:40*MIB]
+        s, c, r = run_job(exe, Path(tmp), data, ["--find-volumes", "--driver", "ext4",
+                                                "--gap", f"{4*MIB-1}:1"])
+        assert s["status"] == "partial" and s.get("volumes", 0) == 0 and not c and not r
+    print("Orphan ext4, NTFS, XFS geometries, recovery disabled, false markers rejected", flush=True)
 
 
 if __name__ == "__main__":
@@ -155,3 +199,4 @@ if __name__ == "__main__":
         gpt(exe, size)
     mbr(exe)
     filesystem(exe)
+    orphan_volumes(exe)

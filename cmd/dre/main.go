@@ -19,7 +19,7 @@ import (
 
 const usage = `dre · Data Recovery Engine (experimental)
   dre capabilities
-  dre plan --source IMAGE --work DIR --output DIR [--read START:LENGTH] [--gap START:LENGTH] [--allow-partial] [--layout | --partition N]
+  dre plan --source IMAGE --work DIR --output DIR [--read START:LENGTH] [--gap START:LENGTH] [--allow-partial] [--layout | --find-volumes | --partition N]
   dre run --plan FILE --approve PLAN_ID
   dre resume --plan FILE --approve PLAN_ID
   dre query --work DIR --job PLAN_ID [--summary]
@@ -122,6 +122,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		}{dre.Schema, dre.Algorithm, []string{"regular-file"}, dre.Drivers(), []string{"plan", "run", "resume", "query", "explain"}})
 	case "plan":
 		var q dre.Request
+		fs.BoolVar(&q.FindVolumes, "find-volumes", false, "inspect tables and search for volume starts, no recovery (optionally select a filesystem driver)")
 		fs.BoolVar(&q.LayoutOnly, "layout", false, "inspect partition tables only, without scanning or exporting files")
 		fs.Func("partition", "select an unambiguous one-based partition number (logical MBR starts at 5)", func(arg string) error {
 			n, e := strconv.Atoi(arg)
