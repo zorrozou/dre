@@ -12,7 +12,7 @@ import (
 var _ f.Driver = Driver{}
 
 func (cfg Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error) {
-	m, e := v.Single()
+	m, e := dataMember(v)
 	if e != nil {
 		return nil, e
 	}
@@ -24,6 +24,20 @@ func (cfg Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, e
 		cfg.methods = defaultMethods
 	}
 	s := &scanner{methods: cfg.methods, d: d, vol: v, directories: make(map[uint64]dirLocation), links: make(map[uint32][]f.Link)}
+	_, attached := journalMember(v)
+	if (attached || d.journalUUID != ([16]byte{})) && cfg.methods&(journalMethod|aggressiveMethod) != 0 {
+		h, e := s.journal(ctx)
+		if e != nil {
+			if !isolated(e) {
+				return nil, e
+			}
+			h = &history{problem: "external journal metadata unavailable"}
+			s.history = h
+		}
+		if h.problem != "" {
+			s.issues = append(s.issues, f.Finding{Check: "external journal", Result: "unavailable", Reason: h.problem})
+		}
+	}
 	if e = s.names(ctx); e != nil {
 		return nil, e
 	}

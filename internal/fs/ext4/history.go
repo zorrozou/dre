@@ -22,15 +22,46 @@ type change struct {
 	order int
 }
 type history struct {
-	pages    *pageIndex
-	timeline string
-	usage    *u.Index
-	view     f.View
-	mapping  []f.Run
-	index    jbd2.Index
-	byBlock  map[uint64][]change
-	revoked  map[uint64]int
-	problem  string
+	external, source string
+	pages            *pageIndex
+	timeline         string
+	usage            *u.Index
+	view             f.View
+	mapping          []f.Run
+	index            jbd2.Index
+	byBlock          map[uint64][]change
+	revoked          map[uint64]int
+	problem          string
+}
+
+func (s *scanner) openInternal(ctx context.Context, h *history) error {
+	d := s.d
+	inode, e := d.inodeAt(ctx, int64(d.journalInode))
+	if e != nil {
+		return e
+	}
+	if inode.kind != modeFile || inode.links == 0 || inode.flags&inlineFlag != 0 || inode.size < d.block {
+		return f.ErrCorrupt
+	}
+	h.mapping, e = d.mapping(ctx, inode)
+	if e != nil {
+		return e
+	}
+	for _, r := range h.mapping {
+		if r.State != f.Data {
+			return f.ErrGap
+		}
+	}
+	h.view, e = s.vol.Map("journal", inode.size, h.mapping)
+	if e != nil {
+		return e
+	}
+	uuid, e := hex.DecodeString(d.id)
+	if e != nil {
+		return e
+	}
+	h.index, e = jbd2.Scan(ctx, h.view, uuid, d.block, uint64(d.blocks))
+	return e
 }
 
 func (s *scanner) journal(ctx context.Context) (*history, error) {
@@ -39,38 +70,31 @@ func (s *scanner) journal(ctx context.Context) (*history, error) {
 	}
 	h := &history{byBlock: make(map[uint64][]change), revoked: make(map[uint64]int)}
 	d := s.d
-	if !d.metadata || d.journalInode == 0 {
-		h.problem = "historical recovery requires a checksummed internal journal"
+	if !d.metadata {
+		h.problem = "historical recovery requires checksummed ext4 metadata"
 		s.history = h
 		return h, nil
 	}
-	inode, e := d.inodeAt(ctx, int64(d.journalInode))
-	if e != nil {
-		return nil, e
-	}
-	if inode.kind != modeFile || inode.links == 0 || inode.flags&inlineFlag != 0 || inode.size < d.block {
-		return nil, f.ErrCorrupt
-	}
-	h.mapping, e = d.mapping(ctx, inode)
-	if e != nil {
-		return nil, e
-	}
-	for _, r := range h.mapping {
-		if r.State != f.Data {
-			return nil, f.ErrGap
+	var e error
+	_, attached := journalMember(s.vol)
+	switch {
+	case d.journalInode == 0 && d.journalUUID != ([16]byte{}):
+		h.problem, e = s.attachJournal(ctx, h)
+		if e != nil {
+			return nil, e
+		}
+	case attached || d.journalUUID != ([16]byte{}):
+		h.problem = "journal configuration does not match this filesystem"
+	case d.journalInode == 0:
+		h.problem = "no journal identity on filesystem"
+	default:
+		if e = s.openInternal(ctx, h); e != nil {
+			return nil, e
 		}
 	}
-	h.view, e = s.vol.Map("journal", inode.size, h.mapping)
-	if e != nil {
-		return nil, e
-	}
-	uuid, e := hex.DecodeString(d.id)
-	if e != nil {
-		return nil, e
-	}
-	h.index, e = jbd2.Scan(ctx, h.view, uuid, d.block, uint64(d.blocks))
-	if e != nil {
-		return nil, e
+	if h.problem != "" {
+		s.history = h
+		return h, nil
 	}
 	for i, t := range h.index.Transactions {
 		for _, b := range t.Revoked {
@@ -156,7 +180,7 @@ func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, 
 	h, e := s.journal(ctx)
 	if e != nil {
 		if isolated(e) || errors.Is(e, jbd2.ErrUnsupported) {
-			s.history = &history{problem: "internal journal unavailable or unsupported"}
+			s.history = &history{problem: "journal unavailable or unsupported"}
 			h = s.history
 		} else {
 			return false, e
@@ -202,6 +226,15 @@ func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, 
 		if e != nil {
 			return false, e
 		}
+		if old.flags&inlineFlag != 0 && h.external != "" {
+			// The inode in this transaction is on the journal device.
+			// Only its inline bytes live there. Extents always target data.
+			for i := range runs {
+				if runs[i].State == f.Data {
+					runs[i].Member = h.external
+				}
+			}
+		}
 		if old.flags&inlineFlag == 0 {
 			for _, r := range runs {
 				if r.State != f.Data {
@@ -232,6 +265,9 @@ func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, 
 			obj.Links = links
 		}
 		tx := h.index.Transactions[ch.order]
+		if h.source != "" {
+			obj.Evidence = append(obj.Evidence, f.Finding{Check: "external journal", Result: "bound", Reason: h.source})
+		}
 		obj.Size = old.size
 		obj.Runs = runs
 		obj.Key.Snapshot = fmt.Sprintf("jbd2-%08x", tx.Sequence)

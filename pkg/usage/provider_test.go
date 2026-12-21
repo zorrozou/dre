@@ -134,3 +134,31 @@ func FuzzAllocationGrid(t *testing.F) {
 		}
 	})
 }
+
+type onlyData struct{ probe }
+
+func (onlyData) AcceptAllocation(slot f.Slot) bool { return slot.Role == "data" && !slot.Missing }
+func (onlyData) Probe(context.Context, f.Volume) (f.Probe, error) {
+	panic("probing an excluded member")
+}
+
+func TestRejectSubjectBeforeProbe(t *testing.T) {
+	src, e := f.ReaderView("log", "one", bytes.NewReader(make([]byte, 64)), 64, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	v, e := f.NewVolume("test", "v1", []f.Member{{ID: "aux", Role: "log", View: src, Size: 64, Version: "1"}})
+	if e != nil {
+		t.Fatal(e)
+	}
+	q := u.Query{Member: "aux", Span: f.Span{Length: 64}}
+	if _, e := u.Inspect(t.Context(), onlyData{}, v, q, true, 3); !errors.Is(e, f.ErrRange) {
+		t.Fatal(e)
+	}
+	if _, e := u.Collect(t.Context(), onlyData{}, v, f.Probe{Matched: true, VolumeID: "1"}, q, false, 3); !errors.Is(e, f.ErrRange) {
+		t.Fatal(e)
+	}
+	if _, e := u.Inspect(t.Context(), probe{}, v, q, true, 3); e != nil {
+		t.Fatal(e)
+	}
+}

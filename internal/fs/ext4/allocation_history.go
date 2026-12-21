@@ -13,7 +13,7 @@ import (
 // AllocationHistory exposes retained, validated transaction targets and
 // bitmap transitions only. No inode or directory walk is needed here.
 func (Driver) AllocationHistory(ctx context.Context, v f.Volume, p f.Probe, q u.Query, emit func(u.Observation) error) error {
-	m, e := v.Single()
+	m, e := dataMember(v)
 	if e != nil || m.ID != q.Member {
 		return f.ErrRange
 	}
@@ -44,7 +44,11 @@ func (Driver) AllocationHistory(ctx context.Context, v f.Volume, p f.Probe, q u.
 	if len(h.index.Transactions) == 0 {
 		return gap("no retained committed JBD2 sequence")
 	}
-	timeline := fmt.Sprintf("jbd2/%s/%d/%d", d.id, h.index.Transactions[0].Sequence, h.index.Transactions[len(h.index.Transactions)-1].Sequence)
+	identity := d.id
+	if h.external != "" {
+		identity += fmt.Sprintf("/%x", d.journalUUID)
+	}
+	timeline := fmt.Sprintf("jbd2/%s/%d/%d", identity, h.index.Transactions[0].Sequence, h.index.Transactions[len(h.index.Transactions)-1].Sequence)
 	return h.usage.Visit(ctx, m.View.Descriptor(), q.Span, func(_ int, r u.Observation) error {
 		r.At.Timeline = timeline
 		return emit(r)
