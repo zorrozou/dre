@@ -14,6 +14,7 @@ trap 'exit 1' INT TERM
 CGO_ENABLED=0 go build -trimpath -o "$temp/dre" ./cmd/dre
 sha256sum "$temp/dre"
 python3 test/ext4.py "$temp/dre"
+python3 test/ntfs.py "$temp/dre"
 if [ "${DRE_PRIVATE_MOUNT:-}" != 1 ]; then
     echo "Kernel deletion tests skipped. Set DRE_PRIVATE_MOUNT=1 on the isolated lab."
 fi
