@@ -11,7 +11,8 @@ case "$1" in
     12) size=1440K; sectors=1 ;;
     16) size=32M; sectors=2 ;;
     32) size=96M; sectors=1 ;;
-    exfat) size=64M; fs=exfat ;;
+    exfat) size=64M; fs=exfat; sector=512 ;;
+    exfat4k) size=64M; fs=exfat; sector=4096 ;;
     *) exit 2 ;;
 esac
 lab=$(mktemp -d /tmp/dre-fat.XXXXXXXXXX)
@@ -26,7 +27,7 @@ trap 'exit 2' INT TERM
 truncate -s "$size" "$lab/volume.img"
 test -f "$lab/volume.img" && test ! -L "$lab/volume.img"
 if [ "$fs" = exfat ]; then
-    mkfs.exfat -q -K -c 4096 -s 512 -L DRELABEL "$lab/volume.img" >&2
+    mkfs.exfat -q -K -c 4096 -s "$sector" -L DRELABEL "$lab/volume.img" >&2
     options=iocharset=utf8
 else
     mkfs.fat -F "$1" -s "$sectors" -S 512 -f 2 -n DRELABEL "$lab/volume.img" >&2

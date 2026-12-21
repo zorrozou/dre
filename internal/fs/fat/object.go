@@ -29,6 +29,16 @@ func (s *scanner) liveMapping(ctx context.Context, n *file) ([]c.Segment, error)
 		if e := ctx.Err(); e != nil {
 			return nil, e
 		}
+		if s.ex != nil {
+			ok, e := s.exAvailable(ctx, id, false)
+			if e != nil {
+				return nil, e
+			}
+			if !ok {
+				parts = segment(parts, id, f.Missing, "unconfirmed exFAT allocation")
+				continue
+			}
+		}
 		switch {
 		case s.owners[id] != n:
 			parts = segment(parts, id, f.Missing, "cluster claimed by multiple active objects")
@@ -92,7 +102,11 @@ func (s *scanner) object(ctx context.Context, n *file) (f.Object, error) {
 	var parts []c.Segment
 	var err error
 	if n.deleted {
-		parts, err = s.deletedMapping(ctx, n)
+		if s.ex != nil {
+			parts, err = s.deletedEx(ctx, n)
+		} else {
+			parts, err = s.deletedMapping(ctx, n)
+		}
 	} else {
 		parts, err = s.liveMapping(ctx, n)
 		o.Evidence = append(o.Evidence, f.Finding{Check: "allocation chain", Result: string(n.stop.Status), Reason: fmt.Sprintf("visited %d clusters, stopped at %d", len(n.ids), n.stop.At)})
