@@ -62,3 +62,16 @@ dre query --work "$WORK" --job "$PLAN_ID" --tree
 - [重启程序](../../test/restart.py)在 5 处退出，从同一作业继续时索引标识稳定。按索引选择共享尾片中的中文文件，原件摘要和内容匹配。执行 `DRE_REMOTE_LAB=1 scripts/verify-filesystems.sh` 时包含这些检查。
 
 仅限离线可达对象。镜像自身缺少逐文件内容摘要时，不能自动发现所有仍可解码的错误。
+
+## SQ04 · Zstandard 与版本 4 驱动
+
+`squashfs/4` 识别编号 6。按 [squashfs-tools](https://github.com/plougher/squashfs-tools/blob/master/squashfs-tools/zstd_wrapper.c) 读取可省略的压缩选项。指定时必须是 4 字节未压缩小端有符号数。本次以 4.7.5 的取值验证，只允许 -131072 至 -1 和 1 至 22，省略时默认 15。选项参与卷身份。按[内核窗口设置](https://github.com/torvalds/linux/blob/master/fs/squashfs/zstd_wrapper.c)取数据块长与 8192 字节两者中的较大值。目录等元数据、普通内容和共享尾片均使用[公共单帧接口](../UNITS.md)。旧计划及索引需重建。
+
+[指定服务器验证](../../test/squashfs.py)使用 mksquashfs 和 unsquashfs 4.7.5、libzstd 1.5.7 和独立原件。可用 `DRE_BEFORE_ZSTD=/path/to/97e1f7a/dre` 复测相同默认镜像的接入前结果。
+
+- 原来报告不支持。接入后 31 组各 5 件 6 条路径共 17553 字节。覆盖默认、3 个负值、全部 22 个正值、明文表和数据、无尾片、8 KiB、128 KiB 和 1 MiB 数据块。另有一个实际展开 1 MiB 的多块单帧，末字节缺失后只能交付其后的 2084 字节。展开预算不足时不交付整个文件。
+- [跨页目录](../../test/squashfs.py)核对 522 个对象、522 个尾片块、一份含 2062 段的大文件。三件按对象选取的文件共 8446868 字节，与原件一致。五个阶段中断后恢复、重开索引并按摘要选择中文文件均通过。
+- 11 种错误或缺失选项、4 处元数据缺口。对各内容块分别改坏魔数或缺读一个字节，逐文件统计缺失范围和可用字节。两个小文件共用一个尾片块，块坏后分别缺 573 和 280 字节。其他块的正文仍与原件一致。
+- 另将无帧校验和数据块的一个字面量改为其他值，独立库确认流仍可解码。映射等级仍是 `mapped`。提供原件 `--match-sha256` 后正确版本交付，变化版本不交付。目录可达和语法正确不能证明压缩内容未经历损坏。
+
+运行 `DRE_REMOTE_LAB=1 scripts/verify-filesystems.sh` 即包含以上样本。XZ、LZMA、删除对象和未知选项未开放，不根据相似布局猜测算法。

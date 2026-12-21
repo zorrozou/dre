@@ -277,6 +277,124 @@ def lzo(exe):
           "bytes each, 19 option faults, 4 metadata gaps, shared stream loss and independent digest",flush=True)
 
 
+def zstandard(exe):
+    from zstd import Reference
+    lib=Reference()
+    files={"docs/body":b"a"*4096+hashlib.shake_256(b"zstd").digest(4096)+bytes(4096)+b"end!"*79,
+           "docs/小样":b"xyz"*191,"other":b"newer"*56,"empty":b"","docs/deep/end":b"q"*4096}
+    first=make(files,"-always-use-fragments",codec="zstd")
+    paths=verify(exe,first,files)
+    assert struct.unpack_from("<H",first,20)==(6,)
+    assert not struct.unpack_from("<H",first,24)[0]&1024
+    if before:=os.getenv("DRE_BEFORE_ZSTD"):
+        old,b=recover(Path(before).resolve(),first)
+        assert not b and old["filesystems"][0]["status"]=="unsupported"
+        print("SQ04 baseline unsupported, now",len(files),"files",flush=True)
+    count=1
+    for level in [-131072,-16,-1,*range(1,23)]:
+        img=make(files,"-Xcompression-level",level,codec="zstd")
+        verify(exe,img,files)
+        if level==15:
+            assert not struct.unpack_from("<H",img,24)[0]&1024
+        else:
+            assert struct.unpack_from("<Hi",img,96)==(0x8004,level)
+        if level==9:
+            with_options=img
+        count+=1
+    for opts,size in [(("-noI","-noF","-noD","-no-exports"),4096),
+                      (("-no-fragments",),4096),((),8192),((),131072),((),1<<20)]:
+        verify(exe,make(files,*opts,codec="zstd",block=size),files)
+        count+=1
+    runs=paths["docs/body"]["file"]["runs"]
+    assert [s["state"] for s in runs]==["decoded","data","known_zero","decoded"]
+    # Maximal block, multi-block frame, independent tail and a single
+    # bad byte which may never borrow the next frame's output.
+    limit=1<<20
+    wide_body=hashlib.shake_256(b"wide-unit").digest(65536)*16+b"last"*521
+    wide={"docs/body":wide_body}
+    img=make(wide,"-no-fragments",codec="zstd",block=limit)
+    blocks=verify(exe,img,wide)["docs/body"]["file"]["runs"]
+    assert [p["length"] for p in blocks]==[limit,2084]
+    page=blocks[0]["unit"]
+    assert page["max_window"]==page["decoded_size"]==limit
+    encoded,=page["inputs"]
+    addr=encoded["physical"]
+    assert lib.decode(img[addr:addr+encoded["length"]],limit)==wide_body[:limit]
+    r,b=recover(exe,img,"--allow-partial","--gap",f"{addr+encoded['length']-1}:1")
+    assert b==[wide_body[limit:]] and r["receipts"][0]["logical"]["offset"]==limit
+    assert not recover(exe,img,"--max-expanded",str(limit-1))[1]
+    streams={}
+    for name,body in files.items():
+        for p in paths[name]["file"].get("runs") or []:
+            if not (unit:=p.get("unit")):
+                continue
+            assert unit["codec"]=="zstd" and unit["max_window"]==8192
+            segment,=unit["inputs"]
+            pos=segment["physical"]
+            frame=first[pos:pos+segment["length"]]
+            plain=lib.decode(frame,unit["decoded_size"])
+            assert plain is not None
+            start,skip,length=p["offset"],unit.get("skip",0),p["length"]
+            assert plain[skip:skip+length]==body[start:start+length]
+            streams.setdefault(pos,[]).append((name,start,length))
+    assert any(len(parts)>1 for parts in streams.values())
+    print("SQ04 shared dependencies",list(streams.values()),flush=True)
+    for pos,parts in streams.items():
+        for image,args in ((first,("--gap",f"{pos+2}:1")),(tamper(first,pos),())):
+            r,b=recover(exe,image,"--allow-partial",*args)
+            idx=index(r)
+            for name,body in files.items():
+                lost=[(a,n) for k,a,n in parts if k==name]
+                wanted=[(p["offset"],p["length"]) for p in idx[name].get("content") or []
+                        if p["state"]=="missing"]
+                assert wanted==lost,(wanted,lost,name)
+                have=0
+                for rec,piece in zip(r["receipts"],b,strict=True):
+                    if rec["candidate_id"]==idx[name]["id"]:
+                        start=rec["logical"]["offset"]
+                        assert piece==body[start:start+len(piece)]
+                        have+=len(piece)
+                assert have==idx[name]["readable"]==len(body)-sum(n for _,n in lost)
+    # A valid-looking compressed stream with a changed literal can still
+    # decode. Refuse delivery when an independently known digest differs.
+    seg=runs[0]["unit"]["inputs"][0]
+    block=first[seg["physical"]:seg["physical"]+seg["length"]]
+    assert not block[4]&4
+    for at in range(6,len(block)):
+        if block[at]==97 and lib.decode(tamper(block,at),4096) not in (None,b"a"*4096):
+            changed=tamper(first,seg["physical"]+at)
+            break
+    else:
+        raise AssertionError("no independently confirmed literal change")
+    key=paths["docs/body"]["file"]["key"]["object"]
+    digest=hashlib.sha256(files["docs/body"]).hexdigest()
+    assert recover(exe,first,"--object",key,"--match-sha256",digest)[1]==[files["docs/body"]]
+    r,wrong=recover(exe,changed,"--object",key)
+    assert len(wrong)==1 and wrong[0]!=files["docs/body"] and index(r)["docs/body"]["grade"]=="mapped"
+    assert not recover(exe,changed,"--object",key,"--match-sha256",digest)[1]
+    for val in (-131073,0,23):
+        image=with_options[:98]+struct.pack("<i",val)+with_options[102:]
+        r,b=recover(exe,image)
+        assert not b and r["filesystems"][0]["status"]=="unsupported"
+    for off in (96,97):
+        assert not recover(exe,tamper(with_options,off))[1]
+    for off in range(96,102):
+        assert not recover(exe,with_options,"--gap",f"{off}:1")[1]
+    for at in [u64(first,64)+(u64(first,32)>>16)+2,u64(first,72)+2,u64(first,80),u64(first,88)]:
+        r,b=recover(exe,first,"--gap",f"{at}:1")
+        assert not b and r["filesystems"][0]["status"]=="partial"
+    if os.getenv("DRE_RESTART_TEST"):
+        from restart import verify_indexed_files
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"volume.img"
+            path.write_bytes(first)
+            path.chmod(0o400)
+            verify_indexed_files(exe,path,"squashfs",files,"docs/小样")
+            assert path.read_bytes()==first
+    print("SQ04",count,"Zstandard images",len(files),"objects",sum(map(len,files.values())),
+          "bytes each, 11 option faults, 4 metadata gaps, shared stream loss and independent digest",flush=True)
+
+
 def large(exe,codec="gzip"):
     # More than 512 separate fragment blocks and more than 2048 block
     # lengths in one inode require crossing page boundaries in three tables.
@@ -297,7 +415,7 @@ def large(exe,codec="gzip"):
     r, bodies = recover(exe, data, *args)
     assert sorted(bodies) == sorted(files[k] for k in selected)
     assert r["summary"]["written"] == sum(len(files[k]) for k in selected)
-    print({"gzip":"SQ01","lz4":"SQ02","lzo":"SQ03"}[codec],codec,"multi-page listing", len(files), "objects,", fragments,
+    print({"gzip":"SQ01","lz4":"SQ02","lzo":"SQ03","zstd":"SQ04"}[codec],codec,"multi-page listing", len(files), "objects,", fragments,
           "fragment blocks, 2062 runs and selected", r["summary"]["written"], "bytes verified")
 
 
@@ -311,3 +429,5 @@ if __name__ == "__main__":
     large(binary,"lz4")
     lzo(binary)
     large(binary,"lzo")
+    zstandard(binary)
+    large(binary,"zstd")
