@@ -7,6 +7,7 @@ import (
 
 	"github.com/zorrozou/dre/pkg/btree"
 	f "github.com/zorrozou/dre/pkg/fsdriver"
+	"github.com/zorrozou/dre/pkg/names"
 )
 
 // Nodes store the start of every record followed by the free-space
@@ -125,7 +126,10 @@ func lessBinary(a, b string) bool {
 	if a[:4] != b[:4] {
 		return a[:4] < b[:4]
 	}
-	return a[6:] < b[6:]
+	// Catalog decoding already checks the 255-unit limit and even length.
+	order, _ := names.BinaryOrder(names.UTF16BE)
+	cmp, known := order.Compare(a[6:], b[6:])
+	return known && cmp < 0
 }
 
 func (d *disk) walk(ctx context.Context, src f.View, catalog bool, emit func(key string, row []byte) error) error {

@@ -230,3 +230,7 @@ func recoverTiny(ctx context.Context, q dre.Request,
 ## 副本本身还要分段或选择镜像
 
 先验证地址树和各层校验域，按[分层块指针说明](POINTERS.md)构造 `history.Pointer`。每条路径必须独立覆盖整个单元。可复用[多段嵌套示例](../examples/pointers/pointers_test.go)与[OpenZFS 旧卷实验](../examples/pointers/openzfs_test.go)。每一层可以指定自己的字节序和判据。真实盘面上父指针和目标块确实出现过不同字节序。
+
+## 卷内名称与比较
+
+[卷编码与比较](ORDER.md)列出了 `names.NewOrder`、`BinaryOrder`、Mac Roman 的版本选择与未知字节的保留。比较器的相等结果用于识别冲突，目录授权仍核对完整祖先和原始名称。可直接参考 [exFAT](../internal/fs/fat/exmeta.go) 的表引导和[独立例子](../examples/order/order_test.go)。

@@ -221,6 +221,33 @@ def exfat(exe):
         idx = raw.index(anchor, directory, directory+unit)-66
         assert raw[idx] in (5, 133) and (idx-directory) % 32 == 0
         return idx
+    # Distinguish the volume's UTF-16 table from host case conversion.
+    length=get(raw,upcase_entry+24,8)
+    assert 512<=length<=2*unit and get(raw,upcase+2*0xe9,2)==0xc9
+    assert get(raw,upcase+2*0xc9,2)==0xc9
+    for marker,expected,conflict in (("é","é",False),("è","É",True)):
+        change=bytearray(raw)
+        pos=upcase+2*ord(marker)
+        change[pos:pos+2]=expected.encode("utf-16-le")
+        check=exsum(change[upcase:upcase+length],32)
+        change[upcase_entry+4:upcase_entry+8]=check.to_bytes(4,"little")
+        for old,new,upper in (("n00",marker+"00",expected+"00"),("n01","É00","É00")):
+            idx=group(old)
+            assert change[idx+35]==3
+            change[idx+66:idx+72]=new.encode("utf-16-le")
+            change[idx+36:idx+38]=exsum(upper.encode("utf-16-le"),16).to_bytes(2,"little")
+            sign_group(change,idx)
+        r,all_data=run(bytes(change),*opts)
+        assert sorted(all_data)==sorted(bodies)
+        _,scoped=run(bytes(change),*opts,"--directory","project")
+        known=originals()
+        keep=[v for k,v in known.items() if k.startswith("project/") and
+              (not conflict or k not in ("project/n00","project/n01"))]
+        print("exFAT volume table",marker,expected,"authorized",len(scoped),"expected",len(keep),flush=True)
+        assert sorted(scoped)==sorted(keep)
+        paths=[link["path"] for row in r["candidates"] for link in row["file"].get("links",[])]
+        for path in ("project/"+marker+"00","project/É00"):
+            assert (path in paths)==(not conflict)
     long = group("deleted segmented.bin")
     start = get(raw, long+52, 4)
     assert raw[long+33] == 3 and address(start) == raw.index(SEG)

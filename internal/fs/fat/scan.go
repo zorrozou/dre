@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode/utf16"
 
 	c "github.com/zorrozou/dre/pkg/cluster"
 	f "github.com/zorrozou/dre/pkg/fsdriver"
@@ -232,7 +233,23 @@ func (d *volume) inventory(ctx context.Context) (*scanner, error) {
 					if name == "" {
 						continue
 					}
-					k := strings.ToUpper(name)
+					var k string
+					if s.ex != nil {
+						// Re-encode the already strictly decoded component. The same
+						// authenticated volume table defines both hashing and equality.
+						raw := make([]byte, 0, len(name)*2)
+						for _, w := range utf16.Encode([]rune(name)) {
+							raw = le.AppendUint16(raw, w)
+						}
+						var ok bool
+						k, ok = s.ex.order.Key(string(raw))
+						if !ok {
+							child.ambiguous = true
+							continue
+						}
+					} else {
+						k = strings.ToUpper(name)
+					}
 					if prev := names[k]; prev != nil && prev != &child {
 						prev.ambiguous = true
 						child.ambiguous = true

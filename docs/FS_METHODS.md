@@ -5,11 +5,11 @@
 | 当前判断 | 输入数 | 落地动作 |
 | --- | ---: | --- |
 | 样本 | 14 | 确认已有驱动的具体版本、限制和对应试验。合并目录和 OCI 两项共用 `overlay` |
-| 驱动可接 | 19 | 可以着手写专有模块、注册和样本，实际接入中仍可能暴露缺口 |
-| 补共用层 | 1 | 先为缺少的通用方法准备跨格式反例，避免将某一种磁盘格式写进公共层 |
+| 驱动可接 | 20 | 可以着手写专有模块、注册和样本，实际接入中仍可能暴露缺口 |
+| 补共用层 | 0 | 先为缺少的通用方法准备跨格式反例，避免将某一种磁盘格式写进公共层 |
 | 需输入 | 21 | 先明确可得的元数据、数据、时点或格式证据，再决定能恢复什么 |
 
-55 项里有 13 个注册的文件系统或目录层驱动覆盖了部分样本。文件雕刻驱动另外计数。主机平台、存储组合、快照和删除恢复能力仍须分别验收。表中的方法是可复用入口，有些驱动尚未改用这些方法。
+55 项里有 13 个注册的文件系统或目录层驱动覆盖了部分样本。文件雕刻驱动另外计数。主机平台、存储组合、快照和删除恢复能力仍须分别验收。表中的方法是可复用入口，有些驱动尚未改用这些方法。补共用层为零仅表示本轮已辨明的共用缺口都有可运行的接口示例，不能推断所有专有行为都能实现。
 
 写好模块后可用 [fsdrivertest.Check](DRIVER_CHECKS.md) 复核接口。这个工具也用于内置驱动的验收，不计入下列磁盘方法。
 
@@ -58,6 +58,7 @@
 | `usage.Index` | [`usage.Index`](../pkg/usage/index.go) | 当前分配、共同拥有、后来认领或写入按成员和时间线隔离 | [仓库外示例](../examples/allocation/allocation_test.go) |
 | `Unit` | [`fsdriver.Unit`](../pkg/fsdriver/driver.go) | 变换输入、逻辑切片、缺口传播和解码上限。只支持已实现的算法 | [仓库外示例](../examples/units/units_test.go) |
 | `PageReader` | [`fsdriver.PageReader`](../pkg/fsdriver/metadata.go) | 核实压缩后的元数据页，再按范围访问和缓存 | [仓库外示例](../examples/metadata/metadata_test.go) |
+| `NewOrder` | [`names.NewOrder`](../pkg/names/order.go) | 按指定的字节或 UTF-16 权重表产生比较键，未知权重不作结论。比较相等与授权分开 | [仓库外示例](../examples/order/order_test.go) |
 | `Path` | [`names.Path`](../pkg/names/path.go) | 保留原始分量和显示名。准确卷内等价规则需由驱动提供 | [仓库外示例](../examples/names/names_test.go) |
 | `Key` | [`fsdriver.Key`](../pkg/fsdriver/driver.go) | 卷、树、快照、对象、代次和流共同标识一个文件版本 | [远端用例](../test/selectfiles.py) |
 | `Bind` | [`namespace.Bind`](../pkg/namespace/bind.go) | 将合并目录中的可见引用绑定到已有内容对象，避免扩大授权 | [仓库外示例](../examples/overlay/overlay_test.go) |
@@ -73,9 +74,9 @@
 | XFS | `MultiDevice` `MemberDigest` `Bitmap` `Buffer` `usage.Index` `FragmentObject` | 分配组、外置日志和传统实时区，按成员分开归属 | [`xfs`](../test/xfs.py) |
 | NTFS | `JoinParts` `Key` `Path` `Table` `usage.Index` `Unit` | MFT、属性、流、更新序列和压缩单元 | [`ntfs`](../test/ntfs.py) |
 | FAT12 / FAT16 / FAT32、VFAT | `Grid` `Table` `Path` `usage.Index` | FAT12 跨字节、长短名字、链终止和副本裁决 | [`fat`](../test/fat.py) |
-| exFAT | `Grid` `Table` `Path` `usage.Index` | 校验目录项组、连续分配和有效长度 | [`exfat`](../test/fat.py) |
+| exFAT | `Grid` `Table` `Path` `NewOrder` `usage.Index` | 校验目录项组、连续分配和有效长度 | [`exfat`](../test/fat.py) |
 | ReFS | `OpenGraph` `ReadReplicas` `Key` | 版本化页规格及可靠样本 | — |
-| HFS+ / HFSX | `FindOverlaps` `Linked` `JoinParts` `Path` `Tree` `Key` `Table` | 卷内比较规则、溢出树、数据叉和资源叉 | [`hfsplus`](../test/hfsplus.py) |
+| HFS+ / HFSX | `NewOrder` `FindOverlaps` `Linked` `JoinParts` `Path` `Tree` `Key` `Table` | 卷内比较规则、溢出树、数据叉和资源叉 | [`hfsplus`](../test/hfsplus.py) |
 | UFS1 / UFS2、FFS | `WalkGuard` `Bitmap` `Key` | 按版本和字节序读取块组及多级间接地址 | — |
 | JFS | `Tree` `WalkGuard` `MapSections` | 判别键方向后解析目录和范围树 | — |
 | ReiserFS | `Tree` `WalkGuard` `Key` | 树项、外部块与尾部重叠处理 | — |
@@ -117,7 +118,7 @@
 | FUSE | `OpenGraph` `Key` | 具体用户态后端、只读映像或版本导出 | — |
 | tmpfs | `Key` `Path` | 已有快照中的内容，需划清采集边界 | — |
 | procfs | `Key` | 仅保留已采集且有时点的记录 | — |
-| Classic HFS | `Key` `Path` `Tree` | 旧字符编码、目录、溢出范围与资源叉 | — |
+| Classic HFS | `Key` `Path` `NewOrder` `Linked` `Tree` | 旧字符编码、目录、溢出范围与资源叉 | — |
 | bcachefs | `NewLineage` `Inherit` `Tree` `history.Index` `ReadReplicas` | 快照祖先的键遮蔽和代次查找 | — |
 | HAMMER2 | `NewLineage` `Key` `WalkGuard` `ReadReplicas` | 专有块引用、伪文件系统根与克隆关系 | — |
 | BeFS | `MapSections` `WalkGuard` `Path` | 流与分配组、双重间接块和目录键 | — |

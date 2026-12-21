@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"github.com/zorrozou/dre/pkg/names"
 	"math/bits"
 
 	c "github.com/zorrozou/dre/pkg/cluster"
@@ -13,7 +14,7 @@ import (
 
 type ExFAT struct{}
 
-func (ExFAT) Spec() f.Spec         { return f.Spec{Name: "exfat", Version: "2"} }
+func (ExFAT) Spec() f.Spec         { return f.Spec{Name: "exfat", Version: "3"} }
 func (ExFAT) Features() f.Features { return f.Features{Live: true, Deleted: true} }
 
 type extended struct {
@@ -22,6 +23,7 @@ type extended struct {
 	problems []string
 	bitmap   *c.Table
 	upcase   []uint16
+	order    names.Order
 }
 
 func u64(b []byte, i int) uint64 { return le.Uint64(b[i:]) }
