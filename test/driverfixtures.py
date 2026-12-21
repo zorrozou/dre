@@ -9,6 +9,7 @@ import btrfsset
 import ext4
 import f2fs
 import fat
+import hfsplus
 import overlay
 import squashfs
 
@@ -32,6 +33,7 @@ def main():
         write("fat", fat.fixture("12"))
         write("exfat", fat.fixture("exfat4k"))
         write("f2fs", f2fs.kernel("checksummed"))
+        write("hfsplus", hfsplus.patched(hfsplus.image("binary"), True))
         write("squashfs", squashfs.make({"docs/body": b"abc" * 13000,
                                          **{str(i): bytes([i])*19 for i in range(10)}}))
         first, second = btrfsset.pair(root, "raid1")
