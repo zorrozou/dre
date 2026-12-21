@@ -11,6 +11,8 @@ root=$(pwd -P)
 dir=$(mktemp -d)
 trap 'rm -rf -- "$dir"' EXIT
 trap 'exit 1' INT TERM
+mkdir "$dir/buffer"
+cp examples/buffer/buffer_test.go "$dir/buffer/"
 mkdir "$dir/replicas"
 cp examples/replicas/replicas_test.go "$dir/replicas/"
 mkdir "$dir/metadata"

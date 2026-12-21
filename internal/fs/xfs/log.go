@@ -251,6 +251,11 @@ func (d *disk) walkLog(ctx context.Context, visit func(logRecord) error) (map[ui
 		if record.lsn == tail {
 			tailSeen = true
 		}
+		if visit == nil {
+			if err := d.rememberDirectories(ctx, record); err != nil {
+				return nil, err
+			}
+		}
 		if visit != nil {
 			if err := visit(record); err != nil {
 				return history, err

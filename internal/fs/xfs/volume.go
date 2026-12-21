@@ -13,6 +13,7 @@ import (
 	"math/bits"
 
 	f "github.com/zorrozou/dre/pkg/fsdriver"
+	"github.com/zorrozou/dre/pkg/history"
 )
 
 type Driver struct{}
@@ -52,6 +53,9 @@ type disk struct {
 	vol                 f.Volume
 	groups              []ag
 	logHead, activeTail uint64
+	dirPages            map[dirVersion]*history.Buffer
+	dirBytes            int64
+	dirLimit            bool
 }
 
 func detect(ctx context.Context, m f.Member) (geometry, f.Probe, error) {

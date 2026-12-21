@@ -101,6 +101,9 @@ func (Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error
 	if d.activeTail != 0 {
 		s.issues = append(s.issues, f.Finding{Check: "XFS log endpoint", Result: "incomplete", Reason: "committed external log without a final unmount, checking on-disk preimages without replay"})
 	}
+	if d.dirLimit {
+		s.note(0, "historical directory page budget reached")
+	}
 	s.usage, e = s.claims(ctx)
 	if e != nil {
 		return nil, e

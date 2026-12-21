@@ -64,7 +64,7 @@ def compare(opts,base,mode):
     assert not missing.get("candidates")
     r,b = trial(opts.dre,root,spec(root))
     save(root/"engine.json",r)
-    validate(r,b,mode,paths=mode=="log")
+    validate(r,b,mode)
     mapping = {receipt["candidate_id"]:labels[body] for receipt,body in zip(r["receipts"],b,strict=True)}
     exact = sorted(mapping.values())
     path_hits = sorted(mapping[x["id"]] for x in r["candidates"]
@@ -95,7 +95,7 @@ def main():
     save(root/"versions.json",dict(legacy=opts.versions.read_text().splitlines(),
          executable=digest_file(opts.tool),dre=digest_file(opts.dre)))
     scores = compare(opts,root,opts.mode)
-    if scores["log"]["status"]!=0 or scores["engine"]["lost"]:
+    if scores["log"]["status"]!=0 or scores["engine"]["lost"] or scores["engine"]["lost_paths"]:
         raise SystemExit("check comparison")
 
 
