@@ -79,3 +79,13 @@ dre resume --plan plan.json --approve "$REVIEWED_PLAN_ID"
 5. 目前仅显式支持这一接口的驱动可以接受独立成员。与雕刻、分区选择和找卷混用会在计划时拒绝。内置的三个文件系统驱动继续接受已经组成的单一卷。独立成员的教学验证没有为它们增加外部日志解析能力。
 
 [实验、反例和未覆盖项](verification/M4-graph.md)
+
+## 从 Go 直接组装并查询某一段
+
+对于已经由宿主绑定身份、版本、可读范围与预算的只读成员，可导入 [pkg/layout](../pkg/layout/graph.go) 和 [pkg/fsdriver](../pkg/fsdriver/driver.go)。参考[可运行示例](../examples/trace/trace_test.go)和[跨层测试程序](../test/traceprobe/main.go)。
+
+1. `layout.Compose` 只进行静态映射，支持切片、线性和等宽条带。`layout.OpenGraph(ctx, inputs, layers, target)` 先做全图结构检查，再读取声明的 MD、LVM2 和快照元数据。两者都只接收已授权视图，调用方负责物理限流及持续验证。需要文件身份绑定、计划审批和断点时使用 `pkg/dre`。
+2. 返回的 `Graph.Target` 可直接读取。`Layers` 按依赖顺序排列，`Views` 含各层实际起点、长度与版本，`MD` 和 `LVM` 保留组装依据。只在最外层允许省略阵列或卷长，中间层要求准确声明。预检不读介质，元数据和实际声明不符的错误在读盘核对时报告。
+3. `layout.Trace(ctx, graph.Target, span)` 会实际读取请求的逻辑区间，包括其依赖的副本或校验字节。返回 `Coverage.Evidence` 的完整分段，范围内的正常数据、已知零、重建、缺失与推测都保留。`Fallback` 包含在 `Direct` 内，`Conflict` 包含在 `Missing` 内。作业全卷摘要仅保存有限的异常样本，完整区间查询可在其后补做。
+4. 从各段的 `mapping` 沿 `next` 查看目标偏移、父视图、父偏移和表项。重建时展开 `derivation.inputs` 核对槽位、角色、各自的映射及物理范围。RAID5/6 的 `derivation.stripe` 给出阵列内逻辑起点、从零计的条带行、数据列数和单列块长。逻辑地址按组装时的阵列坐标记录，后续分区和文件重定位不更改它。
+5. 一次最多返回 32,768 个连续证据段、65,536 条贡献引用。来源输入仍须限制总读取量。遇到预算不足、取消、畸形回调或丢失回调会返回错误，调用方不能当成完整结果使用。普通缺口由显式状态返回。请按物理读预算拆小查询窗口。

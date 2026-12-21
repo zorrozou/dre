@@ -13,6 +13,7 @@ TinyFS 是教学格式，盘面由测试代码独立写入。它没有注册到�
 | 用下界划分子树的索引 | [btree.Tree](../pkg/btree/tree.go) 和[复合键示例](../examples/trees/trees_test.go) | 分隔规则或值存放位置不同时 |
 | 多段地址、镜像内分片、不同宽度的条带 | [`Volume.MapSections`](../pkg/fsdriver/sections.go) 和[可运行示例](../examples/sections/sections_test.go) | 需要校验或编码变换才能得到字节时 |
 | 增加一种可雕刻格式 | [格式注册表](../internal/driver/registry.go) 和对应校验包 | 标记不足以发现、需要新的流式变换时 |
+| 查询已知组合卷的任意一段 | [OpenGraph、Trace](STORAGE.md) 和[跨盘范围示例](../examples/trace/trace_test.go) | 目标层包含新映射语义，现有图不能表达时 |
 | 引入分区、卷组、快照或多盘重组 | 新建提供只读视图的布局模块 | 成员授权、版本或冗余证据不足时 |
 | 恢复容器目录 | 下层驱动分别定位对象，上层适配器调用 [namespace.Compose](../pkg/namespace/layers.go) | 缺少层顺序、路径重定向、数据层或扩展属性语义时 |
 

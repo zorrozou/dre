@@ -61,6 +61,8 @@
 
 - [IT02、IT03 跨层](docs/verification/M4-graph.md) 已核对缺盘 RAID5 至精简快照上的四条路径，另测旋转校验的基础逻辑卷、XFS 历史名字以及仅 P、Q 盘的 NTFS。各条路径增加 73 字节校验读错有独立范围判分。
 
+- [MP02 公开组合和溯源接口](docs/STORAGE.md) 已验证 [OpenGraph、Trace](pkg/layout/graph.go)、分区到成员的完整地址链、校验行及错误回调。见[第五个仓库外示例](examples/trace/trace_test.go)。
+
 ## 下一批可独立推进
 
 1. CP02、XF07 继续补可浏览的目录导出和别名。尚未证明与旧工具及商业产品功能等价。
