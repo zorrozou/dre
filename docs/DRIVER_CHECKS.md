@@ -29,7 +29,7 @@ FS04c · [公开包](../pkg/fsdrivertest/check.go) · [可运行示例](../examp
 
 ## 实测和界限
 
-通过[独立造样](../test/driverfixtures.py)和[内置驱动入口](../pkg/dre/conformance_test.go)，在远端以每批 8 个再每批 1 个进行对照。加入 HFSX 后第一遍 242 个对象，37 次按游标重开，全部逐批一致。对象包含有证据的各层条目，可能存在隐藏版本。这里的数字只说明扫描接口的表现，不能当作找回率。
+通过[独立造样](../test/driverfixtures.py)和[内置驱动入口](../pkg/dre/conformance_test.go)，在远端以每批 8 个再每批 1 个进行对照。加入 ISO 9660 后第一遍 255 个对象，39 次按游标重开，全部逐批一致。对象包含有证据的各层条目，可能存在隐藏版本。这里的数字只说明扫描接口的表现，不能当作找回率。
 
 | 样本 | 对象 | 按游标重开 |
 | --- | ---: | ---: |
@@ -39,6 +39,7 @@ FS04c · [公开包](../pkg/fsdrivertest/check.go) · [可运行示例](../examp
 | exFAT 4096 字节扇区 | 30 | 4 |
 | FAT12 | 30 | 4 |
 | [HFSX 双叉](verification/HF-hfsplus.md) | 90 | 12 |
+| [ISO 9660 多段文件](verification/FS-iso9660.md) | 13 | 2 |
 | NTFS | 4 | 1 |
 | OverlayFS 叠加 ext4 | 13 | 2 |
 | SquashFS 压缩卷 | 11 | 2 |

@@ -46,6 +46,7 @@
 | `f2fs` | `1` | filesystem | live | [4 KiB 单成员、干净检查点](verification/FS-f2fs.md)，尚无删除和非正常关机回放 |
 | `fat` | `2` | filesystem | allocation allocation_history live deleted | [FAT12/16/32 与 VFAT](verification/FS-fat.md)，已清除后继只记推测。独立历史查询限干净、双表一致的 FAT32 |
 | `hfsplus` | `1` | filesystem | allocation live | [HFS+ 与 HFSX 目录、双叉及溢出树](verification/HF-hfsplus.md)，仅正常卸载的无日志样本 |
+| `iso9660` | `1` | filesystem | locate live primary joliet rock-ridge | [单卷、三种目录与多段文件](verification/FS-iso9660.md) |
 | `ntfs` | `5` | filesystem | allocation allocation_history live deleted locate lznt1 | [单记录](verification/M2-ntfs.md)、[多记录数据流和属性列表](verification/M3-ntlist.md)，系统表自身的多段引导未实现 |
 | `overlay` | `2` | filesystem | live multi_device merged_namespace | [授权目录层](OVERLAY.md)，不单独恢复下层被删除的文件 |
 | `squashfs` | `1` | filesystem | live zlib | [4.0 的目录、块表与共享尾片](verification/SQ-squashfs.md)，限 gzip 和明文块 |
@@ -116,7 +117,7 @@
 | [EROFS](https://docs.kernel.org/filesystems/erofs.html) | 压缩物理簇、尾部合并、块内起点和外部数据源 | 同一簇内的不同逻辑范围，缺外部 blob 时禁止补零 | 补共用层 · 已有成员和正文切片。需补具体压缩格式与布局 |
 | [SquashFS](https://docs.kernel.org/filesystems/squashfs.html) | 目录页、块长表、共享尾片、独立压缩与明文块 | 两个文件共享一个压缩单元，缺失只影响依赖该单元的文件范围 | 样本 · [元数据页](UNITS.md)和 [4.0](verification/SQ-squashfs.md) 的 gzip、明文、空洞、硬链接与跨页索引已联调。其他编码与已删除对象未支持 |
 | [CramFS](https://www.kernel.org/doc/html/latest/filesystems/cramfs.html) | 每页末端指针、明文或压缩数据、零长度空洞及字节序 | 验证尾指针倒退、未对齐直接块和末页短读 | 驱动可接 · 基础切片、按页解码和字节读取已可用，需专门验证变体和真实样本 |
-| [ISO 9660](https://ecma-international.org/publications-and-standards/standards/ecma-119/) 和 [Linux 名称扩展](https://docs.kernel.org/filesystems/isofs.html) | 卷描述符、扇区、会话、目录与多段文件，保留 Joliet、Rock Ridge 等来源 | 同一正文多套名字，错误续段或会话互相污染 | 驱动可接 · 会话可用版本标识，目录扩展与多段链由驱动解析 |
+| [ISO 9660](https://ecma-international.org/publications-and-standards/standards/ecma-119/) 和 [Linux 名称扩展](https://docs.kernel.org/filesystems/isofs.html) | 卷描述符、扇区、会话、目录与多段文件，保留 Joliet、Rock Ridge 等来源 | 同一正文多套名字，错误续段或会话互相污染 | 样本 · [三套目录按方法选择](verification/FS-iso9660.md)，支持单会话的 2048 字节块与连续目录记录表示的多段文件 |
 | [UDF](https://ecma-international.org/publications-and-standards/standards/ecma-167/) 和 [Linux UDF](https://docs.kernel.org/filesystems/udf.html) | 先固定会话与逻辑分区，再解析文件项、虚拟映射和备用表 | 备用表或虚拟地址表缺失不可回退到同号物理块 | 驱动可接 · 通用分段和历史映射可承接结果，具体分区与描述符校验留给驱动 |
 | [ROMFS](https://docs.kernel.org/filesystems/romfs.html) | 头部、对齐、目录链、硬链接和正文分别校验 | 条目回环、名字跨界、硬链接指向错误类型 | 驱动可接 · 位移、精确切片、目录别名与循环保护可复用 |
 | [QNX6](https://docs.kernel.org/filesystems/qnx6.html) | 两份超级块按序号选定时点，分别读取 inode、位图和长文件名树 | 同号文件对应不同历史视图，旧名字与当前数据混用 | 驱动可接 · 固定检查点和分层指针，格式专用的未使用指针条件由驱动实现 |

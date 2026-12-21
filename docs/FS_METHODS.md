@@ -4,12 +4,12 @@
 
 | 当前判断 | 输入数 | 落地动作 |
 | --- | ---: | --- |
-| 样本 | 11 | 确认已有驱动的具体版本、限制和对应试验。合并目录和 OCI 两项共用 `overlay` |
-| 驱动可接 | 12 | 可以着手写专有模块、注册和样本，实际接入中仍可能暴露缺口 |
+| 样本 | 12 | 确认已有驱动的具体版本、限制和对应试验。合并目录和 OCI 两项共用 `overlay` |
+| 驱动可接 | 11 | 可以着手写专有模块、注册和样本，实际接入中仍可能暴露缺口 |
 | 补共用层 | 11 | 先为缺少的通用方法准备跨格式反例，避免将某一种磁盘格式写进公共层 |
 | 需输入 | 21 | 先明确可得的元数据、数据、时点或格式证据，再决定能恢复什么 |
 
-55 项里有 10 个注册的文件系统或目录层驱动覆盖了部分样本。文件雕刻驱动另外计数。主机平台、存储组合、快照和删除恢复能力仍须分别验收。表中的方法是可复用入口，有些驱动尚未改用这些方法。
+55 项里有 11 个注册的文件系统或目录层驱动覆盖了部分样本。文件雕刻驱动另外计数。主机平台、存储组合、快照和删除恢复能力仍须分别验收。表中的方法是可复用入口，有些驱动尚未改用这些方法。
 
 写好模块后可用 [fsdrivertest.Check](DRIVER_CHECKS.md) 复核接口。这个工具也用于内置驱动的验收，不计入下列磁盘方法。
 
@@ -80,7 +80,7 @@
 | EROFS | `MultiDevice` `Unit` `PageReader` | 外部 blob 与物理簇、格式需要的解码器 | — |
 | SquashFS | `Unit` `PageReader` `WalkGuard` | 压缩元数据、内嵌目录与共享尾片 | [`squashfs`](../test/squashfs.py) |
 | CramFS | `Unit` `PageReader` | 逐页终点、空洞、原始页和压缩页 | — |
-| ISO 9660 | `FindOverlaps` `JoinParts` `MapSections` `Key` `Path` | 多段文件、会话、目录扩展与别名 | — |
+| ISO 9660 | `FindOverlaps` `JoinParts` `WalkGuard` `Key` `Path` | 两种字节序、多段文件、三种目录来源。多会话待补 | [`iso9660`](../test/iso9660.py) |
 | UDF | `FindOverlaps` `JoinParts` `MapSections` `history.Index` `Key` | 分区描述符、虚拟表和备用块 | — |
 | ROMFS | `WalkGuard` `Path` `Key` | 对齐、条目和硬链接解析 | — |
 | QNX6 | `Select` `Table` `WalkGuard` `Path` | 两个根各自的地址树和长名字表 | — |

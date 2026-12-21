@@ -17,10 +17,11 @@ var be = binary.BigEndian
 type Read func(off, size int64) ([]byte, bool, error)
 
 type Descriptor struct {
-	Size               int64
-	Root, RootBytes    int64
-	Paths, Little, Big int64
-	Joliet             bool
+	Size                        int64
+	Root, RootBytes             int64
+	Paths, Little, Big          int64
+	OptionalLittle, OptionalBig int64
+	Joliet                      bool
 }
 type Set struct {
 	Main      Descriptor
@@ -65,6 +66,8 @@ func parse(b []byte, alt bool) (Descriptor, bool) {
 	d.Paths = paths
 	d.Little = int64(le.Uint32(b[140:])) * Block
 	d.Big = int64(be.Uint32(b[148:])) * Block
+	d.OptionalLittle = int64(le.Uint32(b[144:])) * Block
+	d.OptionalBig = int64(be.Uint32(b[152:])) * Block
 	if !within(d.Little, paths, d.Size) || !within(d.Big, paths, d.Size) || overlaps(d.Little, paths, d.Big, paths) {
 		return d, false
 	}
