@@ -70,7 +70,7 @@
 
 | 体系与依据 | 应在何处接入 | 必测反例 |
 | --- | --- | --- |
-| [OverlayFS](https://docs.kernel.org/filesystems/overlayfs.html) | 目录树合并。上层优先、whiteout、opaque、目录重定向、metacopy。名字、属性和数据提供者分别追踪 | 隐藏文件仍存在于下层。元数据在上而正文在下。缺层或重定向循环时不得越权追踪 |
+| [OverlayFS](https://docs.kernel.org/filesystems/overlayfs.html) | [目录树合并](OVERLAY.md)。上层优先、whiteout、opaque、目录重定向、metacopy。名字、属性和数据提供者分别追踪 | 隐藏文件仍存在于下层。元数据在上而正文在下。缺层或重定向循环时不得越权追踪 |
 | [OCI 镜像层](https://github.com/opencontainers/image-spec/blob/main/layer.md) | 先按清单顺序解释归档的增删，再应用目录合并。格式专用的 whiteout 标记在适配器归一 | 同一层新增项不能被该层针对下层的删除标记错误隐藏。禁止解包路径逃逸 |
 | [GFS2](https://docs.kernel.org/filesystems/gfs2/index.html)、[OCFS2](https://docs.kernel.org/filesystems/ocfs2.html) | 共享块设备与多节点日志的一致视图。保留每份日志和观测时点 | 缺节点日志时提供不确定性，离线分析不执行集群恢复写入 |
 | [CephFS](https://docs.ceph.com/en/latest/cephfs/)、[HDFS](https://hadoop.apache.org/docs/current/hadoop-project-dist/hadoop-hdfs/HdfsDesign.html)、[Lustre](https://wiki.lustre.org/Introduction_to_Lustre) | 元数据快照与对象、块或条带提供者分离。按对象 ID、代次、布局和副本构造逻辑流 | 只有数据块时允许匿名内容，不能虚构目录。不同代次的块不得混装 |

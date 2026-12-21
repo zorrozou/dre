@@ -65,6 +65,8 @@
 
 - [BT01 多成员根树](docs/verification/BT-btrfs.md) 已在单盘 DUP、双盘 RAID1、子卷与故障样本上验证。[BT02 文件交付](docs/verification/BT-btrfs.md) 通过单盘双校验算法、目录限定与损坏分片实测。[BT03 内核快照](docs/verification/BT-btrfs.md) 已通过双盘 RAID1、RAID0、多级树、缺盘和版本隔离，`btrfs/2` 需要重新计划使用这个驱动的作业。已释放旧根未搜索。后续跟踪 [#31](https://github.com/zorrozou/dre/issues/31)。
 
+- [OV01a 目录合并](docs/OVERLAY.md) 已验证 Linux 与 OCI 两套标记、隐藏与缺层、元数据和正文分离。[第六个仓库外示例](examples/overlay/overlay_test.go) 通过。
+
 ## 下一批可独立推进
 
 1. CP02、XF07 继续补可浏览的目录导出和别名。尚未证明与旧工具及商业产品功能等价。
