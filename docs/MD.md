@@ -50,6 +50,7 @@ dre query --work work --job "$REVIEWED_PLAN_ID"
 - **RAID0** 按扇区与条带单元计算区间，容量不等时依据 [Linux 的条带区规则](https://github.com/torvalds/linux/blob/master/drivers/md/raid0.c) 处理两种多区布局。无法区分布局时停止。缺盘时用 `"md":{"member_bytes":[8388608,8388608,8388608]}` 给出按槽位排列的有效条带容量，完整成员须符合。只有缺失成员承载的字节标缺，其他成员不移位。
 - **RAID1** 逐段核对同代可用副本。一个来源有缺口时用另一个当前副本，保留参与来源。内容不一致的字节标为争议。没有可采信的先后关系时不做多数表决。
 - **RAID5、RAID6** 支持原生 MD 超级块中下文列出的布局。重建字节单列为 `rebuilt`。每个重建段保留计算方式、来源槽位、角色、物理位置和缺失原因。
+- **RAID10** 根据 [内核的副本计算](https://github.com/torvalds/linux/blob/master/drivers/md/raid10.c) 支持 near、far、offset，常规排列和固定分组。每个区间使用 RAID1 的同代副本核对规则。仅凭缺盘数量无法判断损失。条带单元须为 4 KiB 至 64 MiB 的二次幂。拒绝已废弃的分组编号 1、未知标志和 near 同时跨越交错行或分组边界的不明确组合。
 - `coverage` 对授权目标或所选分区逐字节计一次。`direct` 含 `fallback`，`missing` 含 `conflict`。独立于实际物理读取量和文件交付统计。异常证据最多内联 1024 段、8192 个来源引用，截断会设置 `truncated`，计数继续。每个候选的 `content` 独立记录实际交付依据。
 - [Go 接口](../pkg/layout/md.go) `layout.OpenMD` 返回受限视图及组装记录。调用者负责来源稳定和授权。多层冗余尚不能完整展开依赖树时拒绝嵌套，避免遗漏底层依据。
 
