@@ -334,6 +334,9 @@ func (x *run) process() error {
 	if _, err = driver.SelectMethods(filesystems, q.Methods); err != nil {
 		return err
 	}
+	if err = driver.BindPrior(filesystems, q); err != nil {
+		return err
+	}
 	if q.ListOnly {
 		return x.selectObjects(filesystems)
 	}

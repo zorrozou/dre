@@ -1,0 +1,97 @@
+#!/bin/bash
+# Create an image and return two cold copies plus the kernel's file map.
+# Only for the isolated amd64 remote lab. No input path, device or arguments.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+umask 077
+test "$#" = 0
+test "$(id -u)" = 0
+test "$(uname -m)" = x86_64
+test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
+lab=$(mktemp -d /tmp/dre-extents.XXXXXXXX)
+mp="$lab/m"
+img="$lab/image"
+dev=
+mkdir "$mp"
+owned(){
+    [[ "$dev" =~ ^/dev/loop[0-9]+$ ]] && test -b "$dev" &&
+        test "$(losetup -n -O BACK-FILE "$dev")" = "$img"
+}
+ours(){
+    owned && awk -v path="$mp" -v dev="$dev" '
+        $5==path {
+            for (i=7; i<=NF; i++) if ($i=="-" && $(i+1)=="ext4" && $(i+2)==dev) n++
+        }
+        END {exit n!=1}' /proc/self/mountinfo
+}
+release(){
+    if mountpoint -q "$mp"; then ours && umount -i -c "$mp" || return 1; fi
+    if [ -n "$dev" ]; then owned && losetup -d "$dev" || return 1; dev=; fi
+}
+cleanup(){
+    release || return 1
+    rm -f -- "$img"
+    rmdir "$mp" "$lab"
+}
+trap cleanup EXIT
+trap 'exit 2' INT TERM
+test ! -e "$img"
+truncate -s 64M "$img"
+test -f "$img" && test ! -L "$img"
+mkfs.ext4 -q -F -b 4096 -E lazy_itable_init=0 "$img" >&2
+attach(){
+    dev=$(losetup --find --show --nooverlap "$img")
+    owned
+    mount -i -c -t ext4 -o nosuid,nodev,noexec,noatime,nodiscard "$dev" "$mp"
+    ours
+}
+attach
+python3 -I - "$mp" <<'PY'
+from pathlib import Path
+import fcntl, hashlib, json, os, struct, sys, zlib
+
+path = Path(sys.argv[1])/"lost"
+n, count = 4096, 1536
+name = b"BlockTreeTermsDict"
+data = bytearray((2*count-1)*n-101)
+for i in range(count):
+    start = 2*i*n
+    size = min(n,len(data)-start)
+    data[start:start+size] = hashlib.shake_256(struct.pack(">I",i)).digest(size)
+data[:27] = struct.pack(">IB18si",0x3fd76c17,len(name),name,9)
+data[-16:-8] = struct.pack(">II",0xc02893e8,0)
+data[-8:] = struct.pack(">Q",zlib.crc32(data[:-8]))
+with path.open("xb") as target:
+    for start in range(0,len(data),2*n):
+        target.seek(start)
+        target.write(data[start:start+n])
+    target.flush()
+    os.fsync(target.fileno())
+assert path.read_bytes()==data
+buf=bytearray(32+2048*56)
+struct.pack_into("=QQIIII",buf,0,0,len(data),1,0,2048,0)
+with path.open("rb") as target:
+    fcntl.ioctl(target.fileno(),0xc020660b,buf,True)
+assert struct.unpack_from("=I",buf,20)==(count,)
+locations=[]
+for i in range(count):
+    at=32+i*56
+    logical,physical,length=struct.unpack_from("=QQQ",buf,at)
+    flags=struct.unpack_from("=I",buf,at+40)[0]
+    assert flags==int(i==count-1) and logical==2*i*n and length==n
+    assert physical%n==0 and physical+n<=64<<20
+    locations.append(physical)
+assert len(set(locations))==count
+print(json.dumps(dict(locations=locations,sha256=hashlib.sha256(data).hexdigest(),length=len(data))),flush=True)
+PY
+ours
+sync -f "$mp"
+release
+cat "$img"
+attach
+test -f "$mp/lost" && test ! -L "$mp/lost"
+ours
+rm -- "$mp/lost"
+sync -f "$mp"
+release
+cat "$img"

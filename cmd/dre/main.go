@@ -160,6 +160,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			q.Partition = n
 			return nil
 		})
+		fs.Int64Var(&q.PriorBlockSize, "prior-block-size", 0, "historical block size in bytes, requires a prior-layout method")
 		fs.Int64Var(&q.SectorSize, "sector-size", 0, "logical sector bytes for partitioning (512 or 4096, default GPT auto / MBR 512)")
 		fs.BoolVar(&q.SaveIndex, "save-index", false, "bind a reusable filesystem index to this job and the full authorized image fingerprint")
 		fs.Func("from-index", "reuse a verified metadata index in the same work root, checking sources before recovery", func(s string) error {

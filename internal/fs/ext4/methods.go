@@ -14,8 +14,13 @@ const (
 
 var _ f.MethodSelector = Driver{}
 
-func (Driver) Methods() []string { return []string{"aggressive", "journal", "normal", "orphan"} }
+func (Driver) Methods() []string {
+	return []string{"aggressive", "journal", "normal", "orphan", "raw-tree"}
+}
 func (Driver) SelectMethods(names []string) (f.Driver, error) {
+	if len(names) == 1 && names[0] == "raw-tree" {
+		return rawDriver{}, nil
+	}
 	var methods methodSet
 	for _, n := range names {
 		var m methodSet

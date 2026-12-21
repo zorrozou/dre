@@ -48,7 +48,7 @@ func Confirmed(link f.Link) bool {
 // Allowed evaluates links only in the selected object version. An unknown
 // ancestor or a hidden lower-layer name has no directory delivery authority.
 func Allowed(q c.Request, obj c.Object) bool {
-	if q.ListOnly {
+	if q.ListOnly || obj.RequireDigest && len(q.MatchSHA256) == 0 {
 		return false
 	}
 	if obj.Fragment != nil && (!q.AllowPartial || q.Directory != "") {
@@ -217,7 +217,11 @@ func File(ctx context.Context, vol f.Volume, q c.Request, driver string, probe c
 		}
 	}
 	if !Allowed(q, obj) {
-		x.Evidence = append(x.Evidence, c.Finding{Check: "delivery", Result: "withheld", Reason: "no qualifying directory proof or live object outside request"})
+		reason := "no qualifying directory proof or live object outside request"
+		if obj.RequireDigest && len(q.MatchSHA256) == 0 {
+			reason = "independent whole-file SHA-256 required for this mapping"
+		}
+		x.Evidence = append(x.Evidence, c.Finding{Check: "delivery", Result: "withheld", Reason: reason})
 	}
 	compare.finish(q, &x)
 	return x, nil

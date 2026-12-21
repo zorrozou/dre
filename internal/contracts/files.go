@@ -63,6 +63,9 @@ type Run struct {
 }
 
 type Object struct {
+	// RequireDigest can restrict, but never expand, normal delivery rights.
+	// This object requires a matching independent whole-file digest.
+	RequireDigest bool `json:"require_digest,omitempty"`
 	// Fragment gives the observed window in original file offsets. Size
 	// is then the window length, not the original file length.
 	Fragment      *Span     `json:"fragment,omitempty"`
