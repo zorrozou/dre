@@ -1,0 +1,114 @@
+# 文件系统开发方法与样本索引
+
+选格式先查[兼容性矩阵](FILESYSTEMS.md)，其中有盘面资料、必须验证的反例和支持边界。本文用同一组输入回答“可以复用哪些方法、剩下的代码写在哪里”。实际可选驱动以 `dre capabilities --details` 为准。
+
+| 当前判断 | 输入数 | 落地动作 |
+| --- | ---: | --- |
+| 样本 | 10 | 确认已有驱动的具体版本、限制和对应试验。合并目录和 OCI 两项共用 `overlay` |
+| 驱动可接 | 12 | 可以着手写专有模块、注册和样本，实际接入中仍可能暴露缺口 |
+| 补共用层 | 12 | 先为缺少的通用方法准备跨格式反例，避免将某一种磁盘格式写进公共层 |
+| 需输入 | 21 | 先明确可得的元数据、数据、时点或格式证据，再决定能恢复什么 |
+
+55 项里有 9 个注册的文件系统或目录层驱动覆盖了部分样本。两个文件雕刻驱动另外计数。主机平台、存储组合、快照和删除恢复能力仍须分别验收。表中的方法是可复用入口，有些驱动尚未改用这些方法。
+
+## 先确定接入位置
+
+- 只有一张完整卷的磁盘格式，按[驱动指南](DRIVER_GUIDE.md)实现 `Spec`、`Probe`、`Open` 和 `Scanner.Next`，再注册及验证。公共基线包括 `Volume`、`View.Read`、`Exact`、`Block`、`Slice`、`Object`、`Run` 和 `MapObject`。下表不在每行重复这些方法。
+- 需要先组卷时，通用分区、MD 和 LVM 放在[存储图](STORAGE.md)。Btrfs 的块组或 XFS 的实时区需要先解读文件系统元数据，留在对应驱动。
+- 名字和正文来源分离时，在[目录层](OVERLAY.md)完成合并。跨服务、多节点或分布式输入先准备被授权且可复核的快照和清单。盘内或归档内的路径不得自动触发对外访问。
+- 列清单、目录与版本选择、交付授权、读写预算、断点和索引复验由引擎负责。新模块不直接打开来源、连接远程服务或写恢复文件。
+
+## 公共入口
+
+| 表中简称 | 公开符号 | 复用边界 | 示例或实测 |
+| --- | --- | --- | --- |
+| `MemberDigest` | [`dre.MemberDigest`](../pkg/dre/dre.go) | 在探测前核对已获准的逻辑输入。只对有独立采集摘要的成员启用 | [仓库外示例](../examples/pairfs/pairfs_test.go) |
+| `MultiDevice` | [`fsdriver.MultiDevice`](../pkg/fsdriver/driver.go) | 同一驱动消费角色、版本和缺失状态各异的成员 | [仓库外示例](../examples/pairfs/pairfs_test.go) |
+| `OpenGraph` | [`layout.OpenGraph`](../pkg/layout/graph.go) | 已授权来源先重组为只读卷。挂载路径或磁盘声明不得增添来源 | [仓库外示例](../examples/trace/trace_test.go) |
+| `MapSections` | [`fsdriver.Volume.MapSections`](../pkg/fsdriver/sections.go) | 切片、分段、条带和非零地址原点。驱动确定几何 | [仓库外示例](../examples/sections/sections_test.go) |
+| `ReadReplicas` | [`fsdriver.Volume.ReadReplicas`](../pkg/fsdriver/replicas.go) | 逐份核对同一单元的副本，分歧没有通过多数表决解决 | [仓库外示例](../examples/replicas/replicas_test.go) |
+| `WalkGuard` | [`fsdriver.WalkGuard`](../pkg/fsdriver/driver.go) | 循环检测和节点预算。指针宽度及终止标记留给格式 | [远端用例](../test/historical.py) |
+| `Tree` | [`btree.Tree`](../pkg/btree/tree.go) | 按下界分隔的复合键树，可按键查找。上界或前缀压缩键需适配 | [仓库外示例](../examples/trees/trees_test.go) |
+| `Table` | [`cluster.Table`](../pkg/cluster/table.go) | 1 至 64 位定宽值的局部读取及缺字节隔离 | [仓库外示例](../examples/chain/chain_test.go) |
+| `Bitmap` | [`cluster.Bitmap`](../pkg/cluster/bitmap.go) | 完整位图按字节序和位序合并连续区间，位含义留给驱动 | [仓库外示例](../examples/bitmap/bitmap_test.go) |
+| `PairTable` | [`cluster.PairTable`](../pkg/cluster/pair.go) | 借选择位在成对页中选定历史时点的一页 | [远端用例](../test/f2fs.py) |
+| `Grid` | [`cluster.Grid`](../pkg/cluster/chain.go) | 受界簇链、续段、有效长度与已初始化范围 | [仓库外示例](../examples/chain/chain_test.go) |
+| `Select` | [`history.Select`](../pkg/history/checkpoint.go) | 依据校验和代次选根。调用方提供可比的序号及一致性检查 | [仓库外示例](../examples/checkpoints/checkpoints_test.go) |
+| `history.Index` | [`history.Index`](../pkg/history/index.go) | 固定时点按键取值，区分撤销、缺失和冲突 | [仓库外示例](../examples/history/history_test.go) |
+| `NewRing` | [`history.NewRing`](../pkg/history/ring.go) | 连续日志窗口、物理位置和回卷。跨节点顺序须另证 | [远端用例](../test/journalring.py) |
+| `Buffer` | [`history.Buffer`](../pkg/history/buffer.go) | 一笔提交内的部分元数据页，未记录区域保持未知 | [仓库外示例](../examples/buffer/buffer_test.go) |
+| `usage.Index` | [`usage.Index`](../pkg/usage/index.go) | 当前分配、共同拥有、后来认领或写入按成员和时间线隔离 | [仓库外示例](../examples/allocation/allocation_test.go) |
+| `Unit` | [`fsdriver.Unit`](../pkg/fsdriver/driver.go) | 变换输入、逻辑切片、缺口传播和解码上限。只支持已实现的算法 | [仓库外示例](../examples/units/units_test.go) |
+| `PageReader` | [`fsdriver.PageReader`](../pkg/fsdriver/metadata.go) | 核实压缩后的元数据页，再按范围访问和缓存 | [仓库外示例](../examples/metadata/metadata_test.go) |
+| `Path` | [`names.Path`](../pkg/names/path.go) | 保留原始分量和显示名。准确卷内等价规则需由驱动提供 | [仓库外示例](../examples/names/names_test.go) |
+| `Key` | [`fsdriver.Key`](../pkg/fsdriver/driver.go) | 卷、树、快照、对象、代次和流共同标识一个文件版本 | [远端用例](../test/selectfiles.py) |
+| `Bind` | [`namespace.Bind`](../pkg/namespace/bind.go) | 将合并目录中的可见引用绑定到已有内容对象，避免扩大授权 | [仓库外示例](../examples/overlay/overlay_test.go) |
+| `FragmentObject` | [`fsdriver.FragmentObject`](../pkg/fsdriver/fragment.go) | 原长不明时保存可交付片段和原始偏移，不猜完整文件 | [仓库外示例](../examples/fragments/fragments_test.go) |
+
+## 逐项对应
+
+“专有工作或前置资料”描述格式自己的责任，可能只完成一部分。“样本驱动”链接到测试，横线表示尚无对应的端到端验收。`需输入` 项仅在取得合适输入后才能讨论表中方法的使用。
+
+| 输入 | 优先复用 | 专有工作或前置资料 | 样本驱动 |
+| --- | --- | --- | --- |
+| ext2、ext3、ext4 | `WalkGuard` `usage.Index` `NewRing` `history.Index` `FragmentObject` `MultiDevice` | 块组、extent 与间接页、JBD2 等 | [`ext4`](../test/ext4.py) |
+| XFS | `MultiDevice` `MemberDigest` `Bitmap` `Buffer` `usage.Index` `FragmentObject` | 分配组、外置日志和传统实时区，按成员分开归属 | [`xfs`](../test/xfs.py) |
+| NTFS | `Key` `Path` `Table` `usage.Index` `Unit` | MFT、属性、流、更新序列和压缩单元 | [`ntfs`](../test/ntfs.py) |
+| FAT12 / FAT16 / FAT32、VFAT | `Grid` `Table` `Path` `usage.Index` | FAT12 跨字节、长短名字、链终止和副本裁决 | [`fat`](../test/fat.py) |
+| exFAT | `Grid` `Table` `Path` `usage.Index` | 校验目录项组、连续分配和有效长度 | [`exfat`](../test/fat.py) |
+| ReFS | `OpenGraph` `ReadReplicas` `Key` | 版本化页规格及可靠样本 | — |
+| HFS+ / HFSX | `Path` `Tree` `Key` | 卷内比较规则、溢出树、数据叉和资源叉 | — |
+| UFS1 / UFS2、FFS | `WalkGuard` `Bitmap` `Key` | 按版本和字节序读取块组及多级间接地址 | — |
+| JFS | `Tree` `WalkGuard` `MapSections` | 判别键方向后解析目录和范围树 | — |
+| ReiserFS | `Tree` `WalkGuard` `Key` | 树项、外部块与尾部重叠处理 | — |
+| MINIX | `Table` `WalkGuard` | 区域号、间接地址和格式代别 | — |
+| Btrfs 磁盘格式 | `MultiDevice` `Select` `Tree` `Key` `ReadReplicas` `Unit` | 超级块与系统块组自举、子卷及 CRC 校验 | [`btrfs`](../test/btrfsset.py) |
+| OpenZFS | `MultiDevice` `Select` `Key` `ReadReplicas` `PageReader` | 可嵌套块指针副本、vdev、RAID-Z 与对象集 | — |
+| APFS | `MultiDevice` `Select` `history.Index` `Key` `Path` | 容器事务、对象映射、快照及卷内命名比较 | — |
+| NILFS2 | `Select` `history.Index` `NewRing` | 固定段的虚实地址、提交和回放分支 | — |
+| VMFS | `MultiDevice` `MapSections` `OpenGraph` | 数据存储的受证实版本及来宾镜像清单 | — |
+| VxFS | `Key` `MapSections` | 匹配盘面代别的格式资料与样本 | — |
+| F2FS | `Select` `PairTable` `Table` `WalkGuard` | 检查点内的地址表、段有效位和摘要 | [`f2fs`](../test/f2fs.py) |
+| UBIFS / UBI | `history.Index` `MapSections` `PageReader` | 擦除块版本选择、坏块标签和节点压缩 | — |
+| JFFS2 | `history.Index` `Unit` `FragmentObject` | 按版本覆盖区间、截断与重新扩展 | — |
+| YAFFS2 | `history.Index` `Key` `FragmentObject` | 页数据与带外标签、块状态及对象版本 | — |
+| EROFS | `MultiDevice` `Unit` `PageReader` | 外部 blob 与物理簇、格式需要的解码器 | — |
+| SquashFS | `Unit` `PageReader` `WalkGuard` | 压缩元数据、内嵌目录与共享尾片 | [`squashfs`](../test/squashfs.py) |
+| CramFS | `Unit` `PageReader` | 逐页终点、空洞、原始页和压缩页 | — |
+| ISO 9660 | `MapSections` `Key` `Path` | 多段文件、会话、目录扩展与别名 | — |
+| UDF | `MapSections` `history.Index` `Key` | 分区描述符、虚拟表和备用块 | — |
+| ROMFS | `WalkGuard` `Path` `Key` | 对齐、条目和硬链接解析 | — |
+| QNX6 | `Select` `Table` `WalkGuard` `Path` | 两个根各自的地址树和长名字表 | — |
+| ZoneFS | `MapSections` `Key` | 区域类型、可用容量与固定写指针 | — |
+| OverlayFS | `MultiDevice` `Bind` `Path` `Key` | 合并层、删除遮蔽、元数据与下层正文的绑定 | [`overlay`](../test/overlay.py) |
+| OCI 镜像层 | `Bind` `Path` `Key` | 归档目录边界、变更顺序与删除标记 | [`overlay`](../test/oci.py) |
+| eCryptfs | `Key` `Path` | 已授权可读的内容和可信的名字关联 | — |
+| GFS2 | `MultiDevice` `NewRing` `history.Index` | 多份日志与跨节点可证明时点 | — |
+| OCFS2 | `MultiDevice` `NewRing` `history.Index` | 槽位、节点和按卷时点关联的日志 | — |
+| Windows CSV | `OpenGraph` `MemberDigest` | 已冻结集群卷及后端格式 | — |
+| CephFS | `Key` `MapSections` `ReadReplicas` | 命名空间时点、池、条带和不可变对象集合 | — |
+| HDFS | `Key` `history.Index` `ReadReplicas` `FragmentObject` | 命名空间检查点、事务、块清单和代次 | — |
+| Lustre | `Key` `MapSections` `MultiDevice` | 元数据目标、对象目标及匹配的条带清单 | — |
+| GlusterFS | `Key` `Path` `ReadReplicas` | 卷布局、节点副本和可核对的冲突信息 | — |
+| BeeGFS | `Key` `MapSections` `MultiDevice` | 文件级条带配置和目标块清单 | — |
+| Ceph RBD | `OpenGraph` `MapSections` `Key` | 可读快照、父链和覆盖区间 | — |
+| S3 对象版本 | `Key` `history.Index` `Path` | 版本化对象集合、删除标记和原始键 | — |
+| NFS | `Key` `Path` `MemberDigest` | 共享范围内已有快照或后端卷 | — |
+| SMB | `Key` `Path` `MemberDigest` | 历史视图、命名流和后端卷 | — |
+| 9P | `Key` `Path` | 导出的共享对象与后端关联 | — |
+| FUSE | `OpenGraph` `Key` | 具体用户态后端、只读映像或版本导出 | — |
+| tmpfs | `Key` `Path` | 已有快照中的内容，需划清采集边界 | — |
+| procfs | `Key` | 仅保留已采集且有时点的记录 | — |
+| Classic HFS | `Key` `Path` `Tree` | 旧字符编码、目录、溢出范围与资源叉 | — |
+| bcachefs | `Tree` `history.Index` `ReadReplicas` | 快照祖先的键遮蔽和代次查找 | — |
+| HAMMER2 | `Key` `WalkGuard` `ReadReplicas` | 专有块引用、伪文件系统根与克隆关系 | — |
+| BeFS | `MapSections` `WalkGuard` `Path` | 流与分配组、双重间接块和目录键 | — |
+| OMFS | `WalkGuard` `MapSections` | 表尾、续表偏移、目录链和一致性验证 | — |
+| virtio-fs | `Key` `Path` | 有明确版本的主机端导出或后端卷 | — |
+| DAX | `MemberDigest` `OpenGraph` | 具有持久性证据的一致镜像，再选择盘面驱动 | — |
+
+## 如何维护
+
+1. 在[兼容性矩阵](FILESYSTEMS.md)增加格式资料与反例，在本表增加同名输入、方法和工作范围。需要复用的新方法先给出公开 API 和样本。
+2. 新增注册驱动或声明时运行其专有恢复用例。使用独立原件或系统工具交叉核对，列出缺口和未验范围。列入样本时提供实际进入回归的脚本。仅凭卷头识别不足以升级。
+3. 在指定远端运行 `go test ./internal/driver`、`DRE_REMOTE_LAB=1 scripts/verify.sh` 和 `DRE_REMOTE_LAB=1 DRE_PRIVATE_MOUNT=1 scripts/verify-filesystems.sh`。检查覆盖公开符号、接口引用、样本脚本、注册表和输入清单的一致性。文档检查不替代实际恢复试验。

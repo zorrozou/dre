@@ -70,7 +70,7 @@
 
 “样本”表示部分场景有端到端验证。“驱动可接”表示所列的基础读取可以用现有接口表达，仍要编写专有驱动。“补共用层”列出应优先补的可复用方法。“需输入”表示还缺专门来源或证据。后面三类都不能视为现有产品支持清单。
 
-各行的反例是后续驱动进入验收前需要覆盖的最小问题。相同底层方法复用时，磁盘格式的校验条件仍由对应模块给出。
+[方法与样本索引](FS_METHODS.md) 把下面 55 项输入分别对应到现有公共接口、专有工作和已接入的测试。包含共享与叠加层、对象输入和访问方式，条目数不能当作磁盘驱动数。各行的反例是后续驱动进入验收前需要覆盖的最小问题。相同底层方法复用时，磁盘格式的校验条件仍由对应模块给出。
 
 ### 本地磁盘与移动存储
 
@@ -84,7 +84,9 @@
 | [ReFS](https://learn.microsoft.com/en-us/windows-server/storage/refs/refs-overview) | 副本、完整性流、共享区间、存储空间层分离。具体磁盘版本需要额外证据 | 不由产品功能说明推断页布局。未知版本只报告线索 | 需输入 · 版本化磁盘样本和可验证的页规格。已有区间、共享和修复证据可承接结果 |
 | [HFS+ / HFSX](https://developer.apple.com/library/archive/technotes/tn/tn1150.html) | 目录与溢出树、资源叉、属性、硬链接、名字比较策略 | 数据叉相同而资源叉不同，规范化后同名的对象均保留 | 补共用层 · 资源叉可复用 Stream。大端 UTF-16 组件可用 [names](NAMES.md)，仍需卷特有的规范化和比较规则，目录树与溢出树分别解析 |
 | [UFS1 / UFS2、FFS](https://raw.githubusercontent.com/freebsd/freebsd-src/main/sys/ufs/ufs/dinode.h) | 块、片段、直接与多级间接、不同指针宽度与代次 | 尾片段不能扩大到整块，相同位置不同代次分别记账 | 驱动可接 · 复用受检块号、切片、代次和树遍历保护。设备字节序和间接块单独实现 |
-| [JFS](https://raw.githubusercontent.com/torvalds/linux/master/fs/jfs/jfs_inode.h)、[ReiserFS](https://raw.githubusercontent.com/torvalds/linux/v6.6/fs/reiserfs/reiserfs.h)、[MINIX](https://raw.githubusercontent.com/torvalds/linux/master/fs/minix/inode.c) | 分别需要 inode 内树与范围、树项和小尾部、分区号及间接块。共享精确切片和有界遍历 | 树节点自引用、内嵌尾部与块范围重复、坏索引越界 | 驱动可接 · 按格式自有树或间接块读出碎片，分别验证树的分隔键方向和文件内嵌范围 |
+| [JFS](https://raw.githubusercontent.com/torvalds/linux/master/fs/jfs/jfs_xtree.h) | 从 inode 内根进入 extent 树，校验逻辑起点和物理范围 | 分隔项乱序、子页回指父页、重叠区间 | 驱动可接 · 复用受限树遍历和精确读取。目录树与数据树各用独立键规则 |
+| [ReiserFS](https://raw.githubusercontent.com/torvalds/linux/v6.6/fs/reiserfs/reiserfs.h) | 区分目录项、树内数据和外置块，按对象和文件内偏移合并尾部 | 尾部重复、树内数据和外置块重叠、目录项版本错误 | 驱动可接 · 单独实现节点和项目头校验。映射可引用树页内的原始字节 |
+| [MINIX](https://raw.githubusercontent.com/torvalds/linux/master/include/uapi/linux/minix_fs.h) | 按格式代别选择 inode、区域号宽度和间接寻址 | 区域号溢出、空洞、短读与自引用 | 驱动可接 · 位表、指针边界、空洞与循环保护可复用。不同代际单独建样本 |
 
 ### 写时复制、多设备与历史版本
 
@@ -94,7 +96,8 @@
 | [OpenZFS](https://openzfs.github.io/openzfs-docs/Basic%20Concepts/index.html) | pool、[vdev 树](https://openzfs.github.io/openzfs-docs/man/master/7/zpoolconcepts.7.html)、一致事务根、数据集、对象、块指针、压缩及校验链 | 摘要相同的克隆保留各自身份。坏副本与可用副本分别记证据，不能假设是 Linux MD | 补共用层 · 可复用成员、版本、区间和证据。已有[元数据页](UNITS.md)和[选根](CHECKPOINTS.md)。仍需块指针、可嵌套副本和 RAID-Z |
 | [APFS](https://developer.apple.com/support/downloads/Apple-File-System-Reference.pdf) | 容器共享空间、检查点、物理和虚拟对象、对象映射与事务号、卷及快照 | 同对象号在两个事务指向不同位置。损坏最新检查点时旧视图须注明时间点 | 补共用层 · 快照键可表达版本。已有[固定时点查表](CHECKPOINTS.md)，仍需专有对象映射、完整检查点及名称规则。加密卷只接授权可读来源 |
 | [NILFS2](https://docs.kernel.org/filesystems/nilfs2.html) | 以检查点和段为入口解析历史映射 | 被回收的旧段不能与最新映射混合 | 补共用层 · 可[固定历史时点](CHECKPOINTS.md)。驱动需实现段摘要、虚实地址转换和专有回放视图 |
-| [VMFS](https://developer.broadcom.com/xapis/vmware-storage-policy-api/latest/vim.host.VmfsDatastoreOption.MultipleExtentInfo.html)、[VxFS](https://www.veritas.com/content/support/en_US/doc/79662239-159001995-0/v6486505-159001995) | 多 extent 数据存储、文件范围与版本识别。先取得可核实的磁盘格式资料和相应样本 | 虚拟磁盘文件和其内部来宾卷属于不同视图。禁止依次拼接未知成员 | 需输入 · 先补相应版本的格式与样本。VMFS 的虚拟盘作为嵌套输入，VxFS 独立解析 |
+| [VMFS](https://developer.broadcom.com/xapis/vmware-storage-policy-api/latest/vim.host.VmfsDatastoreOption.MultipleExtentInfo.html) | 先核实数据存储的成员与 extent，再把其中的虚拟盘交给镜像层 | 虚拟磁盘文件与内部来宾卷混用、成员误序 | 需输入 · 先补版本对应的磁盘规格、卷清单与样本。禁止按输入顺序盲拼 |
+| [VxFS](https://www.veritas.com/content/support/en_US/doc/79662239-159001995-0/v6486505-159001995) | 按版本分离存储卷、文件系统和文件范围 | 版本不明、输入不完整时禁止宣称已解析 | 需输入 · 需要可验证的磁盘布局资料和配套样本，不能以存储产品的功能说明作为解析依据 |
 
 ### 闪存、只读镜像与光盘
 
@@ -102,11 +105,15 @@
 | --- | --- | --- | --- |
 | [F2FS](https://docs.kernel.org/filesystems/f2fs.html) | 检查点、节点地址表、段有效性、日志演进和内联 | 回收后同一节点移位，不跨检查点套用当前表 | 样本 · [F2FS 实测](verification/FS-f2fs.md)包含[选择检查点](CHECKPOINTS.md)、版本位图、节点和段日志、常规文件、内联及空洞。多设备、加密和删除历史未实现 |
 | [UBIFS / UBI](https://docs.kernel.org/filesystems/ubifs.html) | 物理擦除块到逻辑擦除块的独立来源层，再读索引、日志和压缩节点 | 多份逻辑擦除块版本冲突、坏块和缺卷 | 补共用层 · 需擦除块版本裁决与损伤标签。压缩节点须可作为下一级元数据视图 |
-| [JFFS2](https://www.sourceware.org/jffs2/jffs2-html/)、[YAFFS2](https://yaffs.net/sites/yaffs.net/files/HowYaffsWorks.pdf) | 变长日志节点或 NAND 页、标签区、对象版本和覆盖关系 | 缺少页标签或校正状态时限制确定性，旧块不重复认领 | 补共用层 · 需按版本、范围和截断点合并。YAFFS 另需标签与主区的证据关联 |
+| [JFFS2](https://www.sourceware.org/jffs2/jffs2-html/) | 变长节点、版本和逻辑范围，截断时保留被更新前后的边界 | 截短后重新扩展，旧尾部不能自动复活 | 补共用层 · 同一对象多版本区间覆盖和截断语义，节点校验与压缩由驱动解释 |
+| [YAFFS2](https://yaffs.net/sites/yaffs.net/files/HowYaffsWorks.pdf) | 对象、页标签和主数据区域分别取证，再按序号关联 | 缺少标签、校正情况不明、旧块与新块有同号页 | 补共用层 · 缺少页与带外区的关联、坏块状态和版本裁决 |
 | [EROFS](https://docs.kernel.org/filesystems/erofs.html) | 压缩物理簇、尾部合并、块内起点和外部数据源 | 同一簇内的不同逻辑范围，缺外部 blob 时禁止补零 | 补共用层 · 已有成员和正文切片。需补具体压缩格式与布局 |
 | [SquashFS](https://docs.kernel.org/filesystems/squashfs.html) | 目录页、块长表、共享尾片、独立压缩与明文块 | 两个文件共享一个压缩单元，缺失只影响依赖该单元的文件范围 | 样本 · [元数据页](UNITS.md)和 [4.0](verification/SQ-squashfs.md) 的 gzip、明文、空洞、硬链接与跨页索引已联调。其他编码与已删除对象未支持 |
 | [CramFS](https://www.kernel.org/doc/html/latest/filesystems/cramfs.html) | 每页末端指针、明文或压缩数据、零长度空洞及字节序 | 验证尾指针倒退、未对齐直接块和末页短读 | 驱动可接 · 基础切片、按页解码和字节读取已可用，需专门验证变体和真实样本 |
-| [ISO 9660](https://ecma-international.org/publications-and-standards/standards/ecma-119/)、[UDF](https://ecma-international.org/publications-and-standards/standards/ecma-167/) | 描述符、逻辑扇区、名称扩展与分区映射、跨 extent 内容 | 光盘会话和视图分开，错误描述符、异名与不连续范围保留依据 | 驱动可接 · 会话用版本标识，文件用多段映射。UDF 的虚拟分区和备用表由专有视图解析 |
+| [ISO 9660](https://ecma-international.org/publications-and-standards/standards/ecma-119/) 和 [Linux 名称扩展](https://docs.kernel.org/filesystems/isofs.html) | 卷描述符、扇区、会话、目录与多段文件，保留 Joliet、Rock Ridge 等来源 | 同一正文多套名字，错误续段或会话互相污染 | 驱动可接 · 会话可用版本标识，目录扩展与多段链由驱动解析 |
+| [UDF](https://ecma-international.org/publications-and-standards/standards/ecma-167/) 和 [Linux UDF](https://docs.kernel.org/filesystems/udf.html) | 先固定会话与逻辑分区，再解析文件项、虚拟映射和备用表 | 备用表或虚拟地址表缺失不可回退到同号物理块 | 驱动可接 · 通用分段和历史映射可承接结果，具体分区与描述符校验留给驱动 |
+| [ROMFS](https://docs.kernel.org/filesystems/romfs.html) | 头部、对齐、目录链、硬链接和正文分别校验 | 条目回环、名字跨界、硬链接指向错误类型 | 驱动可接 · 位移、精确切片、目录别名与循环保护可复用 |
+| [QNX6](https://docs.kernel.org/filesystems/qnx6.html) | 两份超级块按序号选定时点，分别读取 inode、位图和长文件名树 | 同号文件对应不同历史视图，旧名字与当前数据混用 | 驱动可接 · 固定检查点和分层指针，格式专用的未使用指针条件由驱动实现 |
 | [ZoneFS](https://docs.kernel.org/filesystems/zonefs.html) | 来源必须保留分区几何和可读边界，识别对设备状态的依赖 | 仅有线性转储时无法凭空确定写指针 | 需输入 · 需来源声明 zone 类型、长度、容量和写指针。仅凭普通镜像不宣布完整恢复 |
 
 ### 叠加、共享与非传统输入
@@ -115,10 +122,23 @@
 | --- | --- | --- | --- |
 | [OverlayFS](https://docs.kernel.org/filesystems/overlayfs.html) | [目录树合并](OVERLAY.md)。上层优先、whiteout、opaque、目录重定向、metacopy。名字、属性和数据提供者分别追踪 | 隐藏文件仍存在于下层。元数据在上而正文在下。缺层或重定向循环时不得越权追踪 | 样本 · [原生 ext4 层](OVERLAY.md)。其他下层驱动需提供带属性的目录，尚未按重定向追踪 |
 | [OCI 镜像层](https://github.com/opencontainers/image-spec/blob/main/layer.md) | 先按清单顺序解释归档的增删，再应用目录合并。格式专用的 whiteout 标记在适配器归一 | 同一层新增项不能被该层针对下层的删除标记错误隐藏。禁止解包路径逃逸 | 样本 · [未压缩归档](OVERLAY.md)。压缩层另需有预算的可寻址归档视图 |
-| [GFS2](https://docs.kernel.org/filesystems/gfs2/index.html)、[OCFS2](https://docs.kernel.org/filesystems/ocfs2.html) | 共享块设备与多节点日志的一致视图。保留每份日志和观测时点 | 缺节点日志时提供不确定性，离线分析不执行集群恢复写入 | 补共用层 · 需按节点和时点固定日志集合，缺少节点证据时降级 |
-| [CephFS](https://docs.ceph.com/en/latest/cephfs/)、[HDFS](https://hadoop.apache.org/docs/current/hadoop-project-dist/hadoop-hdfs/HdfsDesign.html)、[Lustre](https://wiki.lustre.org/Introduction_to_Lustre) | 元数据快照与对象、块或条带提供者分离。按对象 ID、代次、布局和副本构造逻辑流 | 只有数据块时允许匿名内容，不能虚构目录。不同代次的块不得混装 | 需输入 · 需可重放的对象目录、版本和只读数据提供器。单盘目录接口不覆盖远端块服务 |
-| [NFS](https://www.rfc-editor.org/rfc/rfc8881.html)、[SMB](https://learn.microsoft.com/en-us/windows-server/storage/file-server/file-server-smb-overview)、[9P](https://docs.kernel.org/filesystems/9p.html) | 当前共享、快照或服务端备份作为受限来源。删除恢复还需相应历史接口或后端镜像 | 客户端读取受限，不可报告已扫描服务端空闲块 | 需输入 · 需要客户端授权范围内的快照、服务端备份或离线后端。当前没有在线协议连接器 |
-| [FUSE](https://docs.kernel.org/filesystems/fuse/fuse.html)、[tmpfs](https://docs.kernel.org/filesystems/tmpfs.html)、[procfs](https://docs.kernel.org/filesystems/proc.html) | 先确定具体后端或独立留存证据。框架协议、内存状态和动态视图区分处理 | 缺少持久来源时返回不可用，不按固定磁盘格式扫描 | 需输入 · 必须先知道后端格式或已留存的内存快照。动态内核视图没有通用删除记录 |
+| [eCryptfs](https://docs.kernel.org/filesystems/ecryptfs.html) | 区分堆叠层的名字和原始存储。只接入已有授权且可读的上层副本 | 只有不可读的下层内容，不能交付为明文 | 需输入 · 需要已授权的可读视图及名称依据，不在引擎中尝试解锁 |
+| [GFS2](https://docs.kernel.org/filesystems/gfs2/index.html) | 共享设备上的资源组、锁与各节点日志分别固定时点 | 节点日志缺失、未完成写入，不能把一个节点的顺序当成整个集群顺序 | 补共用层 · 缺跨节点一致切面。只读解析保留不确定性 |
+| [OCFS2](https://docs.kernel.org/filesystems/ocfs2.html) | 共享卷、节点槽位、目录与各日志来源分开取证 | 缺一个节点日志，不能把未核实的卷当成已回放 | 补共用层 · 多日志时点和槽位关联需样本，离线不写回集群 |
+| [Windows CSV](https://learn.microsoft.com/en-us/windows-server/failover-clustering/failover-cluster-csvs) | 固定集群共享卷副本，再交由相应 NTFS 或 ReFS 驱动 | 共享路径和后端卷混为一谈，采集期间有另一节点写入 | 需输入 · 需要时间一致的卷副本和后端规格。不能直接继承 NTFS 样本结论 |
+| [CephFS](https://docs.ceph.com/en/latest/cephfs/) 和 [文件布局](https://docs.ceph.com/en/latest/cephfs/file-layouts/) | 从元数据时点取池、条带单元和对象大小，给定对象取出文件区间 | 同号对象来自错误的池、缺成员、混合不同快照 | 需输入 · 需要配套元数据和已授权对象版本目录。CephFS 与 RBD 块镜像分别处理 |
+| [HDFS](https://hadoop.apache.org/docs/current/hadoop-project-dist/hadoop-hdfs/HdfsDesign.html) | 用 NameNode 的 FsImage、EditLog 等证据还原命名空间与块顺序，核对块身份和版本 | 仅有 DataNode 块时可保留匿名内容，不能虚构路径 | 需输入 · 需给出同一时点的命名空间和块集合。块池、代次与副本信息不能省略 |
+| [Lustre](https://wiki.lustre.org/Introduction_to_Lustre) | 元数据目标中的文件布局关联对象存储目标，按条带还原区间 | 同名目标或不同快照的条带混入，缺一目标标明受损范围 | 需输入 · 需要一致的目标清单和对象内容。不能按 MD RAID 公式自行猜测 |
+| [GlusterFS](https://docs.gluster.org/en/latest/Administrator-Guide/Setting-Up-Volumes/) | 先按卷定义区分分布、复制和纠删布局，再关联各 brick 的文件 | 同路径副本不同、节点离线、数据与元数据不同步 | 需输入 · 需卷拓扑、各节点只读副本与冲突依据，不能按先出现的副本覆盖 |
+| [BeeGFS](https://doc.beegfs.io/latest/architecture/overview.html) | 关联元数据和存储目标，依据文件条带定义构造逻辑范围 | 单个目标只有局部字节，不能拼成任意完整文件 | 需输入 · 需要目标映射、版本和块集合。没有在线服务连接器 |
+| [Ceph RBD](https://docs.ceph.com/en/latest/rbd/rbd-snapshot/) | 在文件系统下方固定块镜像及父快照，先构造可读逻辑卷 | 子镜像未覆盖、父快照缺失时不能补零 | 需输入 · 需要导出的完整镜像，或可独立核实的父链和对象清单。不能用 CephFS 的目录解析代替 |
+| [S3 对象版本](https://docs.aws.amazon.com/AmazonS3/latest/userguide/Versioning.html) | 按容器、对象键和版本 ID 保留内容与删除标记，按需生成展示路径 | 同键多个版本、删除标记与真实空对象、斜杠产生的同名展示 | 需输入 · 仅考虑已授权导出的不可变清单和对象实体。不能从对象键推断真实磁盘目录或未启用的历史 |
+| [NFS](https://www.rfc-editor.org/rfc/rfc8881.html) | 区分共享下的当前可见路径、服务器快照和后端存储 | 只读客户端不得宣称扫描服务端未分配区 | 需输入 · 历史备份、导出的文件集合或后端镜像，当前没有在线连接器 |
+| [SMB](https://learn.microsoft.com/en-us/windows-server/storage/file-server/file-server-smb-overview) | 保留共享、服务端历史来源和可读流的边界 | 同一路径历史版本不同，未提供的流不能默认为空 | 需输入 · 需有授权的快照或备份，后端的 NTFS、ReFS 等另行识别 |
+| [9P](https://docs.kernel.org/filesystems/9p.html) | 从已导出的名字与对象进入后端适配 | 路径映射和客户端可见性不足以证明物理块归属 | 需输入 · 需要共享服务背后的快照或离线输入，协议不提供通用删除空间 |
+| [FUSE](https://docs.kernel.org/filesystems/fuse/fuse.html) | 先识别用户态实现和实际持久化后端 | 挂载点类型不足以推断同一磁盘格式 | 需输入 · 按实际后端决定可用接口，离线引擎不执行第三方挂载代理 |
+| [tmpfs](https://docs.kernel.org/filesystems/tmpfs.html) | 内存文件与既有备份分别取证 | 只有普通磁盘副本不能据此保证历史内存内容可读 | 需输入 · 需要已留存且可读的内容与元数据，暂无内存转储适配 |
+| [procfs](https://docs.kernel.org/filesystems/proc.html) | 只消费授权导出的历史记录，保留记录时点 | 动态内核条目不能当作存在过的磁盘文件 | 需输入 · 无通用的离线删除记录，不对本机活动内核做枚举 |
 
 ### 其他本地格式和专用输入
 
@@ -127,6 +147,8 @@
 | [Classic HFS](https://docs.kernel.org/filesystems/hfs.html) | 旧式卷头、目录、数据叉与资源叉各自建流 | 本地编码和显示名冲突、仅资源叉有数据 | 补共用层 · 字节形式可用 [names](NAMES.md) 保留，仍需旧编码选择，不能套用 HFS+ 的统一名称规则 |
 | [bcachefs](https://bcachefs.org/Snapshots/) | 按快照祖先查询同键记录，成员位置和副本分别留证 | 子快照删除记录阻止继续从祖先补入同名文件 | 补共用层 · 复用复合键与版本，需继承、遮蔽及按代次查找 |
 | [HAMMER2](https://www.dragonflybsd.org/hammer/) | 卷和伪文件系统根、块引用、可变尾块与快照 | 尾块和正文长度不等，克隆同源但版本不同 | 驱动可接 · 复用版本、受检范围和共享映射。专有块引用必须校验 |
+| [BeFS](https://raw.githubusercontent.com/torvalds/linux/master/fs/befs/befs_fs_types.h) | 将分配组号、起点与长度换成区间，处理直接、间接和双重间接记录 | 跨组溢出、重复指针和尾部未满块 | 驱动可接 · 可用受检区间和循环检测，专用流字段和目录键由驱动核实 |
+| [OMFS](https://docs.kernel.org/filesystems/omfs.html) | 校验元数据头、目录和多段区间表，分别处理表尾与下一张表 | 链回指、末尾统计项被当作正文、表项越界 | 驱动可接 · 精确读取与区间映射可用，格式特有的结束标识单独验证 |
 | [virtio-fs](https://docs.kernel.org/filesystems/virtiofs.html) | 来宾端只持有授权的共享路径 | 来宾不能从共享目录枚举宿主未分配空间 | 需输入 · 服务端历史或后端只读副本。协议本身不提供完整盘面 |
 | [DAX](https://docs.kernel.org/filesystems/dax.html) | 先确定持久内存已取得一致副本，再按其文件系统解析 | 复制期间发生并发写入 | 需输入 · 访问方式与磁盘格式分开，需来源的持久性和一致性条件 |
 
