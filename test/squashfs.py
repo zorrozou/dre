@@ -185,6 +185,98 @@ def lz4(exe):
           "bytes per image, shared tails, invalid offset, changed literal and 9 option faults")
 
 
+def lzo(exe):
+    files={"docs/body":b"a"*4096+hashlib.shake_256(b"lzo").digest(4096)+bytes(4096)+b"end!"*79,
+           "docs/小样":b"xyz"*191,"other":b"newer"*56,"empty":b"","docs/deep/end":b"q"*4096}
+    first=make(files,"-always-use-fragments",codec="lzo")
+    paths=verify(exe,first,files)
+    assert struct.unpack_from("<H",first,20)==(3,)
+    assert not struct.unpack_from("<H",first,24)[0]&1024
+    if before:=os.getenv("DRE_BEFORE_LZO"):
+        old,b=recover(Path(before).resolve(),first)
+        assert not b and old["filesystems"][0]["status"]=="unsupported"
+    # Default and explicit levels. Encoders 0 through 3 omit the level.
+    tests=1
+    for i,name in enumerate(["lzo1x_1","lzo1x_1_11","lzo1x_1_12","lzo1x_1_15","lzo1x_999"]):
+        for level in (range(1,10) if i==4 else [0]):
+            opts=["-Xalgorithm",name]
+            if level:
+                opts.extend(["-Xcompression-level",level])
+            img=make(files,*opts,codec="lzo")
+            verify(exe,img,files)
+            if level!=8:
+                assert struct.unpack_from("<HII",img,96)==(0x8008,i,level)
+            if level==9:
+                high=img
+            if i==1:
+                fast=img
+            tests+=1
+    for opts,size in [(("-noI","-noF","-noD","-no-exports"),4096),
+                      (("-no-fragments",),4096),((),1<<20)]:
+        verify(exe,make(files,*opts,codec="lzo",block=size),files)
+        tests+=1
+    runs=paths["docs/body"]["file"]["runs"]
+    assert [s["state"] for s in runs]==["decoded","data","known_zero","decoded"]
+    unit=runs[0]["unit"]
+    assert unit["codec"]=="lzo1x"
+    raw,=unit["inputs"]
+    pos=raw["physical"]
+    end=pos+raw["length"]
+    assert first[end-3:end]==bytes([17,0,0])
+    # A syntactically valid literal change must fail a known digest match.
+    assert first[pos+1]==97
+    changed=tamper(first,pos+1)
+    key=paths["docs/body"]["file"]["key"]["object"]
+    digest=hashlib.sha256(files["docs/body"]).hexdigest()
+    assert recover(exe,first,"--object",key,"--match-sha256",digest)[1]==[files["docs/body"]]
+    r,wrong=recover(exe,changed,"--object",key)
+    assert len(wrong)==1 and wrong[0]!=files["docs/body"] and index(r)["docs/body"]["grade"]=="mapped"
+    assert not recover(exe,changed,"--object",key,"--match-sha256",digest)[1]
+    # An illegal terminator or a hole within the stored stream removes
+    # only the dependent ranges. A fragment can back several objects.
+    shared=paths["docs/小样"]["file"]["runs"][0]["unit"]["inputs"][0]["physical"]
+    assert paths["other"]["file"]["runs"][0]["unit"]["inputs"][0]["physical"]==shared
+    for bad in {pos,shared,runs[-1]["unit"]["inputs"][0]["physical"]}:
+        source=next(x for name in files for run in paths[name]["file"].get("runs") or []
+                    for x in run.get("unit",{}).get("inputs",[]) if x["physical"]==bad)
+        for image,args in [(first,("--gap",f"{bad+1}:1")),(tamper(first,bad+source["length"]-1),())]:
+            r,b=recover(exe,image,"--allow-partial",*args)
+            idx=index(r)
+            assert set(idx)==set(paths)
+            for name,body in files.items():
+                lost=sum(run["length"] for run in paths[name]["file"].get("runs") or []
+                         if any(x["physical"]==bad for x in run.get("unit",{}).get("inputs",[])))
+                have=0
+                for rec,piece in zip(r["receipts"],b,strict=True):
+                    if rec["candidate_id"]==idx[name]["id"]:
+                        start=rec["logical"]["offset"]
+                        assert piece==body[start:start+len(piece)]
+                        have+=len(piece)
+                assert have==idx[name]["readable"]==len(body)-lost
+    # Both option words are part of the matched volume identity.
+    for off,n in [(98,5),(98,0xffffffff),(102,0),(102,10),(102,0xffffffff)]:
+        bad=high[:off]+struct.pack("<I",n)+high[off+4:]
+        r,b=recover(exe,bad)
+        assert not b and r["filesystems"][0]["status"]=="unsupported"
+    for image in (tamper(fast,102),tamper(fast,96),tamper(fast,97),tamper(fast,105)):
+        assert not recover(exe,image)[1]
+    for off in range(96,106):
+        assert not recover(exe,fast,"--gap",f"{off}:1")[1]
+    for at in [u64(first,64)+(u64(first,32)>>16)+2,u64(first,72)+2,u64(first,80),u64(first,88)]:
+        r,b=recover(exe,first,"--gap",f"{at}:1")
+        assert not b and r["filesystems"][0]["status"]=="partial"
+    if os.getenv("DRE_RESTART_TEST"):
+        from restart import verify_indexed_files
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"volume.img"
+            path.write_bytes(first)
+            path.chmod(0o400)
+            verify_indexed_files(exe,path,"squashfs",files,"docs/小样")
+            assert path.read_bytes()==first
+    print("SQ03",tests,"LZO images",len(files),"objects",sum(map(len,files.values())),
+          "bytes each, 19 option faults, 4 metadata gaps, shared stream loss and independent digest",flush=True)
+
+
 def large(exe,codec="gzip"):
     # More than 512 separate fragment blocks and more than 2048 block
     # lengths in one inode require crossing page boundaries in three tables.
@@ -205,7 +297,7 @@ def large(exe,codec="gzip"):
     r, bodies = recover(exe, data, *args)
     assert sorted(bodies) == sorted(files[k] for k in selected)
     assert r["summary"]["written"] == sum(len(files[k]) for k in selected)
-    print("SQ01 multi-page listing" if codec=="gzip" else "SQ02 LZ4 multi-page listing", len(files), "objects,", fragments,
+    print({"gzip":"SQ01","lz4":"SQ02","lzo":"SQ03"}[codec],codec,"multi-page listing", len(files), "objects,", fragments,
           "fragment blocks, 2062 runs and selected", r["summary"]["written"], "bytes verified")
 
 
@@ -217,3 +309,5 @@ if __name__ == "__main__":
     large(binary)
     lz4(binary)
     large(binary,"lz4")
+    lzo(binary)
+    large(binary,"lzo")

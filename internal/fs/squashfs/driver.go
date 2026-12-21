@@ -14,8 +14,10 @@ import (
 
 type Driver struct{}
 
-func (Driver) Spec() f.Spec         { return f.Spec{Name: "squashfs", Version: "2"} }
-func (Driver) Features() f.Features { return f.Features{Live: true, Codecs: []string{"lz4", "zlib"}} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "squashfs", Version: "3"} }
+func (Driver) Features() f.Features {
+	return f.Features{Live: true, Codecs: []string{"lz4", "lzo1x", "zlib"}}
+}
 
 var le = binary.LittleEndian
 
@@ -73,7 +75,10 @@ func probe(ctx context.Context, v f.Volume) (*disk, f.Probe, error) {
 	// neither the two-byte metadata header nor any subsequent payload.
 	codec := u16(b, 20)
 	d.codec = "zlib"
-	if codec == 5 {
+	switch codec {
+	case 3:
+		d.codec = "lzo1x"
+	case 5:
 		d.codec = "lz4"
 	}
 	var options []byte
@@ -86,7 +91,7 @@ func probe(ctx context.Context, v f.Volume) (*disk, f.Probe, error) {
 		if n == 0 || n > pageSize || d.data+2+n > d.inodes {
 			return nil, p, nil
 		}
-		if codec == 5 {
+		if codec == 3 || codec == 5 {
 			if n != 8 || u16(h, 0)&0x8000 == 0 {
 				return nil, p, nil
 			}
@@ -102,13 +107,30 @@ func probe(ctx context.Context, v f.Volume) (*disk, f.Probe, error) {
 	p = f.Probe{Matched: true, VolumeID: d.id, BlockSize: d.block, Reason: "SquashFS 4.0 superblock, bounded tables and root reference"}
 	if codec == 5 && (len(options) != 8 || u32(options, 0) != 1 || u32(options, 4) > 1) {
 		p.Unsupported = "SquashFS LZ4 requires version 1 compressor options"
-	} else if codec != 1 && codec != 5 {
+	} else if codec == 3 && !lzoOptions(options) {
+		p.Unsupported = "unsupported SquashFS LZO encoder options"
+	} else if codec != 1 && codec != 3 && codec != 5 {
 		p.Unsupported = fmt.Sprintf("SquashFS compressor %d unavailable", codec)
 	} else if flags&^uint16(0xfff) != 0 {
 		p.Unsupported = "unknown SquashFS flags"
 	}
 	return d, p, nil
 }
+
+// mksquashfs omits the options for LZO1X-999 at its default level.
+// Four faster encoders carry a zero in the unused level field.
+// https://github.com/plougher/squashfs-tools/blob/master/squashfs-tools/lzo_wrapper.c
+func lzoOptions(raw []byte) bool {
+	if len(raw) == 0 {
+		return true
+	}
+	if len(raw) != 8 {
+		return false
+	}
+	method, level := u32(raw, 0), u32(raw, 4)
+	return method < 4 && level == 0 || method == 4 && level >= 1 && level <= 9
+}
+
 func (Driver) Probe(ctx context.Context, v f.Volume) (f.Probe, error) {
 	_, p, e := probe(ctx, v)
 	return p, e
