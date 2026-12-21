@@ -5,8 +5,8 @@
 | 当前判断 | 输入数 | 落地动作 |
 | --- | ---: | --- |
 | 样本 | 12 | 确认已有驱动的具体版本、限制和对应试验。合并目录和 OCI 两项共用 `overlay` |
-| 驱动可接 | 11 | 可以着手写专有模块、注册和样本，实际接入中仍可能暴露缺口 |
-| 补共用层 | 11 | 先为缺少的通用方法准备跨格式反例，避免将某一种磁盘格式写进公共层 |
+| 驱动可接 | 12 | 可以着手写专有模块、注册和样本，实际接入中仍可能暴露缺口 |
+| 补共用层 | 10 | 先为缺少的通用方法准备跨格式反例，避免将某一种磁盘格式写进公共层 |
 | 需输入 | 21 | 先明确可得的元数据、数据、时点或格式证据，再决定能恢复什么 |
 
 55 项里有 11 个注册的文件系统或目录层驱动覆盖了部分样本。文件雕刻驱动另外计数。主机平台、存储组合、快照和删除恢复能力仍须分别验收。表中的方法是可复用入口，有些驱动尚未改用这些方法。
@@ -28,6 +28,8 @@
 | `MultiDevice` | [`fsdriver.MultiDevice`](../pkg/fsdriver/driver.go) | 同一驱动消费角色、版本和缺失状态各异的成员 | [仓库外示例](../examples/pairfs/pairfs_test.go) |
 | `OpenGraph` | [`layout.OpenGraph`](../pkg/layout/graph.go) | 已授权来源先重组为只读卷。挂载路径或磁盘声明不得增添来源 | [仓库外示例](../examples/trace/trace_test.go) |
 | `MapSections` | [`fsdriver.Volume.MapSections`](../pkg/fsdriver/sections.go) | 切片、分段、条带和非零地址原点。驱动确定几何 | [仓库外示例](../examples/sections/sections_test.go) |
+| `SliceRun` | [`fsdriver.SliceRun`](../pkg/fsdriver/slice.go) | 按文件绝对区间裁切普通、压缩、空洞和未知段，保留完整压缩输入 | [仓库外示例](../examples/ranges/ranges_test.go) |
+| `ResolveRanges` | [`history.ResolveRanges`](../pkg/history/ranges.go) | 多代局部写入与截断。仅在同一对象、同一时间轴且已认证顺序内使用 | [仓库外示例](../examples/ranges/ranges_test.go) |
 | `JoinParts` | [`fsdriver.JoinParts`](../pkg/fsdriver/parts.go) | 按对象、版本、流、来源和位置拼接跨记录映射。段长与归属须有独立依据 | [仓库外示例](../examples/parts/parts_test.go) |
 | `ReadReplicas` | [`fsdriver.Volume.ReadReplicas`](../pkg/fsdriver/replicas.go) | 逐份核对同一单元的副本，分歧没有通过多数表决解决 | [仓库外示例](../examples/replicas/replicas_test.go) |
 | `WalkGuard` | [`fsdriver.WalkGuard`](../pkg/fsdriver/driver.go) | 循环检测和节点预算。指针宽度及终止标记留给格式 | [远端用例](../test/historical.py) |
@@ -74,9 +76,9 @@
 | VMFS | `MultiDevice` `MapSections` `OpenGraph` | 数据存储的受证实版本及来宾镜像清单 | — |
 | VxFS | `Key` `MapSections` | 匹配盘面代别的格式资料与样本 | — |
 | F2FS | `Select` `PairTable` `Table` `WalkGuard` | 检查点内的地址表、段有效位和摘要 | [`f2fs`](../test/f2fs.py) |
-| UBIFS / UBI | `history.Index` `MapSections` `PageReader` | 擦除块版本选择、坏块标签和节点压缩 | — |
-| JFFS2 | `history.Index` `Unit` `FragmentObject` | 按版本覆盖区间、截断与重新扩展 | — |
-| YAFFS2 | `history.Index` `Key` `FragmentObject` | 页数据与带外标签、块状态及对象版本 | — |
+| UBIFS / UBI | `ResolveRanges` `history.Index` `MapSections` `PageReader` | 擦除块版本选择、坏块标签和节点压缩 | — |
+| JFFS2 | `ResolveRanges` `SliceRun` `Unit` `FragmentObject` | 节点和目录校验、压缩标记、版本排序 | — |
+| YAFFS2 | `ResolveRanges` `history.Index` `Key` `FragmentObject` | 页数据与带外标签、块状态及对象版本 | — |
 | EROFS | `MultiDevice` `Unit` `PageReader` | 外部 blob 与物理簇、格式需要的解码器 | — |
 | SquashFS | `Unit` `PageReader` `WalkGuard` | 压缩元数据、内嵌目录与共享尾片 | [`squashfs`](../test/squashfs.py) |
 | CramFS | `Unit` `PageReader` | 逐页终点、空洞、原始页和压缩页 | — |
