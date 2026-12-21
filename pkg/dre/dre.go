@@ -29,6 +29,10 @@ type (
 	LVMSnapshot       = c.LVMSnapshot
 	LVMThin           = c.LVMThin
 	LVMOptions        = c.LVMOptions
+	UBIOptions        = c.UBIOptions
+	UBIAssembly       = c.UBIAssembly
+	UBICopy           = c.UBICopy
+	UBIDecision       = c.UBIDecision
 	QCOW2Options      = c.QCOW2Options
 	NANDOptions       = c.NANDOptions
 	FlashGeometry     = c.FlashGeometry

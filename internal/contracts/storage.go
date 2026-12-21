@@ -37,6 +37,7 @@ type MemberSpec struct {
 // LayerSpec uses named inputs in the specified order. Slice offsets refer to
 // the immediately preceding view. Chunk is the stripe unit of one member.
 type LayerSpec struct {
+	UBI    *UBIOptions   `json:"ubi,omitempty"`
 	NAND   *NANDOptions  `json:"nand,omitempty"`
 	QCOW2  *QCOW2Options `json:"qcow2,omitempty"`
 	LVM    *LVMOptions   `json:"lvm,omitempty"`

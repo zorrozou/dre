@@ -66,6 +66,7 @@ func (v *View) Read(ctx context.Context, w c.Span, emit func(content.Piece) erro
 }
 
 type Result struct {
+	UBI         []c.UBIAssembly
 	Images      []c.ImageAssembly
 	Target      content.View
 	Ordered     []c.LayerSpec
@@ -169,6 +170,8 @@ func compose(inputs map[string]content.View, layers []c.LayerSpec, target string
 		var e error
 		if s.Kind == "md" {
 			v, e = resolver.mdLayer(d, s, parents)
+		} else if s.Kind == "ubi" {
+			v, e = resolver.ubiLayer(d, s, parents)
 		} else if s.Kind == "qcow2" {
 			v, e = resolver.imageLayer(d, s, parents)
 		} else if s.Kind == "lvm2" {

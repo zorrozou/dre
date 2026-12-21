@@ -11,6 +11,10 @@ import (
 
 // Layer is a named mapping over zero-based member views.
 type Layer = c.LayerSpec
+type UBIOptions = c.UBIOptions
+type UBIAssembly = c.UBIAssembly
+type UBICopy = c.UBICopy
+type UBIDecision = c.UBIDecision
 type QCOW2Options = c.QCOW2Options
 type NANDOptions = c.NANDOptions
 type FlashGeometry = c.FlashGeometry
@@ -30,6 +34,7 @@ func Compose(inputs map[string]f.View, layers []Layer, target string) (f.View, [
 // Graph is the resolved view and its actual dependency order. A root with
 // no explicit size is narrowed to its verified length by OpenGraph.
 type Graph struct {
+	UBI    []UBIAssembly
 	Images []ImageAssembly
 	Target f.View
 	Layers []Layer
@@ -40,13 +45,13 @@ type Graph struct {
 
 // OpenGraph accepts only already authorized, immutable, zero-based views.
 // It preflights the complete graph without reads and then binds selected
-// MD, QCOW2 and LVM layers. It never opens files or activates any device.
+// MD, UBI, QCOW2 and LVM layers. It never opens files or activates any device.
 func OpenGraph(ctx context.Context, inputs map[string]f.View, layers []Layer, target string) (Graph, error) {
 	r, md, lv, err := graph.Resolve(ctx, inputs, layers, target)
 	if err != nil {
 		return Graph{}, err
 	}
-	return Graph{Target: r.Target, Layers: r.Ordered, Views: r.Descriptors, MD: md, LVM: lv, Images: r.Images}, nil
+	return Graph{Target: r.Target, Layers: r.Ordered, Views: r.Descriptors, MD: md, LVM: lv, Images: r.Images, UBI: r.UBI}, nil
 }
 
 type StripePosition = c.StripePosition
