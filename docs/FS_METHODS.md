@@ -32,6 +32,7 @@
 | `ReadReplicas` | [`fsdriver.Volume.ReadReplicas`](../pkg/fsdriver/replicas.go) | 逐份核对同一单元的副本，分歧没有通过多数表决解决 | [仓库外示例](../examples/replicas/replicas_test.go) |
 | `WalkGuard` | [`fsdriver.WalkGuard`](../pkg/fsdriver/driver.go) | 循环检测和节点预算。指针宽度及终止标记留给格式 | [远端用例](../test/historical.py) |
 | `Tree` | [`btree.Tree`](../pkg/btree/tree.go) | 按下界分隔的复合键树，可按键查找。上界或前缀压缩键需适配 | [仓库外示例](../examples/trees/trees_test.go) |
+| `Linked` | [`btree.Linked`](../pkg/btree/linked.go) | 将双向叶链、每层相邻节点、根索引与精确下界交叉验证。可按盘面枚举，名字比较另验 | [仓库外示例](../examples/linked/linked_test.go) |
 | `Table` | [`cluster.Table`](../pkg/cluster/table.go) | 1 至 64 位定宽值的局部读取及缺字节隔离 | [仓库外示例](../examples/chain/chain_test.go) |
 | `Bitmap` | [`cluster.Bitmap`](../pkg/cluster/bitmap.go) | 完整位图按字节序和位序合并连续区间，位含义留给驱动 | [仓库外示例](../examples/bitmap/bitmap_test.go) |
 | `PairTable` | [`cluster.PairTable`](../pkg/cluster/pair.go) | 借选择位在成对页中选定历史时点的一页 | [远端用例](../test/f2fs.py) |
@@ -60,7 +61,7 @@
 | FAT12 / FAT16 / FAT32、VFAT | `Grid` `Table` `Path` `usage.Index` | FAT12 跨字节、长短名字、链终止和副本裁决 | [`fat`](../test/fat.py) |
 | exFAT | `Grid` `Table` `Path` `usage.Index` | 校验目录项组、连续分配和有效长度 | [`exfat`](../test/fat.py) |
 | ReFS | `OpenGraph` `ReadReplicas` `Key` | 版本化页规格及可靠样本 | — |
-| HFS+ / HFSX | `JoinParts` `Path` `Tree` `Key` | 卷内比较规则、溢出树、数据叉和资源叉 | — |
+| HFS+ / HFSX | `Linked` `JoinParts` `Path` `Tree` `Key` | 卷内比较规则、溢出树、数据叉和资源叉 | — |
 | UFS1 / UFS2、FFS | `WalkGuard` `Bitmap` `Key` | 按版本和字节序读取块组及多级间接地址 | — |
 | JFS | `Tree` `WalkGuard` `MapSections` | 判别键方向后解析目录和范围树 | — |
 | ReiserFS | `Tree` `WalkGuard` `Key` | 树项、外部块与尾部重叠处理 | — |
