@@ -60,7 +60,7 @@
 | `ntfs` | `5` | filesystem | allocation allocation_history live deleted locate lznt1 | [单记录](verification/M2-ntfs.md)、[多记录数据流和属性列表](verification/M3-ntlist.md)，系统表自身的多段引导未实现 |
 | `overlay` | `2` | filesystem | live multi_device merged_namespace | [授权目录层](OVERLAY.md)，不单独恢复下层被删除的文件 |
 | `squashfs` | `2` | filesystem | live lz4 zlib | [4.0 的目录、块表与共享尾片](verification/SQ-squashfs.md)，支持 gzip、LZ4 和明文块 |
-| `xfs` | `6` | filesystem | allocation allocation_history live deleted locate multi_device residue residue-trim standard | [V5、内部日志和共享段](verification/M2-xfs.md)及[外部日志、传统实时区、目录与分片](verification/M3-xfs-devices.md) |
+| `xfs` | `7` | filesystem | allocation allocation_history live deleted locate multi_device backup residue residue-trim standard | [V5、内部日志和共享段](verification/M2-xfs.md)及[外部日志、传统实时区、目录与分片](verification/M3-xfs-devices.md)、[次级卷头](verification/M3-xfs-backup.md) |
 
 - `allocation` 由 [usage.Provider](ALLOCATION.md) 接口声明，用 `--driver 名称 --inspect-allocation 起点:长度` 查询当前成员内的字节范围。`allocation_history` 需另外实现 `usage.Historian`。两者均不交付文件。
 - `locate` 和 `multi_device` 分别从 `Locator`、`MultiDevice` 接口判断。前者允许在无分区表时查找卷起点，后者允许驱动声明独立成员需求。任一驱动仍可在允许的已重组逻辑卷上工作。

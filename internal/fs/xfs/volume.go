@@ -16,9 +16,12 @@ import (
 	"github.com/zorrozou/dre/pkg/history"
 )
 
-type Driver struct{ methods methodSet }
+type Driver struct {
+	methods methodSet
+	backup  bool
+}
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "6"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "7"} }
 
 var be = binary.BigEndian
 var le = binary.LittleEndian
@@ -57,17 +60,36 @@ type disk struct {
 	vol                 f.Volume
 	groups              []ag
 	logHead, activeTail uint64
+	secondary           bool
 	dirPages            map[dirVersion]*history.Buffer
 	dirBytes            int64
 	dirLimit            bool
 }
 
 func detect(ctx context.Context, m f.Member) (geometry, f.Probe, error) {
-	var g geometry
-	p := f.Probe{Reason: "no XFS superblock"}
 	b, ok, e := f.Exact(ctx, m.View, 0, 512)
 	if e != nil || !ok || string(b[:4]) != "XFSB" {
-		return g, p, e
+		return geometry{}, f.Probe{Reason: "no XFS superblock"}, e
+	}
+	size := int64(u16(b, 102))
+	if size > 512 && size <= 32768 && pow2(size) && size <= m.Size {
+		full, all, err := f.Exact(ctx, m.View, 0, size)
+		if err != nil {
+			return geometry{}, f.Probe{}, err
+		}
+		if all {
+			b = full
+		}
+	}
+	return decodeSB(b, m.Size, false)
+}
+
+func decodeSB(b []byte, limit int64, secondary bool) (geometry, f.Probe, error) {
+	var g geometry
+	var e error
+	p := f.Probe{Reason: "no XFS superblock"}
+	if len(b) < 512 || string(b[:4]) != "XFSB" {
+		return g, p, nil
 	}
 	g.uuid = bytes.Clone(b[32:48])
 	g.meta = g.uuid
@@ -84,14 +106,8 @@ func detect(ctx context.Context, m f.Member) (geometry, f.Probe, error) {
 	if !pow2(g.sector) || g.sector < 512 || g.sector > 32768 || !pow2(g.block) || g.block < g.sector || g.block > 65536 {
 		return bad("unsupported sector or block geometry")
 	}
-	if g.sector > 512 {
-		b, ok, e = f.Exact(ctx, m.View, 0, g.sector)
-		if e != nil {
-			return g, p, e
-		}
-		if !ok {
-			return bad("incomplete superblock sector")
-		}
+	if int64(len(b)) != g.sector {
+		return bad("incomplete superblock sector")
 	}
 	if !checked(b, 224) {
 		return bad("superblock checksum mismatch")
@@ -106,7 +122,7 @@ func detect(ctx context.Context, m f.Member) (geometry, f.Probe, error) {
 	if !pow2(g.inodeSize) || g.inodeSize < 512 || g.inodeSize > 2048 || g.inodeSize*g.inopb != g.block || g.inobits > 8 || 1<<g.inobits != g.inopb {
 		return bad("invalid inode geometry")
 	}
-	if g.agblocks < 8 || g.blocks <= 0 || g.blocks > m.Size/g.block || g.ags <= 0 || g.ags > 65536 || g.ags != (g.blocks-1)/g.agblocks+1 || g.agbits != uint(bits.Len64(uint64(g.agblocks-1))) || g.agbits+g.inobits > 32 {
+	if g.agblocks < 8 || g.blocks <= 0 || g.blocks > limit/g.block || g.ags <= 0 || g.ags > 65536 || g.ags != (g.blocks-1)/g.agblocks+1 || g.agbits != uint(bits.Len64(uint64(g.agblocks-1))) || g.agbits+g.inobits > 32 {
 		return bad("invalid allocation group geometry")
 	}
 	if b[192] > 6 {
@@ -117,7 +133,7 @@ func detect(ctx context.Context, m f.Member) (geometry, f.Probe, error) {
 		return bad("unsupported directory unit")
 	}
 	feature := u32(b, 216)
-	if feature&^uint32(0x3f) != 0 || u32(b, 220) != 0 || b[126] != 0 {
+	if feature&^uint32(0x3f) != 0 || u32(b, 220) != 0 || b[126] != 0 && (!secondary || b[126] != 1) {
 		return bad("unknown incompatible features or incomplete format")
 	}
 	g.ftype = feature&1 != 0
@@ -133,7 +149,9 @@ func detect(ctx context.Context, m f.Member) (geometry, f.Probe, error) {
 		return bad("invalid classic XFS realtime geometry")
 	}
 	g.quotas = [3]uint64{u64(b, 160), u64(b, 168), u64(b, 232)}
-	if _, e = g.inodeOffset(root); e != nil {
+	if secondary && root == math.MaxUint64 {
+		g.root = 0
+	} else if _, e = g.inodeOffset(root); e != nil || secondary && root == 0 {
 		return bad("invalid root inode")
 	}
 	g.logblocks = int64(u32(b, 96))
@@ -151,12 +169,12 @@ func detect(ctx context.Context, m f.Member) (geometry, f.Probe, error) {
 	p.Reason = "XFS v5 with valid CRC32C and bounded allocation groups"
 	return g, p, nil
 }
-func (Driver) Probe(ctx context.Context, v f.Volume) (f.Probe, error) {
+func (cfg Driver) Probe(ctx context.Context, v f.Volume) (f.Probe, error) {
 	m, e := primary(v)
 	if e != nil {
 		return f.Probe{}, e
 	}
-	g, p, e := detect(ctx, m)
+	g, p, e := cfg.geometryFor(ctx, v, m)
 	if _, attached := externalMember(v); attached && p.Matched && p.Unsupported == "" && !g.external {
 		p.Unsupported = "extra XFS log member supplied for an internal log"
 	}

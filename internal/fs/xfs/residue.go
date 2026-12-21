@@ -20,8 +20,11 @@ const (
 
 var _ f.MethodSelector = Driver{}
 
-func (Driver) Methods() []string { return []string{"residue", "residue-trim", "standard"} }
+func (Driver) Methods() []string { return []string{"backup", "residue", "residue-trim", "standard"} }
 func (Driver) SelectMethods(names []string) (f.Driver, error) {
+	if len(names) == 1 && names[0] == "backup" {
+		return Driver{methods: standard, backup: true}, nil
+	}
 	var m methodSet
 	for _, name := range names {
 		var add methodSet

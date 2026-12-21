@@ -48,12 +48,12 @@ func TestResidualMap(t *testing.T) {
 }
 
 func TestResidualMethods(t *testing.T) {
-	for _, names := range [][]string{nil, {"other"}, {"residue", "residue"}, {"residue", "residue-trim"}} {
+	for _, names := range [][]string{nil, {"other"}, {"backup", "backup"}, {"backup", "standard"}, {"backup", "residue"}, {"backup", "residue-trim"}, {"residue", "residue"}, {"residue", "residue-trim"}} {
 		if _, e := (Driver{}).SelectMethods(names); e == nil {
 			t.Fatal(names)
 		}
 	}
-	for _, names := range [][]string{{"standard"}, {"residue"}, {"standard", "residue-trim"}} {
+	for _, names := range [][]string{{"backup"}, {"standard"}, {"residue"}, {"standard", "residue-trim"}} {
 		if _, e := (Driver{}).SelectMethods(names); e != nil {
 			t.Fatal(e)
 		}
