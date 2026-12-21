@@ -8,6 +8,7 @@ TinyFS 是教学格式，盘面由测试代码独立写入。它没有注册到�
 
 | 目标 | 写在哪里 | 何时需要补公共能力 |
 | --- | --- | --- |
+| 同一驱动内选择不同恢复方法 | [fsdriver.MethodSelector](../pkg/fsdriver/features.go) 和[并发示例](../examples/methods/methods_test.go) | 需要新授权、独立来源或新的交付判据时 |
 | 从一个有界卷恢复文件 | 新包实现 [fsdriver.Driver](../pkg/fsdriver/driver.go) | 现有运行区间不能表达内容或版本时 |
 | 卷头和正文、数据和日志分布在不同设备 | 实现 `fsdriver.MultiDevice`，参考[双盘示例](../examples/pairfs/pairfs.go) | 需要区间冗余或特定格式的设备映射时 |
 | 用下界划分子树的索引 | [btree.Tree](../pkg/btree/tree.go) 和[复合键示例](../examples/trees/trees_test.go) | 分隔规则或值存放位置不同时 |
@@ -111,6 +112,15 @@ func recoverTiny(ctx context.Context, q dre.Request,
 - [ ] 在中间批次停止，重新 Open 后恢复。验证不漏、不重、文件实物和回执一致，驱动版本变化拒绝旧断点。
 - [ ] 运行外部模块测试、完整远端验证，再独立核对每份结果的实际字节。仅构建的平台保持未实测。
 - [ ] 更新 [进度](../STATUS.md) 和 [验收记录](verification/M2-drivers.md)，说明不支持的磁盘特性、失败模式、测试命令和代码版本。
+
+## 按作业选择恢复方法
+
+若一个驱动有多条可组合的恢复路径，可以额外实现 [MethodSelector](../pkg/fsdriver/features.go)。没有实现该接口的驱动仍走原有入口。参看 [ext4 三条路径](verification/M3-orphan.md) 与[独立示例](../examples/methods/methods_test.go)。
+
+1. `Methods()` 返回最多 64 个唯一的短名称。各名称最长 48 字节，以小写英文字母开头，后续可含小写字母、数字和连字符。能力查询返回独立副本。方法名、语义或默认行为变化应更新驱动版本和[声明表](FILESYSTEMS.md)。
+2. `SelectMethods` 接受已排序、去重检查通过的非空子集，返回具有同一 `Spec` 和成员契约的私有驱动。注册实例可被其他作业并行调用，不能在上面保存本次选择。计划和执行都会调用这个方法，禁止读盘。按需在 `Open` 初始化作业缓存。
+3. 在 Go 请求中传入 `Methods: []string{"ext4.orphan", "ext4.journal"}`，命令行重复指定 `--method`。需要控制范围时请显式选择驱动。选择方法不扩大成员、目录、活文件和残片授权。未指定时按驱动默认值。
+4. 一个对象同时命中多种方法时，由驱动合并证据并给出一个稳定键。不同快照和代次必须保留区别。示例并发执行四个作业并复核相同引擎实例的默认配置、两种选择、组合和重放。
 
 ## 可选的无分区表找卷接口
 
