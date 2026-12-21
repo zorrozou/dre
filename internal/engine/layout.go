@@ -16,6 +16,9 @@ import (
 // resolveView runs only after authorization. Read the table first. Do not
 // fingerprint, scan or export neighbouring partitions as part of a job.
 func resolveView(ctx context.Context, v content.View, q c.Request, losses *[]c.Span) (content.View, *c.Layout, string, error) {
+	if q.InspectMD {
+		return v, nil, "", nil
+	}
 	if !q.LayoutOnly && q.Partition == 0 {
 		id, e := fingerprint(ctx, v, losses)
 		return v, nil, id, e

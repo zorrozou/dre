@@ -12,6 +12,11 @@ import (
 )
 
 type (
+	MDInventory      = c.MDInventory
+	MDInput          = c.MDInput
+	MDProbe          = c.MDProbe
+	MDRecord         = c.MDRecord
+	MDArray          = c.MDArray
 	Correlation      = c.Correlation
 	LocatedVolume    = c.LocatedVolume
 	Anchor           = c.Anchor
