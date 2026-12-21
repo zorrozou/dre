@@ -55,7 +55,7 @@ func TestDeclaredScope(t *testing.T) {
 				t.Fatal(v)
 			}
 		case "jffs2":
-			if v.MultiDevice || !v.Features.Live || !v.Features.Deleted || !slices.Equal(v.Features.Codecs, []string{"rtime", "zlib"}) {
+			if v.MultiDevice || !v.Features.Live || !v.Features.Deleted || !slices.Equal(v.Features.Codecs, []string{"lzo1x", "rtime", "zlib"}) {
 				t.Fatal(v)
 			}
 		case "ntfs":

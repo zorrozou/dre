@@ -181,7 +181,7 @@ def faults(exe):
             m.ino("new",3,5,11,0,b"")
             m.ino("later",3,6,7000,6990,b"abcdefghij")
         elif case=="codec":
-            m.ino("new",3,5,7000,400,b"corrupt",7)
+            m.ino("new",3,5,7000,400,b"corrupt",0xfe)
         elif case=="unknown":
             m.emit(m.start("new",0xe020,12))
         elif case=="zero":
@@ -209,6 +209,87 @@ def faults(exe):
     print("JFFS2 24 metadata faults, 11 conflicts, non-contiguous history, unsupported and invalid streams")
 
 
+def lzo_nodes(order):
+    def repeat(value,size):
+        q,r=divmod(size-35,255)
+        return b"\x12"+value+b"\x20"+bytes(q)+bytes([r+1])+b"\0\0\x11\0\0"
+    n=Nodes(order)
+    n.emit(n.start("marker",0x2003,12))
+    n.entry("entry",1,"updated",2,1)
+    n.entry("other",1,"former",3,2)
+    n.entry("removed",1,"former",0,3,0)
+    n.ino("old",3,1,1024,0,b"Y"*1024,7,stored=repeat(b"Y",1024))
+    # Deliberately store the later revision first, then truncate and
+    # expand. The previous version cannot patch a damaged replacement.
+    n.ino("new",2,2,8192,500,b"P"*512,7,stored=repeat(b"P",512))
+    n.ino("base",2,1,8192,0,b"B"*8192,7,stored=repeat(b"B",8192))
+    n.ino("cut",2,3,6987,0,b"")
+    n.ino("grow",2,4,7000,6987,bytes(13),1)
+    return n,b"B"*500+b"P"*512+b"B"*5975+bytes(13)
+
+
+def lzo(exe):
+    for order in ("<",">"):
+        n,expected=lzo_nodes(order)
+        img=n.image()
+        args=("--include-live","--allow-partial")
+        r,b=trial(exe,img,"--include-live")
+        assert published(r,b)=={"updated":expected} and sorted(b)==sorted([expected,b"Y"*1024])
+        assert trial(exe,img)[1]==[b"Y"*1024]
+        obj=object_at(r,2)
+        assert [p["offset"] for p in obj["content"]]==[0,500,1012,6987]
+        left,new,right=[p["decoding"] for p in obj["content"][:3]]
+        assert left["inputs"]==right["inputs"]!=new["inputs"]
+        assert left["output_sha256"]==right["output_sha256"]==digest(b"B"*8192)
+        assert right["output_offset"]==1012 and new["actual_size"]==512
+        for tag,slices in (("new",[(0,500),(1012,5975),(6987,13)]),
+                           ("base",[(500,512),(6987,13)])):
+            at=n.pos[tag]
+            size,=struct.unpack_from(order+"I",img,at+48)
+            last=at+68+size-1
+            for how in ("gap","checksum","framing","short","short-payload"):
+                data=bytearray(img)
+                more=[]
+                if how=="gap":
+                    more=["--gap",f"{last}:1"]
+                elif how=="short":
+                    struct.pack_into(order+"I",data,at+52,511 if tag=="new" else 8191)
+                    struct.pack_into(order+"I",data,at+64,crc(data[at:at+60]))
+                elif how=="short-payload":
+                    # Keep the revision's range intact. Shorten the actual
+                    # LZO1X match by one output byte and update stored CRC.
+                    assert data[last-5]>1 and data[last-4:last-2]==bytes(2)
+                    data[last-5]-=1
+                    struct.pack_into(order+"I",data,at+60,crc(data[at+68:last+1]))
+                else:
+                    data[last]^=1
+                    if how=="framing":
+                        struct.pack_into(order+"I",data,at+60,crc(data[at+68:last+1]))
+                report,out=trial(exe,data,*args,*more)
+                x=object_at(report,2)
+                # A changed dsize with a valid inode CRC describes a
+                # distinct 511-byte write, leaving byte 1011 in the base.
+                narrow=how=="short" and tag=="new"
+                spans=[(0,500),(1011,5976),(6987,13)] if narrow else slices
+                want=expected[:1011]+b"B"+expected[1012:] if narrow else expected
+                assert x["grade"]=="partial" and x["readable"]==sum(z for _,z in spans),(tag,how,x["readable"])
+                delivered=[(rec["logical"]["offset"],body) for rec,body in zip(report["receipts"],out,strict=True)
+                           if rec["candidate_id"]==x["id"]]
+                assert delivered==[(a,want[a:a+z]) for a,z in spans],(tag,how)
+                assert b"Y"*1024 in out
+        # Full decoding budgets apply even when only two outer slices
+        # of an older node are referenced.
+        for limit,ok in [(2*8192+512-1,False),(2*8192+512,True)]:
+            rr,bb=trial(exe,img,"--include-live","--object","2","--max-expanded",str(limit))
+            assert bb==([expected] if ok else [])
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            spec=striped(root,img,512,2)
+            rr,bb=storage_job(exe,root,spec,["--driver","jffs2","--include-live"])
+            assert sorted(bb)==sorted([expected,b"Y"*1024])
+        print("JF LZO",order,"deleted 1024, live 7000, newer node lost 6488 remain, base lost 525, 10 errors and budget passed",flush=True)
+
+
 def make(exe,order,codec,markers):
     with TemporaryDirectory() as tmp:
         root=Path(tmp)
@@ -233,7 +314,7 @@ def make(exe,order,codec,markers):
         args=["mkfs.jffs2",order,"-f","-s","4096","-e","65536","-t","-p","-r",source,"-o",image]
         if not markers:
             args.append("-n")
-        args+=dict(zlib=["-x","rtime"],rtime=["-x","zlib"],raw=["-m","none"],default=[])[codec]
+        args+=dict(zlib=["-x","rtime"],rtime=["-x","zlib"],lzo1x=["-X","lzo","-x","rtime","-x","zlib"],raw=["-m","none"],default=[])[codec]
         subprocess.run(args,check=True,timeout=30,capture_output=True)
         dump=subprocess.check_output(["jffs2dump",order,"-c",image],timeout=20,stderr=subprocess.STDOUT)
         assert b"Wrong" not in dump and b"CRC failed" not in dump and b"intro-copy" in dump
@@ -243,6 +324,18 @@ def make(exe,order,codec,markers):
         assert len(b)==54 and sum(map(len,b))==total
         used={a["unit"]["codec"] for x in r["candidates"] for a in x["file"].get("runs",()) if a.get("unit")}
         assert (used==set() if codec=="raw" else codec=="default" or used=={codec}),used
+        if codec=="lzo1x":
+            if before:=os.getenv("DRE_BEFORE_LZO"):
+                old,prev=trial(Path(before).resolve(),data,"--include-live")
+                matched=published(old,prev)
+                assert matched.items()<=expected.items() and len(prev)<54
+                print("JF LZO before and after",order,markers,len(prev),len(b),sum(map(len,prev)),total,flush=True)
+            if markers and os.getenv("DRE_RESTART_TEST"):
+                from restart import verify_indexed_files
+                unique={k:v for k,v in expected.items() if k!="intro-copy"}
+                image.chmod(0o400)
+                verify_indexed_files(exe,image,"jffs2",unique,"sub/记录.bin")
+                assert image.read_bytes()==data
         print("JFFS2 mkfs",order,codec,markers,len(data),len(b),len(expected),total,"bytes",sorted(used))
 
 
@@ -252,7 +345,10 @@ if __name__=="__main__":
     binary=Path(sys.argv[1]).resolve()
     basic(binary)
     faults(binary)
+    lzo(binary)
     if os.getenv("DRE_FLASH")=="1":
         for order in ("-l","-b"):
+            for markers in (True,False):
+                make(binary,order,"lzo1x",markers)
             for codec in ("raw","zlib","rtime","default"):
                 make(binary,order,codec,codec in ("default","zlib"))

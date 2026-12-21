@@ -175,3 +175,4 @@
 - [FS08f 跨成员压缩流](docs/UNITS.md) 第 51 个公开入口 SliceEncoded，10000 组位置逐字节核对。纯 Go LZO1X 裸流与独立库核对 2188 组、39104764 字节。元数据与正文缺页、失败不缓存及 50 万次模糊测试。下一步验证 Btrfs 自有封装和快照共享。
 - [BT04 Btrfs LZO](docs/verification/BT-btrfs.md) 5 种扇区各 6 份原件，340 份独立压缩流。内核 RAID1 快照同镜像完整交付从 6 增至 18，异侧故障可混合副本，同侧区间缺失仍保留可验证段。5 处断点。`btrfs/7` 需要重建索引与计划。后续复核 SquashFS 和 JFFS2 的 LZO 封装。
 - [SQ03 SquashFS LZO](docs/verification/SQ-squashfs.md) 17 种镜像与官方工具逐文件核对，522 个对象跨页、共享片段、19 组选项故障、4 处元数据缺口、5 处退出。可解码的内容变化必须另核对原件。`squashfs/3` 重建索引与计划。后续复查 JFFS2 压缩记录重叠。
+- [JF02 JFFS2 LZO](docs/verification/FS-jffs2.md) 4 份含压缩的主数据区镜像，单份由 51 件增至 54 件，295805 字节。两种字节序各验 10 类覆盖故障和 5 处退出。NAND 与 UBI 组合仍可回查原始页。`jffs2/2` 重建计划与索引。后续复查 OverlayFS 目录改名的来源绑定。

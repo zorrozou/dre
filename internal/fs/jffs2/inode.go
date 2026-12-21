@@ -76,10 +76,13 @@ func (d *disk) addInode(ctx context.Context, at, n int64, b []byte) error {
 		case b[56] == 1 && stored == 0:
 			r.State = f.Zero
 			r.Reason += ", explicit zero node"
-		case (b[56] == 6 || b[56] == 2 && length <= 65536) && stored > 0:
+		case (b[56] == 6 || b[56] == 7 || b[56] == 2 && length <= 65536) && stored > 0:
 			codec := "zlib"
-			if b[56] == 2 {
+			switch b[56] {
+			case 2:
 				codec = "rtime"
+			case 7:
+				codec = "lzo1x"
 			}
 			r.State = f.Decoded
 			r.Unit = &f.Unit{Codec: codec, Inputs: []f.EncodedRange{{Member: d.m.ID, Physical: at + 68, Length: stored}}, DecodedSize: length}
