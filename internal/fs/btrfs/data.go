@@ -1,7 +1,6 @@
 package btrfs
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -113,39 +112,38 @@ func (m *mapper) sector(ctx context.Context, at int64) (f.Run, error) {
 		m.invalid++
 		return f.Run{State: f.Missing, Reason: "missing or inconsistent Btrfs sector checksum"}, nil
 	}
-	var chosen f.Run
-	var verified []byte
-	count := 0
-	for _, r := range runs {
-		raw, ok, e := d.read(ctx, r)
-		if e != nil {
-			return f.Run{}, e
-		}
-		if !ok {
-			m.reject(at, r, "unavailable")
-			continue
-		}
-		if !noSum && !matches(d.sum, want, raw) {
-			m.reject(at, r, "checksum mismatch")
-			continue
-		}
-		count++
-		if verified == nil {
-			chosen, verified = r, raw
-			continue
-		}
-		if !bytes.Equal(verified, raw) {
-			m.reject(at, chosen, "conflicting contents")
-			m.reject(at, r, "conflicting contents")
-			m.invalid++
-			return f.Run{State: f.Missing, Reason: "conflicting Btrfs data copies"}, nil
+	var verify f.ReplicaCheck
+	if !noSum {
+		verify = func(_ context.Context, _ f.Run, raw []byte) (string, error) {
+			if !matches(d.sum, want, raw) {
+				return "checksum mismatch", nil
+			}
+			return "", nil
 		}
 	}
-	if count == 0 {
+	pick, err := d.vol.ReadReplicas(ctx, f.Span{Offset: at, Length: d.sector}, runs, verify)
+	if err != nil {
+		return f.Run{}, err
+	}
+	for _, proof := range pick.Proofs {
+		switch proof.Verdict {
+		case f.ReplicaRejected, f.ReplicaUnavailable:
+			m.reject(at, proof.Source, proof.Reason)
+		default:
+			if pick.Conflict {
+				m.reject(at, proof.Source, "conflicting contents")
+			}
+		}
+	}
+	if pick.Conflict {
+		m.invalid++
+		return f.Run{State: f.Missing, Reason: "conflicting Btrfs data copies"}, nil
+	}
+	if pick.Usable == 0 {
 		m.invalid++
 		return f.Run{State: f.Missing, Reason: "no readable valid Btrfs sector copy"}, nil
 	}
-	if count < len(runs) {
+	if pick.Usable < len(runs) {
 		m.degraded++
 	}
 	if noSum {
@@ -153,7 +151,7 @@ func (m *mapper) sector(ctx context.Context, at int64) (f.Run, error) {
 	} else {
 		m.checked++
 	}
-	return chosen, nil
+	return pick.Source, nil
 }
 
 func (m *mapper) mapExtent(ctx context.Context, x extent) (int64, error) {
