@@ -5,8 +5,8 @@
 | 当前判断 | 输入数 | 落地动作 |
 | --- | ---: | --- |
 | 样本 | 13 | 确认已有驱动的具体版本、限制和对应试验。合并目录和 OCI 两项共用 `overlay` |
-| 驱动可接 | 11 | 可以着手写专有模块、注册和样本，实际接入中仍可能暴露缺口 |
-| 补共用层 | 10 | 先为缺少的通用方法准备跨格式反例，避免将某一种磁盘格式写进公共层 |
+| 驱动可接 | 12 | 可以着手写专有模块、注册和样本，实际接入中仍可能暴露缺口 |
+| 补共用层 | 9 | 先为缺少的通用方法准备跨格式反例，避免将某一种磁盘格式写进公共层 |
 | 需输入 | 21 | 先明确可得的元数据、数据、时点或格式证据，再决定能恢复什么 |
 
 55 项里有 12 个注册的文件系统或目录层驱动覆盖了部分样本。文件雕刻驱动另外计数。主机平台、存储组合、快照和删除恢复能力仍须分别验收。表中的方法是可复用入口，有些驱动尚未改用这些方法。
@@ -39,6 +39,8 @@
 | `Bitmap` | [`cluster.Bitmap`](../pkg/cluster/bitmap.go) | 完整位图按字节序和位序合并连续区间，位含义留给驱动 | [仓库外示例](../examples/bitmap/bitmap_test.go) |
 | `PairTable` | [`cluster.PairTable`](../pkg/cluster/pair.go) | 借选择位在成对页中选定历史时点的一页 | [远端用例](../test/f2fs.py) |
 | `Grid` | [`cluster.Grid`](../pkg/cluster/chain.go) | 受界簇链、续段、有效长度与已初始化范围 | [仓库外示例](../examples/chain/chain_test.go) |
+| `NewLineage` | [`history.NewLineage`](../pkg/history/lineage.go) | 独立存储域和固定时点组成的快照父链，拒绝循环、重复或过深 | [仓库外示例](../examples/lineage/lineage_test.go) |
+| `Inherit` | [`history.Inherit`](../pkg/history/lineage.go) | 本层证实无记录后才查父层，保留路径与终止原因 | [仓库外示例](../examples/lineage/lineage_test.go) |
 | `Select` | [`history.Select`](../pkg/history/checkpoint.go) | 依据校验和代次选根。调用方提供可比的序号及一致性检查 | [仓库外示例](../examples/checkpoints/checkpoints_test.go) |
 | `history.Index` | [`history.Index`](../pkg/history/index.go) | 固定时点按键取值，区分撤销、缺失和冲突 | [仓库外示例](../examples/history/history_test.go) |
 | `NewRing` | [`history.NewRing`](../pkg/history/ring.go) | 连续日志窗口、物理位置和回卷。跨节点顺序须另证 | [远端用例](../test/journalring.py) |
@@ -98,7 +100,7 @@
 | Lustre | `Key` `MapSections` `MultiDevice` | 元数据目标、对象目标及匹配的条带清单 | — |
 | GlusterFS | `Key` `Path` `ReadReplicas` | 卷布局、节点副本和可核对的冲突信息 | — |
 | BeeGFS | `Key` `MapSections` `MultiDevice` | 文件级条带配置和目标块清单 | — |
-| Ceph RBD | `OpenGraph` `MapSections` `Key` | 可读快照、父链和覆盖区间 | — |
+| Ceph RBD | `NewLineage` `Inherit` `OpenGraph` `MapSections` `Key` | 可读快照、父链和覆盖区间 | — |
 | S3 对象版本 | `Key` `history.Index` `Path` | 版本化对象集合、删除标记和原始键 | — |
 | NFS | `Key` `Path` `MemberDigest` | 共享范围内已有快照或后端卷 | — |
 | SMB | `Key` `Path` `MemberDigest` | 历史视图、命名流和后端卷 | — |
@@ -107,8 +109,8 @@
 | tmpfs | `Key` `Path` | 已有快照中的内容，需划清采集边界 | — |
 | procfs | `Key` | 仅保留已采集且有时点的记录 | — |
 | Classic HFS | `Key` `Path` `Tree` | 旧字符编码、目录、溢出范围与资源叉 | — |
-| bcachefs | `Tree` `history.Index` `ReadReplicas` | 快照祖先的键遮蔽和代次查找 | — |
-| HAMMER2 | `Key` `WalkGuard` `ReadReplicas` | 专有块引用、伪文件系统根与克隆关系 | — |
+| bcachefs | `NewLineage` `Inherit` `Tree` `history.Index` `ReadReplicas` | 快照祖先的键遮蔽和代次查找 | — |
+| HAMMER2 | `NewLineage` `Key` `WalkGuard` `ReadReplicas` | 专有块引用、伪文件系统根与克隆关系 | — |
 | BeFS | `MapSections` `WalkGuard` `Path` | 流与分配组、双重间接块和目录键 | — |
 | OMFS | `WalkGuard` `MapSections` | 表尾、续表偏移、目录链和一致性验证 | — |
 | virtio-fs | `Key` `Path` | 有明确版本的主机端导出或后端卷 | — |

@@ -11,6 +11,8 @@ root=$(pwd -P)
 dir=$(mktemp -d)
 trap 'rm -rf -- "$dir"' EXIT
 trap 'exit 1' INT TERM
+mkdir "$dir/lineage"
+cp examples/lineage/lineage_test.go "$dir/lineage/"
 mkdir "$dir/ranges"
 cp examples/ranges/ranges_test.go "$dir/ranges/"
 mkdir "$dir/claims"
