@@ -72,6 +72,14 @@ def compare(opts,base,mode):
     result["engine"] = dict(matches=exact,paths=path_hits,status=r["summary"]["status"],
                             lost=sorted(set(result[device]["matches"])-set(exact)),
                             lost_paths=sorted(set(result[device]["paths"])-set(path_hits)))
+    if mode=="clean":
+        from xfsresidue import compare as residue
+        estimates,fragments = residue(opts.dre,root)
+        previous = set(result["missing-log"]["matches"])
+        missed = sorted(previous-set(estimates))
+        result["residue"] = dict(estimated=estimates,untrimmed=sorted(fragments),missed=missed)
+        print("no log legacy",len(previous),"trim",len(estimates),"raw coverage",
+              len(fragments),"missed legacy",missed,flush=True)
     save(root/"score.json",result)
     print("same pair",mode,"legacy",len(result[device]["matches"]),len(result[device]["paths"]),
           "new",len(exact),len(path_hits),"missed",len(result["engine"]["lost"]),
@@ -95,6 +103,8 @@ def main():
     save(root/"versions.json",dict(legacy=opts.versions.read_text().splitlines(),
          executable=digest_file(opts.tool),dre=digest_file(opts.dre)))
     scores = compare(opts,root,opts.mode)
+    if scores.get("residue",{}).get("missed"):
+        raise SystemExit("review residual comparison")
     if scores["log"]["status"]!=0 or scores["engine"]["lost"] or scores["engine"]["lost_paths"]:
         raise SystemExit("check comparison")
 

@@ -3,6 +3,7 @@
 package fragments_test
 
 import (
+	"bytes"
 	"context"
 	"github.com/zorrozou/dre/pkg/dre"
 	f "github.com/zorrozou/dre/pkg/fsdriver"
@@ -80,5 +81,42 @@ func TestDetached(t *testing.T) {
 		if _, err = e.Resume(context.Background(), p, g); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// A trailing zero can be part of the original file. Keep the raw object
+// and expose an optional estimate under a different version key.
+func TestTailSpanningMembers(t *testing.T) {
+	var devices []f.Member
+	for _, id := range []string{"left", "right"} {
+		b := []byte{'a', 'b', 0, 0}
+		if id == "right" {
+			b = make([]byte, 4)
+		}
+		v, e := f.ReaderView(id, "v", bytes.NewReader(b), 4, nil)
+		if e != nil {
+			t.Fatal(e)
+		}
+		devices = append(devices, f.Member{ID: id, Role: "payload", Version: "v", Size: 4, View: v})
+	}
+	v, e := f.NewVolume("pieces", "batch", devices)
+	if e != nil {
+		t.Fatal(e)
+	}
+	obj, e := f.FragmentObject(f.Key{Volume: "pieces", Object: "missing-eof"}, []f.Run{
+		{Span: f.Span{Offset: 512, Length: 4}, Member: "left", State: f.Data},
+		{Span: f.Span{Offset: 516, Length: 4}, Member: "right", State: f.Data},
+	}, "unknown tail")
+	if e != nil {
+		t.Fatal(e)
+	}
+	guess, e := v.EstimateTail(context.Background(), obj, 8)
+	if e != nil {
+		t.Fatal(e)
+	}
+	guess.Key.Snapshot = "estimate"
+	if obj.Size != 8 || guess.Size != 2 || guess.Fragment.Offset != 512 || len(guess.Runs) != 1 ||
+		len(obj.Runs) != 2 || guess.Status != f.Historical || obj.Key.Snapshot != "" {
+		t.Fatal(obj, guess)
 	}
 }

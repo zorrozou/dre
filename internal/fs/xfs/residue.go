@@ -1,0 +1,118 @@
+package xfs
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"sort"
+	"strconv"
+
+	f "github.com/zorrozou/dre/pkg/fsdriver"
+)
+
+type methodSet uint8
+
+const (
+	standard methodSet = 1 << iota
+	rawResidue
+	estimatedResidue
+)
+
+var _ f.MethodSelector = Driver{}
+
+func (Driver) Methods() []string { return []string{"residue", "residue-trim", "standard"} }
+func (Driver) SelectMethods(names []string) (f.Driver, error) {
+	var m methodSet
+	for _, name := range names {
+		var add methodSet
+		switch name {
+		case "standard":
+			add = standard
+		case "residue":
+			add = rawResidue
+		case "residue-trim":
+			add = estimatedResidue
+		default:
+			return nil, f.ErrRange
+		}
+		if m&add != 0 {
+			return nil, f.ErrRange
+		}
+		m |= add
+	}
+	if m == 0 || m&rawResidue != 0 && m&estimatedResidue != 0 {
+		return nil, f.ErrRange
+	}
+	return Driver{methods: m}, nil
+}
+
+// No length survives in this inode. Use only the old extent records
+// themselves. Never interpret other fork types, missing ranges or later
+// allocations as padding or new historical file data.
+func (d *disk) staleExtents(in inode) ([]f.Run, bool) {
+	if in.mode != 0 || in.links != 0 || in.size != 0 || in.format != extents || in.count != 0 || in.birth == 0 || in.lsn == 0 || len(in.body) < 16 {
+		return nil, false
+	}
+	body := bytes.TrimRight(in.body, "\x00")
+	if len(body) == 0 {
+		return nil, false
+	}
+	count := (len(body) + 15) / 16
+	if count > len(in.body)/16 {
+		return nil, false
+	}
+	var runs []f.Run
+	var claims []f.Span
+	var next int64
+	for i := 0; i < count; i++ {
+		e, err := d.extent(in.body[i*16:])
+		if err != nil || e.unwritten || e.logical != next {
+			return nil, false
+		}
+		next += e.length
+		claims = append(claims, f.Span{Offset: e.physical, Length: e.length})
+		col := d.groups[e.physical/d.agblocks]
+		if !col.spaceOK {
+			return nil, false
+		}
+		start := e.physical % d.agblocks
+		j := sort.Search(len(col.extents), func(j int) bool { return col.extents[j].end > start })
+		if j == len(col.extents) || col.extents[j].first > start || col.extents[j].end < start+e.length {
+			return nil, false
+		}
+		runs = append(runs, f.Run{Span: f.Span{Offset: e.logical * d.block, Length: e.length * d.block}, Member: d.m.ID, Physical: e.physical * d.block, State: f.Data})
+	}
+	sort.Slice(claims, func(i, j int) bool { return claims[i].Offset < claims[j].Offset })
+	for i := 1; i < len(claims); i++ {
+		if claims[i].Offset < claims[i-1].End() {
+			return nil, false
+		}
+	}
+	return runs, true
+}
+
+func (s *scanner) residue(ctx context.Context, in inode) (f.Object, bool, error) {
+	var empty f.Object
+	runs, ok := s.d.staleExtents(in)
+	if !ok {
+		return empty, false, nil
+	}
+	runs, excluded, e := s.usage.RestrictDeleted(ctx, s.d.m, logged(in), owner(in), runs)
+	if e != nil || excluded != 0 {
+		return empty, false, e
+	}
+	key := f.Key{Volume: s.d.id, Object: strconv.FormatUint(in.number, 10), Snapshot: fmt.Sprintf("residue-%016x", in.lsn)}
+	o, e := f.FragmentObject(key, runs, "free inode retains extent records, original owner and EOF not established")
+	if e != nil {
+		return empty, false, e
+	}
+	o.Evidence = append(o.Evidence, f.Finding{Check: "XFS inode residue", Result: "unverified", Reason: fmt.Sprintf("CRC32C and current free ranges checked, cleared inode %d generation %d, earlier ownership and reuse unknown", in.number, in.gen)})
+	if s.methods&estimatedResidue != 0 {
+		o, e = s.d.vol.EstimateTail(ctx, o, 1<<20)
+		if e != nil {
+			return empty, false, e
+		}
+		o.Key.Snapshot = "trim-" + key.Snapshot
+	}
+	return o, true, nil
+}

@@ -53,6 +53,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 test/allocationhistory.py "$temp/dre"
     python3 test/xfs.py "$temp/dre"
     python3 test/xfsdevices.py "$temp/dre"
+    python3 test/xfsresidue.py "$temp/dre"
     python3 test/join.py "$temp/dre"
     python3 test/stack.py "$temp/dre"
 else

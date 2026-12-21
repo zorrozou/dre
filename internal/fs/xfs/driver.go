@@ -15,6 +15,7 @@ import (
 var _ f.Driver = Driver{}
 
 type scanner struct {
+	methods  methodSet
 	usage    *u.Index
 	d        *disk
 	hist     map[uint64][]inode
@@ -54,7 +55,7 @@ func (d *disk) slot(n uint64) (bool, bool) {
 }
 func (d *disk) allocated(n uint64) bool { valid, free := d.slot(n); return valid && !free }
 
-func (Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error) {
+func (cfg Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error) {
 	m, e := primary(v)
 	if e != nil {
 		return nil, e
@@ -67,7 +68,10 @@ func (Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error
 		return nil, f.ErrCorrupt
 	}
 	d := &disk{geometry: g, m: m, vol: v, groups: make([]ag, g.ags)}
-	s := &scanner{d: d, links: make(map[uint64][]f.Link)}
+	if cfg.methods == 0 {
+		cfg.methods = standard
+	}
+	s := &scanner{d: d, links: make(map[uint64][]f.Link), methods: cfg.methods}
 	total := 0
 	for i := int64(0); i < g.ags; i++ {
 		for _, space := range []bool{true, false} {
@@ -195,7 +199,8 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 			continue
 		}
 		valid, free := d.slot(n)
-		if !valid || free && len(s.hist[n]) == 0 {
+		stale := free && len(s.hist[n]) == 0
+		if !valid || stale && s.methods&(rawResidue|estimatedResidue) == 0 || !stale && s.methods&standard == 0 {
 			continue
 		}
 		in, e := d.inodeAt(ctx, n)
@@ -204,6 +209,20 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 				return b, e
 			}
 			note(n, e.Error())
+			continue
+		}
+		if stale {
+			o, ok, err := s.residue(ctx, in)
+			if err != nil {
+				if !isolated(err) {
+					return b, err
+				}
+				note(n, err.Error())
+				continue
+			}
+			if ok {
+				b.Objects = append(b.Objects, o)
+			}
 			continue
 		}
 		if free {
