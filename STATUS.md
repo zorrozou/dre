@@ -2,6 +2,8 @@
 
 > 2026-12-21　首次小镜像恢复联调通过。实验版，尚无正式发布。当前进入 M2 单卷恢复开发。
 
+[文件系统扩展评审](docs/FILESYSTEMS.md) 已按盘面、版本、成员、目录层和证据来源梳理通用基础方法。正在落实公开驱动契约与可运行样例。
+
 ## 接手入口
 
 - 先查 [续作指南](docs/RESUME.md)、[任务图](docs/ROADMAP.md)、[开发分支](https://github.com/zorrozou/dre/pulls) 和 [未决项](https://github.com/zorrozou/dre/issues)。
