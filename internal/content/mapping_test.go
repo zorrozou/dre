@@ -38,3 +38,31 @@ func TestTranslationTrace(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestVirtualFallbacks(t *testing.T) {
+	step := c.Mapping{View: "v", Kind: "unverified", Logical: 80, Address: 10, Parent: "ext"}
+	var count int64
+	fn := func(p Piece) error {
+		if p.Mapping.Address != 10+count || p.Mapping.Logical != 80+count || p.State != c.Missing || len(p.Bytes) != 0 {
+			t.Fatal(p)
+		}
+		count += p.Length
+		return nil
+	}
+	if e := MappedVirtual(context.Background(), step, 70000, c.Missing, "free", fn); e != nil || count != 70000 {
+		t.Fatal(count, e)
+	}
+	for _, invalid := range []c.State{c.Data, c.Zero, c.Rebuilt, c.Inferred} {
+		if err := MappedVirtual(context.Background(), step, 1, invalid, "invalid", fn); err != c.ErrRange {
+			t.Fatal(err)
+		}
+	}
+	if currentOnly(c.Extent{State: c.Data, Mapping: &step}) {
+		t.Fatal("lost real bytes")
+	}
+	step.CurrentOnly = true
+	d := &c.Derivation{Inputs: []c.Contribution{{State: c.Data, Mapping: &step}}}
+	if !currentOnly(c.Extent{State: c.Rebuilt, Derivation: d}) {
+		t.Fatal("lost nested fallback")
+	}
+}
