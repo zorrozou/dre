@@ -8,6 +8,7 @@ TinyFS 是教学格式，盘面由测试代码独立写入。它没有注册到�
 
 | 目标 | 写在哪里 | 何时需要补公共能力 |
 | --- | --- | --- |
+| 按已核实的事务时点查询元数据 | [history.Index](../pkg/history/index.go) 与[外部示例](../examples/history/history_test.go) | 需要应用增量、处理跨卷时钟或重建中断事务时 |
 | 同一驱动内选择不同恢复方法 | [fsdriver.MethodSelector](../pkg/fsdriver/features.go) 和[并发示例](../examples/methods/methods_test.go) | 需要新授权、独立来源或新的交付判据时 |
 | 从一个有界卷恢复文件 | 新包实现 [fsdriver.Driver](../pkg/fsdriver/driver.go) | 现有运行区间不能表达内容或版本时 |
 | 卷头和正文、数据和日志分布在不同设备 | 实现 `fsdriver.MultiDevice`，参考[双盘示例](../examples/pairfs/pairfs.go) | 需要区间冗余或特定格式的设备映射时 |
@@ -112,6 +113,12 @@ func recoverTiny(ctx context.Context, q dre.Request,
 - [ ] 在中间批次停止，重新 Open 后恢复。验证不漏、不重、文件实物和回执一致，驱动版本变化拒绝旧断点。
 - [ ] 运行外部模块测试、完整远端验证，再独立核对每份结果的实际字节。仅构建的平台保持未实测。
 - [ ] 更新 [进度](../STATUS.md) 和 [验收记录](verification/M2-drivers.md)，说明不支持的磁盘特性、失败模式、测试命令和代码版本。
+
+## 按提交查询历史元数据
+
+先由驱动核实事务连续性与身份，再按提交次序而非原始环形序号建立 [history.Index](../pkg/history/index.go)。索引键可为树号、对象号和块号的组合。返回完整版本引用、撤销、缺失、冲突或无记录。只有 `Present` 可以进入后续读取与盘面校验。不能用当前页替换没有证据的历史页。
+
+参考[外部示例](../examples/history/history_test.go)与[ext4 接入实测](verification/M3-history.md)。按旧时点还原索引后，对正文另查当前分配和后续写入。版本读取不决定交付权限。
 
 ## 按作业选择恢复方法
 
