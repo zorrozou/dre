@@ -30,6 +30,9 @@ type (
 	LVMThin           = c.LVMThin
 	LVMOptions        = c.LVMOptions
 	QCOW2Options      = c.QCOW2Options
+	NANDOptions       = c.NANDOptions
+	FlashGeometry     = c.FlashGeometry
+	FlashMark         = c.FlashMark
 	ImageLayer        = c.ImageLayer
 	ImageAssembly     = c.ImageAssembly
 	BackingImage      = c.BackingImage

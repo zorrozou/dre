@@ -20,22 +20,29 @@ func Tally(v *c.Coverage, p Piece) (bool, error) {
 		method = p.Derivation.Method
 	}
 	special := true
+	corrected, inherited := false, false
 	for m, depth := p.Mapping, 0; m != nil; m, depth = m.Next, depth+1 {
 		if depth >= 32 {
 			return false, c.ErrCorrupt
 		}
-		if m.Kind == "qcow2-inherit" {
+		if m.Kind == "qcow2-inherit" && !inherited {
 			v.Inherited += p.Length
-			break
+			inherited = true
+		}
+		if m.Condition == "corrected" {
+			corrected = true
 		}
 	}
 	switch p.State {
 	case c.Data:
 		v.Direct += p.Length
+		if corrected {
+			v.Corrected += p.Length
+		}
 		if method == "mirror-fallback" {
 			v.Fallback += p.Length
 		} else {
-			special = false
+			special = corrected
 		}
 	case c.Zero:
 		v.KnownZero += p.Length

@@ -2,6 +2,8 @@ package content
 
 import (
 	"context"
+	"strings"
+	"unicode/utf8"
 
 	c "github.com/zorrozou/dre/internal/contracts"
 )
@@ -10,6 +12,18 @@ func ValidMapping(m *c.Mapping, n int64) bool {
 	depth := 0
 	for ; m != nil; m = m.Next {
 		depth++
+		switch m.Condition {
+		case "", "unchecked":
+			if m.Observation != "" {
+				return false
+			}
+		case "verified", "corrected", "uncorrectable", "bad":
+			if m.Observation == "" || len(m.Observation) > 256 || !utf8.ValidString(m.Observation) || strings.ContainsRune(m.Observation, 0) {
+				return false
+			}
+		default:
+			return false
+		}
 		if depth > 32 || m.View == "" || m.Kind == "" || !(c.Span{Offset: m.Logical, Length: n}).Valid() || m.Parent != "" && !(c.Span{Offset: m.Address, Length: n}).Valid() || m.Parent == "" && m.Address != 0 || m.Record < 0 {
 			return false
 		}
@@ -61,7 +75,7 @@ func sameMapping(a, b *c.Mapping, n int64) bool {
 // reach the caller even when another layer could supply plausible bytes.
 func MappedRead(ctx context.Context, parent View, m c.Mapping, length int64, emit func(Piece) error) error {
 	w := c.Span{Offset: m.Address, Length: length}
-	if m.View == "" || m.Kind == "" || m.Parent == "" || m.Next != nil || parent == nil || !parent.Descriptor().Read.Contains(w) {
+	if !ValidMapping(&m, length) || m.Parent == "" || m.Next != nil || parent == nil || !parent.Descriptor().Read.Contains(w) {
 		return c.ErrRange
 	}
 	return forward(ctx, parent, w, m.Logical, func(p Piece) error {

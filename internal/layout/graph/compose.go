@@ -13,6 +13,7 @@ import (
 
 	"github.com/zorrozou/dre/internal/content"
 	c "github.com/zorrozou/dre/internal/contracts"
+	"github.com/zorrozou/dre/pkg/flash"
 )
 
 const Version = "graph/1"
@@ -173,6 +174,9 @@ func compose(inputs map[string]content.View, layers []c.LayerSpec, target string
 		} else if s.Kind == "lvm2" {
 			v, e = resolver.lvmLayer(d, s, parents)
 		} else {
+			if s.Kind == "nand" && resolver != nil {
+				resolver.NAND = true
+			}
 			v, e = layer(d, s, parents)
 		}
 		if e != nil {
@@ -209,6 +213,36 @@ func layer(d c.ViewDescriptor, s c.LayerSpec, parents []content.View) (content.V
 	}
 	var parts []content.Segment
 	switch s.Kind {
+	case "nand":
+		if len(parents) > 2 || s.NAND == nil {
+			return nil, c.ErrGrant
+		}
+		o := s.NAND
+		if o.Area != "" && o.Area != flash.Main && o.Area != flash.Spare {
+			return nil, c.ErrGrant
+		}
+		var spare content.View
+		if len(parents) == 2 {
+			spare = parents[1]
+		}
+		mainID := d.ID
+		if o.Area == flash.Spare {
+			mainID += "/main"
+		}
+		p, e := flash.NewPages(mainID, o.FlashGeometry, parents[0], spare, o.Marks)
+		if e != nil {
+			return nil, e
+		}
+		var selected content.View = p
+		if o.Area == flash.Spare {
+			selected, e = p.SpareAs(d.ID)
+			if e != nil {
+				return nil, e
+			}
+		}
+		d.Read = selected.Descriptor().Read
+		d.Version = version([]string{d.Version, selected.Descriptor().Version})
+		return &View{d, selected}, nil
 	case "slice":
 		if len(parents) != 1 || !(parents[0].Descriptor().Read.Contains(c.Span{Offset: s.Offset, Length: s.Length})) {
 			return nil, c.ErrRange
