@@ -32,16 +32,17 @@ type Stage struct {
 	File      string `json:"file"`
 }
 type State struct {
-	Staging *Stage        `json:"staging,omitempty"`
-	Cleanup string        `json:"cleanup,omitempty"`
-	Plan    c.PlanSpec    `json:"plan"`
-	Digest  string        `json:"source_digest"`
-	Phase   string        `json:"phase"`
-	Cursor  int64         `json:"cursor"`
-	Markers carve.Markers `json:"markers"`
-	Checked int           `json:"checked"`
-	Pending *Pending      `json:"pending,omitempty"`
-	Report  c.Report      `json:"report"`
+	StreamCursor int           `json:"stream_cursor,omitempty"`
+	Staging      *Stage        `json:"staging,omitempty"`
+	Cleanup      string        `json:"cleanup,omitempty"`
+	Plan         c.PlanSpec    `json:"plan"`
+	Digest       string        `json:"source_digest"`
+	Phase        string        `json:"phase"`
+	Cursor       int64         `json:"cursor"`
+	Markers      carve.Markers `json:"markers"`
+	Checked      int           `json:"checked"`
+	Pending      *Pending      `json:"pending,omitempty"`
+	Report       c.Report      `json:"report"`
 }
 type Store struct {
 	root *os.Root

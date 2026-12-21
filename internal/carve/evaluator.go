@@ -1,0 +1,63 @@
+package carve
+
+import (
+	"context"
+	"slices"
+
+	"github.com/zorrozou/dre/internal/content"
+	c "github.com/zorrozou/dre/internal/contracts"
+	"github.com/zorrozou/dre/internal/driver"
+	"github.com/zorrozou/dre/internal/validate"
+)
+
+// Evaluator is one sequential pass over the ordered markers of one view.
+// Its private acceleration data belongs to that view and is never serialized.
+type Evaluator struct {
+	view     content.View
+	request  c.Request
+	drivers  []driver.Driver
+	markers  Markers
+	group    int
+	prepared validate.Prepared
+}
+
+func NewEvaluator(v content.View, q c.Request, selected []driver.Driver, m Markers) *Evaluator {
+	return &Evaluator{view: v, request: q, drivers: selected, markers: m, group: -1}
+}
+
+// Check accepts the next marker index, including a nonzero initial index
+// from a durable checkpoint.
+func (a *Evaluator) Check(ctx context.Context, i int) (string, int64, []validate.Match, error) {
+	if e := ctx.Err(); e != nil {
+		return "", 0, nil, e
+	}
+	group, start, e := a.markers.At(i)
+	if e != nil || group >= len(a.drivers) {
+		return "", 0, nil, c.ErrCorrupt
+	}
+	d, marks := a.drivers[group], a.markers.Groups[group]
+	if d.Name != marks.Name {
+		return "", 0, nil, c.ErrCorrupt
+	}
+	if a.group != group {
+		var prepared validate.Prepared
+		if d.Prepare != nil {
+			at, found := slices.BinarySearch(marks.Headers, start)
+			if !found {
+				return "", 0, nil, c.ErrCorrupt
+			}
+			prepared, e = d.Prepare(ctx, a.view, marks.Headers[at:], marks.Footers, a.request)
+			if e != nil {
+				return "", 0, nil, e
+			}
+		}
+		a.group, a.prepared = group, prepared
+	}
+	var matches []validate.Match
+	if a.prepared != nil {
+		matches, e = a.prepared(ctx, start)
+	} else {
+		matches, e = d.Check(ctx, a.view, start, marks.Footers, a.request)
+	}
+	return d.Name, start, matches, e
+}

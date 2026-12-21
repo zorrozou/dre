@@ -11,6 +11,8 @@ root=$(pwd -P)
 dir=$(mktemp -d)
 trap 'rm -rf -- "$dir"' EXIT
 trap 'exit 1' INT TERM
+mkdir "$dir/streams"
+cp examples/streams/streams_test.go "$dir/streams/"
 mkdir "$dir/checksums"
 cp examples/checksums/crc_test.go "$dir/checksums/"
 mkdir "$dir/inventory"

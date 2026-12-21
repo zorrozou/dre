@@ -108,6 +108,10 @@ func (v *traceView) Read(ctx context.Context, w f.Span, emit func(f.Piece) error
 			p.Offset++
 		case "gap":
 			p.State = f.Missing
+		case "inferred":
+			p.State = f.Inferred
+		case "zero":
+			p.State = f.Zero
 		}
 		if e := emit(p); e != nil {
 			return e
@@ -157,10 +161,27 @@ func TestCRC32Windows(t *testing.T) {
 	if len(v.seen) != 2 {
 		t.Fatal("read before validation")
 	}
-	for _, problem := range []string{"skip", "length", "offset", "gap"} {
+	for _, problem := range []string{"skip", "length", "offset", "gap", "zero"} {
 		v.invalid = problem
 		if _, e := f.IndexCRC32(t.Context(), v, crc32.IEEE, []f.Span{left}, nil); e != f.ErrCorrupt {
 			t.Fatal(problem, e)
 		}
+	}
+}
+
+func TestUnknownDoesNotProveChecksum(t *testing.T) {
+	v := &traceView{invalid: "inferred"}
+	w := f.Span{Length: 4}
+	checks := []f.CRC32End{{End: 4, Expected: crc32.ChecksumIEEE([]byte("AAAA"))}}
+	index, e := f.IndexCRC32(t.Context(), v, crc32.IEEE, []f.Span{w}, checks)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e := index.Sum(w, 0); e != f.ErrGap {
+		t.Fatal(e)
+	}
+	got, e := index.Matches(w, 1, 0, 1)
+	if e != nil || len(got.Ends) != 0 || got.FirstGap == nil || *got.FirstGap != w {
+		t.Fatal(got, e)
 	}
 }

@@ -40,6 +40,7 @@ python3 test/lvmthin.py "$temp/dre"
 python3 test/lvmbranch.py "$temp/dre"
 CGO_ENABLED=0 go test -c -o "$temp/restart" ./pkg/dre
 python3 test/dense.py "$temp/dre" "$temp/restart"
+python3 test/streams.py "$temp/dre" "$temp/restart"
 python3 test/restart.py "$temp/dre" "$temp/restart"
 python3 test/restore.py "$temp/dre" "$temp/restart"
 python3 test/oci.py "$temp/dre"
