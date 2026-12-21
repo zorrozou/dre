@@ -19,7 +19,7 @@ func (Driver) Methods() []string {
 }
 func (Driver) SelectMethods(names []string) (f.Driver, error) {
 	if len(names) == 1 && names[0] == "backup" {
-		return Driver{methods: currentMethod | journalMethod, backup: true}, nil
+		return backupDriver{Driver{methods: currentMethod | journalMethod, backup: true}}, nil
 	}
 	if len(names) == 1 && (names[0] == "raw-tree" || names[0] == "raw-leaves") {
 		return rawDriver{leaves: names[0] == "raw-leaves"}, nil

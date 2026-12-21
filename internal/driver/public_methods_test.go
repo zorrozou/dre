@@ -94,7 +94,7 @@ func TestPublicMethodLinks(t *testing.T) {
 		}
 		found[key] = true
 	}
-	if len(found) < 49 {
+	if len(found) < 50 {
 		t.Fatal("lost public declarations", len(found))
 	}
 	t.Logf("%d public declarations", len(found))

@@ -48,6 +48,9 @@ func checkedSuper(b []byte) bool {
 }
 
 func secondaryGeometry(ctx context.Context, m f.Member) (geometry, f.Probe, error) {
+	return checkSecondary(ctx, m, 0, nil)
+}
+func checkSecondary(ctx context.Context, m f.Member, at int64, save *int64) (geometry, f.Probe, error) {
 	var g geometry
 	p := f.Probe{Reason: "no self-locating checksummed ext4 backup"}
 	stop := func(reason string) (geometry, f.Probe, error) {
@@ -82,7 +85,7 @@ func secondaryGeometry(ctx context.Context, m f.Member) (geometry, f.Probe, erro
 	var key, seed []byte
 	conflict := false
 	plan := f.PagePlan{Sizes: []int64{1024}, Marker: []byte{0x53, 0xef}, Offset: 56, MaxHits: 1 << 20}
-	_, e = f.WalkPages(ctx, m.View, f.Span{Length: m.Size}, plan, func(page f.PageCandidate) error {
+	visit := func(page f.PageCandidate) error {
 		b := page.Bytes
 		if page.Offset < 2048 || !checkedSuper(b) {
 			return nil
@@ -100,6 +103,9 @@ func secondaryGeometry(ctx context.Context, m f.Member) (geometry, f.Probe, erro
 		}
 		if key == nil {
 			g, p = candidate, h
+			if save != nil {
+				*save = page.Offset
+			}
 			seed = bytes.Clone(b)
 			key = fixedGeometry(b)
 			p.Reason = "self-locating ext4 backup header"
@@ -107,7 +113,22 @@ func secondaryGeometry(ctx context.Context, m f.Member) (geometry, f.Probe, erro
 			conflict = true
 		}
 		return nil
-	})
+	}
+	if at == 0 {
+		_, e = f.WalkPages(ctx, m.View, f.Span{Length: m.Size}, plan, visit)
+	} else {
+		if at < 2048 || at%1024 != 0 || at > m.Size-1024 {
+			return fail(f.ErrRange)
+		}
+		b, valid, err := f.Exact(ctx, m.View, at, 1024)
+		if err != nil {
+			return fail(err)
+		}
+		if !valid {
+			return fail(f.ErrCorrupt)
+		}
+		e = visit(f.PageCandidate{Span: f.Span{Offset: at, Length: 1024}, Number: at / 1024, Bytes: b})
+	}
 	if e != nil {
 		return fail(e)
 	}

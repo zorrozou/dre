@@ -150,12 +150,9 @@ func Check(ctx context.Context, d f.Driver, v f.Volume, opts Options) (report Re
 }
 
 func (c *check) run() error {
-	p, e := c.driver.Probe(c.ctx, c.vol)
+	p, start, e := catalog.Prepare(c.ctx, c.driver, c.vol)
 	if e != nil {
 		return fmt.Errorf("probe: %w", e)
-	}
-	if e = catalog.CheckProbe(p); e != nil {
-		return e
 	}
 	c.report.Probe = p
 	again, e := c.driver.Probe(c.ctx, c.vol)
@@ -180,14 +177,14 @@ func (c *check) run() error {
 	if e = c.cancelled(); e != nil {
 		return e
 	}
-	if e = c.pass(c.options.BatchSize, true); e != nil {
+	if e = c.pass(c.options.BatchSize, true, start); e != nil {
 		return e
 	}
 	second := 1
 	if c.options.BatchSize == 1 {
 		second = 128
 	}
-	if e = c.pass(second, false); e != nil {
+	if e = c.pass(second, false, nil); e != nil {
 		return e
 	}
 	if c.report.Verified != len(c.options.Digests) {
@@ -216,6 +213,21 @@ func (c *check) cancelled() error {
 	if _, e := c.driver.Probe(ctx, c.vol); !errors.Is(e, context.Canceled) {
 		return fmt.Errorf("%w: Probe ignored cancellation", f.ErrCorrupt)
 	}
+	if pd, ok := c.driver.(f.PreparedDriver); ok {
+		if _, _, e := pd.Prepare(ctx, c.vol); !errors.Is(e, context.Canceled) {
+			return fmt.Errorf("%w: Prepare ignored cancellation", f.ErrCorrupt)
+		}
+		_, start, e := catalog.Prepare(c.ctx, c.driver, c.vol)
+		if e != nil {
+			return e
+		}
+		if start == nil {
+			return f.ErrCorrupt
+		}
+		if _, e = start(ctx); !errors.Is(e, context.Canceled) {
+			return fmt.Errorf("%w: prepared open ignored cancellation", f.ErrCorrupt)
+		}
+	}
 	if _, e := c.driver.Open(ctx, c.vol, c.report.Probe); !errors.Is(e, context.Canceled) {
 		return fmt.Errorf("%w: Open ignored cancellation", f.ErrCorrupt)
 	}
@@ -240,8 +252,17 @@ func (c *check) read(s f.Scanner, at uint64, limit int) (f.Batch, error) {
 	return catalog.CopyBatch(c.report.Probe, at, limit, b)
 }
 
-func (c *check) pass(limit int, first bool) error {
-	s, e := c.open()
+func (c *check) pass(limit int, first bool, start f.StartScanner) error {
+	var s f.Scanner
+	var e error
+	if start != nil {
+		s, e = start(c.ctx)
+		if e == nil && s == nil {
+			return f.ErrCorrupt
+		}
+	} else {
+		s, e = c.open()
+	}
 	if e != nil {
 		return e
 	}

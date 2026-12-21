@@ -37,13 +37,12 @@ func (x *run) filesystems(selected []driver.Filesystem) error {
 		if err = x.ctx.Err(); err != nil {
 			return err
 		}
+		var start fs.StartScanner
 		if i == len(report.Filesystems) {
-			probe, e := entry.Driver.Probe(x.ctx, vol)
+			probe, first, e := catalog.Prepare(x.ctx, entry.Driver, vol)
+			start = first
 			if e != nil {
 				return fmt.Errorf("%s probe: %w", entry.Spec.Name, e)
-			}
-			if e = catalog.CheckProbe(probe); e != nil {
-				return e
 			}
 			p := c.Progress{Driver: entry.Spec, Probe: probe, Status: "scanning"}
 			if !probe.Matched {
@@ -69,7 +68,20 @@ func (x *run) filesystems(selected []driver.Filesystem) error {
 		default:
 			return c.ErrCorrupt
 		}
-		scanner, e := entry.Driver.Open(x.ctx, vol, p.Probe)
+		var scanner fs.Scanner
+		var e error
+		if start != nil {
+			if e = x.ctx.Err(); e != nil {
+				return e
+			}
+			if e = x.file.Check(); e != nil {
+				return e
+			}
+			scanner, e = start(x.ctx)
+			start = nil
+		} else {
+			scanner, e = entry.Driver.Open(x.ctx, vol, p.Probe)
+		}
 		if e != nil {
 			return fmt.Errorf("%s open: %w", entry.Spec.Name, e)
 		}
