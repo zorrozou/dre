@@ -24,7 +24,7 @@ func TestPendingRetirement(t *testing.T) {
 		t.Fatal("invalid active window")
 	}
 	for _, change := range []func(*inode){
-		func(i *inode) { i.number++ }, func(i *inode) { i.gen++ }, func(i *inode) { i.birth++ },
+		func(i *inode) { i.realtime = true }, func(i *inode) { i.number++ }, func(i *inode) { i.gen++ }, func(i *inode) { i.birth++ },
 		func(i *inode) { i.lsn++ }, func(i *inode) { i.links++ }, func(i *inode) { i.format = btree },
 		func(i *inode) { i.mode = directory }, func(i *inode) { i.count++ }, func(i *inode) { i.size-- },
 		func(i *inode) { i.body = nil }, func(i *inode) { i.body[31]++ }, func(i *inode) { i.body = i.body[:31] },

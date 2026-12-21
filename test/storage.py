@@ -1,6 +1,7 @@
 """Independent regular-file oracles for layered storage and replay."""
 from pathlib import Path
 import copy
+import hashlib
 import json
 import os
 import sys
@@ -32,12 +33,22 @@ def striped(root, data, unit, count):
         dict(id="disk", kind="stripe", inputs=ids, chunk=unit), *layers], target="disk")
 
 
+def source_hash(path):
+    # A single member can span multiple GiB. Retain the full before/after
+    # check without materializing that many bytes in a Python object.
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        while data := f.read(1 << 20):
+            h.update(data)
+    return h.hexdigest()
+
+
 def storage_job(exe, root, spec, options, replay=True):
     work, out = root / "work", root / "out"
     work.mkdir()
     out.mkdir()
     manifest, plan = root / "storage.json", root / "plan.json"
-    origin = {Path(o["path"]): digest(Path(o["path"]).read_bytes())
+    origin = {Path(o["path"]): source_hash(Path(o["path"]))
               for o in spec["members"] if "path" in o}
     args = ["plan", "--storage", manifest, "--work", work, "--output", out, *options]
     manifest.write_text(json.dumps(spec))
@@ -72,7 +83,7 @@ def storage_job(exe, root, spec, options, replay=True):
         again = cli(exe, "query", *query)
         for k in ("candidates", "receipts", "layout", "coverage", "assemblies", "lvm_assemblies", "allocation"):
             assert again.get(k) == r.get(k)
-    assert all(digest(path.read_bytes()) == expected for path, expected in origin.items())
+    assert all(source_hash(path) == expected for path, expected in origin.items())
     bodies = []
     for receipt in r.get("receipts") or []:
         body = (out / ("job-" + key) / receipt["file"]).read_bytes()

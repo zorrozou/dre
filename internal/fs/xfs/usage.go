@@ -15,6 +15,10 @@ func logged(in inode) u.Stamp { return u.Stamp{Timeline: "xlog", Order: in.lsn} 
 // was subsequently deleted, the older bytes no longer have an uncontested
 // provenance. Do not interpret a claim as proof of a specific write.
 func (s *scanner) claims(ctx context.Context) (*u.Index, error) {
+	return s.claimsFor(ctx, s.d.m, false)
+}
+
+func (s *scanner) claimsFor(ctx context.Context, member f.Member, realtime bool) (*u.Index, error) {
 	d := s.d
 	var records []u.Observation
 	for _, versions := range s.hist {
@@ -22,7 +26,7 @@ func (s *scanner) claims(ctx context.Context) (*u.Index, error) {
 			if e := ctx.Err(); e != nil {
 				return nil, e
 			}
-			if in.mode != regular && in.mode != directory || in.format != extents || in.count == 0 || len(in.body) == 0 {
+			if in.realtime != realtime || in.mode != regular && in.mode != directory || in.format != extents || in.count == 0 || len(in.body) == 0 {
 				continue
 			}
 			ranges, e := d.fork(ctx, in)
@@ -48,5 +52,5 @@ func (s *scanner) claims(ctx context.Context) (*u.Index, error) {
 			}
 		}
 	}
-	return u.New(d.m.View.Descriptor(), records)
+	return u.New(member.View.Descriptor(), records)
 }

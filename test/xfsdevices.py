@@ -30,12 +30,12 @@ def require_lab():
 
 def create(root, mode):
     require_lab()
-    assert mode in ("log","clean","rt","both")
+    assert mode in ("log","clean","rt","both","mixed")
     script = Path(__file__).with_name("create-xfs-members.sh")
     parts = [("image",SIZE)]
-    if mode != "rt":
+    if mode not in ("rt","mixed"):
         parts.append(("log",LOG))
-    if mode in ("rt","both"):
+    if mode in ("rt","both","mixed"):
         parts.append(("rt",SIZE))
     with tempfile.TemporaryFile() as f:
         p = subprocess.run(["sudo","-n","unshare","--mount","--propagation","private",
@@ -53,7 +53,7 @@ def create(root, mode):
             path.chmod(0o400)
 
 
-def spec(root, log="log", missing=False):
+def spec(root, log="log", missing=False, *, rt=None, missing_rt=False):
     doc = dict(members=[dict(id="main",path=str(root/"image"))],views=[],target="main")
     if log:
         member = dict(id="journal",role="xfs-log")
@@ -63,6 +63,14 @@ def spec(root, log="log", missing=False):
             member.update(path=str(root/log))
         doc["members"].append(member)
         doc["attachments"] = [dict(id="wal",view="journal",role="xfs-log")]
+    if rt:
+        member = dict(id="realtime",role="xfs-rt")
+        if missing_rt:
+            member.update(missing_bytes=SIZE)
+        else:
+            member.update(path=str(root/rt))
+        doc["members"].append(member)
+        doc.setdefault("attachments",[]).append(dict(id="fast",view="realtime",role="xfs-rt"))
     return doc
 
 
@@ -99,6 +107,10 @@ def validate(report, bodies, mode, *, paths=True):
         if mode!="rt":
             assert any(v["check"]=="external XFS log" and v["result"]=="bound"
                        and "member wal" in v["reason"] for v in c["evidence"])
+        if mode in ("rt","both"):
+            assert any(v["check"]=="XFS realtime" and v["result"]=="supplied" and
+                       "member fast" in v["reason"] for v in c["evidence"])
+            assert all(run.get("member")=="fast" for run in row["runs"])
         if mode=="log":
             assert any(v["result"]=="pending retirement" for v in c["evidence"])
         if paths:
@@ -252,7 +264,7 @@ def stacked(exe,root,mode):
             pos = z["offset"]
             run, = [p for p in c["file"]["runs"] if p["offset"]<=pos<p["offset"]+p["length"]]
             base = offsets["image" if run["member"]=="data" else "rt"]
-            assert z["source_id"]=="disk" and z["physical"]==base+run["physical"]+pos-run["offset"]
+            assert z["source_id"]=="disk" and z["physical"]==base+run.get("physical",0)+pos-run["offset"]
     print("IT02 S28",mode,"different LVs in the same VG, offsets and contents verified",flush=True)
 
 

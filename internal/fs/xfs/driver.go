@@ -15,6 +15,7 @@ import (
 var _ f.Driver = Driver{}
 
 type scanner struct {
+	rtUsage  *u.Index
 	methods  methodSet
 	usage    *u.Index
 	d        *disk
@@ -72,27 +73,15 @@ func (cfg Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, e
 		cfg.methods = standard
 	}
 	s := &scanner{d: d, links: make(map[uint64][]f.Link), methods: cfg.methods}
-	total := 0
-	for i := int64(0); i < g.ags; i++ {
-		for _, space := range []bool{true, false} {
-			if e = d.tree(ctx, i, space); e != nil {
-				if !isolated(e) {
-					return nil, e
-				}
-				if len(s.issues) < 96 {
-					s.issues = append(s.issues, f.Finding{Check: "XFS allocation tree", Result: "incomplete", Reason: fmt.Sprintf("group %d, free space %v: %v", i, space, e)})
-				}
+	if e = s.loadGroups(ctx, true); e != nil {
+		return nil, e
+	}
+	if d.rtBlocks != 0 {
+		if e = d.openRT(ctx); e != nil {
+			if !isolated(e) && !errors.Is(e, f.ErrBudget) {
+				return nil, e
 			}
-		}
-		a := d.groups[i]
-		total += len(a.extents) + len(a.inodes)
-		if total > 1<<22 {
-			return nil, f.ErrBudget
-		}
-		if a.filesOK {
-			for _, ch := range a.inodes {
-				s.chunks = append(s.chunks, uint64(i)<<(g.agbits+g.inobits)|uint64(ch.first))
-			}
+			s.issues = append(s.issues, f.Finding{Check: "XFS realtime", Result: "incomplete", Reason: e.Error()})
 		}
 	}
 	s.hist, e = d.history(ctx)
@@ -111,6 +100,12 @@ func (cfg Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, e
 	s.usage, e = s.claims(ctx)
 	if e != nil {
 		return nil, e
+	}
+	if d.rtSpace.spaceOK {
+		s.rtUsage, e = s.claimsFor(ctx, d.rt, true)
+		if e != nil {
+			return nil, e
+		}
 	}
 	if e = s.names(ctx); e != nil {
 		return nil, e
@@ -153,13 +148,25 @@ func (s *scanner) file(ctx context.Context, in inode, free, pending bool) (f.Obj
 	if free {
 		o.Evidence = append(o.Evidence, f.Finding{Check: "XFS log", Result: "matched", Reason: fmt.Sprintf("LSN %016x, deletion record %016x, generation increment and same creation time", in.lsn, s.hist[in.number][0].lsn)}, f.Finding{Check: "historical ownership", Result: "unknown", Reason: "free space may have changed after deletion"})
 	}
+	if in.realtime {
+		observation := f.Finding{Check: "XFS realtime", Result: "unavailable", Reason: "data member and realtime member are independent, no fallback"}
+		if s.d.rtSpace.spaceOK {
+			observation.Result = "supplied"
+			observation.Reason = fmt.Sprintf("member %s, exact size, classic bitmap and summary agree (%s), supplied association has no independent device UUID or content check", s.d.rt.ID, s.d.rtOrder)
+		}
+		o.Evidence = append(o.Evidence, observation)
+	}
 	runs, e := s.d.mapping(ctx, in, free)
 	if e != nil {
 		return o, e
 	}
-	if free || pending {
+	if (free || pending) && (!in.realtime || s.d.rtSpace.spaceOK) {
+		ix, member := s.usage, s.d.m
+		if in.realtime {
+			ix, member = s.rtUsage, s.d.rt
+		}
 		var discarded int64
-		runs, discarded, e = s.usage.RestrictDeleted(ctx, s.d.m, logged(in), owner(in), runs)
+		runs, discarded, e = ix.RestrictDeleted(ctx, member, logged(in), owner(in), runs)
 		if e != nil {
 			return o, e
 		}
@@ -270,3 +277,31 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 }
 
 func (Driver) Features() f.Features { return f.Features{Live: true, Deleted: true} }
+
+func (s *scanner) loadGroups(ctx context.Context, chunks bool) error {
+	d := s.d
+	total := 0
+	for i := int64(0); i < d.ags; i++ {
+		for _, space := range []bool{true, false} {
+			if e := d.tree(ctx, i, space); e != nil {
+				if !isolated(e) {
+					return e
+				}
+				if len(s.issues) < 96 {
+					s.issues = append(s.issues, f.Finding{Check: "XFS allocation tree", Result: "incomplete", Reason: fmt.Sprintf("group %d, free space %v: %v", i, space, e)})
+				}
+			}
+		}
+		a := d.groups[i]
+		total += len(a.extents) + len(a.inodes)
+		if total > 1<<22 {
+			return f.ErrBudget
+		}
+		if chunks && a.filesOK {
+			for _, ch := range a.inodes {
+				s.chunks = append(s.chunks, uint64(i)<<(d.agbits+d.inobits)|uint64(ch.first))
+			}
+		}
+	}
+	return nil
+}

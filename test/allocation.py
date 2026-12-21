@@ -15,11 +15,11 @@ BLOCK = 4096
 CASES = []
 
 
-def checked(r, name, start, length):
+def checked(r, name, start, length, *, member="data"):
     assert not r.get("candidates") and not r.get("receipts") and not r.get("filesystems")
     s, a = r["summary"], r["allocation"]
     assert s["written"] == s["scanned"] == s["delivered"] == 0
-    assert a["member"] == "data" and a["driver"]["name"] == name
+    assert a["member"] == member and a["driver"]["name"] == name
     assert (a["offset"], a["length"]) == (start, length)
     pos = start
     counts = dict(free=0, occupied=0, unknown=0, conflict=0)
