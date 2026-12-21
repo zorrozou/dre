@@ -82,3 +82,19 @@
 同一位置额外查询 73 字节，事件严格裁剪。分别破坏中间事务校验和制造一个不可读字节，当前分配结论保持不变，历史不足标为部分完成。22 种 XFS 缓冲区、树、组和地址损坏逐一核对，不跨损坏记录比较。测试是小镜像的定点验证。每次造样的实际分配由 FIEMAP 给出。
 
 远端复查时，`FuzzFreeTransitions` 首次按 20 秒限时运行，在约 199 万次后返回 `context deadline exceeded`，没有可重放的失败输入。无法据此确定原因。改用 `-fuzztime=2000000x -timeout=180s -parallel=3`，`FuzzFreeTransitions` 与 `FuzzSpaceLog` 各完成 200 万次。另在地址上界穷举 8 个位置的 65536 种状态变化，三轮竞态检测均通过。常规和文件系统全套通过，Linux amd64 CLI 两次 SHA-256 同为 `458f3295b9b1ba117aa55ad2acda76687c3be27d457eec3d357f1a3d15a8dca9`。
+
+## FS01e.2b、IX02　没有可比较事务号时
+
+`--allocation-history` 还可以查询 NTFS、FAT32 和 exFAT。与日志类驱动共用观察与分段结果。`claim` 只说明检查通过的文件记录曾指向这段位置。没有可比较的提交次序时，不虚构 `timeline` 或 `order`，段上标 `unordered`。`history_unknown` 表示还有无法解释的历史来源。当前空闲和历史不确定可同时出现。
+
+| 驱动 | 取证范围 | 边界与负例 |
+| --- | --- | --- |
+| [FAT32](../internal/fs/fat/allocation_history.go) | 核对主备引导、FSInfo 签名和计数边界、清洁卸载和错误标志、两张镜像 FAT 全表一致。删除短项只认其直接声明的首簇和相应长度 | 正常主备空闲计数提示允许不同。219 字节短件只标出 219 字节。长件的断链只标 512 字节。破坏三个 FSInfo 签名、备引导、备份 FSInfo、范围外表项、两种标志、表尾缺口共九个反例均不采信。FAT12 与 FAT16 只开放当前分配，历史查询标未知 |
+| [exFAT](../internal/fs/fat/allocation_history.go) | 先核对系统文件、条目组、整组校验和、名称和起始位置。NoFatChain 采用已验证的完整几何与有效长度 | 13319 字节的连续流，缩短有效长度后只标 4231 字节。错误组校验、名称、超大数据长度或脏卷不采信。非连续流只按已知起点标记，不猜历史后继 |
+| [NTFS](../internal/fs/ntfs/allocation_history.go) | 读取已释放 MFT 记录，检查扇区尾、标志、序列号、记录位图、非驻留属性与数据范围。普通流只取初始化部分。压缩流按实际存储簇记录 | 131083 字节非驻留数据截到 4107 字节，坏扇区尾和记录标志冲突拦截。另对 138916 字节 LZNT1 文件核对 4 个物理簇，共 16384 字节，含移走的第二个输入簇。驻留流没有独立外部簇。扩展记录、属性列表及不支持的编码保持未完成 |
+
+在批准的实验机执行 `DRE_REMOTE_LAB=1 DRE_PRIVATE_MOUNT=1 python3 test/retained.py ./dre` 及同条件的 `python3 test/ntfs.py ./dre`。参见[保留记录反例](../test/retained.py)、[压缩布局对照](../test/ntfs.py)、[Microsoft 记录头定义](https://learn.microsoft.com/en-us/windows/win32/devnotes/file-record-segment-header) 和 [FAT 规格](https://academy.cba.mit.edu/classes/networking_communications/SD/FAT.pdf)。
+
+FAT32 的单张表允许至多 512 MiB，分段核对。超出该界限时不能用本历史入口为旧文件背书。上述观察仅来自本次还能访问的记录，不能衡量全部历史，也不能单独批准前一文件系统的恢复。
+
+本轮远端常规与文件系统全套通过。五目标纯 Go 构建和九个外部示例均通过。两次 Linux amd64 CLI 的 SHA-256 为 `656cc52309e2fea21edce41097e310da717f04d21c7fdbf28b5ff2b95a8a96db`。

@@ -180,6 +180,15 @@ def compressed_unlink(exe):
     item, = check(exe, bytes(changed), [full])
     assert [(s["physical"], s["length"]) for s in item["content"][1]["decoding"]["inputs"]] == [
         (cluster*(base+1), cluster), (b, cluster)]
+    # Check historical physical allocation with a split middle unit.
+    # Only four actual input clusters, not the logical 138916 bytes.
+    from allocation import inspect
+    alloc = inspect(exe, changed, "ntfs", base*cluster, 22*cluster, "--allocation-history")
+    claimed = sorted((e["offset"]-base*cluster, e["length"]) for e in alloc["evidence"]
+                     if e["kind"] == "claim")
+    assert claimed == [(0, cluster), (cluster, cluster), (3*cluster, cluster), (21*cluster, cluster)], claimed
+    assert sum(n for _, n in claimed) == 4*cluster
+    print("IX02 NTFS compressed release, four physical clusters including the moved input verified", flush=True)
     # The stored bytes no longer determine the original after reuse.
     used = bytearray(changed)
     used[table + moved//8] |= 1 << (moved % 8)

@@ -12,7 +12,7 @@ const standardUnitClusters = 16
 // A sparse suffix in a partially allocated compression unit represents
 // space saved on disk. Its logical bytes come from the compressed prefix.
 // Only an entirely sparse unit proves all-zero initialized file contents.
-func (d *disk) compressed(ctx context.Context, r record, a attribute) ([]f.Run, error) {
+func (d *disk) compressionParts(a attribute) ([]f.Run, error) {
 	b := a.bytes
 	if len(b) < 72 || !a.nonresident || a.flags&0xff != 1 || a.flags&^uint16(0x8001) != 0 ||
 		d.cluster < 512 || d.cluster > 4096 || d.cluster&(d.cluster-1) != 0 || u16(b, 34) != 4 ||
@@ -48,6 +48,14 @@ func (d *disk) compressed(ctx context.Context, r record, a attribute) ([]f.Run, 
 			return nil, f.ErrCorrupt
 		}
 	}
+	return parts, nil
+}
+func (d *disk) compressed(ctx context.Context, r record, a attribute) ([]f.Run, error) {
+	parts, err := d.compressionParts(a)
+	if err != nil {
+		return nil, err
+	}
+	frame := d.cluster * standardUnitClusters
 	var out []f.Run
 	i := 0
 	for start := int64(0); start < a.initialized; {
