@@ -88,3 +88,5 @@
 - [FS01b 定宽表与簇链](docs/CLUSTER.md) 已完成 1 至 64 位、两种位序、跨页缺失、循环、分配冲突、有效长度和第 8 个外部示例。[NTFS 位图](docs/verification/M2-ntfs.md) 隔离单个坏字节，`ntfs/3` 需重新计划。
 
 - [FS01c FAT12、16、32 和 VFAT](docs/verification/FS-fat.md) 已通过三套内核镜像、双表、长名和删除实验。每份均为存活 27 件、删除完整 2 件、已清空链 1 件只交付首簇。已登记 `fat/1`。
+
+- [FS01d exFAT](docs/verification/FS-fat.md) 已验证两种扇区、位图、有效长度、主备引导、连续与碎片分配。两份镜像各 30 件、57859 字节。已登记 `exfat/1`。目录项校验通过仍需验证内容，未覆盖事务恢复。
