@@ -15,9 +15,12 @@ import (
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
 
-type Driver struct{ methods methodSet }
+type Driver struct {
+	methods methodSet
+	backup  bool
+}
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "ext4", Version: "10"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "ext4", Version: "11"} }
 
 var le = binary.LittleEndian
 var castagnoli = crc32.MakeTable(crc32.Castagnoli)
@@ -82,6 +85,15 @@ func geometryOf(ctx context.Context, m f.Member) (geometry, f.Probe, error) {
 	b, ok, e := f.Exact(ctx, m.View, 1024, 1024)
 	if e != nil || !ok || u16(b, 56) != 0xef53 {
 		return g, p, e
+	}
+	return decodeSuper(b, m.Size)
+}
+
+func decodeSuper(b []byte, limit int64) (geometry, f.Probe, error) {
+	var g geometry
+	p := f.Probe{Reason: "no complete ext superblock"}
+	if len(b) != 1024 || u16(b, 56) != 0xef53 {
+		return g, p, nil
 	}
 	g.id = hex.EncodeToString(b[104:120])
 	if u32(b, 92)&4 != 0 {
@@ -159,7 +171,7 @@ func geometryOf(ctx context.Context, m f.Member) (geometry, f.Probe, error) {
 		g.inodeSize = 128
 		g.firstInode = 11
 	}
-	if g.first > 1 || (g.first == 1) != (g.block == 1024) || g.blocks <= g.first || g.blocks > m.Size/g.block {
+	if g.first > 1 || (g.first == 1) != (g.block == 1024) || g.blocks <= g.first || g.blocks > limit/g.block {
 		return unsupported("block range outside view")
 	}
 	if g.inodeSize < 128 || g.inodeSize > g.block || g.block%g.inodeSize != 0 || g.firstInode < 11 || g.inodes < g.firstInode {
@@ -179,16 +191,30 @@ func geometryOf(ctx context.Context, m f.Member) (geometry, f.Probe, error) {
 	}
 	return g, p, nil
 }
-func (Driver) Probe(ctx context.Context, v f.Volume) (f.Probe, error) {
+func (cfg Driver) Probe(ctx context.Context, v f.Volume) (f.Probe, error) {
 	m, e := dataMember(v)
 	if e != nil {
 		return f.Probe{}, e
+	}
+	if cfg.backup {
+		if len(v.Members()) != 1 {
+			return f.Probe{Reason: "secondary geometry requires one ext4 data volume"}, nil
+		}
+		_, p, e := secondaryGeometry(ctx, m)
+		return p, e
 	}
 	_, p, e := geometryOf(ctx, m)
 	return p, e
 }
 func openDisk(ctx context.Context, m f.Member, p f.Probe) (*disk, error) {
-	g, current, e := geometryOf(ctx, m)
+	return (Driver{}).readDisk(ctx, m, p)
+}
+func (cfg Driver) readDisk(ctx context.Context, m f.Member, p f.Probe) (*disk, error) {
+	geometryFn := geometryOf
+	if cfg.backup {
+		geometryFn = secondaryGeometry
+	}
+	g, current, e := geometryFn(ctx, m)
 	if e != nil {
 		return nil, e
 	}
