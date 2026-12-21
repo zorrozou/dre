@@ -42,6 +42,7 @@ type geometry struct {
 	logstart, logblocks                                              int64
 	ftype, sparse                                                    bool
 	root, rbm, rsum                                                  uint64
+	quotas                                                           [3]uint64
 	uuid, meta                                                       []byte
 	id                                                               string
 }
@@ -122,6 +123,7 @@ func detect(ctx context.Context, m f.Member) (geometry, f.Probe, error) {
 	g.root = root
 	g.rbm = rbm
 	g.rsum = rsum
+	g.quotas = [3]uint64{u64(b, 160), u64(b, 168), u64(b, 232)}
 	if _, e = g.inodeOffset(root); e != nil {
 		return bad("invalid root inode")
 	}

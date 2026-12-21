@@ -89,3 +89,22 @@ func TestMapped(t *testing.T) {
 		}
 	}
 }
+
+func TestVirtualRunAccounting(t *testing.T) {
+	for _, state := range []c.State{c.Missing, c.Zero, c.Unreadable} {
+		var spans []c.Extent
+		for offset := int64(0); offset < 1<<20; offset += 65536 {
+			spans = content.AppendExtent(spans, c.Extent{Span: c.Span{Offset: offset, Length: 65536}, State: state, Reason: "same"})
+		}
+		if len(spans) != 1 || spans[0].Length != 1<<20 {
+			t.Fatal(state, len(spans))
+		}
+		for _, e := range []c.Extent{{Reason: "other", State: state}, {Reason: "other", SourceID: "a", State: state}, {Reason: "other", SourceID: "a", State: state}} {
+			e.Span = c.Span{Offset: spans[len(spans)-1].End(), Length: 1024}
+			spans = content.AppendExtent(spans, e)
+		}
+		if len(spans) != 4 {
+			t.Fatal("lost physical boundary or reason")
+		}
+	}
+}

@@ -1,0 +1,195 @@
+package xfs
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"sort"
+	"strconv"
+
+	f "github.com/zorrozou/dre/pkg/fsdriver"
+)
+
+var _ f.Driver = Driver{}
+
+type scanner struct {
+	d        *disk
+	hist     map[uint64][]inode
+	chunks   []uint64
+	links    map[uint64][]f.Link
+	issues   []f.Finding
+	nameCost int
+}
+
+func isolated(e error) bool {
+	return errors.Is(e, f.ErrCorrupt) || errors.Is(e, f.ErrRange) || errors.Is(e, f.ErrGap)
+}
+func issue(n uint64, why string) f.Finding {
+	return f.Finding{Check: "XFS metadata", Result: "incomplete", Reason: fmt.Sprintf("inode %d: %s", n, why)}
+}
+func (s *scanner) note(n uint64, why string) {
+	if len(s.issues) < 96 {
+		s.issues = append(s.issues, issue(n, why))
+	}
+}
+func (d *disk) slot(n uint64) (bool, bool) {
+	index := n >> (d.agbits + d.inobits)
+	if index >= uint64(d.ags) {
+		return false, false
+	}
+	a := d.groups[index]
+	if !a.filesOK {
+		return false, false
+	}
+	rel := uint32(n & ((1 << (d.agbits + d.inobits)) - 1))
+	i := sort.Search(len(a.inodes), func(i int) bool { return a.inodes[i].first >= rel&^63 })
+	if i >= len(a.inodes) || a.inodes[i].first != rel&^63 {
+		return false, false
+	}
+	row := a.inodes[i]
+	return row.holes&(1<<((rel&63)/4)) == 0, row.free&(1<<(rel&63)) != 0
+}
+func (d *disk) allocated(n uint64) bool { valid, free := d.slot(n); return valid && !free }
+
+func (Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error) {
+	m, e := v.Single()
+	if e != nil {
+		return nil, e
+	}
+	g, actual, e := detect(ctx, m)
+	if e != nil {
+		return nil, e
+	}
+	if !p.Matched || p.Unsupported != "" || actual != p {
+		return nil, f.ErrCorrupt
+	}
+	d := &disk{geometry: g, m: m, vol: v, groups: make([]ag, g.ags)}
+	s := &scanner{d: d, links: make(map[uint64][]f.Link)}
+	total := 0
+	for i := int64(0); i < g.ags; i++ {
+		for _, space := range []bool{true, false} {
+			if e = d.tree(ctx, i, space); e != nil {
+				if !isolated(e) {
+					return nil, e
+				}
+				if len(s.issues) < 96 {
+					s.issues = append(s.issues, f.Finding{Check: "XFS allocation tree", Result: "incomplete", Reason: fmt.Sprintf("group %d, free space %v: %v", i, space, e)})
+				}
+			}
+		}
+		a := d.groups[i]
+		total += len(a.extents) + len(a.inodes)
+		if total > 1<<22 {
+			return nil, f.ErrBudget
+		}
+		if a.filesOK {
+			for _, ch := range a.inodes {
+				s.chunks = append(s.chunks, uint64(i)<<(g.agbits+g.inobits)|uint64(ch.first))
+			}
+		}
+	}
+	s.hist, e = d.history(ctx)
+	if e != nil {
+		if !isolated(e) && !errors.Is(e, f.ErrBudget) {
+			return nil, e
+		}
+		s.issues = append(s.issues, f.Finding{Check: "XFS historical log", Result: "incomplete", Reason: e.Error()})
+	}
+	if e = s.names(ctx); e != nil {
+		return nil, e
+	}
+	return s, nil
+}
+func (s *scanner) file(ctx context.Context, in inode, free bool) (f.Object, error) {
+	o := f.Object{Key: f.Key{Volume: s.d.id, Object: strconv.FormatUint(in.number, 10), Generation: strconv.FormatUint(uint64(in.gen), 10)}, Status: f.Live, Size: in.size}
+	if free {
+		o.Key.Snapshot = fmt.Sprintf("xlog-%016x", in.lsn)
+		o.Status = f.Deleted
+	}
+	for _, link := range s.links[in.number] {
+		if free && link.Visibility == f.Deleted || !free && link.Visibility == f.Visible {
+			o.Links = append(o.Links, link)
+		}
+	}
+	o.Evidence = []f.Finding{{Check: "metadata CRC32C", Result: "passed", Reason: "v5 superblock, allocation group inode tree and on-disk inode"},
+		{Check: "inode allocation", Result: o.Status, Reason: fmt.Sprintf("inode %d generation %d, birth stamp %016x, links %d", in.number, in.gen, in.birth, in.links)}}
+	if free {
+		o.Evidence = append(o.Evidence, f.Finding{Check: "XFS log", Result: "matched", Reason: fmt.Sprintf("LSN %016x, deletion record %016x, generation increment and same creation time", in.lsn, s.hist[in.number][0].lsn)}, f.Finding{Check: "historical ownership", Result: "unknown", Reason: "free space may have changed after deletion"})
+	}
+	runs, e := s.d.mapping(ctx, in, free)
+	o.Runs = runs
+	return o, e
+}
+
+// The cursor is a slot in the sorted inode chunks, including sparse holes.
+// A damaged group's inode tree is excluded as a whole and reported.
+func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, error) {
+	var b f.Batch
+	total := uint64(len(s.chunks)) * 64
+	if cursor > total || limit < 1 {
+		return b, f.ErrRange
+	}
+	if cursor == 0 {
+		b.Issues = append(b.Issues, s.issues...)
+	}
+	d := s.d
+	stop := min(cursor+4096, total)
+	note := func(n uint64, why string) {
+		if len(b.Issues) < 128 {
+			b.Issues = append(b.Issues, issue(n, why))
+		}
+	}
+	for cursor < stop && len(b.Objects) < limit {
+		if e := ctx.Err(); e != nil {
+			return b, e
+		}
+		n := s.chunks[cursor/64] + cursor%64
+		cursor++
+		if n == 0 || n == d.root || n == d.rbm || n == d.rsum || slices.Contains(d.quotas[:], n) {
+			continue
+		}
+		valid, free := d.slot(n)
+		if !valid || free && len(s.hist[n]) == 0 {
+			continue
+		}
+		in, e := d.inodeAt(ctx, n)
+		if e != nil {
+			if !isolated(e) {
+				return b, e
+			}
+			note(n, e.Error())
+			continue
+		}
+		if free {
+			old, ok := previous(in, s.hist[n])
+			if !ok {
+				if len(s.hist[n]) > 1 && s.hist[n][1].mode == regular {
+					note(n, "unproven historical incarnation or unsupported fork")
+				}
+				continue
+			}
+			in = old
+		} else {
+			if in.mode != regular {
+				continue
+			}
+			if in.links == 0 {
+				note(n, "active inode has no links")
+				continue
+			}
+		}
+		o, e := s.file(ctx, in, free)
+		if e != nil {
+			if !isolated(e) {
+				return b, e
+			}
+			note(n, e.Error())
+			continue
+		}
+		b.Objects = append(b.Objects, o)
+	}
+	b.Next = cursor
+	b.Done = cursor == total
+	return b, nil
+}

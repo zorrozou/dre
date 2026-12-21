@@ -1,0 +1,361 @@
+package xfs
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+
+	f "github.com/zorrozou/dre/pkg/fsdriver"
+)
+
+type entry struct {
+	number uint64
+	kind   byte
+	name   string
+}
+
+func dirInfo(b []byte, wide bool) uint64 {
+	if wide {
+		return u64(b, 0)
+	}
+	return uint64(u32(b, 0))
+}
+func (d *disk) short(in inode) ([]entry, uint64, error) {
+	if in.size < 6 || in.size > int64(len(in.body)) {
+		return nil, 0, f.ErrCorrupt
+	}
+	b := in.body[:in.size]
+	n, wide := int(b[0]), b[1] > 0
+	w := 4
+	if wide {
+		w = 8
+	}
+	if len(b) < 2+w {
+		return nil, 0, f.ErrCorrupt
+	}
+	parent := dirInfo(b[2:], wide)
+	count64 := 0
+	if parent > 0xffffffff {
+		count64++
+	}
+	out := make([]entry, 0, n)
+	at := 2 + w
+	var last uint16
+	for i := 0; i < n; i++ {
+		if len(b)-at < 3 {
+			return nil, 0, f.ErrCorrupt
+		}
+		size := int(b[at])
+		off := u16(b, at+1)
+		at += 3
+		if size == 0 || size > len(b)-at || off <= last {
+			return nil, 0, f.ErrCorrupt
+		}
+		last = off
+		r := entry{name: string(b[at : at+size])}
+		at += size
+		if d.ftype {
+			if at >= len(b) {
+				return nil, 0, f.ErrCorrupt
+			}
+			r.kind = b[at]
+			at++
+		}
+		if len(b)-at < w {
+			return nil, 0, f.ErrCorrupt
+		}
+		r.number = dirInfo(b[at:], wide)
+		at += w
+		if r.number > 0xffffffff {
+			count64++
+		}
+		out = append(out, r)
+	}
+	if at != len(b) || int(b[1]) != count64 {
+		return nil, 0, f.ErrCorrupt
+	}
+	return out, parent, nil
+}
+
+// dirData accepts v3 directory data and single-block form. Freespace tags
+// are skipped, never interpreted as authoritative names.
+func (d *disk) dirData(b []byte, pos int64, owner uint64) ([]entry, error) {
+	if len(b) < 72 || !checked(b, 4) || u64(b, 8) != uint64(pos/512) || !bytes.Equal(b[24:40], d.meta) || u64(b, 40) != owner {
+		return nil, f.ErrCorrupt
+	}
+	end := len(b)
+	switch string(b[:4]) {
+	case "XDB3":
+		leaves := int64(u32(b, end-8))
+		if leaves > int64((end-72)/8) {
+			return nil, f.ErrCorrupt
+		}
+		end -= 8 + int(leaves)*8
+	case "XDD3":
+	default:
+		return nil, f.ErrCorrupt
+	}
+	var out []entry
+	for at := 64; at < end; {
+		if end-at < 8 {
+			return nil, f.ErrCorrupt
+		}
+		n := 0
+		if u16(b, at) == 0xffff {
+			n = int(u16(b, at+2))
+		} else {
+			if end-at < 10 {
+				return nil, f.ErrCorrupt
+			}
+			sz := int(b[at+8])
+			if sz == 0 {
+				return nil, f.ErrCorrupt
+			}
+			n = 8 + 1 + sz + 2
+			if d.ftype {
+				n++
+			}
+			n = (n + 7) &^ 7
+			if n > end-at {
+				return nil, f.ErrCorrupt
+			}
+			r := entry{number: u64(b, at), name: string(b[at+9 : at+9+sz])}
+			if d.ftype {
+				r.kind = b[at+9+sz]
+			}
+			out = append(out, r)
+		}
+		if n < 8 || n%8 != 0 || n > end-at || int(u16(b, at+n-2)) != at {
+			return nil, f.ErrCorrupt
+		}
+		at += n
+	}
+	return out, nil
+}
+
+func (d *disk) dirEntries(ctx context.Context, in inode, parent uint64) ([]entry, error) {
+	if in.format == local {
+		rows, p, e := d.short(in)
+		if e != nil || p != parent {
+			return nil, f.ErrCorrupt
+		}
+		return rows, nil
+	}
+	if in.size <= 0 || in.size%d.dirBlock != 0 || in.size > 64<<20 {
+		return nil, f.ErrBudget
+	}
+	spans, e := d.fork(ctx, in)
+	if e != nil {
+		return nil, e
+	}
+	var list []entry
+	var dot, up bool
+	for _, span := range spans {
+		start := span.logical * d.block
+		if start >= in.size {
+			break
+		}
+		if span.unwritten || start%d.dirBlock != 0 || span.length*d.block%d.dirBlock != 0 {
+			return nil, f.ErrCorrupt
+		}
+		for j := int64(0); j < min(span.length*d.block, in.size-start); j += d.dirBlock {
+			pos := span.physical*d.block + j
+			for k := int64(0); k < d.dirBlock; k += d.block {
+				at := (pos + k) / d.block
+				free, err := d.groups[at/d.agblocks].unused(at % d.agblocks)
+				if err != nil || free {
+					return nil, f.ErrGap
+				}
+			}
+			b, err := d.read(ctx, pos, d.dirBlock)
+			if err != nil {
+				return nil, err
+			}
+			rows, err := d.dirData(b, pos, in.number)
+			if err != nil {
+				return nil, err
+			}
+			for _, r := range rows {
+				switch r.name {
+				case ".":
+					if dot || r.number != in.number {
+						return nil, f.ErrCorrupt
+					}
+					dot = true
+				case "..":
+					if up || r.number != parent {
+						return nil, f.ErrCorrupt
+					}
+					up = true
+				default:
+					if len(list) >= 1<<18 {
+						return nil, f.ErrBudget
+					}
+					list = append(list, r)
+				}
+			}
+		}
+	}
+	if !dot || !up {
+		return nil, f.ErrCorrupt
+	}
+	return list, nil
+}
+
+func full(prefix, name string) string {
+	if name == "" || name == "." || name == ".." || !f.ValidText(name, 255) || strings.ContainsAny(name, "/\\:") {
+		return ""
+	}
+	if prefix != "" {
+		name = prefix + "/" + name
+	}
+	if len(name) > 4096 {
+		return ""
+	}
+	return name
+}
+func (s *scanner) link(r entry, name string, parent, lsn uint64) error {
+	if name == "" {
+		return nil
+	}
+	live := lsn == 0
+	reason := "allocated directory with verified inode, parent and entry"
+	state := f.Visible
+	if !live {
+		reason = fmt.Sprintf("log record %016x, historical ancestors not proven", lsn)
+		state = f.Deleted
+	}
+	for _, link := range s.links[r.number] {
+		if link.Path == name && link.Visibility == state {
+			return nil
+		}
+	}
+	if len(s.links[r.number]) >= 1024 || s.nameCost > 64<<20 {
+		return f.ErrBudget
+	}
+	s.nameCost += len(name) + len(reason) + 128
+	s.links[r.number] = append(s.links[r.number], f.Link{Path: name, Parent: strconv.FormatUint(parent, 10), Visibility: state, Proven: live, Reason: reason})
+	return nil
+}
+
+func (s *scanner) names(ctx context.Context) error {
+	type subdir struct {
+		number, parent uint64
+		prefix         string
+		depth          int
+	}
+	d := s.d
+	queue := []subdir{{number: d.root, parent: d.root}}
+	guard := f.NewWalkGuard(1 << 17)
+	for len(queue) > 0 {
+		if e := ctx.Err(); e != nil {
+			return e
+		}
+		at := queue[0]
+		queue = queue[1:]
+		if e := guard.Visit(at.number); e != nil {
+			s.note(at.number, e.Error())
+			continue
+		}
+		if !d.allocated(at.number) {
+			s.note(at.number, "unallocated directory")
+			continue
+		}
+		in, e := d.inodeAt(ctx, at.number)
+		if e != nil {
+			if !isolated(e) {
+				return e
+			}
+			s.note(at.number, e.Error())
+			continue
+		}
+		if in.mode != directory || in.links == 0 {
+			s.note(at.number, "invalid directory inode")
+			continue
+		}
+		rows, e := d.dirEntries(ctx, in, at.parent)
+		if e != nil {
+			if !isolated(e) {
+				return e
+			}
+			s.note(at.number, e.Error())
+			continue
+		}
+		counts := map[string]int{}
+		for _, r := range rows {
+			counts[r.name]++
+		}
+		for _, r := range rows {
+			name := full(at.prefix, r.name)
+			if name == "" || counts[r.name] != 1 || !d.allocated(r.number) {
+				s.note(at.number, "unsafe, ambiguous or stale entry")
+				continue
+			}
+			kind := r.kind
+			if kind == 0 {
+				target, err := d.inodeAt(ctx, r.number)
+				if err != nil {
+					if !isolated(err) {
+						return err
+					}
+					s.note(r.number, err.Error())
+					continue
+				}
+				switch target.mode {
+				case directory:
+					kind = 2
+				case regular:
+					kind = 1
+				}
+			}
+			switch kind {
+			case 2:
+				if at.depth >= 128 || len(queue) > 1<<17 {
+					return f.ErrBudget
+				}
+				queue = append(queue, subdir{r.number, in.number, name, at.depth + 1})
+			case 1:
+				if e = s.link(r, name, in.number, 0); e != nil {
+					return e
+				}
+			}
+		}
+		// Hints from the same directory incarnation are not access grants.
+		for _, old := range s.hist[in.number] {
+			if old.gen != in.gen || old.birth != in.birth || old.mode != directory {
+				break
+			}
+			if old.format != local || len(old.body) == 0 {
+				continue
+			}
+			entries, p, err := d.short(old)
+			if err != nil || p != at.parent {
+				continue
+			}
+			for _, r := range entries {
+				h := s.hist[r.number]
+				if len(h) < 2 || h[0].mode != 0 || h[0].lsn <= old.lsn {
+					continue
+				}
+				same := false
+				for _, v := range h[1:] {
+					if v.birth != h[0].birth || v.gen+1 != h[0].gen {
+						break
+					}
+					if v.lsn <= old.lsn {
+						same = true
+						break
+					}
+				}
+				if same {
+					if e = s.link(r, full(at.prefix, r.name), in.number, old.lsn); e != nil {
+						return e
+					}
+				}
+			}
+		}
+	}
+	return nil
+}
