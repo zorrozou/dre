@@ -17,7 +17,7 @@ import (
 
 type Driver struct{ methods methodSet }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "ext4", Version: "4"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "ext4", Version: "5"} }
 
 var le = binary.LittleEndian
 var castagnoli = crc32.MakeTable(crc32.Castagnoli)

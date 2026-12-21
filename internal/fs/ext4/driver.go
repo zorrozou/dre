@@ -27,10 +27,10 @@ func (cfg Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, e
 	if e = s.names(ctx); e != nil {
 		return nil, e
 	}
-	if cfg.methods&orphanMethod != 0 {
-		if e = s.prepareOrphans(ctx); e != nil {
-			return nil, e
-		}
+	// Current extents and journal evidence may also describe allocated,
+	// unlinked files. All methods require the same ownership checks.
+	if e = s.prepareOrphans(ctx); e != nil {
+		return nil, e
 	}
 	return s, nil
 }
@@ -78,6 +78,23 @@ func (s *scanner) file(ctx context.Context, in inode, active bool) (f.Object, er
 		if origin.conflict != "" {
 			o.Unresolved = origin.conflict
 			o.Evidence = append(o.Evidence, f.Finding{Check: "allocation ownership", Result: "conflict", Reason: origin.conflict})
+		}
+	}
+	if orphan && s.methods&orphanMethod == 0 {
+		if in.size == 0 {
+			// A logged empty lifetime can still be proven when the link
+			// has disappeared but the inode has not yet been freed.
+			prior := o
+			restored, e := s.restore(ctx, in, &prior)
+			if e != nil {
+				return o, e
+			}
+			if restored && prior.Size == 0 {
+				return prior, nil
+			}
+			o.Unresolved = "no proven empty lifetime in retained commits"
+		} else {
+			o.Evidence = append(o.Evidence, f.Finding{Check: "normal", Result: "examined", Reason: "current unlinked extent mapping with confirmed orphan membership"})
 		}
 	}
 	if in.deleted && s.methods&journalMethod != 0 && (in.size == 0 || s.methods&currentMethod == 0) {
@@ -191,6 +208,12 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 				continue
 			}
 			if used && in.links == 0 {
+				// The orphan method covers all validated list entries.
+				// Normal only covers retained nonempty extents, while
+				// journal alone can separately prove a zero-length version.
+				if s.methods&orphanMethod == 0 && !(s.methods&currentMethod != 0 && in.size > 0 && in.flags&extentFlag != 0) && !(s.methods&journalMethod != 0 && in.size == 0) {
+					continue
+				}
 				if _, ok := s.orphans[in.num]; !ok {
 					if s.methods&orphanMethod != 0 {
 						issue(n, "allocated unlinked file has no validated orphan entry")

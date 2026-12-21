@@ -12,7 +12,7 @@ image="$lab/disk.img"
 mkdir "$lab/m"
 cleanup(){
     if mountpoint -q "$lab/m"; then umount "$lab/m" || return 1; fi
-    rm -f -- "$image"
+    rm -f -- "$image" "$lab/former-map"
     rmdir "$lab/m" "$lab"
 }
 trap cleanup EXIT
@@ -54,6 +54,7 @@ for i in range(count):
     assert not flags & ~1
     runs.append([logical,physical,min(size,length-logical)])
 assert flags&1 and sum(r[2] for r in runs)==length
+(root.parent/"former-map").write_text(json.dumps(runs))
 print("DRE-OBJECT",path.stat().st_ino)
 print("DRE-MAP original",json.dumps(runs))
 PY
@@ -83,7 +84,10 @@ mount -t "$kind" -o "loop,noexec,nosuid,nodev,$options" "$image" "$lab/m"
 mountpoint -q "$lab/m"
 python3 -I - "$lab/m" "$1" >&2 <<'PY'
 import ctypes
+import fcntl
 import hashlib
+import json
+import struct
 import os
 from pathlib import Path
 import sys
@@ -103,7 +107,47 @@ b=root/"past.bin"
 a.write_bytes(hashlib.shake_256(b"active").digest(3297))
 durable()
 n=2951 if fs=="fat" else 11417
-b.write_bytes(hashlib.shake_256(b"past").digest(n))
+marker=hashlib.shake_256(b"past").digest(n)
+if fs in ("ext4","xfs"):
+    old=json.loads((root.parent/"former-map").read_text())
+    def target():
+        length=b.stat().st_size
+        buf=bytearray(32+256*56)
+        struct.pack_into("=QQIIII",buf,0,0,length,1,0,256,0)
+        with b.open("rb") as stream:
+            fcntl.ioctl(stream.fileno(),0xc020660b,buf,True)
+        count=struct.unpack_from("=I",buf,20)[0]
+        assert 0<count<256
+        for i in range(count):
+            at=32+56*i
+            logical,physical,size=struct.unpack_from("=QQQ",buf,at)
+            assert not struct.unpack_from("=I",buf,at+40)[0] & ~1
+            for _,lo,sz in old:
+                begin=max(physical,lo)
+                end=min(physical+size,lo+sz,physical+length-logical)
+                if end-begin>=n:
+                    return logical+begin-physical
+    # The kernel may put a small file wholly outside the former file.
+    # Reserve a larger range if needed and choose the test address by
+    # FIEMAP before writing the marker. Never use recovery output to choose.
+    b.write_bytes(b"p"*n)
+    durable()
+    offset=target()
+    if offset is None:
+        with b.open("ab") as stream:
+            for _ in range(32):
+                stream.write(b"p"*(1<<20))
+        durable()
+        offset=target()
+    assert offset is not None
+    with b.open("r+b") as stream:
+        stream.seek(offset)
+        stream.write(marker)
+    durable()
+    assert target()==offset
+    print("DRE-TARGET", offset, b.stat().st_size)
+else:
+    b.write_bytes(marker)
 durable()
 b.unlink()
 durable()

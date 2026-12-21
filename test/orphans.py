@@ -78,12 +78,15 @@ def positives(exe, kind, raw, ids):
         assert c["file"]["status"] == "deleted"
         assert any(f["check"] == "orphan" and f["result"] == "listed" for f in c["evidence"])
         assert not any(link["proven"] for link in c["file"].get("links", []))
-    items = check(exe, raw, [CLOSED], *JOURNAL)
-    assert len(items) == 1 and items[0]["version"].startswith("jbd2-")
+    items = check(exe, raw, [CLOSED, HELD[2]], *JOURNAL)
+    assert len(items) == 2 and all(c["version"].startswith("jbd2-") for c in items)
+    assert {c["file"]["key"]["object"] for c in items} == {str(ids["closed"]), str(ids["empty"])}
+    retained = [] if kind == "indirect" else HELD[:1] if kind == "inline" else HELD[:2]
+    check(exe, raw, retained, *NORMAL, partial=True)
+    check(exe, raw, [*retained, CLOSED, HELD[2]], *JOURNAL, *NORMAL)
     items = check(exe, raw, [*HELD, CLOSED])
     assert len({c["id"] for c in items}) == len(items) == 4
     if kind == "file":
-        check(exe, raw, [], *NORMAL, partial=True)
         check(exe, raw, [*HELD, CLOSED], *ORPHAN, *JOURNAL, *NORMAL)
         check(exe, raw, [*HELD, LIVE], *ORPHAN, "--include-live")
         check(exe, raw, [], *ORPHAN, "--directory", "unproven")

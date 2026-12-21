@@ -57,7 +57,7 @@ func (s *scanner) checkOwners(ctx context.Context, entries map[uint32]orphanSour
 				return e
 			}
 		}
-		runs, e := d.walkMapping(ctx, in, watch)
+		runs, e := d.walkMapping(ctx, in, watch, nil)
 		if e != nil {
 			return e
 		}
