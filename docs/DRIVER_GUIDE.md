@@ -1,0 +1,100 @@
+# 怎样给 DRE 增加一种文件系统
+
+**读者**　能用 Go 解析磁盘数据，准备增加一个文件系统驱动的开发者。最短路径是复制 [TinyFS 驱动](../examples/tinyfs/tinyfs.go) 和 [外部调用测试](../examples/tinyfs/tinyfs_test.go)，替换探测和遍历，再用自己生成的镜像逐字节对照。只导入 `pkg/fsdriver` 与 `pkg/dre`，处理叠加目录时还可以使用 `pkg/namespace`。
+
+TinyFS 是教学格式，盘面由测试代码独立写入。它没有注册到发行 CLI。以下接口仍在首版开发期，集成时请固定 Git 提交。
+
+## 1. 先选扩展位置
+
+| 目标 | 写在哪里 | 何时需要补公共能力 |
+| --- | --- | --- |
+| 从一个有界卷恢复文件 | 新包实现 [fsdriver.Driver](../pkg/fsdriver/driver.go) | 现有运行区间不能表达内容或版本时 |
+| 增加一种可雕刻格式 | [格式注册表](../internal/driver/registry.go) 和对应校验包 | 标记不足以发现、需要新的流式变换时 |
+| 引入分区、卷组、快照或多盘重组 | 新建提供只读视图的布局模块 | 成员授权、版本或冗余证据不足时 |
+| 恢复容器目录 | 下层驱动分别定位对象，上层适配器调用 [namespace.Compose](../pkg/namespace/layers.go) | 缺少层顺序、路径重定向、数据层或扩展属性语义时 |
+
+详见 [兼容性矩阵](FILESYSTEMS.md)。普通文件系统新增一个包、一个注册点和一组独立测试即可。上游应复用授权、预算、作业锁、校验、输出命名、冲突检查、回执和重放。
+
+## 2. 从独立项目验证接入
+
+在**指定远端实验环境**的仓库根目录执行。需要 Go 1.25 或以上。脚本每次创建临时独立模块 `example.org/contributor`，只复制示例与测试，用 Go 模块替换指向这份 DRE 源码，在关闭模块下载与 cgo 的条件下编译并实际运行。
+
+```sh
+DRE_REMOTE_LAB=1 scripts/verify-driver.sh
+DRE_REMOTE_LAB=1 scripts/verify.sh
+```
+
+第一个命令验证仓库外可调用性。第二个还覆盖全库、竞态、CLI 回归、五目标纯 Go 构建。若要复核受控复合样本，在第二条命令末尾加 `--fixture "$FIXTURE_DIR/_1.cfs"`。脚本不包含账号、主机设定或通用磁盘操作。
+
+**嵌入式注册。** 下面是调用方的核心代码。`q` 为准备好的 `dre.Request`，`review` 由宿主呈现计划并返回操作者批准的原 ID。生产环境中调用方还需鉴别身份，控制谁能发起和批准请求。
+
+```go
+func recoverTiny(ctx context.Context, q dre.Request,
+    review func(dre.PlanSpec) (dre.Grant, error)) (dre.Report, error) {
+    eng, err := dre.New(tinyfs.Driver{})
+    if err != nil {
+        return dre.Report{}, err
+    }
+    q.Drivers = []string{"tinyfs"}
+    plan, err := eng.Plan(q)
+    if err != nil {
+        return dre.Report{}, err
+    }
+    grant, err := review(plan)
+    if err != nil {
+        return dre.Report{}, err
+    }
+    return eng.Run(ctx, plan, grant)
+}
+```
+
+完整 import 和调用见 [TestPublicDriver](../examples/tinyfs/tinyfs_test.go)。原计划与批准值由宿主保管。中断后用同一组驱动重新创建 Engine，调用 `eng.Resume(ctx, plan, grant)`。`dre.Query(work, plan.ID)` 与 `dre.Explain(work, plan.ID, candidateID)` 只读取已提交状态。
+
+**内建注册。** 将真实驱动放在 `internal/fs/<name>`，在 [builtins()](../pkg/dre/engine.go) 列出其构造值，编译并确认 `dre capabilities` 包含新名字。用 `dre plan --driver <name> --source "$IMAGE" --work "$WORK" --output "$OUT"` 单开文件系统。组合时显式重复 `--driver lucene` 或 `--driver gzip`。默认选择雕刻格式，外部注册只对该 Engine 生效。当前使用静态链接。第三方驱动是进程内可信代码，不能从待恢复镜像自动加载。
+
+## 3. 实现驱动和可重放游标
+
+| 方法 | 必须做 | 失败处理 |
+| --- | --- | --- |
+| `Spec() Spec` | 固定小写名字与版本，标识不得与格式或其他驱动冲突 | 解析、游标、所有权语义变更时提高版本。旧计划拒绝复用 |
+| `Probe(ctx, volume)` | 仅读授权内最小元数据，核对魔数、版本、几何和结构一致性。命中时提供非空 VolumeID | 不匹配返回 Matched=false。认得但有不支持特性时返回 Matched=true 与 Unsupported。实际读取错误向上传递 |
+| `Open(ctx, volume, probe)` | 用已核对的元信息建立会话，缓存限于本次作业。单设备驱动用 volume.Single | 记录真实缺失的成员，不能按传入顺序猜设备 |
+| `Scanner.Next(ctx, cursor, limit)` | 从已提交位置开始。返回最多 limit 个完整对象、诊断、下一游标与 Done。可用 ScanFunc 实现 | 继续扫描时 Next 必须严格递增。遇到局部坏记录可记录 Issues 并前进。无法建立安全边界则返回错误 |
+
+`Spec` 在计划期可调用，不能读取镜像。`Probe` 和 `Open` 只在批准后执行。会话重新打开时，不能依赖上次遍历遗留的内存。可以用分配组和组内序号编码游标，也可重建确定性索引。禁止依据 Go map 的遍历顺序分配批次。每次循环及长时间解码都检查 `ctx.Err()`。
+
+当前实现每批最多 128 个对象和 128 条诊断。单驱动保存前 256 条诊断，批次数、检查点和对象数量都有上限。扫描覆盖用 `report.filesystems` 的状态和游标表达。`summary.scanned` 只统计雕刻字节，单开文件系统时保持 0。
+
+## 4. 地址和内容
+
+- `Volume.Single` 返回从 0 开始的授权卷。指定 `--read 4096:8192` 时卷内偏移 0 对应镜像绝对偏移 4096。`Run.Physical` 使用成员相对偏移，回执关联的 `Candidate.Content` 保留底层来源和物理位置。
+- `fsdriver.Block` 与 `Add` 做乘加边界检查。`Slice` 产生零基子视图。`Exact` 适合不超过 16 MiB 的小元数据，必须同时检查错误和 ok。ok=false 说明不能获得完整输入。`View.Read` 按 Piece 流式返回，回调后如需保留字节必须复制。
+- `NewWalkGuard` 用于防止簇链成环和节点数量失控。不同树根分别建立访问集合，允许合法共享。递归解析还要限制深度和总读取量。
+- `Volume.Map` 按文件逻辑偏移把多个 Run 串联。正长文件覆盖 `[0, Size)`，按偏移递增，不留隐式洞、不重叠。空文件用 Size=0 且 Runs 为空。元数据内嵌且原样可读的数据可以直接引用其精确位置。经过修正或解码后内容发生变化时，必须先有可追溯的变换视图。
+- `Data` 必须指向已登记成员。`Zero` 需要明确的稀疏或未写入证明。`Missing` 和 `Unreadable` 记录原因。`Inferred` 保留猜测依据，不自动作为已知正文交付。缺盘用已登记且 View 为空的成员表示。未知成员、区间越界和覆盖不完整会被拒绝。
+- 公共库已验证多成员映射。现阶段单镜像作业向驱动提供一个名为 `data` 的成员。完整多源作业、变换及设备接入依照路线图推进。不要把分散或缺失输入预先擅自拼成连续零填充文件。
+
+## 5. 对象、名字和权限
+
+1. `Key` 用 Volume、Tree、Snapshot、Object、Generation、Stream 区分一个版本中的数据流。Volume 必须与 Probe 一致。目录链接集中放在同一 Object.Links。同一对象不能按硬链接数重复提交。相同摘要和物理地址都不足以合并不同版本。
+2. `Status` 为 Deleted、Historical 或 Live。默认跳过仍在使用的文件，显式 `--include-live` 才纳入。当前回收目标为普通文件流，不创建设备节点、符号链接或镜像里的路径。
+3. 路径用无盘符的规范相对名。无法确定就不填。只有驱动核实每一级父对象、代次和版本，才能将 Link.Proven 设为 true 并写出 Reason。限定目录时还要满足可见或曾在该目录删除的证据，隐藏项、未知项和同名前缀不通过。
+4. `mapped` 表示映射完整，内容仍可能已陈旧。`partial` 表示有缺失或推断区间。只有允许片段才按逻辑偏移分开输出。回执的 Verified 表示复读实物与本次写入摘要相同。格式校验和版本正确性另计。
+5. 在 Probe、Issues 和 Evidence 中只保留结构化的定位和判定理由。禁止把原始正文、密钥或完整原始缓冲放进报告。
+
+## 6. 三个容易踩坑的扩展
+
+**多设备写时复制。** 以 Btrfs 为例，卷内的逻辑地址须先通过该文件系统的映射树转换成成员位置。成员身份、树根和事务代次均需验证。同一数据区间可供当前树和历史快照引用。使用 [多成员测试](../pkg/fsdriver/driver_test.go) 检查盘序与缺失，用 [快照测试](../examples/tinyfs/tinyfs_test.go) 检查同号异版。两项通过仍需真实 Btrfs 盘面驱动和实测。见 [Btrfs 磁盘格式](https://btrfs.readthedocs.io/en/latest/dev/On-disk-format.html)。
+
+**分层目录。** 以 [OverlayFS](https://docs.kernel.org/filesystems/overlayfs.html) 为例，各层先独立解析。按优先级从上到下把规范化条目传入 `namespace.Compose`。提供每层完整祖先和可信的层顺序，缺层显式标记 Missing。输出保留被遮蔽项的证据，分开记录 Metadata 和 Data。whiteout 隐藏下层同名项，opaque 隐藏下层子项。仅有上层属性时依据下层同名文件取正文。未解析的 redirect 被拒绝。当前未从原始 xattr、容器元数据自动还原这些条目，不处理数据专用层与跨路径 metacopy。见 [合并测试](../pkg/namespace/layers_test.go)。
+
+**压缩和加密。** 变换输入与解码后的文件偏移通常不等长。缺少一个压缩单元时，不能把可读的压缩前缀直接作为输出正文。先限定已授权输入，再核验变换后长度、校验和与读者身份。缺少合法解密视图时返回不支持或明确缺口。
+
+## 7. 提交前清单
+
+- [ ] 使用独立造样器冻结原件、物理位置、对象版本、路径、有效区间和故障注入位置。不得把预期答案传给解析器。
+- [ ] 单开新驱动，关闭雕刻。测可见、删除、空文件、同名复用、别名、稀疏、碎片、错版、链接跳转和越权目录。
+- [ ] 同一镜像分别测试零偏移、非对齐切片和缺区。读短、越界、超大乘法、环路、取消、读取预算、截断、校验失败均有反例。
+- [ ] 在中间批次停止，重新 Open 后恢复。验证不漏、不重、文件实物和回执一致，驱动版本变化拒绝旧断点。
+- [ ] 运行外部模块测试、完整远端验证，再独立核对每份结果的实际字节。仅构建的平台保持未实测。
+- [ ] 更新 [进度](../STATUS.md) 和 [验收记录](verification/M2-drivers.md)，说明不支持的磁盘特性、失败模式、测试命令和代码版本。

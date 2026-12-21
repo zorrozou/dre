@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/zorrozou/dre/internal/catalog"
 	"github.com/zorrozou/dre/internal/content"
 	c "github.com/zorrozou/dre/internal/contracts"
 	"github.com/zorrozou/dre/internal/job"
@@ -18,19 +19,52 @@ import (
 )
 
 type Part struct {
+	View            content.View
 	ID, Name        string
 	Source, Logical c.Span
 }
 
-func Parts(p c.PlanSpec, x c.Candidate) ([]Part, error) {
+func Parts(p c.PlanSpec, x c.Candidate, v content.View) ([]Part, error) {
 	if x.Disposition == "withheld" {
 		return nil, nil
 	}
-	if p.Request.Directory != "" || x.ViewID != p.View.ID || !p.View.Read.Contains(x.Region) || !safefs.Name(x.ID) {
+	if x.ViewID != p.View.ID || !safefs.Name(x.ID) {
 		return nil, c.ErrGrant
 	}
-	if x.Disposition == "complete" && x.Grade == "verified" && x.Readable == x.Region.Length {
-		return []Part{{x.ID, x.ID + ".bin", x.Region, c.Span{Length: x.Region.Length}}}, nil
+	if x.File != nil {
+		obj := x.File
+		if !catalog.Allowed(p.Request, *obj) || catalog.FileID(x.Driver, obj.Key) != x.ID || x.Region.Offset != 0 || obj.Size < 0 || x.Region.Length != obj.Size {
+			return nil, c.ErrGrant
+		}
+		allowed := false
+		for _, spec := range p.Filesystems {
+			if spec.Name == x.Driver {
+				allowed = true
+			}
+		}
+		if !allowed {
+			return nil, c.ErrGrant
+		}
+		if obj.Size > 0 {
+			vol, e := catalog.Volume(v)
+			if e != nil {
+				return nil, e
+			}
+			v, e = vol.Map(x.ID, obj.Size, obj.Runs)
+			if e != nil {
+				return nil, e
+			}
+		} else if len(obj.Runs) != 0 {
+			return nil, c.ErrCorrupt
+		}
+		if x.Disposition == "mapped" && x.Grade == "mapped" && x.Readable == obj.Size {
+			return []Part{{v, x.ID, x.ID + ".bin", x.Region, x.Region}}, nil
+		}
+	} else if p.Request.Directory != "" || !p.View.Read.Contains(x.Region) {
+		return nil, c.ErrGrant
+	}
+	if x.File == nil && x.Disposition == "complete" && x.Grade == "verified" && x.Readable == x.Region.Length {
+		return []Part{{v, x.ID, x.ID + ".bin", x.Region, c.Span{Length: x.Region.Length}}}, nil
 	}
 	if x.Disposition != "fragments" || !p.Request.AllowPartial || x.Grade != "partial" {
 		return nil, c.ErrGrant
@@ -40,10 +74,10 @@ func Parts(p c.PlanSpec, x c.Candidate) ([]Part, error) {
 		if !(c.Span{Length: x.Region.Length}).Contains(e.Span) {
 			return nil, c.ErrRange
 		}
-		if e.State != c.Data {
+		if e.State != c.Data && !(e.State == c.Zero && x.File != nil) {
 			continue
 		}
-		parts = append(parts, Part{x.ID, fmt.Sprintf("%s.at-%016x.part", x.ID, e.Offset), c.Span{Offset: x.Region.Offset + e.Offset, Length: e.Length}, e.Span})
+		parts = append(parts, Part{v, x.ID, fmt.Sprintf("%s.at-%016x.part", x.ID, e.Offset), c.Span{Offset: x.Region.Offset + e.Offset, Length: e.Length}, e.Span})
 	}
 	return parts, nil
 }
@@ -100,17 +134,19 @@ func Stage(ctx context.Context, dir *os.Root, v content.View, part Part, reserve
 	h := sha256.New()
 	out := io.MultiWriter(f, h)
 	var written int64
-	err = v.Read(ctx, part.Source, func(p content.Piece) error {
-		if p.State != c.Data || int64(len(p.Bytes)) != p.Length {
-			return c.ErrIdentity
-		}
-		n, e := out.Write(p.Bytes)
-		if e == nil && written == 0 {
-			e = started()
-		}
-		written += int64(n)
-		return e
-	})
+	if part.Source.Length > 0 {
+		err = v.Read(ctx, part.Source, func(p content.Piece) error {
+			if (p.State != c.Data && p.State != c.Zero) || int64(len(p.Bytes)) != p.Length {
+				return c.ErrIdentity
+			}
+			n, e := out.Write(p.Bytes)
+			if e == nil && written == 0 {
+				e = started()
+			}
+			written += int64(n)
+			return e
+		})
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -145,7 +181,7 @@ func Verify(ctx context.Context, dir *os.Root, name string, r c.Receipt) error {
 	if err != nil {
 		return err
 	}
-	if !r.Logical.Valid() || info.Size() != r.Logical.Length {
+	if (r.Logical != (c.Span{}) && !r.Logical.Valid()) || info.Size() != r.Logical.Length {
 		return c.ErrConflict
 	}
 	h := sha256.New()

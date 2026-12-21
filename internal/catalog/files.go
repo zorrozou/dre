@@ -1,0 +1,152 @@
+package catalog
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io/fs"
+	"strings"
+
+	"github.com/zorrozou/dre/internal/content"
+	c "github.com/zorrozou/dre/internal/contracts"
+	f "github.com/zorrozou/dre/pkg/fsdriver"
+)
+
+// Volume rebases a granted partition or subregion to zero for the filesystem.
+// The parent still emits absolute physical addresses in the evidence.
+func Volume(view content.View) (f.Volume, error) {
+	d := view.Descriptor()
+	v, e := f.Slice(view, "data", d.Read)
+	if e != nil {
+		return f.Volume{}, e
+	}
+	return f.NewVolume(d.ID, d.Version, []f.Member{{ID: "data", Role: "data", Version: d.Version, Size: d.Read.Length, View: v}})
+}
+
+func SafePath(path string) bool {
+	return fs.ValidPath(path) && path != "." && !strings.ContainsAny(path, "\\:\x00") && len(path) <= 4096
+}
+
+// Allowed evaluates links only in the selected object version. An unknown
+// ancestor or a hidden lower-layer name has no directory delivery authority.
+func Allowed(q c.Request, obj c.Object) bool {
+	if obj.Status == f.Live && !q.IncludeLive {
+		return false
+	}
+	if obj.Status != f.Live && obj.Status != f.Deleted && obj.Status != f.Historical {
+		return false
+	}
+	if q.Directory == "" {
+		return true
+	}
+	for _, link := range obj.Links {
+		if link.Proven && link.Reason != "" && SafePath(link.Path) && (link.Visibility == f.Visible || link.Visibility == f.Deleted) && strings.HasPrefix(link.Path, q.Directory+"/") {
+			return true
+		}
+	}
+	return false
+}
+func FileID(driver string, key c.FileKey) string {
+	b, _ := json.Marshal(key)
+	id := sha256.Sum256(b)
+	return driver + "-" + hex.EncodeToString(id[:])
+}
+func validateObject(obj c.Object, probe c.Probe) error {
+	if obj.Key.Volume == "" || obj.Key.Volume != probe.VolumeID || obj.Key.Object == "" || obj.Size < 0 || len(obj.Runs) > 32768 || len(obj.Links) > 1024 || len(obj.Evidence) > 256 {
+		return c.ErrCorrupt
+	}
+	if obj.Status != f.Live && obj.Status != f.Historical && obj.Status != f.Deleted {
+		return c.ErrCorrupt
+	}
+	for _, s := range []string{obj.Key.Object, obj.Key.Volume, obj.Key.Stream, obj.Key.Generation, obj.Key.Snapshot, obj.Key.Tree, obj.DataLayer, obj.MetadataLayer} {
+		if !f.ValidText(s, 1024) {
+			return c.ErrCorrupt
+		}
+	}
+	if (obj.Size == 0) != (len(obj.Runs) == 0) {
+		return c.ErrCorrupt
+	}
+	for _, link := range obj.Links {
+		if !SafePath(link.Path) || !f.ValidText(link.Reason, 2048) || !f.ValidText(link.Parent, 1024) || !f.ValidText(link.Layer, 1024) || link.Proven && link.Reason == "" {
+			return c.ErrCorrupt
+		}
+		switch link.Visibility {
+		case f.Visible, f.Deleted, f.Hidden, f.Unknown:
+		default:
+			return c.ErrCorrupt
+		}
+	}
+	for _, r := range obj.Runs {
+		if !f.ValidText(r.Reason, 2048) {
+			return c.ErrCorrupt
+		}
+	}
+	for _, finding := range obj.Evidence {
+		if !f.ValidText(finding.Reason, 2048) || !f.ValidText(finding.Check, 128) || !f.ValidText(finding.Result, 128) {
+			return c.ErrCorrupt
+		}
+	}
+	return nil
+}
+
+// File classifies a metadata-derived object. A complete mapping does not imply
+// content authenticity. Verification of exported bytes is a distinct property.
+func File(ctx context.Context, vol f.Volume, q c.Request, driver string, probe c.Probe, obj c.Object) (c.Candidate, error) {
+	var x c.Candidate
+	if e := validateObject(obj, probe); e != nil {
+		return x, e
+	}
+	x = c.Candidate{ID: FileID(driver, obj.Key), Driver: driver, ViewID: vol.ID(), File: &obj,
+		Region: c.Span{Length: obj.Size}, Grade: "unverified", Provenance: "unknown", Disposition: "withheld", Version: "unknown"}
+	if obj.Key.Snapshot != "" {
+		x.Version = obj.Key.Snapshot
+	}
+	for _, link := range obj.Links {
+		if link.Proven {
+			x.Provenance = "linked"
+			break
+		}
+	}
+	x.Evidence = append(x.Evidence, obj.Evidence...)
+	if obj.Size > 0 {
+		view, e := vol.Map(x.ID, obj.Size, obj.Runs)
+		if e != nil {
+			return c.Candidate{}, e
+		}
+		if obj.Size > q.MaxRecord {
+			x.Evidence = append(x.Evidence, c.Finding{Check: "size", Result: "skipped", Reason: "file exceeds record limit"})
+			return x, nil
+		}
+		e = view.Read(ctx, x.Region, func(p content.Piece) error {
+			x.Content = content.AppendExtent(x.Content, p.Extent)
+			if len(x.Content) > 32768 {
+				return c.ErrBudget
+			}
+			if p.State == c.Data || p.State == c.Zero {
+				x.Readable += int64(len(p.Bytes))
+			}
+			return nil
+		})
+		if e != nil {
+			return c.Candidate{}, e
+		}
+	}
+	if x.Readable == obj.Size {
+		x.Grade = "mapped"
+		x.Evidence = append(x.Evidence, c.Finding{Check: "mapping", Result: "passed", Reason: "all logical spans accounted for, content not independently authenticated"})
+		if Allowed(q, obj) {
+			x.Disposition = "mapped"
+		}
+	} else {
+		x.Grade = "partial"
+		x.Evidence = append(x.Evidence, c.Finding{Check: "mapping", Result: "unknown", Reason: "one or more spans unavailable or inferred"})
+		if x.Readable > 0 && q.AllowPartial && Allowed(q, obj) {
+			x.Disposition = "fragments"
+		}
+	}
+	if !Allowed(q, obj) {
+		x.Evidence = append(x.Evidence, c.Finding{Check: "delivery", Result: "withheld", Reason: "no qualifying directory proof or live object outside request"})
+	}
+	return x, nil
+}

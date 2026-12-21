@@ -1,0 +1,39 @@
+package dre
+
+import (
+	"context"
+
+	"github.com/zorrozou/dre/internal/driver"
+	"github.com/zorrozou/dre/internal/engine"
+	"github.com/zorrozou/dre/internal/policy"
+	"github.com/zorrozou/dre/pkg/fsdriver"
+)
+
+// Engine is an isolated collection of trusted, statically linked drivers.
+// Add-ons only run when explicitly selected in Request.Drivers.
+type Engine struct{ registry driver.Registry }
+
+// New adds filesystem drivers to the built-in set. Names cannot be shadowed.
+func New(add ...fsdriver.Driver) (*Engine, error) {
+	reg, err := driver.New(append(builtins(), add...)...)
+	if err != nil {
+		return nil, err
+	}
+	return &Engine{registry: reg}, nil
+}
+func builtins() []fsdriver.Driver { return nil }
+func defaultEngine() *Engine {
+	e, err := New()
+	if err != nil {
+		panic(err)
+	}
+	return e
+}
+func (e *Engine) Drivers() []string                { return e.registry.Names() }
+func (e *Engine) Plan(q Request) (PlanSpec, error) { return policy.PlanWith(e.registry, q) }
+func (e *Engine) Run(ctx context.Context, p PlanSpec, g Grant) (Report, error) {
+	return engine.RunWith(e.registry, ctx, p, g, false, nil)
+}
+func (e *Engine) Resume(ctx context.Context, p PlanSpec, g Grant) (Report, error) {
+	return engine.RunWith(e.registry, ctx, p, g, true, nil)
+}

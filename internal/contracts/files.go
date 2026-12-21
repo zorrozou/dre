@@ -1,0 +1,66 @@
+package contracts
+
+// DriverSpec is part of the signed-off plan. Bump Version for incompatible
+// cursor, discovery, ownership or mapping semantics.
+type DriverSpec struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+}
+
+type Probe struct {
+	Matched     bool   `json:"matched"`
+	VolumeID    string `json:"volume_id,omitempty"`
+	BlockSize   int64  `json:"block_size,omitempty"`
+	Reason      string `json:"reason"`
+	Unsupported string `json:"unsupported,omitempty"`
+}
+
+type Progress struct {
+	Driver  DriverSpec `json:"driver"`
+	Probe   Probe      `json:"probe"`
+	Status  string     `json:"status"`
+	Cursor  uint64     `json:"cursor"`
+	Batches int        `json:"batches"`
+	Objects int        `json:"objects"`
+	Issues  []Finding  `json:"issues,omitempty"`
+}
+
+// FileKey names one stream in one object incarnation. Tree and snapshot are
+// separate even when two logical views share every physical byte.
+type FileKey struct {
+	Volume     string `json:"volume"`
+	Tree       string `json:"tree,omitempty"`
+	Snapshot   string `json:"snapshot,omitempty"`
+	Object     string `json:"object"`
+	Generation string `json:"generation,omitempty"`
+	Stream     string `json:"stream,omitempty"`
+}
+
+type Link struct {
+	Path       string `json:"path"`
+	Parent     string `json:"parent,omitempty"`
+	Layer      string `json:"layer,omitempty"`
+	Visibility string `json:"visibility"`
+	Proven     bool   `json:"proven"`
+	Reason     string `json:"reason"`
+}
+
+// Run maps a file-relative span to a member-relative offset or explicit state.
+type Run struct {
+	Span
+	Member   string `json:"member,omitempty"`
+	Physical int64  `json:"physical,omitempty"`
+	State    State  `json:"state"`
+	Reason   string `json:"reason,omitempty"`
+}
+
+type Object struct {
+	Key           FileKey   `json:"key"`
+	Status        string    `json:"status"`
+	Size          int64     `json:"size"`
+	Links         []Link    `json:"links,omitempty"`
+	Runs          []Run     `json:"runs,omitempty"`
+	Evidence      []Finding `json:"evidence,omitempty"`
+	MetadataLayer string    `json:"metadata_layer,omitempty"`
+	DataLayer     string    `json:"data_layer,omitempty"`
+}

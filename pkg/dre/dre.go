@@ -5,14 +5,16 @@ package dre
 import (
 	"context"
 	c "github.com/zorrozou/dre/internal/contracts"
-	"github.com/zorrozou/dre/internal/driver"
+
 	"github.com/zorrozou/dre/internal/engine"
-	"github.com/zorrozou/dre/internal/policy"
+
 	"os"
 )
 
 type (
 	Request        = c.Request
+	Progress       = c.Progress
+	Object         = c.Object
 	Span           = c.Span
 	Extent         = c.Extent
 	State          = c.State
@@ -51,13 +53,13 @@ var (
 )
 
 // Drivers returns the names in canonical registration order.
-func Drivers() []string                { return driver.Names() }
-func Plan(q Request) (PlanSpec, error) { return policy.Plan(q) }
+func Drivers() []string                { return defaultEngine().Drivers() }
+func Plan(q Request) (PlanSpec, error) { return defaultEngine().Plan(q) }
 func Run(ctx context.Context, p PlanSpec, g Grant) (Report, error) {
-	return engine.Run(ctx, p, g, false, nil)
+	return defaultEngine().Run(ctx, p, g)
 }
 func Resume(ctx context.Context, p PlanSpec, g Grant) (Report, error) {
-	return engine.Run(ctx, p, g, true, nil)
+	return defaultEngine().Resume(ctx, p, g)
 }
 func Query(work, id string) (Report, error) { return engine.Query(work, id) }
 func Explain(work, jobID, candidateID string) (Candidate, error) {
