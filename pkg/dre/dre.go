@@ -29,6 +29,10 @@ type (
 	LVMSnapshot       = c.LVMSnapshot
 	LVMThin           = c.LVMThin
 	LVMOptions        = c.LVMOptions
+	QCOW2Options      = c.QCOW2Options
+	ImageLayer        = c.ImageLayer
+	ImageAssembly     = c.ImageAssembly
+	BackingImage      = c.BackingImage
 	LVMAssembly       = c.LVMAssembly
 	LVMInspectOptions = c.LVMInspectOptions
 	Coverage          = c.Coverage

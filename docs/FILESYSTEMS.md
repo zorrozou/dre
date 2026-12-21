@@ -166,7 +166,7 @@
 ## 与块设备层的边界
 
 - [GPT 与 MBR](https://uefi.org/specs/UEFI/2.10/05_GUID_Partition_Table_Format.html)、[Linux MD](https://docs.kernel.org/admin-guide/md.html)、LVM2 [传统快照](https://docs.kernel.org/admin-guide/device-mapper/snapshot.html) 和 [精简池](https://docs.kernel.org/admin-guide/device-mapper/thin-provisioning.html) 在文件系统之前生成只读卷视图。[Btrfs 接入实验](verification/BT-btrfs.md)和 ZFS 自身的跨设备布局由专用模块解释，可复用范围和冗余读取。
-- [QCOW2](https://www.qemu.org/docs/master/interop/qcow2.html) 等虚拟磁盘由独立视图处理父链、零区间和版本。父文件必须在来源白名单内。镜像内部的路径不能触发任意文件或网络访问。
+- [QCOW2](https://www.qemu.org/docs/master/interop/qcow2.html) 已提供[受限的只读虚拟盘视图](QCOW2.md)，处理父链、零区间和版本。父文件必须在来源白名单内。镜像内部的路径不能触发任意文件或网络访问。
 - [VHDX](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-vhdx/4f4449cf-af59-45da-9045-c4950b9438b2)、[VMDK 和 VDI](https://www.qemu.org/docs/master/system/images.html) 需分别识别格式、范围和父层。镜像里的父文件定位信息仅是待核对线索。父层缺失不能把未覆盖区间当作零。
 - [Android 动态分区](https://source.android.com/docs/core/ota/dynamic_partitions/implement)可使用分段映射，先核实 super 元数据和槽位。[dm-verity](https://docs.kernel.org/6.2/admin-guide/device-mapper/verity.html) 的块校验要单独保留可信依据。[Windows Storage Spaces](https://learn.microsoft.com/en-us/windows-server/storage/storage-spaces/overview) 需要独立的池与虚拟磁盘布局，不能套用 Linux MD 的成员规则。以上均为设计项。
 - 对 [fscrypt](https://docs.kernel.org/filesystems/fscrypt.html) 等保护层，仅消费经过授权且可用的解密视图。目录名和正文的可读性单独记录。

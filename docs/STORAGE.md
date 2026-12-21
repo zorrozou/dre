@@ -38,6 +38,7 @@ dre resume --plan plan.json --approve "$REVIEWED_PLAN_ID"
 | --- | --- |
 | `members[]` | 每份文件单独给定 ID、角色、读取范围和缺口。`read`、`gaps` 使用文件内绝对字节。省略读取长度则到文件末尾。角色默认 `data`。成员名指向获准窗口的第零字节 |
 | `missing_bytes` | 正长度代替路径和读取范围，例如 `{"id":"lost","missing_bytes":8388608}`。没有打开设备或制造全零内容。至少一个来源可用 |
+| `qcow2` | [离线虚拟盘](QCOW2.md)的来宾长度与子层在前的明确输入。父镜像单独核对 SHA-256。缺父只阻止依赖该层的范围 |
 | `slice` | 一个输入，给出上层视图内的 `offset` 与正的 `length`，输出从零开始 |
 | `linear` | 只按 `inputs` 顺序连接至少两段，允许长度不同。适用于已知顺序的分片 |
 | `lvm2` | 以 PV ID、卷组记录和选择条件组装指定逻辑卷。[示例与限制](LVM.md) |

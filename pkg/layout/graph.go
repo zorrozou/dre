@@ -11,6 +11,10 @@ import (
 
 // Layer is a named mapping over zero-based member views.
 type Layer = c.LayerSpec
+type QCOW2Options = c.QCOW2Options
+type ImageAssembly = c.ImageAssembly
+type ImageLayer = c.ImageLayer
+type BackingImage = c.BackingImage
 
 // Compose constructs a read-only storage graph without reading input bytes.
 // Input keys must equal the corresponding descriptor IDs. Every declaration
@@ -23,6 +27,7 @@ func Compose(inputs map[string]f.View, layers []Layer, target string) (f.View, [
 // Graph is the resolved view and its actual dependency order. A root with
 // no explicit size is narrowed to its verified length by OpenGraph.
 type Graph struct {
+	Images []ImageAssembly
 	Target f.View
 	Layers []Layer
 	Views  []f.Descriptor
@@ -32,13 +37,13 @@ type Graph struct {
 
 // OpenGraph accepts only already authorized, immutable, zero-based views.
 // It preflights the complete graph without reads and then binds selected
-// MD and LVM layers. It never opens files or activates any device.
+// MD, QCOW2 and LVM layers. It never opens files or activates any device.
 func OpenGraph(ctx context.Context, inputs map[string]f.View, layers []Layer, target string) (Graph, error) {
 	r, md, lv, err := graph.Resolve(ctx, inputs, layers, target)
 	if err != nil {
 		return Graph{}, err
 	}
-	return Graph{Target: r.Target, Layers: r.Ordered, Views: r.Descriptors, MD: md, LVM: lv}, nil
+	return Graph{Target: r.Target, Layers: r.Ordered, Views: r.Descriptors, MD: md, LVM: lv, Images: r.Images}, nil
 }
 
 type StripePosition = c.StripePosition

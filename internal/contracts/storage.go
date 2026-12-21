@@ -37,20 +37,22 @@ type MemberSpec struct {
 // LayerSpec uses named inputs in the specified order. Slice offsets refer to
 // the immediately preceding view. Chunk is the stripe unit of one member.
 type LayerSpec struct {
-	LVM    *LVMOptions `json:"lvm,omitempty"`
-	MD     *MDOptions  `json:"md,omitempty"`
-	ID     string      `json:"id"`
-	Kind   string      `json:"kind"`
-	Inputs []string    `json:"inputs"`
-	Offset int64       `json:"offset,omitempty"`
-	Length int64       `json:"length,omitempty"`
-	Chunk  int64       `json:"chunk,omitempty"`
+	QCOW2  *QCOW2Options `json:"qcow2,omitempty"`
+	LVM    *LVMOptions   `json:"lvm,omitempty"`
+	MD     *MDOptions    `json:"md,omitempty"`
+	ID     string        `json:"id"`
+	Kind   string        `json:"kind"`
+	Inputs []string      `json:"inputs"`
+	Offset int64         `json:"offset,omitempty"`
+	Length int64         `json:"length,omitempty"`
+	Chunk  int64         `json:"chunk,omitempty"`
 }
 
 // Coverage counts each logical byte once during the source fingerprint.
 // Fallback is part of Direct and Conflict is part of Missing.
 type Coverage struct {
-	Decoded int64 `json:"decoded,omitempty"`
+	Inherited int64 `json:"inherited,omitempty"` // subset selected from a QCOW2 backing image
+	Decoded   int64 `json:"decoded,omitempty"`
 	Span
 	Direct    int64    `json:"direct"`
 	Inferred  int64    `json:"inferred,omitempty"`
