@@ -65,3 +65,23 @@
 - `lvm_assemblies[].snapshot` 给出来源、块长、表区数、例外数及表摘要。`snapshot-cow` 记录表项字节地址和数据地址，`snapshot-origin` 记录回读位置。若下面是阵列，成员或重建贡献继续保留。`storage_version` 标识存储分支，文件系统内部的树、快照和日志代次仍有自己的字段。
 
 参考 [内核快照语义](https://docs.kernel.org/admin-guide/device-mapper/snapshot.html)、[持久例外表布局](https://github.com/torvalds/linux/blob/master/drivers/md/dm-snap-persistent.c) 与 [LVM2 快照关系](https://github.com/lvmteam/lvm2/blob/main/lib/snapshot/snapshot.c)。
+
+## 选择精简卷或精简快照
+
+在前面的 `logical.json` 中把 `lvm.lv` 改成目标精简卷或快照的名字。命令、目录限制和一次授权方式保持一致。要检查快照中当时可见的文件，加 `--include-live`。要做历史删除恢复，可以只选对应文件系统驱动。每个分支使用自己的计划与输出目录。精简卷的虚拟大小可能超过所有输入文件总长，此时在视图中显式指定精确的 `length`。
+
+1. 元数据和数据都从声明的 PV 和卷组段定位。只读取静态且通过结构检查的 dm-thin v2 主超级块和已提交的树。检查池事务、设备创建事务、逻辑时钟、设备号、根地址、区块计数和校验。设备详情和设备到根的索引只查目标路径。不同快照可以共享页，不能沿着 `origin` 去另一个设备查缺失的正文。
+2. `lvm_assemblies[].thin` 包含设备与父子关系、所选设备映射根、分配单元、映射条数、未知区间大小和实际读取元数据的摘要。`pool_time`、`creation_time`、`snapshot_time` 都是池内计数。不能据此推出文件修改时间。`capture_consistency: unverified` 表示数据卷与元数据卷的同步采集仍需外部证据。事务和 CRC 能拒绝一些错配，无法证明所有正文都来自同一采集时点。
+3. 先按下表判断当前卷读值，再判断是否能用于历史文件。`storage_version` 包含所选卷和映射依据。同一卷底层正文变化另由输入身份和逻辑卷指纹核实。无法验证的缺页只影响对应键域。根页失效、计数冲突、活跃合并或者未提交的池变更会阻止组装。
+
+| `mapping.kind` | 当前卷 | 恢复删除前的正文 |
+| --- | --- | --- |
+| `thin-data` | 从目标设备映射表和数据分配位图定位，保存表项字节地址和数据偏移 | 交由文件系统判断分配复用与版本。可读不证明真实 |
+| `thin-unverified` | 数据块已空闲或分配依据缺失，保留缺口 | 保留缺口 |
+| `thin-unknown` | 映射页丢失或校验错误，不能确认是否有映射 | 保留缺口 |
+| `thin-external` | 仅确认未映射且位于外部原卷长度内时才回读。原卷相应区域不可读则保留缺口 | 仅反映当前卷语义，不能替代已删除的历史块 |
+| `thin-zero` | 确认未映射，且无外部原卷或已超出其范围，逻辑读值为零 | 不能将丢弃后的零值作为原文件内容 |
+
+**限制。** 支持常规线性和条带后端。块长须在 64 KiB 和 1 GiB 之间且为 64 KiB 的整数倍。每台设备的遍历限 16 层，合计最多尝试 65,536 个 4 KiB 元数据页、1,048,576 段和 16,384 张相关分配位图。超限中止，不将剩余范围推断为空闲。只判断分配位图中的非零占用，未核实溢出引用的精确计数。未实现保留元数据快照、失效池重建、旧根考古或在线事务重放。
+
+参考 [内核精简卷](https://docs.kernel.org/admin-guide/device-mapper/thin-provisioning.html)、[设备与映射记录](https://github.com/torvalds/linux/blob/master/drivers/md/dm-thin-metadata.c)、[LVM2 卷关系](https://github.com/lvmteam/lvm2/blob/main/lib/thin/thin.c)、[校验域](https://github.com/jthornber/thin-provisioning-tools/blob/main/src/checksum.rs)和[分配位图](https://github.com/jthornber/thin-provisioning-tools/blob/main/src/pdata/space_map/common.rs)。[验证记录](verification/M4-lvm.md)包含坏页、数据错配和四个分支的对照。
