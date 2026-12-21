@@ -168,7 +168,7 @@ func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, 
 	st.Report.LVMAssemblies = resolver.LVM
 	var losses []c.Span
 	var obs *observation
-	if len(resolver.Assemblies) > 0 || len(resolver.LVM) > 0 || len(resolver.Images) > 0 {
+	if resolver.NAND || len(resolver.Assemblies) > 0 || len(resolver.LVM) > 0 || len(resolver.Images) > 0 {
 		obs = &observation{}
 	}
 	checks := newMemberChecks(p.Request)

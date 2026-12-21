@@ -37,6 +37,7 @@ type MemberSpec struct {
 // LayerSpec uses named inputs in the specified order. Slice offsets refer to
 // the immediately preceding view. Chunk is the stripe unit of one member.
 type LayerSpec struct {
+	NAND   *NANDOptions  `json:"nand,omitempty"`
 	QCOW2  *QCOW2Options `json:"qcow2,omitempty"`
 	LVM    *LVMOptions   `json:"lvm,omitempty"`
 	MD     *MDOptions    `json:"md,omitempty"`
@@ -51,6 +52,7 @@ type LayerSpec struct {
 // Coverage counts each logical byte once during the source fingerprint.
 // Fallback is part of Direct and Conflict is part of Missing.
 type Coverage struct {
+	Corrected int64 `json:"corrected,omitempty"` // direct bytes marked corrected in the acquisition
 	Inherited int64 `json:"inherited,omitempty"` // subset selected from a QCOW2 backing image
 	Decoded   int64 `json:"decoded,omitempty"`
 	Span
@@ -69,6 +71,8 @@ type Coverage struct {
 // parity evidence. Logical and Address are the starts of equal-length ranges
 // in the named view and its parent. Record is in the named metadata LV.
 type Mapping struct {
+	Condition   string   `json:"condition,omitempty"`
+	Observation string   `json:"observation,omitempty"`
 	CurrentOnly bool     `json:"current_only,omitempty"` // fallback describes current read semantics only
 	View        string   `json:"view"`
 	Kind        string   `json:"kind"`

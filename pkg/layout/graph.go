@@ -12,6 +12,9 @@ import (
 // Layer is a named mapping over zero-based member views.
 type Layer = c.LayerSpec
 type QCOW2Options = c.QCOW2Options
+type NANDOptions = c.NANDOptions
+type FlashGeometry = c.FlashGeometry
+type FlashMark = c.FlashMark
 type ImageAssembly = c.ImageAssembly
 type ImageLayer = c.ImageLayer
 type BackingImage = c.BackingImage

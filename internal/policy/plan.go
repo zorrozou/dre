@@ -14,6 +14,7 @@ import (
 	"github.com/zorrozou/dre/internal/layout/md"
 	"github.com/zorrozou/dre/internal/layout/qcow2"
 	"github.com/zorrozou/dre/internal/source"
+	"github.com/zorrozou/dre/pkg/flash"
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 	"github.com/zorrozou/dre/pkg/usage"
 	"io/fs"
@@ -322,11 +323,15 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	p.View = c.ViewDescriptor{ID: "raw-0", Version: "raw/1", Kind: "file", Read: q.Read}
 	if root != nil {
 		p.Algorithm += "+" + graph.Version
-		hasMD, hasLVM, hasImage := false, false, false
+		hasMD, hasLVM, hasImage, hasNAND := false, false, false, false
 		for _, layer := range q.Storage.Views {
 			hasMD = hasMD || layer.Kind == "md"
 			hasLVM = hasLVM || layer.Kind == "lvm2"
 			hasImage = hasImage || layer.Kind == "qcow2"
+			hasNAND = hasNAND || layer.Kind == "nand"
+		}
+		if hasNAND {
+			p.Algorithm += "+" + flash.Algorithm
 		}
 		if hasImage {
 			p.Algorithm += "+" + qcow2.Algorithm

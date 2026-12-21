@@ -17,6 +17,7 @@ import (
 // Resolver is per invocation. A nil context is metadata-free planning.
 // Runtime observations must be compared with the checkpoint on replay.
 type Resolver struct {
+	NAND       bool
 	Images     []c.ImageAssembly
 	Context    context.Context
 	Assemblies []c.Assembly
@@ -103,6 +104,14 @@ func (r *Resolver) mdLayer(d c.ViewDescriptor, s c.LayerSpec, parents []content.
 
 func cloneLayer(s c.LayerSpec) (c.LayerSpec, error) {
 	s.Inputs = slices.Clone(s.Inputs)
+	if s.NAND != nil {
+		if s.Kind != "nand" {
+			return s, c.ErrGrant
+		}
+		opt := *s.NAND
+		opt.Marks = slices.Clone(opt.Marks)
+		s.NAND = &opt
+	}
 	if s.QCOW2 != nil {
 		if s.Kind != "qcow2" {
 			return s, c.ErrGrant
