@@ -17,6 +17,7 @@ import (
 // Resolver is per invocation. A nil context is metadata-free planning.
 // Runtime observations must be compared with the checkpoint on replay.
 type Resolver struct {
+	UBI        []c.UBIAssembly
 	NAND       bool
 	Images     []c.ImageAssembly
 	Context    context.Context
@@ -104,6 +105,13 @@ func (r *Resolver) mdLayer(d c.ViewDescriptor, s c.LayerSpec, parents []content.
 
 func cloneLayer(s c.LayerSpec) (c.LayerSpec, error) {
 	s.Inputs = slices.Clone(s.Inputs)
+	if s.UBI != nil {
+		if s.Kind != "ubi" {
+			return s, c.ErrGrant
+		}
+		opt := *s.UBI
+		s.UBI = &opt
+	}
 	if s.NAND != nil {
 		if s.Kind != "nand" {
 			return s, c.ErrGrant
@@ -202,7 +210,7 @@ func (r *Resolver) lvmLayer(d c.ViewDescriptor, s c.LayerSpec, parents []content
 }
 
 // Resolve runs graph validation without content reads before resolving
-// MD, QCOW2 and LVM metadata on caller-authorized, immutable views. The caller
+// MD, UBI, QCOW2 and LVM metadata on caller-authorized, immutable views. The caller
 // sets all physical read limits on these views, never on metadata paths.
 func Resolve(ctx context.Context, inputs map[string]content.View, layers []c.LayerSpec, target string) (Result, []c.Assembly, []c.LVMAssembly, error) {
 	if ctx == nil {
@@ -228,6 +236,7 @@ func Resolve(ctx context.Context, inputs map[string]content.View, layers []c.Lay
 	if !reflect.DeepEqual(before.Descriptors[:len(inputs)], out.Descriptors[:len(inputs)]) {
 		return Result{}, nil, nil, c.ErrIdentity
 	}
+	out.UBI = live.UBI
 	out.Images = live.Images
 	return out, live.Assemblies, live.LVM, nil
 }

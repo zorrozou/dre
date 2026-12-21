@@ -106,7 +106,7 @@ func (x *run) fromIndex() (c.Report, error) {
 	if e = x.compatibleIndex(before.Plan); e != nil {
 		return c.Report{}, e
 	}
-	if before.Digest != st.Digest || !sameListing(r.Layout, st.Report.Layout) || !sameListing(r.Attachments, st.Report.Attachments) || !sameListing(r.Assemblies, st.Report.Assemblies) || !sameListing(r.LVMAssemblies, st.Report.LVMAssemblies) || !sameListing(r.Images, st.Report.Images) {
+	if before.Digest != st.Digest || !sameListing(r.Layout, st.Report.Layout) || !sameListing(r.Attachments, st.Report.Attachments) || !sameListing(r.Assemblies, st.Report.Assemblies) || !sameListing(r.LVMAssemblies, st.Report.LVMAssemblies) || !sameListing(r.UBI, st.Report.UBI) || !sameListing(r.Images, st.Report.Images) {
 		return c.Report{}, fmt.Errorf("%w: source image, missing ranges or selected layout changed", c.ErrIdentity)
 	}
 	seal, e := sealIndex(before)

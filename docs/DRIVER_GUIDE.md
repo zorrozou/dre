@@ -18,6 +18,7 @@ TinyFS 是教学格式，盘面由测试代码独立写入。它没有注册到�
 | 同一数据流的映射分散在多份记录 | [fsdriver.JoinParts](PARTS.md) 和[独立示例](../examples/parts/parts_test.go) | 后段的身份或逻辑位置要依靠事务、溢出树或分配链才能确定时，先完成相应格式核验 |
 | 缺原长、只剩部分直接指针 | [fsdriver.FragmentObject](../pkg/fsdriver/fragment.go) 和[分片示例](../examples/fragments/fragments_test.go) | 位置未知、跨变换单元或有父级版本冲突时 |
 | 从分支或克隆视图查祖先 | [history.NewLineage 和 Inherit](LINEAGE.md) 与[独立示例](../examples/lineage/lineage_test.go) | 核实父边与每层查询范围。只有完整索引证明本层无此键才能继续，不从兄弟快照或当前头部取数据 |
+| 有重复和损坏版本的物理块 | [flash.NewBlocks](UBI.md) 及[独立示例](../examples/flash/blocks_test.go) | 先判定卷身份、逻辑位置和各份数据的完整性。支持不满末块与稀疏地址 |
 | 页和带外区分开采集、坏块与代次 | [flash.NewPages 和 Choose](NAND.md) 及[独立示例](../examples/flash/flash_test.go) | 驱动解释标签、序号、搬移证据与校验。缺少最新内容时禁止提升旧内容 |
 | 同一共享卷的多份日志 | [history.NewCut 和 ResolveCut](CUT.md) 及[独立示例](../examples/cut/cut_test.go) | 驱动核实完整成员、槽位代次、可证明同步时点和交接顺序。缺少证据不能跨节点排序 |
 | 按已核实的事务时点查询元数据 | [history.Index](../pkg/history/index.go) 与[外部示例](../examples/history/history_test.go) | 需要应用增量、处理跨卷时钟或重建中断事务时 |

@@ -34,6 +34,8 @@
 
 标记按区域与编号绑定，重复或越界会拒绝计划。在有物理缺口时，校验标记不能覆盖实际读失败。`mapping` 中的 `logical` 对应逻辑位置，`address` 对应输入中的实际字节，`record` 指向该区页首，`condition` 和 `observation` 保留判定与来源。`coverage.corrected` 属于 `direct` 的子集。留存的例外样本有上限，截断后按具体文件或范围查询。
 
+在这些视图之上可再接 [UBI 逻辑卷](UBI.md)，或用 `flash.NewBlocks` 组装带版本选择的自定义地址映射。
+
 ## 驱动接入
 
 - [NewPages](../pkg/flash/pages.go) 构造只读视图。`Locate` 给出页、块、块内下标和两个成员坐标。`ReadPage` 分别读取主区和标签，缺失用 nil 表示。`SpareView` 提供标签连续流。输入文件先裁切时，页号从裁切后第一个完整块开始。

@@ -160,15 +160,16 @@ func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, 
 	if err != nil {
 		return empty, err
 	}
-	if resume && (!reflect.DeepEqual(resolver.Assemblies, st.Report.Assemblies) || !reflect.DeepEqual(resolver.LVM, st.Report.LVMAssemblies) || !reflect.DeepEqual(resolver.Images, st.Report.Images)) {
+	if resume && (!reflect.DeepEqual(resolver.Assemblies, st.Report.Assemblies) || !reflect.DeepEqual(resolver.LVM, st.Report.LVMAssemblies) || !reflect.DeepEqual(resolver.UBI, st.Report.UBI) || !reflect.DeepEqual(resolver.Images, st.Report.Images)) {
 		return empty, c.ErrIdentity
 	}
+	st.Report.UBI = resolver.UBI
 	st.Report.Images = resolver.Images
 	st.Report.Assemblies = resolver.Assemblies
 	st.Report.LVMAssemblies = resolver.LVM
 	var losses []c.Span
 	var obs *observation
-	if resolver.NAND || len(resolver.Assemblies) > 0 || len(resolver.LVM) > 0 || len(resolver.Images) > 0 {
+	if resolver.NAND || len(resolver.UBI) > 0 || len(resolver.Assemblies) > 0 || len(resolver.LVM) > 0 || len(resolver.Images) > 0 {
 		obs = &observation{}
 	}
 	checks := newMemberChecks(p.Request)

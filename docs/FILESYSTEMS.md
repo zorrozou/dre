@@ -115,7 +115,7 @@
 | 文件系统与依据 | 必要的接口 | 必测反例 | 接入判断与缺口 |
 | --- | --- | --- | --- |
 | [F2FS](https://docs.kernel.org/filesystems/f2fs.html) | 检查点、节点地址表、段有效性、日志演进和内联 | 回收后同一节点移位，不跨检查点套用当前表 | 样本 · [F2FS 实测](verification/FS-f2fs.md)包含[选择检查点](CHECKPOINTS.md)、版本位图、节点和段日志、常规文件、内联及空洞。多设备、加密和删除历史未实现 |
-| [UBIFS / UBI](https://docs.kernel.org/filesystems/ubifs.html) | 物理擦除块到逻辑擦除块的独立来源层，再读索引、日志和压缩节点 | 多份逻辑擦除块版本冲突、坏块和缺卷 | 补共用层 · 已有[页状态与版本选择](NAND.md)，还需物理擦除块和逻辑卷之间的可追溯映射 |
+| [UBIFS / UBI](https://docs.kernel.org/filesystems/ubifs.html) | 物理擦除块到逻辑擦除块的独立来源层，再读索引、日志和压缩节点 | 多份逻辑擦除块版本冲突、坏块和缺卷 | 驱动可接 · [闪存页](NAND.md)与 [UBI 静态及动态卷](UBI.md)均有样本，UBIFS 的节点、索引与日志仍需专有驱动 |
 | [JFFS2](https://www.sourceware.org/jffs2/jffs2-html/) | 变长节点、版本和逻辑范围，截断时保留被更新前后的边界 | 截短后重新扩展，旧尾部不能自动复活 | 样本 · [大小端主数据区、普通与压缩节点](verification/FS-jffs2.md)，支持[区间覆盖与截断](RANGES.md)。只记录有直接证据的末次删除，[三种离线采集布局](NAND.md)另验，未证明实际芯片纠错与回收后旧节点 |
 | [YAFFS2](https://yaffs.net/sites/yaffs.net/files/HowYaffsWorks.pdf) | 对象、页标签和主数据区域分别取证，再按序号关联 | 缺少标签、校正情况不明、旧块与新块有同号页 | 驱动可接 · [分页、带外区与代次裁决](NAND.md)已验。标签编码、序号回卷、对象头、截断和删除仍由专有驱动核实 |
 | [EROFS](https://docs.kernel.org/filesystems/erofs.html) | 压缩物理簇、尾部合并、块内起点和外部数据源 | 同一簇内的不同逻辑范围，缺外部 blob 时禁止补零 | 补共用层 · 已有成员和正文切片。需补具体压缩格式与布局 |

@@ -218,6 +218,7 @@ type Report struct {
 	VerifiedMembers []VerifiedMember   `json:"verified_members,omitempty"`
 	Allocation      *AllocationReport  `json:"allocation,omitempty"`
 	Coverage        *Coverage          `json:"coverage,omitempty"`
+	UBI             []UBIAssembly      `json:"ubi,omitempty"`
 	Images          []ImageAssembly    `json:"images,omitempty"`
 	LVMAssemblies   []LVMAssembly      `json:"lvm_assemblies,omitempty"`
 	Assemblies      []Assembly         `json:"assemblies,omitempty"`
