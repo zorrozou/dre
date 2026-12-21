@@ -75,6 +75,7 @@ type Budget struct {
 	Candidates int   `json:"candidates,omitempty"`
 }
 type Request struct {
+	OuterOnly    bool     `json:"outer_only,omitempty"`
 	FindVolumes  bool     `json:"find_volumes,omitempty"`
 	LayoutOnly   bool     `json:"layout_only,omitempty"`
 	Partition    int      `json:"partition,omitempty"`
@@ -124,20 +125,22 @@ type Correlation struct {
 	DeliverVia string `json:"deliver_via,omitempty"`
 }
 type Candidate struct {
-	Correlation *Correlation `json:"correlation,omitempty"`
-	File        *Object      `json:"file,omitempty"`
-	Driver      string       `json:"driver"`
-	ID          string       `json:"id"`
-	ViewID      string       `json:"view_id"`
-	Region      Span         `json:"region"`
-	Codec       string       `json:"codec"`
-	Content     []Extent     `json:"content"`
-	Readable    int64        `json:"readable"`
-	Evidence    []Finding    `json:"evidence"`
-	Grade       string       `json:"grade"`
-	Provenance  string       `json:"provenance"`
-	Version     string       `json:"version"`
-	Disposition string       `json:"disposition"`
+	ContainedBy      string       `json:"contained_by,omitempty"`
+	NestedReportOnly bool         `json:"nested_report_only,omitempty"`
+	Correlation      *Correlation `json:"correlation,omitempty"`
+	File             *Object      `json:"file,omitempty"`
+	Driver           string       `json:"driver"`
+	ID               string       `json:"id"`
+	ViewID           string       `json:"view_id"`
+	Region           Span         `json:"region"`
+	Codec            string       `json:"codec"`
+	Content          []Extent     `json:"content"`
+	Readable         int64        `json:"readable"`
+	Evidence         []Finding    `json:"evidence"`
+	Grade            string       `json:"grade"`
+	Provenance       string       `json:"provenance"`
+	Version          string       `json:"version"`
+	Disposition      string       `json:"disposition"`
 }
 type Receipt struct {
 	CandidateID string `json:"candidate_id"`
@@ -147,21 +150,25 @@ type Receipt struct {
 	Verified    bool   `json:"verified"`
 }
 type Summary struct {
-	Conflicts    int    `json:"format_conflicts,omitempty"`
-	Correlated   int    `json:"correlated_pairs,omitempty"`
-	Coalesced    int    `json:"coalesced_deliveries,omitempty"`
-	AvoidedBytes int64  `json:"avoided_duplicate_bytes,omitempty"`
-	Volumes      int    `json:"volumes,omitempty"`
-	JobID        string `json:"job_id"`
-	Status       string `json:"status"`
-	Scanned      int64  `json:"scanned"`
-	Unscanned    int64  `json:"unscanned"`
-	Gaps         []Span `json:"gaps,omitempty"`
-	ReadBytes    int64  `json:"read_bytes"`
-	Candidates   int    `json:"candidates"`
-	Delivered    int    `json:"delivered"`
-	Written      int64  `json:"written"`
-	Withheld     int    `json:"withheld"`
+	Outer            int    `json:"outer_verified_ranges,omitempty"`
+	Nested           int    `json:"nested_verified_ranges,omitempty"`
+	SuppressedNested int    `json:"nested_report_only,omitempty"`
+	SuppressedBytes  int64  `json:"nested_bytes_not_written,omitempty"`
+	Conflicts        int    `json:"format_conflicts,omitempty"`
+	Correlated       int    `json:"correlated_pairs,omitempty"`
+	Coalesced        int    `json:"coalesced_deliveries,omitempty"`
+	AvoidedBytes     int64  `json:"avoided_duplicate_bytes,omitempty"`
+	Volumes          int    `json:"volumes,omitempty"`
+	JobID            string `json:"job_id"`
+	Status           string `json:"status"`
+	Scanned          int64  `json:"scanned"`
+	Unscanned        int64  `json:"unscanned"`
+	Gaps             []Span `json:"gaps,omitempty"`
+	ReadBytes        int64  `json:"read_bytes"`
+	Candidates       int    `json:"candidates"`
+	Delivered        int    `json:"delivered"`
+	Written          int64  `json:"written"`
+	Withheld         int    `json:"withheld"`
 }
 type Report struct {
 	Volumes     []LocatedVolume `json:"volumes,omitempty"`

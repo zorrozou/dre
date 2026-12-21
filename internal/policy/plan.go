@@ -68,12 +68,15 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if q.SectorSize != 0 && !q.LayoutOnly && q.Partition == 0 {
 		return p, fmt.Errorf("%w: sector size needs a layout request or partition", c.ErrGrant)
 	}
-	if q.LayoutOnly && (q.Partition != 0 || !q.FindVolumes && len(q.Drivers) != 0 || q.Directory != "" || q.AllowPartial || q.IncludeLive) {
+	if q.LayoutOnly && (q.OuterOnly || q.Partition != 0 || !q.FindVolumes && len(q.Drivers) != 0 || q.Directory != "" || q.AllowPartial || q.IncludeLive) {
 		return p, fmt.Errorf("%w: layout inspection cannot select recovery", c.ErrGrant)
 	}
 	drivers, filesystems, err := reg.Resolve(q.Drivers)
 	if err != nil {
 		return c.PlanSpec{}, err
+	}
+	if q.OuterOnly && len(drivers) == 0 {
+		return p, fmt.Errorf("%w: outer-only requires a carving driver", c.ErrGrant)
 	}
 	if q.FindVolumes && len(drivers) > 0 {
 		return p, fmt.Errorf("%w: volume search requires filesystem drivers", c.ErrGrant)
@@ -127,6 +130,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	}
 	if len(drivers) > 0 && len(filesystems) > 0 {
 		p.Algorithm += "+correlate/1"
+	}
+	if q.OuterOnly {
+		p.Algorithm += "+outer-only/1"
 	}
 	p.View = c.ViewDescriptor{ID: "raw-0", Version: "raw/1", Kind: "file", Read: q.Read}
 	b, err := json.Marshal(p)

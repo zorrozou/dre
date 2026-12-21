@@ -172,6 +172,47 @@ def gzip_suite(binary):
     print("gzip 8 cases x 3 windows", flush=True)
 
 
+def nested(binary, real=None):
+    if real is None:
+        inner = gzip.compress(b"inner" * 64, mtime=0)
+        buf = bytearray(record())
+        buf[123:123+len(inner)] = inner
+        struct.pack_into(">Q", buf, len(buf)-8, zlib.crc32(buf[:-8]))
+        outer = bytes(buf)
+        n, saved = 1, len(inner)
+    else:
+        outer, n, saved = real, 24, 4138
+    for window in (3, 65536):
+        for mode in ("all", "outer", "restricted"):
+            with tempfile.TemporaryDirectory() as tmp:
+                options = ["--window", window]
+                if mode != "all":
+                    options += ["--outer-only", "--max-write", len(outer)]
+                if mode == "restricted":
+                    options += ["--directory", "reports"]
+                s, c, r = run_job(binary, Path(tmp), outer, options)
+                ids = {x["id"] for x in c}
+                parent = next(x for x in c if x["region"] == {"offset": 0, "length": len(outer)})
+                assert s["nested_verified_ranges"] == n and s["outer_verified_ranges"] == 1
+                assert sum(x.get("contained_by") == parent["id"] for x in c) == n
+                assert all(x.get("contained_by") in ids for x in c if x.get("contained_by"))
+                assert s.get("nested_report_only", 0) == (n if mode == "outer" else 0)
+                assert s.get("nested_bytes_not_written", 0) == (saved if mode == "outer" else 0)
+                if mode == "restricted":
+                    assert not r
+                else:
+                    assert len(r) == (1 if mode == "outer" else n+1)
+                    assert sum(x["sha256"] == digest(outer) for x in r) == 1
+    if real is None:
+        broken = bytearray(outer)
+        broken[-1] ^= 1
+        with tempfile.TemporaryDirectory() as tmp:
+            s, c, r = run_job(binary, Path(tmp), broken, ["--outer-only"])
+            assert len(r) == 1 and r[0]["sha256"] == digest(inner)
+            assert not any(x.get("contained_by") for x in c)
+    print("nested cases, inside ranges and optional bytes avoided", n, saved, flush=True)
+
+
 def main():
     if not __debug__ or os.getenv("DRE_REMOTE_LAB") != "1":
         raise SystemExit("Use the remote lab with Python assertions enabled")
@@ -182,11 +223,13 @@ def main():
     binary = opts.binary.resolve()
     assert "regular-file" in cli(binary, "capabilities")["sources"]
     gzip_suite(binary)
+    nested(binary)
     suite(binary, record())
     if opts.fixture:
         data = opts.fixture.read_bytes()
         assert digest(data) == "c9e482b09f8ffb9bacc154233f5f7a76ea50492573a395aacb8ab91e6a83f0a3"
         suite(binary, data, True)
+        nested(binary, data)
 
 
 if __name__ == "__main__":

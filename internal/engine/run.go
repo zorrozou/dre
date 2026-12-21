@@ -317,6 +317,9 @@ func (x *run) process() error {
 		if err = catalog.Correlate(&st.Report, false); err != nil {
 			return err
 		}
+		if err = catalog.Containment(&st.Report, q.OuterOnly); err != nil {
+			return err
+		}
 		st.Phase = "export"
 		s.Status = "exporting"
 		if e := x.save("validated"); e != nil {
@@ -363,11 +366,20 @@ func (x *run) publish() error {
 	if err := catalog.Correlate(&st.Report, true); err != nil {
 		return err
 	}
+	if err := catalog.Containment(&st.Report, p.Request.OuterOnly); err != nil {
+		return err
+	}
 	var parts []export.Part
 	for _, candidate := range st.Report.Candidates {
 		more, err := export.Parts(p, candidate, x.view)
 		if err != nil {
 			return err
+		}
+		if candidate.NestedReportOnly {
+			if !p.Request.OuterOnly || len(more) != 1 || candidate.File != nil || candidate.ContainedBy == "" {
+				return c.ErrCorrupt
+			}
+			continue
 		}
 		if pair := candidate.Correlation; pair != nil && pair.DeliverVia != "" && pair.DeliverVia != candidate.ID {
 			// The peer still passes export.Parts with its own independent
