@@ -16,6 +16,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [ISO 9660](docs/verification/FS-iso9660.md) 用 `--driver iso9660 --include-live` 提取卷内文件。默认读主目录，可显式选择 `--method joliet` 或 `--method rock-ridge`。`--driver iso` 则交付整个镜像。
 
+[ZIP 与 ZIP64](docs/verification/M3-zip.md) 用 `--driver zip`，按目录反推整个包的范围。STORE 和 DEFLATE 在预算内复核每个成员的 CRC。只交付原始归档。
+
 [图片雕刻](docs/verification/M3-images.md) 用 `--driver jpeg --driver png --driver gif`。支持按完整结构判断结束位置，另外逐块校验 PNG。需要嵌入图片时保留默认交付方式。
 
 [按内部长度雕刻](docs/verification/M3-lengths.md) 可显式选择 `--driver bmp`、`webp`、`wav`、`sqlite` 与 `iso`，多项重复写 `--driver`。`structured` 表示整个区间可读且格式边界相符，正文完整性仍需验证。默认只选择 `lucene` 和 `gzip`。

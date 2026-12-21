@@ -44,6 +44,7 @@ var all = []Driver{
 	{Name: "jpeg", Revision: "jpeg/1", Header: "\xff\xd8\xff", ProbeSize: 4, Accept: bin.JPEGHeader, Check: bin.JPEG},
 	{Name: "png", Revision: "png/1", Header: bin.PNGMagic, Check: bin.PNG},
 	{Name: "gif", Revision: "gif/1", Header: "GIF8", ProbeSize: 6, Accept: bin.GIFHeader, Check: bin.GIF},
+	{Name: "zip", Revision: "zip/1", Header: bin.ZIPEnd, ProbeSize: 22, Accept: bin.ZIPEndHeader, Check: bin.ZIP},
 }
 
 func defaults() []Driver {
