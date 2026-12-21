@@ -10,6 +10,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	b "github.com/zorrozou/dre/pkg/btree"
@@ -145,10 +146,11 @@ func TestOfflineSubvolumes(t *testing.T) {
 		if err != nil || len(r) != 2 {
 			t.Fatal(r, err)
 		}
-		for _, damaged := range []func([]byte){corrupt, func(a []byte) { le.PutUint64(a[80:], u64(a, 80)-1); seal(a) }} {
+		for idx, damaged := range []func([]byte){corrupt, func(a []byte) { le.PutUint64(a[80:], u64(a, 80)-1); seal(a) }, func(a []byte) { le.PutUint64(a[48:], u64(a, 48)+4096); seal(a) }} {
+			want := []string{"tree checksum mismatch", "wrong tree generation", "wrong logical tree address"}[idx]
 			one := patch(t, file, r[0].Physical, d.node, damaged)
 			h := openTest(t, one)
-			if err := h.layout(ctx); err != nil || len(h.issues) != 1 {
+			if err := h.layout(ctx); err != nil || len(h.issues) != 1 || h.issues[0].Result != "selected" || !strings.Contains(h.issues[0].Reason, "copy 1 data byte") || !strings.Contains(h.issues[0].Reason, "rejected "+want) {
 				t.Fatal(err, h.issues)
 			}
 			none := openTest(t, patch(t, one, r[1].Physical, d.node, damaged))
@@ -157,7 +159,8 @@ func TestOfflineSubvolumes(t *testing.T) {
 			}
 		}
 		different := patch(t, file, r[0].Physical, d.node, func(a []byte) { a[2048] ^= 1; seal(a) })
-		if err := openTest(t, different).layout(ctx); !errors.Is(err, bad) {
+		clash := openTest(t, different)
+		if err := clash.layout(ctx); !errors.Is(err, bad) || len(clash.issues) != 1 || clash.issues[0].Result != "conflict" || strings.Count(clash.issues[0].Reason, "checked") != 2 {
 			t.Fatalf("two conflicting copies accepted %v", err)
 		}
 	}

@@ -130,3 +130,7 @@ dre plan --storage "$SET" --work "$WORK" --output "$OUT" \
 单盘测试在 [btrfs.py](../../test/btrfs.py)，双盘在 [btrfsset.py](../../test/btrfsset.py)。需要支持 `mkfs.btrfs --compress` 的 btrfs-progs，本轮版本为 6.17.1。双盘使用上节的隔离命令和清理流程。`--include-live` 同样适用于可达的只读快照。此处检验的是可达树与快照文件，未搜索已释放的旧根。LZO、Zstd、加密数据及 Btrfs 原生 RAID5/6 未纳入。
 
 在指定远端运行完整基础和文件系统回归，含静态检查、竞态、仓库外示例及五个纯 Go 构建目标。两次 Linux amd64 可执行文件 SHA-256 同为 `c2fa58dfee44f95b745e9dd7011e8b439e5470b3ed2279d61b601bc0f512f8d4`。其余系统未运行。
+
+## FS03d · 同一代次多个物理位置
+
+[副本选择和证据](../REPLICAS.md) 说明 `btrfs/6` 对数据扇区和元数据页的公共读法。重算校验后仍错位或代次过期的单份树块被拒绝，两份各自通过但内容不一致时不上交该页。与[超级块选代次](../CHECKPOINTS.md)分别测试。

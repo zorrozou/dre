@@ -145,6 +145,9 @@ def mirrors(exe, a, b):
     idx = partial(*run(exe, flip(a, z+17), b, "--allow-partial"))
     assert idx["raw"]["readable"] == 12288
     assert idx["raw"]["file"]["runs"][0]["state"] == "missing"
+    rejected = [e for e in idx["raw"]["evidence"] if e["check"] == "Btrfs replica"]
+    assert len(rejected) == 2 and all("conflicting contents" in e["reason"] for e in rejected)
+    assert len({e["reason"] for e in rejected}) == 2
     print("Btrfs RAID1 passed 18 files, 20 paths, 1527286 bytes, snapshot unlink, "
           "shared extents, mirror recovery, NODATASUM disagreement", flush=True)
 

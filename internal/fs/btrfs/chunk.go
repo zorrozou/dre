@@ -283,14 +283,3 @@ func (d *disk) locations(ctx context.Context, w f.Span, kind uint64) ([]f.Run, e
 	}
 	return out, nil
 }
-
-func (d *disk) read(ctx context.Context, r f.Run) ([]byte, bool, error) {
-	if r.State != f.Data {
-		return nil, false, nil
-	}
-	m, ok := d.vol.Member(r.Member)
-	if !ok || m.View == nil {
-		return nil, false, bad
-	}
-	return f.Exact(ctx, m.View, r.Physical, r.Span.Length)
-}
