@@ -28,7 +28,7 @@ func New(add ...fsdriver.Driver) (*Engine, error) {
 	return &Engine{registry: reg}, nil
 }
 func builtins() []fsdriver.Driver {
-	return []fsdriver.Driver{btrfs.Driver{}, ext4.Driver{}, fat.Driver{}, ntfs.Driver{}, overlay.Driver{}, xfs.Driver{}}
+	return []fsdriver.Driver{btrfs.Driver{}, ext4.Driver{}, fat.ExFAT{}, fat.Driver{}, ntfs.Driver{}, overlay.Driver{}, xfs.Driver{}}
 }
 func defaultEngine() *Engine {
 	e, err := New()

@@ -1,4 +1,4 @@
-# FS01c · FAT12、FAT16、FAT32 与 VFAT
+# FS01c、FS01d · FAT12、FAT16、FAT32、VFAT 与 exFAT
 
 `--driver fat` 通过簇数和 BPB 几何判型。FAT12 和 FAT16 读取固定根目录。FAT32 从根簇开始追踪。`--include-live` 允许交付存活对象。`--allow-partial` 允许输出有依据的完整片段。卷头文字、文件名、候选数量都不能替代字节比对。依据 [Microsoft FAT 规格](https://academy.cba.mit.edu/classes/networking_communications/SD/FAT.pdf) 和 [Linux VFAT](https://docs.kernel.org/filesystems/vfat.html)。
 
@@ -11,7 +11,7 @@
 
 ## 远端复现
 
-在指定隔离 Linux 实验服务器以普通用户运行 `DRE_REMOTE_LAB=1 DRE_PRIVATE_MOUNT=1 scripts/verify-filesystems.sh`。也可在该环境构建后用两个环境变量执行 `python3 test/fat.py ./dre`。需要 dosfstools、内核 vfat、私有挂载命名空间和已授权造样途径。只向[脚本](../../test/create-fat.sh)传固定的格式选项，不接受设备或路径。脚本创建新普通文件、挂载并删除样本、卸载，解析在只读镜像上进行。
+在指定隔离 Linux 实验服务器以普通用户运行 `DRE_REMOTE_LAB=1 DRE_PRIVATE_MOUNT=1 scripts/verify-filesystems.sh`。也可在该环境构建后用两个环境变量执行 `python3 test/fat.py ./dre`。需要 dosfstools、exfatprogs、内核 vfat 与 exfat、私有挂载命名空间和已授权造样途径。只向[脚本](../../test/create-fat.sh)传固定的格式选项，不接受设备或路径。脚本创建新普通文件、挂载并删除样本、卸载，解析在只读镜像上进行。
 
 | 镜像 | 簇大小 | 原件核对结果 |
 | --- | --- | --- |
@@ -26,3 +26,21 @@
 ## 复核记录
 
 使用 dosfstools 4.2。另执行 `go test -count=1 -race ./internal/fs/fat`，覆盖独立构造的 341 号跨扇区项、错误卷标提示、双表同位置损坏、交叉占用、游标恢复和取消。`go test -run '^$' -fuzz '^FuzzDirectory$' -fuzztime=15s -parallel=4 ./internal/fs/fat` 完成 1943596 次变异执行，未触发失败。远端基础和文件系统全套回归已通过，包含 8 个外部示例和五目标纯 Go 构建。两次 Linux amd64 CLI 的 SHA-256 同为 `5533ff068699bbe8b96f0edd1b3730eee976d2bc27c384ce764e9bf55ac91db4`。
+
+## FS01d　exFAT 的连续位置、位图与正文长度
+
+通过 `--driver exfat` 指定。按 [Microsoft exFAT 规格第 3、5 至 7 章](https://learn.microsoft.com/en-us/windows/win32/fileio/exfat-specification) 解释结构。由[引导区](../../internal/fs/fat/exboot.go)核对几何与校验和。[系统文件](../../internal/fs/fat/exmeta.go)定位当前分配位图及大写转换表。[条目组](../../internal/fs/fat/exdir.go)验证顺序、长度、UTF-16、名字散列和整组校验和。对删除项仅在内存暂时还原使用标志参与校验。删除名字可供调查，不能单独证明所属目录。
+
+[取数](../../internal/fs/fat/exdata.go)与经典 FAT 共用簇映射、活动对象认领和片段导出。NoFatChain 成立时用起始簇和长度独立确定各位置，忽略旧链。需要 FAT 时按链核对，遇到已占用的删除簇不继续追踪其后继。对有效长度之后、逻辑长度之内的字节按格式定义读零。未知缺口保持缺失。不可把名字散列、当前空闲状态或校验通过当作原正文的认证。
+
+复现命令同上。exfatprogs 1.3.2 和 Linux 内核分别生成两份 64 MiB 镜像，扇区 512 与 4096 字节，簇均为 4096 字节。卸载后用 `fsck.exfat -n` 核对。每份含 27 件存活与 3 件删除文件，30 件共 57859 字节与原件一致。另在 4096 字节扇区样本前加 73 字节，限定读取范围后结论不变。
+
+| 改动 | 逐项检查 |
+| --- | --- |
+| 对 13319 字节的连续删除文件改旧 FAT，再把中间一簇重新分配 | 单改旧链不影响正文。位图占用后扣除 [4096,8192)，两端合计 9223 字节 |
+| 将有效长度调到 4231，保留非零的原尾部 | 只保留前 4231 字节原文，后 9088 字节逻辑为零 |
+| 条目组、名字散列、位图或转换表失效 | 对受影响的记录或卷限制输出。单独核对可恢复的其余对象 |
+| 主引导损坏、主备身份不合、两份均损坏 | 分别核对备份降级、拒绝冲突和无法匹配 |
+| 人工构造第二套 FAT 和位图 | 只采信主引导指定的活动对。主选择器丢失时不猜测 |
+
+`go test -run '^$' -fuzz '^FuzzExGroup$' -fuzztime=20s -parallel=4 ./internal/fs/fat` 执行 3535339 次，无失败。远端全套回归、9 个驱动声明、8 个外部示例和五目标纯 Go 构建通过。两次 Linux amd64 CLI 的 SHA-256 均为 `d6f031a43b04a5efc1d4db312f39c3c72695cfc8d7b9a7b5190abae17eb4fd34`。双表为合成测试，未覆盖 TexFAT 事务切换与重放、删除目录树、真实闪存回收、超大卷及原生 Windows 造样。

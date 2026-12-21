@@ -17,6 +17,7 @@ const (
 )
 
 type file struct {
+	contiguous              bool
 	at                      int64
 	parent                  *file
 	name, alias, rawName    string
@@ -74,6 +75,14 @@ func (s *scanner) live(ctx context.Context, n *file) error {
 		n.skipped = true
 		s.note(n.at, "empty file with nonempty allocation")
 	}
+	if s.ex != nil && n.dir && n.parent != nil && n.size%s.grid.Unit != 0 {
+		s.note(n.at, "directory length not aligned")
+		n.skipped = true
+		return nil
+	}
+	if n.contiguous {
+		return s.linear(ctx, n)
+	}
 	stop, err := s.grid.Walk(ctx, n.first, maxClusters, s.lookup, func(step c.Step) error {
 		return s.claim(n, step.ID)
 	})
@@ -86,6 +95,10 @@ func (s *scanner) live(ctx context.Context, n *file) error {
 		if n.dir || stop.Status == c.Cycle || stop.Status == c.Outside {
 			n.skipped = true
 		}
+	}
+	if s.ex != nil && n.dir && n.parent != nil && n.size != int64(len(n.ids))*s.grid.Unit {
+		s.note(n.at, "short or overlong exFAT directory chain")
+		n.skipped = true
 	}
 	if !n.dir && n.size > 0 && int64(len(n.ids)) > (n.size-1)/s.grid.Unit+1 {
 		n.skipped = true
@@ -128,6 +141,17 @@ func (s *scanner) readDirectory(ctx context.Context, n *file) ([]slot, error) {
 		return entries, err
 	}
 	for _, id := range n.ids {
+		if s.ex != nil && n.parent != nil {
+			ok, err := s.exAvailable(ctx, id, false)
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				s.note(n.at, "unconfirmed exFAT directory allocation")
+				n.skipped = true
+				return nil, nil
+			}
+		}
 		if s.owners[id] != n {
 			s.note(n.at, "cross-linked directory")
 			return nil, nil
@@ -136,12 +160,14 @@ func (s *scanner) readDirectory(ctx context.Context, n *file) ([]slot, error) {
 		if err != nil {
 			return nil, err
 		}
-		more, err := read(w)
-		if err != nil {
-			return nil, err
-		}
-		if !more {
-			break
+		for off := w.Offset; off < w.End(); off += 1 << 20 {
+			more, err := read(f.Span{Offset: off, Length: min(1<<20, w.End()-off)})
+			if err != nil {
+				return nil, err
+			}
+			if !more {
+				return entries, nil
+			}
 		}
 	}
 	return entries, nil
@@ -149,6 +175,11 @@ func (s *scanner) readDirectory(ctx context.Context, n *file) ([]slot, error) {
 func (d *volume) scan(ctx context.Context) (f.Scanner, error) {
 	s := &scanner{volume: d, owners: map[uint64]*file{}}
 	root := &file{dir: true, first: d.root}
+	if d.ex != nil {
+		for _, why := range d.ex.problems {
+			s.note(0, why)
+		}
+	}
 	s.nodes = []*file{root}
 	for i := 0; i < len(s.nodes); i++ {
 		if err := ctx.Err(); err != nil {
@@ -172,6 +203,15 @@ func (d *volume) scan(ctx context.Context) (f.Scanner, error) {
 		entries, err := s.readDirectory(ctx, n)
 		if err != nil {
 			return nil, err
+		}
+		if n == root && s.ex != nil {
+			if err := s.bootstrap(ctx, n, entries); err != nil {
+				if err != f.ErrCorrupt && err != f.ErrGap && err != f.ErrRange {
+					return nil, err
+				}
+				s.note(0, "unavailable or inconsistent exFAT system files")
+				return s, nil
+			}
 		}
 		names := map[string]*file{}
 		add := func(child file) error {

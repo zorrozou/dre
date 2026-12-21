@@ -125,6 +125,9 @@ func longName(slots []slot, b []byte) string {
 	return longText(units)
 }
 func (d *volume) parseDirectory(slots []slot, add func(file) error, note func(int64, string)) error {
+	if d.ex != nil {
+		return d.ex.parseDirectory(slots, add, note)
+	}
 	var previous []slot
 	for _, s := range slots {
 		b := s.b

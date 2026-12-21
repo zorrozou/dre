@@ -24,6 +24,7 @@ func u16(b []byte, at int) uint16 { return le.Uint16(b[at:]) }
 func u32(b []byte, at int) uint32 { return le.Uint32(b[at:]) }
 
 type volume struct {
+	ex                   *extended
 	member               f.Member
 	id                   string
 	bits                 int
@@ -181,6 +182,9 @@ func (d *volume) classicLink(n uint64) c.Link {
 	}
 }
 func (d *volume) lookup(ctx context.Context, id uint64) (c.Link, error) {
+	if d.ex != nil {
+		return d.exLink(ctx, id)
+	}
 	var got c.Link
 	for _, table := range d.copies {
 		raw, err := table.At(ctx, id)
