@@ -26,7 +26,7 @@ type unitView struct {
 	zeroTail  bool
 }
 
-func supported(codec string) bool { return codec == "zlib" || codec == "lznt1" }
+func supported(codec string) bool { return codec == "zlib" || codec == "lznt1" || codec == "rtime" }
 func NewUnit(d c.ViewDescriptor, stored View, options c.Unit) (View, error) {
 	codec, align, minimum := options.Codec, options.Align, options.MinDecoded
 	if d.Read.Length != options.DecodedSize || (options.ZeroTail && minimum == 0) {
@@ -98,6 +98,8 @@ func (u *unitView) decode(ctx context.Context, encoded []byte) ([]byte, int64, e
 	var pad int64
 	var err error
 	switch u.codec {
+	case "rtime":
+		out, err = decodeRTime(ctx, encoded, u.d.Read.Length)
 	case "lznt1":
 		out, pad, err = lznt1(ctx, encoded, u.d.Read.Length)
 	case "zlib":

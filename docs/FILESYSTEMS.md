@@ -50,6 +50,7 @@
 | `fat` | `2` | filesystem | allocation allocation_history live deleted | [FAT12/16/32 与 VFAT](verification/FS-fat.md)，已清除后继只记推测。独立历史查询限干净、双表一致的 FAT32 |
 | `hfsplus` | `1` | filesystem | allocation live | [HFS+ 与 HFSX 目录、双叉及溢出树](verification/HF-hfsplus.md)，仅正常卸载的无日志样本 |
 | `iso9660` | `1` | filesystem | locate live primary joliet rock-ridge | [单卷、三种目录与多段文件](verification/FS-iso9660.md) |
+| `jffs2` | `1` | filesystem | live deleted rtime zlib | [大小端主数据区、分段覆盖与末次删除](verification/FS-jffs2.md)，不接原始 NAND 带外区 |
 | `ntfs` | `5` | filesystem | allocation allocation_history live deleted locate lznt1 | [单记录](verification/M2-ntfs.md)、[多记录数据流和属性列表](verification/M3-ntlist.md)，系统表自身的多段引导未实现 |
 | `overlay` | `2` | filesystem | live multi_device merged_namespace | [授权目录层](OVERLAY.md)，不单独恢复下层被删除的文件 |
 | `squashfs` | `1` | filesystem | live zlib | [4.0 的目录、块表与共享尾片](verification/SQ-squashfs.md)，限 gzip 和明文块 |
@@ -115,7 +116,7 @@
 | --- | --- | --- | --- |
 | [F2FS](https://docs.kernel.org/filesystems/f2fs.html) | 检查点、节点地址表、段有效性、日志演进和内联 | 回收后同一节点移位，不跨检查点套用当前表 | 样本 · [F2FS 实测](verification/FS-f2fs.md)包含[选择检查点](CHECKPOINTS.md)、版本位图、节点和段日志、常规文件、内联及空洞。多设备、加密和删除历史未实现 |
 | [UBIFS / UBI](https://docs.kernel.org/filesystems/ubifs.html) | 物理擦除块到逻辑擦除块的独立来源层，再读索引、日志和压缩节点 | 多份逻辑擦除块版本冲突、坏块和缺卷 | 补共用层 · 需擦除块版本裁决与损伤标签。压缩节点须可作为下一级元数据视图 |
-| [JFFS2](https://www.sourceware.org/jffs2/jffs2-html/) | 变长节点、版本和逻辑范围，截断时保留被更新前后的边界 | 截短后重新扩展，旧尾部不能自动复活 | 驱动可接 · [区间覆盖与截断](RANGES.md)可用。节点校验、版本排序和压缩标记由驱动解释 |
+| [JFFS2](https://www.sourceware.org/jffs2/jffs2-html/) | 变长节点、版本和逻辑范围，截断时保留被更新前后的边界 | 截短后重新扩展，旧尾部不能自动复活 | 样本 · [大小端主数据区、普通与压缩节点](verification/FS-jffs2.md)，支持[区间覆盖与截断](RANGES.md)。只记录有直接证据的末次删除，未证明原始 NAND 与回收后旧节点 |
 | [YAFFS2](https://yaffs.net/sites/yaffs.net/files/HowYaffsWorks.pdf) | 对象、页标签和主数据区域分别取证，再按序号关联 | 缺少标签、校正情况不明、旧块与新块有同号页 | 补共用层 · 缺少页与带外区的关联、坏块状态和版本裁决 |
 | [EROFS](https://docs.kernel.org/filesystems/erofs.html) | 压缩物理簇、尾部合并、块内起点和外部数据源 | 同一簇内的不同逻辑范围，缺外部 blob 时禁止补零 | 补共用层 · 已有成员和正文切片。需补具体压缩格式与布局 |
 | [SquashFS](https://docs.kernel.org/filesystems/squashfs.html) | 目录页、块长表、共享尾片、独立压缩与明文块 | 两个文件共享一个压缩单元，缺失只影响依赖该单元的文件范围 | 样本 · [元数据页](UNITS.md)和 [4.0](verification/SQ-squashfs.md) 的 gzip、明文、空洞、硬链接与跨页索引已联调。其他编码与已删除对象未支持 |
