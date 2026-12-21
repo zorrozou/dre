@@ -142,7 +142,7 @@
 | [Lustre](https://wiki.lustre.org/Introduction_to_Lustre) | 元数据目标中的文件布局关联对象存储目标，按条带还原区间 | 同名目标或不同快照的条带混入，缺一目标标明受损范围 | 需输入 · 需要一致的目标清单和对象内容。不能按 MD RAID 公式自行猜测 |
 | [GlusterFS](https://docs.gluster.org/en/latest/Administrator-Guide/Setting-Up-Volumes/) | 先按卷定义区分分布、复制和纠删布局，再关联各 brick 的文件 | 同路径副本不同、节点离线、数据与元数据不同步 | 需输入 · 需卷拓扑、各节点只读副本与冲突依据，不能按先出现的副本覆盖 |
 | [BeeGFS](https://doc.beegfs.io/latest/architecture/overview.html) | 关联元数据和存储目标，依据文件条带定义构造逻辑范围 | 单个目标只有局部字节，不能拼成任意完整文件 | 需输入 · 需要目标映射、版本和块集合。没有在线服务连接器 |
-| [Ceph RBD](https://docs.ceph.com/en/latest/rbd/rbd-snapshot/) | 在文件系统下方固定块镜像及父快照，先构造可读逻辑卷 | 子镜像未覆盖、父快照缺失时不能补零 | 需输入 · 需要导出的完整镜像，或可独立核实的父链和对象清单。不能用 CephFS 的目录解析代替 |
+| [Ceph RBD](https://docs.ceph.com/en/latest/rbd/rbd-snapshot/) | 在文件系统下方固定块镜像及父快照，先构造可读逻辑卷 | 子镜像未覆盖、父快照缺失时不能补零 | 需输入 · 需要导出的完整镜像，或可独立核实的[父链](LINEAGE.md)、重叠长度和对象清单。不能用 CephFS 的目录解析代替 |
 | [S3 对象版本](https://docs.aws.amazon.com/AmazonS3/latest/userguide/Versioning.html) | 按容器、对象键和版本 ID 保留内容与删除标记，按需生成展示路径 | 同键多个版本、删除标记与真实空对象、斜杠产生的同名展示 | 需输入 · 仅考虑已授权导出的不可变清单和对象实体。不能从对象键推断真实磁盘目录或未启用的历史 |
 | [NFS](https://www.rfc-editor.org/rfc/rfc8881.html) | 区分共享下的当前可见路径、服务器快照和后端存储 | 只读客户端不得宣称扫描服务端未分配区 | 需输入 · 历史备份、导出的文件集合或后端镜像，当前没有在线连接器 |
 | [SMB](https://learn.microsoft.com/en-us/windows-server/storage/file-server/file-server-smb-overview) | 保留共享、服务端历史来源和可读流的边界 | 同一路径历史版本不同，未提供的流不能默认为空 | 需输入 · 需有授权的快照或备份，后端的 NTFS、ReFS 等另行识别 |
@@ -156,7 +156,7 @@
 | 文件系统与依据 | 必要的接口 | 必测反例 | 接入判断与缺口 |
 | --- | --- | --- | --- |
 | [Classic HFS](https://docs.kernel.org/filesystems/hfs.html) | 旧式卷头、目录、数据叉与资源叉各自建流 | 本地编码和显示名冲突、仅资源叉有数据 | 补共用层 · 字节形式可用 [names](NAMES.md) 保留，仍需旧编码选择，不能套用 HFS+ 的统一名称规则 |
-| [bcachefs](https://bcachefs.org/Snapshots/) | 按快照祖先查询同键记录，成员位置和副本分别留证 | 子快照删除记录阻止继续从祖先补入同名文件 | 补共用层 · 复用复合键与版本，需继承、遮蔽及按代次查找 |
+| [bcachefs](https://bcachefs.org/Snapshots/) | 按快照祖先查询同键记录，成员位置和副本分别留证 | 子快照删除记录阻止继续从祖先补入同名文件 | 驱动可接 · [固定祖先与按键遮蔽](LINEAGE.md)可用。还须解析盘面树、分裂区间与副本，不按快照号大小选父版本 |
 | [HAMMER2](https://www.dragonflybsd.org/hammer/) | 卷和伪文件系统根、块引用、可变尾块与快照 | 尾块和正文长度不等，克隆同源但版本不同 | 驱动可接 · 复用版本、受检范围和共享映射。专有块引用必须校验 |
 | [BeFS](https://raw.githubusercontent.com/torvalds/linux/master/fs/befs/befs_fs_types.h) | 将分配组号、起点与长度换成区间，处理直接、间接和双重间接记录 | 跨组溢出、重复指针和尾部未满块 | 驱动可接 · 可用受检区间和循环检测，专用流字段和目录键由驱动核实 |
 | [OMFS](https://docs.kernel.org/filesystems/omfs.html) | 校验元数据头、目录和多段区间表，分别处理表尾与下一张表 | 链回指、末尾统计项被当作正文、表项越界 | 驱动可接 · 精确读取与区间映射可用，格式特有的结束标识单独验证 |
