@@ -12,6 +12,12 @@ import (
 )
 
 type (
+	Coverage         = c.Coverage
+	MDOptions        = c.MDOptions
+	Assembly         = c.Assembly
+	Zone             = c.Zone
+	Contribution     = c.Contribution
+	Derivation       = c.Derivation
 	MDInventory      = c.MDInventory
 	MDInput          = c.MDInput
 	MDProbe          = c.MDProbe

@@ -64,3 +64,41 @@ type MDArray struct {
 	Excluded  []string `json:"excluded,omitempty"`
 	Issues    []string `json:"issues,omitempty"`
 }
+
+// MDOptions can pin the expected array and event counter. MemberBytes
+// gives usable RAID0 bytes in slot order when a zone layout is incomplete.
+type MDOptions struct {
+	Array       string  `json:"array,omitempty"`
+	Events      uint64  `json:"events,omitempty"`
+	MemberBytes []int64 `json:"member_bytes,omitempty"`
+}
+type Assembly struct {
+	View      string      `json:"view"`
+	Array     string      `json:"array"`
+	Level     int         `json:"level"`
+	Length    int64       `json:"length"`
+	Inventory MDInventory `json:"inventory"`
+	Zones     []Zone      `json:"zones,omitempty"`
+}
+type Zone struct {
+	Span
+	Start int64 `json:"member_start"`
+	Slots []int `json:"slots"`
+	Shift int   `json:"shift"`
+}
+
+// Contributions are parallel spans of the same length as the outer extent.
+// A missing slot has no physical address or source identifier.
+type Contribution struct {
+	Slot     int    `json:"slot"`
+	Role     string `json:"role"`
+	SourceID string `json:"source_id,omitempty"`
+	Physical int64  `json:"physical"`
+	State    State  `json:"state"`
+	Reason   string `json:"reason,omitempty"`
+}
+type Derivation struct {
+	View   string         `json:"view"`
+	Method string         `json:"method"`
+	Inputs []Contribution `json:"inputs"`
+}

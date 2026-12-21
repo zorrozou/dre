@@ -10,6 +10,7 @@ import (
 	c "github.com/zorrozou/dre/internal/contracts"
 	"github.com/zorrozou/dre/internal/driver"
 	"github.com/zorrozou/dre/internal/layout/graph"
+	"github.com/zorrozou/dre/internal/layout/md"
 	"github.com/zorrozou/dre/internal/source"
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 	"io/fs"
@@ -188,6 +189,15 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	p.View = c.ViewDescriptor{ID: "raw-0", Version: "raw/1", Kind: "file", Read: q.Read}
 	if root != nil {
 		p.Algorithm += "+" + graph.Version
+		for _, layer := range q.Storage.Views {
+			if layer.Kind == "md" {
+				if q.InspectMD {
+					return c.PlanSpec{}, c.ErrGrant
+				}
+				p.Algorithm += "+" + md.Algorithm
+				break
+			}
+		}
 		p.View = graph.Grant(root, q.Read, q.Gaps)
 		if len(q.Storage.Attachments) > 0 {
 			p.Algorithm += "+members/1"

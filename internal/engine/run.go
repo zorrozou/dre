@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"reflect"
 	"strings"
 
 	"github.com/zorrozou/dre/internal/carve"
@@ -42,7 +43,10 @@ type run struct {
 
 // fingerprint is a bounded-memory comparison of the authorized bytes and their
 // separate loss map. Chunk boundaries do not enter either digest.
-func fingerprint(ctx context.Context, v content.View, losses *[]c.Span) (string, error) {
+func fingerprint(ctx context.Context, v content.View, losses *[]c.Span, obs *observation) (string, error) {
+	if obs != nil {
+		obs.coverage = &c.Coverage{Span: v.Descriptor().Read}
+	}
 	body := sha256.New()
 	gaps := sha256.New()
 	var current c.Span
@@ -57,6 +61,9 @@ func fingerprint(ctx context.Context, v content.View, losses *[]c.Span) (string,
 		}
 	}
 	e := v.Read(ctx, v.Descriptor().Read, func(p content.Piece) error {
+		if e := obs.add(p); e != nil {
+			return e
+		}
 		if len(*losses) > 65536 {
 			return c.ErrBudget
 		}
@@ -139,14 +146,29 @@ func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, 
 		limit -= prior
 	}
 	meter := content.NewMeter(limit)
-	v, err := graph.Open(p, f, meter)
+	resolver := &graph.Resolver{Context: ctx}
+	v, err := graph.Open(p, f, meter, resolver)
 	if err != nil {
 		return empty, err
 	}
+	if resume && !reflect.DeepEqual(resolver.Assemblies, st.Report.Assemblies) {
+		return empty, c.ErrIdentity
+	}
+	st.Report.Assemblies = resolver.Assemblies
 	var losses []c.Span
-	scoped, layout, digest, err := resolveView(ctx, v, p.Request, &losses)
+	var obs *observation
+	if len(resolver.Assemblies) > 0 {
+		obs = &observation{}
+	}
+	scoped, layout, digest, err := resolveView(ctx, v, p.Request, &losses, obs)
 	if err != nil {
 		return empty, err
+	}
+	if obs != nil {
+		if resume && !reflect.DeepEqual(st.Report.Coverage, obs.coverage) {
+			return empty, c.ErrIdentity
+		}
+		st.Report.Coverage = obs.coverage
 	}
 	if p.Request.InspectMD {
 		digest, err = inspectMD(ctx, st, scoped, resume)

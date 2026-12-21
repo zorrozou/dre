@@ -155,12 +155,32 @@ func AppendExtent(dst []c.Extent, x c.Extent) []c.Extent {
 	if len(dst) > 0 {
 		a := &dst[len(dst)-1]
 		logicalOnly := a.SourceID == "" && a.Physical == 0 && x.Physical == 0 && (a.State == c.Zero || a.State == c.Missing || a.State == c.Unreadable)
-		if a.State == x.State && a.Reason == x.Reason && a.SourceID == x.SourceID && a.End() == x.Offset && (logicalOnly || a.Physical+a.Length == x.Physical) {
+		if sameDerivation(a.Derivation, x.Derivation, a.Length) && a.State == x.State && a.Reason == x.Reason && a.SourceID == x.SourceID && a.End() == x.Offset && (logicalOnly || a.Physical+a.Length == x.Physical) {
 			a.Length += x.Length
 			return dst
 		}
 	}
 	return append(dst, x)
+}
+
+// Two derived pieces coalesce only when all inputs advance together.
+// Never let callback chunk size erase a change of mirror or parity source.
+func sameDerivation(a, b *c.Derivation, n int64) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	if a.View != b.View || a.Method != b.Method || len(a.Inputs) != len(b.Inputs) {
+		return false
+	}
+	for i, x := range a.Inputs {
+		if x.SourceID != "" {
+			x.Physical += n
+		}
+		if x != b.Inputs[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // Segment maps a logical extent to a parent view. An absent parent is legal

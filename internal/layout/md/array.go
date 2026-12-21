@@ -1,0 +1,168 @@
+package md
+
+import (
+	"context"
+	"encoding/hex"
+	"fmt"
+	"math"
+	"slices"
+	"strings"
+
+	"github.com/zorrozou/dre/internal/content"
+	c "github.com/zorrozou/dre/internal/contracts"
+)
+
+const Algorithm = "md-read/1"
+
+type slot struct {
+	input content.View
+	disk  *c.MDRecord
+	size  int64
+}
+type array struct {
+	desc   c.ViewDescriptor
+	layout c.MDArray
+	slots  []slot
+	zones  []c.Zone
+}
+
+func (a *array) Descriptor() c.ViewDescriptor {
+	d := a.desc
+	d.Parents = slices.Clone(d.Parents)
+	return d
+}
+func (a *array) Read(ctx context.Context, w c.Span, emit func(content.Piece) error) error {
+	if !a.desc.Read.Contains(w) {
+		return c.ErrRange
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	switch a.layout.Level {
+	case 0:
+		return a.striped(ctx, w, emit)
+	case 1:
+		return a.mirror(ctx, w, emit)
+	}
+	return c.ErrGrant
+}
+
+func ValidateOptions(o c.MDOptions) error {
+	if o.Array != "" {
+		b, e := hex.DecodeString(o.Array)
+		if e != nil || len(b) != 16 || strings.ToLower(o.Array) != o.Array {
+			return c.ErrRange
+		}
+	}
+	if len(o.MemberBytes) > maxSlots {
+		return c.ErrRange
+	}
+	for _, n := range o.MemberBytes {
+		if n <= 0 || n%512 != 0 {
+			return c.ErrRange
+		}
+	}
+	return nil
+}
+
+// Open performs metadata discovery on authorized views. If requiredLength
+// is nonzero it must agree exactly with the verified layout. No fallback
+// probes payload bytes or changes member order to fit the caller's length.
+func Open(ctx context.Context, d c.ViewDescriptor, inputs []Input, opt c.MDOptions, requiredLength int64) (content.View, c.Assembly, error) {
+	proof := c.Assembly{View: d.ID}
+	if d.ID == "" || d.Version == "" || requiredLength < 0 {
+		return nil, proof, c.ErrRange
+	}
+	if e := ValidateOptions(opt); e != nil {
+		return nil, proof, e
+	}
+	inv, e := Inspect(ctx, inputs)
+	if e != nil {
+		return nil, proof, e
+	}
+	proof.Inventory = inv
+	var set *c.MDArray
+	for i := range inv.Arrays {
+		x := &inv.Arrays[i]
+		if opt.Array != "" && x.Array != opt.Array {
+			continue
+		}
+		if set != nil {
+			return nil, proof, fmt.Errorf("%w: multiple MD arrays, pin an array UUID", c.ErrGrant)
+		}
+		set = x
+	}
+	if set == nil {
+		return nil, proof, fmt.Errorf("%w: no matching Linux MD metadata", c.ErrGrant)
+	}
+	proof.Array, proof.Level = set.Array, set.Level
+	if opt.Events != 0 && opt.Events != set.Events {
+		return nil, proof, c.ErrIdentity
+	}
+	if set.Status == "ambiguous" || set.Status == "unsupported" {
+		return nil, proof, fmt.Errorf("%w: unsafe MD member set (%s)", c.ErrGrant, set.Status)
+	}
+	a := &array{desc: d, layout: *set, slots: make([]slot, len(set.Members))}
+	a.layout.Members = slices.Clone(set.Members)
+	readers := map[string]content.View{}
+	for _, m := range inputs {
+		readers[m.ID] = m.View
+	}
+	records := map[string]*c.MDRecord{}
+	for _, m := range inv.Inputs {
+		if m.Status != "identified" {
+			continue
+		}
+		for _, p := range m.Probes {
+			if p.Record != nil && p.Record.Array == set.Array {
+				records[m.ID] = p.Record
+			}
+		}
+	}
+	for i, name := range set.Members {
+		if name == "" {
+			continue
+		}
+		rec := records[name]
+		if rec == nil || rec.Slot != i || readers[name] == nil || rec.Role != "active" || len(rec.Issues) > 0 {
+			return nil, proof, c.ErrIdentity
+		}
+		own := *rec
+		a.slots[i] = slot{input: readers[name], disk: &own, size: rec.Data.Length}
+	}
+	if set.Level != 0 && len(opt.MemberBytes) > 0 {
+		return nil, proof, c.ErrGrant
+	}
+	var size int64
+	switch set.Level {
+	case 0:
+		size, e = a.makeZones(opt.MemberBytes)
+		if e != nil {
+			return nil, proof, e
+		}
+		for _, z := range a.zones {
+			z.Slots = slices.Clone(z.Slots)
+			proof.Zones = append(proof.Zones, z)
+		}
+	case 1:
+		if set.Layout != 0 {
+			return nil, proof, fmt.Errorf("%w: unsupported RAID1 layout", c.ErrGrant)
+		}
+		size = set.Component
+	default:
+		return nil, proof, fmt.Errorf("%w: unsupported MD level %d", c.ErrGrant, set.Level)
+	}
+	proof.Length = size
+	if size <= 0 || requiredLength > 0 && size != requiredLength {
+		return nil, proof, fmt.Errorf("%w: MD size %d does not match approved length %d", c.ErrGrant, size, requiredLength)
+	}
+	a.desc.Read = c.Span{Length: size}
+	return a, proof, nil
+}
+
+func checkedSize(n, width int64) (int64, error) {
+	if n <= 0 || width <= 0 || n > math.MaxInt64/width {
+		return 0, c.ErrRange
+	}
+	return n * width, nil
+}
