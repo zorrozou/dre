@@ -12,7 +12,7 @@ dir=$(mktemp -d)
 trap 'rm -rf -- "$dir"' EXIT
 trap 'exit 1' INT TERM
 mkdir "$dir/chunks"
-cp examples/chunks/chunks_test.go "$dir/chunks/"
+cp examples/chunks/chunks_test.go examples/chunks/packed_test.go "$dir/chunks/"
 mkdir "$dir/flash"
 cp examples/flash/flash_test.go examples/flash/blocks_test.go "$dir/flash/"
 mkdir "$dir/cut"

@@ -106,7 +106,7 @@ func (d *disk) node(ctx context.Context, nid uint64) (*inode, error) {
 		}
 		e = d.chunks(ctx, n)
 	case 1, 3:
-		n.unsupported = true
+		e = d.compressed(ctx, n)
 	default:
 		return nil, f.ErrCorrupt
 	}

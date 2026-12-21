@@ -19,8 +19,8 @@ import (
 
 type Driver struct{}
 
-func (Driver) Spec() f.Spec         { return f.Spec{Name: "erofs", Version: "1"} }
-func (Driver) Features() f.Features { return f.Features{Live: true} }
+func (Driver) Spec() f.Spec         { return f.Spec{Name: "erofs", Version: "2"} }
+func (Driver) Features() f.Features { return f.Features{Live: true, Codecs: []string{"lz4"}} }
 
 var le = binary.LittleEndian
 

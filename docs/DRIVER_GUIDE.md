@@ -18,6 +18,7 @@ TinyFS 是教学格式，盘面由测试代码独立写入。它没有注册到�
 | 同一数据流的映射分散在多份记录 | [fsdriver.JoinParts](PARTS.md) 和[独立示例](../examples/parts/parts_test.go) | 后段的身份或逻辑位置要依靠事务、溢出树或分配链才能确定时，先完成相应格式核验 |
 | 缺原长、只剩部分直接指针 | [fsdriver.FragmentObject](../pkg/fsdriver/fragment.go) 和[分片示例](../examples/fragments/fragments_test.go) | 位置未知、跨变换单元或有父级版本冲突时 |
 | 从分支或克隆视图查祖先 | [history.NewLineage 和 Inherit](LINEAGE.md) 与[独立示例](../examples/lineage/lineage_test.go) | 核实父边与每层查询范围。只有完整索引证明本层无此键才能继续，不从兄弟快照或当前头部取数据 |
+| 字段从记录中间的一位开始 | [cluster.ExtractBits](../pkg/cluster/table.go) 与[14 位字段示例](../examples/chunks/packed_test.go) | 整张位表可用 `cluster.Table`。已经读入的变长记录也能复用同一位序逻辑，需传准确的字节范围 |
 | 按索引引用本地和外部数据块 | [cluster.MapChunks](verification/ER-erofs.md) 与[独立示例](../examples/chunks/chunks_test.go) | 驱动核实编号、实际设备身份与长度、共享规则、空洞语义。设备编号和传参位置必须分开解释 |
 | 有重复和损坏版本的物理块 | [flash.NewBlocks](UBI.md) 及[独立示例](../examples/flash/blocks_test.go) | 先判定卷身份、逻辑位置和各份数据的完整性。支持不满末块与稀疏地址 |
 | 页和带外区分开采集、坏块与代次 | [flash.NewPages 和 Choose](NAND.md) 及[独立示例](../examples/flash/flash_test.go) | 驱动解释标签、序号、搬移证据与校验。缺少最新内容时禁止提升旧内容 |
