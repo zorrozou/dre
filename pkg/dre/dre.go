@@ -12,6 +12,7 @@ import (
 )
 
 type (
+	Correlation    = c.Correlation
 	LocatedVolume  = c.LocatedVolume
 	Anchor         = c.Anchor
 	Request        = c.Request

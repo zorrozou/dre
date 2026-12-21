@@ -125,6 +125,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if q.LayoutOnly || q.Partition > 0 {
 		p.Algorithm += "+partitions/1"
 	}
+	if len(drivers) > 0 && len(filesystems) > 0 {
+		p.Algorithm += "+correlate/1"
+	}
 	p.View = c.ViewDescriptor{ID: "raw-0", Version: "raw/1", Kind: "file", Read: q.Read}
 	b, err := json.Marshal(p)
 	if err != nil {

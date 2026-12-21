@@ -314,6 +314,9 @@ func (x *run) process() error {
 		if err = x.filesystems(filesystems); err != nil {
 			return err
 		}
+		if err = catalog.Correlate(&st.Report, false); err != nil {
+			return err
+		}
 		st.Phase = "export"
 		s.Status = "exporting"
 		if e := x.save("validated"); e != nil {
@@ -347,7 +350,7 @@ func (x *run) process() error {
 			s.Status = "partial"
 		}
 	}
-	if len(s.Gaps) > 0 || st.Report.Layout != nil && st.Report.Layout.Status != "consistent" {
+	if s.Conflicts > 0 || len(s.Gaps) > 0 || st.Report.Layout != nil && st.Report.Layout.Status != "consistent" {
 		s.Status = "partial"
 	}
 	return x.save("done")
@@ -357,11 +360,22 @@ func (x *run) publish() error {
 	st := x.state
 	p := st.Plan
 	p.View = x.view.Descriptor()
+	if err := catalog.Correlate(&st.Report, true); err != nil {
+		return err
+	}
 	var parts []export.Part
 	for _, candidate := range st.Report.Candidates {
 		more, err := export.Parts(p, candidate, x.view)
 		if err != nil {
 			return err
+		}
+		if pair := candidate.Correlation; pair != nil && pair.DeliverVia != "" && pair.DeliverVia != candidate.ID {
+			// The peer still passes export.Parts with its own independent
+			// proof. A correlation can suppress a duplicate, never grant access.
+			if candidate.File != nil || len(more) != 1 || more[0].Logical.Length != candidate.Region.Length {
+				return c.ErrCorrupt
+			}
+			continue
 		}
 		parts = append(parts, more...)
 	}

@@ -6,6 +6,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 ## 当前可运行的部分
 
+[联合验收](docs/verification/M2-joint.md) 以 `--driver xfs --driver lucene` 为例。两条路径对同一段完整源字节独立判定，符合条件时保留两份证据并共用交付。格式冲突会在摘要中标出。
+
 [分区与找卷](docs/verification/M2-partition.md) 支持 `--layout` 只查表，`--find-volumes` 搜索无表卷，或 `--partition 1` 只在第一个分区恢复。GPT 主备冲突时保留两份记录并停止自动选择。
 
 [XFS 单卷实验](docs/verification/M2-xfs.md) 通过 `--driver xfs` 读取 v5 分配组、内部日志和目录。共享范围冲突时记录具体缺口，`--allow-partial` 可交付两端。
