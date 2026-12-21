@@ -87,3 +87,7 @@ DRE_REMOTE_LAB=1 DRE_PRIVATE_MOUNT=1 scripts/verify-filesystems.sh
 复现使用 `DRE_REMOTE_LAB=1 DRE_PRIVATE_MOUNT=1 python3 test/siblings.py "$DRE"`，其中 `DRE` 指向同树构建的命令行程序。另用 `go test ./internal/layout/lvm2 -run='^$' -fuzz='^FuzzSeparate$' -fuzztime=500000x -parallel=6`，用逐 PE 标记方法独立判断 50 万对随机范围是否越界或重叠。另有[多附件与重复上游反例](../../internal/layout/graph/siblings_test.go)。
 
 **范围。** S43 覆盖外置日志替换分支。Linux 文件身份还包括 ctime，此用例不能单独证明由内容摘要触发拒绝。卷组、UUID、日志链与校验都不能证明两次抓取发生在同一时刻。实际输入仍需同批次离线证据。共享上游处于 reshape、缺 PV、卷组降级、异构切片、精简池与快照时，不能通过本项例外。其他单卷能力见 [LVM2](M4-lvm.md)。
+
+## S28 · XFS 数据、外部日志和传统实时区
+
+[XFS 设备实测](M3-xfs-devices.md) 与 [组合脚本](../../test/xfsdevices.py) 使用同一个合成 PV 内互不重叠的三个 LV。主卷、外部日志和实时区分别为 1 GiB、128 MiB 和 1 GiB。三个 LV 使用同一份元数据清单，仍保留各自的成员 ID 和地址原点。40 份删除文件的 10660820 字节与 40 条历史路径均通过，逐段核对最终 PV 地址。只有主卷与日志的两 LV 样本为 50 件 2553825 字节。缺日志、缺实时区的行为单独在直接成员组合验证。

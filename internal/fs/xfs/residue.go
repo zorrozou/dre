@@ -50,7 +50,9 @@ func (Driver) SelectMethods(names []string) (f.Driver, error) {
 // themselves. Never interpret other fork types, missing ranges or later
 // allocations as padding or new historical file data.
 func (d *disk) staleExtents(in inode) ([]f.Run, bool) {
-	if in.mode != 0 || in.links != 0 || in.size != 0 || in.format != extents || in.count != 0 || in.birth == 0 || in.lsn == 0 || len(in.body) < 16 {
+	// The RT bit is cleared on retirement. Without a proved earlier fork,
+	// the same number could refer to two different members.
+	if d.rtBlocks != 0 || in.mode != 0 || in.links != 0 || in.size != 0 || in.format != extents || in.count != 0 || in.birth == 0 || in.lsn == 0 || len(in.body) < 16 {
 		return nil, false
 	}
 	body := bytes.TrimRight(in.body, "\x00")

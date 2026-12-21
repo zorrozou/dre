@@ -18,7 +18,7 @@ import (
 
 type Driver struct{ methods methodSet }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "5"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "6"} }
 
 var be = binary.BigEndian
 var le = binary.LittleEndian
@@ -38,6 +38,7 @@ func checked(b []byte, pos int) bool {
 func pow2(n int64) bool { return n > 0 && n&(n-1) == 0 }
 
 type geometry struct {
+	rtGeometry
 	block, sector, blocks, agblocks, ags, inodeSize, inopb, dirBlock int64
 	agbits, inobits                                                  uint
 	logstart, logblocks                                              int64
@@ -49,6 +50,9 @@ type geometry struct {
 }
 type disk struct {
 	geometry
+	rt                  f.Member
+	rtSpace             ag
+	rtOrder             string
 	m                   f.Member
 	vol                 f.Volume
 	groups              []ag
@@ -121,13 +125,13 @@ func detect(ctx context.Context, m f.Member) (geometry, f.Probe, error) {
 	if feature&4 != 0 {
 		g.meta = bytes.Clone(b[248:264])
 	}
-	if u64(b, 16) > 0 {
-		return bad("realtime volume requires an extra member")
-	}
 	root, rbm, rsum := u64(b, 56), u64(b, 64), u64(b, 72)
 	g.root = root
 	g.rbm = rbm
 	g.rsum = rsum
+	if !g.parseRT(b) {
+		return bad("invalid classic XFS realtime geometry")
+	}
 	g.quotas = [3]uint64{u64(b, 160), u64(b, 168), u64(b, 232)}
 	if _, e = g.inodeOffset(root); e != nil {
 		return bad("invalid root inode")
@@ -155,6 +159,9 @@ func (Driver) Probe(ctx context.Context, v f.Volume) (f.Probe, error) {
 	g, p, e := detect(ctx, m)
 	if _, attached := externalMember(v); attached && p.Matched && p.Unsupported == "" && !g.external {
 		p.Unsupported = "extra XFS log member supplied for an internal log"
+	}
+	if _, attached := rtMember(v); attached && p.Matched && p.Unsupported == "" && g.rtBlocks == 0 {
+		p.Unsupported = "extra XFS realtime member supplied for a data-only volume"
 	}
 	return p, e
 }

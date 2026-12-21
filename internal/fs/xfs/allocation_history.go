@@ -203,7 +203,7 @@ func (s *logSpace) observe(ctx context.Context, r logRecord, emit func(u.Observa
 
 func (Driver) AllocationHistory(ctx context.Context, v f.Volume, p f.Probe, q u.Query, emit func(u.Observation) error) error {
 	m, e := primary(v)
-	if e != nil || m.ID != q.Member {
+	if e != nil {
 		return f.ErrRange
 	}
 	g, actual, e := detect(ctx, m)
@@ -214,6 +214,9 @@ func (Driver) AllocationHistory(ctx context.Context, v f.Volume, p f.Probe, q u.
 		return f.ErrCorrupt
 	}
 	d := &disk{geometry: g, m: m, vol: v}
+	if m.ID != q.Member {
+		return d.rtHistory(ctx, q, emit)
+	}
 	state := logSpace{d: d, q: q, later: map[int64]freeImage{}}
 	var callback error
 	hist, e := d.walkLog(ctx, func(record logRecord) error { callback = state.observe(ctx, record, emit); return callback })

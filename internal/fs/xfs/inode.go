@@ -19,6 +19,7 @@ const (
 )
 
 type inode struct {
+	realtime           bool
 	number, lsn, birth uint64
 	mode               uint16
 	format             byte
@@ -45,7 +46,8 @@ func (d *disk) decodeCore(b []byte, number uint64, o binary.ByteOrder) (inode, e
 	} else {
 		in.birth = uint64(o.Uint32(b[144:]))<<32 | uint64(o.Uint32(b[148:]))
 	}
-	if in.size < 0 || in.size > 1<<54 || in.count > 1<<20 || o.Uint16(b[90:])&1 != 0 {
+	in.realtime = o.Uint16(b[90:])&1 != 0
+	if in.size < 0 || in.size > 1<<54 || in.count > 1<<20 || in.realtime && (d.rtBlocks == 0 || in.mode != regular) {
 		return inode{}, f.ErrRange
 	}
 	return in, nil
@@ -82,7 +84,9 @@ type extent struct {
 	unwritten                 bool
 }
 
-func (d *disk) extent(b []byte) (extent, error) {
+func (d *disk) extent(b []byte) (extent, error) { return d.dataExtent(b, false) }
+
+func (d *disk) dataExtent(b []byte, realtime bool) (extent, error) {
 	if len(b) < 16 {
 		return extent{}, f.ErrCorrupt
 	}
@@ -90,6 +94,15 @@ func (d *disk) extent(b []byte) (extent, error) {
 	off := int64(a>>9) & ((1 << 54) - 1)
 	fsb := (a&511)<<43 | z>>21
 	n := int64(z & 0x1fffff)
+	if realtime {
+		// Classic realtime data addresses are linear block numbers. Block
+		// zero is usable. Metadata and the BMBT still live on the data member.
+		block := int64(fsb)
+		if d.rtUnit <= 0 || n <= 0 || off > math.MaxInt64/d.block-n || block > d.rtCount*d.rtUnit-n || block%d.rtUnit != off%d.rtUnit {
+			return extent{}, f.ErrRange
+		}
+		return extent{off, block, n, a>>63 != 0}, nil
+	}
 	block, e := d.physical(fsb, n)
 	if e != nil || off > math.MaxInt64/d.block-n || block == 0 || d.overlapsLog(block, n) {
 		return extent{}, f.ErrRange
@@ -103,7 +116,7 @@ func (d *disk) fork(ctx context.Context, in inode) ([]extent, error) {
 			return f.ErrCorrupt
 		}
 		for i := 0; i < n; i++ {
-			e, err := d.extent(b[i*16:])
+			e, err := d.dataExtent(b[i*16:], in.realtime)
 			if err != nil {
 				return err
 			}
@@ -175,7 +188,7 @@ func (d *disk) fork(ctx context.Context, in inode) ([]extent, error) {
 	default:
 		return nil, f.ErrCorrupt
 	}
-	if uint64(len(spans)) != in.count {
+	if uint64(len(spans)) != in.count || in.realtime && !d.wholeRT(spans) {
 		return nil, f.ErrCorrupt
 	}
 	return spans, nil
@@ -212,6 +225,9 @@ func (d *disk) mapping(ctx context.Context, in inode, deleted bool) ([]f.Run, er
 		if state == f.Data {
 			run.Physical = physical
 			run.Member = d.m.ID
+			if in.realtime {
+				run.Member = d.rt.ID
+			}
 		}
 		out = append(out, run)
 		cursor = end
@@ -234,10 +250,20 @@ func (d *disk) mapping(ctx context.Context, in inode, deleted bool) ([]f.Run, er
 			}
 			continue
 		}
-		agno, first := span.physical/d.agblocks, span.physical%d.agblocks
-		group := &d.groups[agno]
+		var base int64
+		group := &d.rtSpace
+		if !in.realtime {
+			agno := span.physical / d.agblocks
+			group = &d.groups[agno]
+			base = agno * d.agblocks
+		}
+		first := span.physical - base
 		if !group.spaceOK {
-			if e = push(start+span.length*d.block, 0, f.Missing, "allocation group state unavailable"); e != nil {
+			why := "allocation group state unavailable"
+			if in.realtime {
+				why = "XFS realtime member or allocation state unavailable"
+			}
+			if e = push(start+span.length*d.block, 0, f.Missing, why); e != nil {
 				return nil, e
 			}
 			continue
@@ -259,7 +285,7 @@ func (d *disk) mapping(ctx context.Context, in inode, deleted bool) ([]f.Run, er
 			}
 			next := start + (stop-first)*d.block
 			if free == deleted {
-				e = push(next, (agno*d.agblocks+at)*d.block, f.Data, "")
+				e = push(next, (base+at)*d.block, f.Data, "")
 			} else {
 				e = push(next, 0, f.Missing, "current allocation conflicts with requested version")
 			}

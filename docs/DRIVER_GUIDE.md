@@ -14,11 +14,12 @@ TinyFS 是教学格式，盘面由测试代码独立写入。它没有注册到�
 | 日志只保存了元数据页的几个区域 | [history.Buffer](../pkg/history/buffer.go) 和[独立示例](../examples/buffer/buffer_test.go) | 需要经过多笔修改才能凑出字段时必须另行证明基线及顺序 |
 | 同一驱动内选择不同恢复方法 | [fsdriver.MethodSelector](../pkg/fsdriver/features.go) 和[并发示例](../examples/methods/methods_test.go) | 需要新授权、独立来源或新的交付判据时 |
 | 多个位置都应该是同一段字节 | [完整副本读取](REPLICAS.md)、[独立示例](../examples/replicas/replicas_test.go) | 同代同范围逐份检查，有效内容冲突不按多数决定 |
+| 外部设备位图、整字内位序 | [cluster.Bitmap.Walk](CLUSTER.md)、[独立示例](../examples/bitmap/bitmap_test.go) | 空闲位含义、所属成员、机器字节序和独立汇总由驱动验证 |
 | 按位图确定两个版本中哪页有效 | [cluster.PairTable](CLUSTER.md)、[F2FS 地址表与段表](verification/FS-f2fs.md) | 非活动页不能替代当前页，日志增量只在所属检查点内有效 |
 | 按检查点固定对象表 | [选择根和固定视图](CHECKPOINTS.md)、[外部示例](../examples/checkpoints/checkpoints_test.go) | 不同代次和来源不能互相填洞 |
 | 压缩的 inode、目录或索引 | [PageReader](UNITS.md) 和[跨成员读取示例](../examples/metadata/metadata_test.go) | 缺少编解码器、特定页校验或分段条件时 |
 | 从一个有界卷恢复文件 | 新包实现 [fsdriver.Driver](../pkg/fsdriver/driver.go) | 现有运行区间不能表达内容或版本时 |
-| 卷头和正文、数据和日志分布在不同设备 | 实现 `fsdriver.MultiDevice`，参考[双盘示例](../examples/pairfs/pairfs.go)、[独立日志](verification/M3-extjournal.md)及[数据和日志分属同一 VG](STORAGE.md) | 需要区间冗余或特定格式的设备映射时 |
+| 卷头和正文、数据和日志分布在不同设备 | 实现 `fsdriver.MultiDevice`，参考[双盘示例](../examples/pairfs/pairfs.go)、[独立日志](verification/M3-extjournal.md)、[数据和日志分属同一 VG](STORAGE.md)和 [XFS 三成员](verification/M3-xfs-devices.md) | 需要区间冗余或特定格式的设备映射时 |
 | 用下界划分子树的索引 | [btree.Tree](../pkg/btree/tree.go) 和[复合键示例](../examples/trees/trees_test.go) | 分隔规则或值存放位置不同时 |
 | 多段地址、镜像内分片、不同宽度的条带 | [`Volume.MapSections`](../pkg/fsdriver/sections.go) 和[可运行示例](../examples/sections/sections_test.go) | 需要校验或编码变换才能得到字节时 |
 | 增加一种可雕刻格式 | [格式注册表](../internal/driver/registry.go) 和对应校验包 | 标记不足以发现、需要新的流式变换时 |

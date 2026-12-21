@@ -18,7 +18,7 @@ XF06a、XF07b、FS03e.3a、FS03f、S28 日志分支。2026-12-21，`b2efc71`，�
 }
 ```
 
-缺失的日志可省略，或用 `{"id":"journal","role":"xfs-log","missing_bytes":134217728}` 声明本例的缺失成员。会返回缺失说明。即使在数据盘的相同偏移能读到其他字节也不得用于补日志。单独查询空间占用时只接受主卷。选 `--include-live` 可能读到尚未同步删除的在盘文件，无法核清日志时保留说明和未证明的名字。恢复历史名不能扩大目录授权。
+缺失的日志可省略，或用 `{"id":"journal","role":"xfs-log","missing_bytes":134217728}` 声明本例的缺失成员。会返回缺失说明。即使在数据盘的相同偏移能读到其他字节也不得用于补日志。这个双成员示例只接受对主卷的占用查询。选 `--include-live` 可能读到尚未同步删除的在盘文件，无法核清日志时保留说明和未证明的名字。恢复历史名不能扩大目录授权。
 
 | 先核对的事项 | 决定 |
 | --- | --- |
@@ -51,7 +51,7 @@ XF06a、XF07b、FS03e.3a、FS03f、S28 日志分支。2026-12-21，`b2efc71`，�
 - 目录页分别修改名称、所属对象、父目录和尾标并重算日志校验。四组均保留 50 个正文候选，撤销全部不可靠的路径。正常卸载的主卷分配查询同时发现当前空闲和日志里的历史认领。
 - [稀疏元数据页](../DRIVER_GUIDE.md) 与 XFS 目录读取各运行 50 万次随机输入。复现使用 `go test ./pkg/history -run='^$' -fuzz='^FuzzBuffer$' -fuzztime=500000x` 和 `go test ./internal/fs/xfs -run='^$' -fuzz='^FuzzLoggedDirectory$' -fuzztime=500000x`。端到端用 `DRE_REMOTE_LAB=1 DRE_PRIVATE_MOUNT=1 python3 test/xfsdevices.py "$DRE"`。
 
-**限制。** 只验证过 Linux 小端格式、32 KiB 日志记录、单条记录内完整的事务。脏日志的路径要求完整首圈和可以逐项对照的提交。暂不拼接跨记录、跨圈的未落盘事务。历史目录覆盖仍能核实父目录的一级已删除短目录或单块目录。无日志的估算结果、实时设备、更多目录深度和破损卷另计。未以这些结果判定整体功能或商用工具等价。
+**限制。** 只验证过 Linux 小端格式、32 KiB 日志记录、单条记录内完整的事务。脏日志的路径要求完整首圈和可以逐项对照的提交。暂不拼接跨记录、跨圈的未落盘事务。历史目录覆盖仍能核实父目录的一级已删除短目录或单块目录。无日志估算与传统实时区见下文。更多目录深度和破损卷另计。未以这些结果判定整体功能或商用工具等价。
 
 ## XF04a / XF05a / FS03g · 日志缺失且原长已清除
 
@@ -70,3 +70,48 @@ XF06a、XF07b、FS03e.3a、FS03f、S28 日志分支。2026-12-21，`b2efc71`，�
 [残留提取](../../internal/fs/xfs/residue.go) 要求通过校验、空闲 inode、已清除的模式和长度等字段、非零出生时间和 LSN。仅接受从逻辑零开始连续且物理不重叠的普通 extent，并用当前空闲表及已知后续占用排除冲突。已有匹配历史时跳过残片。无法证明此前从未复用，不猜测断开的映射。估算最多向前查看 1 MiB。校验、归属等七种异常分别排除受影响对象，尾段缺 17 字节时不误裁。平台和数据范围与上节相同。
 
 指定实验环境运行 `DRE_REMOTE_LAB=1 DRE_PRIVATE_MOUNT=1 python3 test/xfsresidue.py "$DRE"`，对照运行 [xfsdevicebaseline.py](../../test/xfsdevicebaseline.py) 的 `--mode clean`。另有 `go test ./pkg/fsdriver -run='^$' -fuzz='^FuzzEstimateTail$' -fuzztime=500000x`。
+
+## XF06b / FS03e.3b / S28 · 传统实时区
+
+2026-12-21，`0de8724`，代码树 `8f25fbc009f8953c5119e62b1ed0dda3c740cdf9`。驱动 `xfs/6`。[传统实时区](https://kernel.googlesource.com/pub/scm/fs/xfs/xfs-documentation/+/master/design/XFS_Filesystem_Structure/realtime.asciidoc) 使用独立的正文地址空间。主卷上的 inode 与 BMBT 仍用于解析，文件的实时标志决定数据映射落在哪个成员。实时区的第 0 块可以是文件数据。
+
+**三成员输入**　内部日志卷只保留下面的 `main` 和 `realtime`，移除 `journal` 和 `wal`。命令仍为 `dre plan --driver xfs --storage storage.json --work work --output out`。查询实时区前 4096 字节时加 `--allocation-member fast --inspect-allocation 0:4096 --allocation-history`。同一组 PV 里的不同 LV 也可以单独绑定，见 [S28](M4-graph.md)。
+
+```json
+{
+  "members": [
+    {"id":"main","path":"image"},
+    {"id":"journal","role":"xfs-log","path":"log"},
+    {"id":"realtime","role":"xfs-rt","path":"rt"}
+  ],
+  "views":[],
+  "target":"main",
+  "attachments":[
+    {"id":"wal","role":"xfs-log","view":"journal"},
+    {"id":"fast","role":"xfs-rt","view":"realtime"}
+  ]
+}
+```
+
+**身份边界**　传统实时数据成员没有独立的设备 UUID 可供核对。`supplied` 意为调用方提供了这个配对，尺寸、主卷位图和汇总相容。相同容量的无关镜像仍可能产生错误正文。实际输入应核实来源与时点。有独立原件摘要时可以使用 [`--match-sha256`](../SELECTION.md) 限定交付。只凭名称、预期长度和当前空闲无法证明原件正确。
+
+**读取顺序**
+
+1. 用[超级块约束](https://github.com/torvalds/linux/blob/master/fs/xfs/libxfs/xfs_sb.c)核实实时区块数、分配单位、总单元数、位图大小和两个内部 inode。成员长度要与声明的实时区一致。可显式给出精确切片。
+2. 只在主卷上读这两个内部文件，检查分配树、inode 身份、元数据校验、范围和相互重叠。传统位图和汇总字使用[写入端的字节序](https://github.com/torvalds/linux/blob/master/fs/xfs/libxfs/xfs_rtbitmap.h)。[按字遍历](../CLUSTER.md)，逐段按长度的二进制数量级和首位所在位图块统计，与空闲总量和每个汇总单元比对。两种字节序均成立但映射不同则不交付。
+3. [已写和未写的区间可能拆分同一个分配单元](https://github.com/torvalds/linux/blob/master/fs/xfs/libxfs/xfs_bmap.c)。要求单元内部的物理与逻辑位置连续，整组覆盖分配边界。物理重叠拒绝。已证明的未写和空洞按零处理。主盘、实时盘各有自己的占用和历史认领索引。保留的日志记录有实时标志才能构成实时区认领。本版尚未差分历史实时位图。
+4. 实时区成员或位图缺失时保留可解释的长度、名字和缺失区间。普通文件不受无关成员故障影响。清空 inode 可能丢失实时标志，带实时区的卷不做 `residue` 猜测。
+
+**实测**　在指定 Linux 远端，使用[造样脚本](../../test/create-xfs-members.sh)新建普通文件对应的 loop 卷。完整机读验收用 `DRE_REMOTE_LAB=1 DRE_PRIVATE_MOUNT=1 python3 test/xfsrealtime.py "$DRE"`，支持分别传 `rt`、`both`、`mixed`。另以 [对照脚本](../../test/xfsdevicebaseline.py) 的 `--mode rt` 比较旧工具，检验输入未被改变。测试脚本对大镜像流式计算前后摘要。
+
+| 输入或变故 | 已核对的结果 |
+| --- | --- |
+| 主卷和实时区各 1 GiB，内部日志 | 同一对镜像，DRE 与旧工具均命中 40 份原件、10660820 字节与 40 条路径。旧工具缺实时盘时退出码 2，DRE 标注不完整，40 件仅有线索，不交付正文 |
+| 额外 128 MiB 外部日志，以及三成员各用同一卷组中一个 LV | 两种输入分别命中相同的 40 件和 40 条路径，检查实际来源及最终物理地址。这些属于同一套原件 |
+| 实时盘偏移 0，主盘偏移 0 | 实时区当前空闲并有旧认领，主盘处于占用状态。两边的认领互不混入 |
+| 16 KiB 单元，主盘和实时区混合，包含稀疏文件和删除文件 | 4 件 457719 字节按原文比对。实时区占用 163840 字节。合成的另一种位图和汇总字节序给出同一组映射。省略实时盘后仍交付独立主盘文件 9137 字节 |
+| 只在实时盘缺失 73 字节 | 一件按授权分为两段，从偏移 0 和 257 开始，另 39 件完整 |
+| 元数据损坏 | 位图和汇总各翻一位、位图缺一字节和八类重算 CRC 的错误几何未冒领数据。位图有缺口时当前占用未知，独立的历史认领仍可查询 |
+| 缺失、短盘、长盘、重复或未知角色和等长空盘 | 前五种拒绝错误计划或保留缺失。等长空盘只有调用方给定的关联，指定原件摘要后交付为零 |
+
+[公共位图](../../pkg/cluster/bitmap_test.go)和[实时区](../../internal/fs/xfs/realtime_test.go)各 50 万次随机输入。分别执行 `go test ./pkg/cluster -run='^$' -fuzz='^FuzzBitmap$' -fuzztime=500000x` 和 `go test ./internal/fs/xfs -run='^$' -fuzz='^FuzzRTBitmap$' -fuzztime=500000x`。暂限经典单实时区。新式元数据目录和分组实时区未接入。每个内部文件最多 16 MiB，位图最多 2097152 个连续段。大端输入仅做位图与汇总字转换试验，未在大端机器运行。

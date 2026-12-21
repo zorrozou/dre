@@ -6,7 +6,7 @@ umask 077
 test "$#" = 1 && test "$(id -u)" = 0
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 case "$1" in
-    log|clean|rt|both) mode=$1 ;;
+    log|clean|rt|both|mixed) mode=$1 ;;
     *) exit 2 ;;
 esac
 lab=$(mktemp -d /tmp/dre-xfs-members.XXXXXXXX)
@@ -60,31 +60,42 @@ make_image() {
 }
 make_image data 1G
 options=(nosuid nodev noexec nodiscard noatime)
-if [ "$mode" != rt ]; then
+if [ "$mode" != rt ] && [ "$mode" != mixed ]; then
     make_image log 128M
     flags+=(-l "logdev=${devices[1]}")
     options+=("logdev=${devices[1]}")
 fi
-if [ "$mode" = rt ] || [ "$mode" = both ]; then
+if [ "$mode" = rt ] || [ "$mode" = both ] || [ "$mode" = mixed ]; then
     make_image rt 1G
-    flags+=(-m rmapbt=0,reflink=0 -r "rtdev=${devices[-1]}")
+    extra=""
+    if [ "$mode" = mixed ]; then extra=",extsize=16k"; fi
+    flags+=(-m rmapbt=0,reflink=0 -r "rtdev=${devices[-1]}$extra")
     options+=("rtdev=${devices[-1]}")
 fi
 for i in "${!devices[@]}"; do owned "$i"; done
 mkfs.xfs -q -f "${flags[@]}" "${devices[0]}" >&2
 mount -t xfs -o "$(IFS=,; echo "${options[*]}")" "${devices[0]}" "$mp"
 private_mount
-if [ "$mode" = rt ] || [ "$mode" = both ]; then
+if [ "$mode" = rt ] || [ "$mode" = both ] || [ "$mode" = mixed ]; then
     mkdir "$mp/rt"
     xfs_io -c 'chattr +t' "$mp/rt" >&2
 else
     mkdir "$mp/d"
 fi
-python3 -I - "$mp" >&2 <<'PY'
+python3 -I - "$mp" "$mode" >&2 <<'PY'
 import hashlib
 from pathlib import Path
 import sys
 p=Path(sys.argv[1])
+if sys.argv[2]=="mixed":
+    (p/"plain-keep").write_bytes(hashlib.shake_256(b"main").digest(9137))
+    (p/"rt"/"live").write_bytes(hashlib.shake_256(b"live").digest(115387))
+    with (p/"rt"/"sparse").open("xb") as f:
+        f.write(b"first")
+        f.seek(256*1024)
+        f.write(b"last")
+    (p/"rt"/"remove").write_bytes(hashlib.shake_256(b"remove").digest(71047))
+    sys.exit(0)
 rt=(p/"rt").is_dir()
 base,count,step=("rt",40,13001) if rt else ("d",50,2003)
 for i in range(1,count+1):
@@ -102,6 +113,8 @@ if [ "$mode" = log ] || [ "$mode" = clean ]; then
     frozen=0
     rm -- "$mp"/d/f{1..50}
     rmdir "$mp/d"
+elif [ "$mode" = mixed ]; then
+    rm -- "$mp"/rt/remove
 else
     rm -- "$mp"/rt/f{1..40}
     rmdir "$mp/rt"

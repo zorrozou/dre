@@ -9,7 +9,7 @@ import (
 
 func (Driver) Allocation(ctx context.Context, v f.Volume, p f.Probe, q u.Query, emit func(u.Observation) error) error {
 	m, e := primary(v)
-	if e != nil || m.ID != q.Member {
+	if e != nil {
 		return f.ErrRange
 	}
 	g, actual, e := detect(ctx, m)
@@ -20,6 +20,9 @@ func (Driver) Allocation(ctx context.Context, v f.Volume, p f.Probe, q u.Query, 
 		return f.ErrCorrupt
 	}
 	d := &disk{geometry: g, m: m, vol: v, groups: make([]ag, g.ags)}
+	if m.ID != q.Member {
+		return d.rtAllocation(ctx, q, emit)
+	}
 	for i := int64(0); i < g.ags; i++ {
 		if err := ctx.Err(); err != nil {
 			return err

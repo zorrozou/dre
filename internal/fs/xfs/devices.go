@@ -9,6 +9,7 @@ import (
 )
 
 const logRole = "xfs-log"
+const rtRole = "xfs-rt"
 
 var _ f.MultiDevice = Driver{}
 
@@ -17,19 +18,23 @@ func (Driver) AcceptAllocation(slot f.Slot) bool {
 }
 
 func (Driver) ValidateMembers(slots []f.Slot) error {
-	if len(slots) < 1 || len(slots) > 2 {
+	if len(slots) < 1 || len(slots) > 3 {
 		return f.ErrRange
 	}
-	var data, log bool
+	var data, log, rt bool
+	seen := map[string]bool{}
 	for _, m := range slots {
-		if m.ID == "" || m.Size <= 0 {
+		if m.ID == "" || m.Size <= 0 || seen[m.ID] {
 			return f.ErrRange
 		}
+		seen[m.ID] = true
 		switch {
 		case m.ID == "data" && m.Role == "data" && !m.Missing && !data:
 			data = true
 		case m.ID != "data" && m.Role == logRole && !log:
 			log = true
+		case m.ID != "data" && m.Role == rtRole && !rt:
+			rt = true
 		default:
 			return f.ErrRange
 		}
@@ -42,7 +47,7 @@ func (Driver) ValidateMembers(slots []f.Slot) error {
 
 func primary(v f.Volume) (f.Member, error) {
 	members := v.Members()
-	if len(members) == 1 && members[0].Role != logRole {
+	if len(members) == 1 && members[0].Role != logRole && members[0].Role != rtRole {
 		return v.Single()
 	}
 	slots := make([]f.Slot, 0, len(members))
@@ -108,7 +113,7 @@ func pendingRetirement(in inode, versions []inode, tail uint64) bool {
 	}
 	old, ok := previous(versions[0], versions)
 	if !ok || old.number != in.number || old.birth != in.birth || old.gen != in.gen ||
-		old.links != in.links || old.size != in.size || old.count != in.count || old.lsn != in.lsn ||
+		old.realtime != in.realtime || old.links != in.links || old.size != in.size || old.count != in.count || old.lsn != in.lsn ||
 		in.count > uint64(min(len(in.body), len(old.body))/16) {
 		return false
 	}

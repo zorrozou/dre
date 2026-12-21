@@ -61,8 +61,12 @@ def compare(opts,base,mode):
         print("legacy",mode,name,p["exit"],len(found),len(paths),flush=True)
     missing = listing(opts.dre,root,spec(root,None))
     save(root/"missing.json",missing)
-    assert not missing.get("candidates")
-    r,b = trial(opts.dre,root,spec(root))
+    if mode=="rt":
+        assert "realtime member unavailable" in str(missing["filesystems"])
+        assert len(missing["candidates"])==40 and all(c.get("readable",0)==0 for c in missing["candidates"])
+    else:
+        assert not missing.get("candidates")
+    r,b = trial(opts.dre,root,spec(root,None,rt="rt") if mode=="rt" else spec(root))
     save(root/"engine.json",r)
     validate(r,b,mode)
     mapping = {receipt["candidate_id"]:labels[body] for receipt,body in zip(r["receipts"],b,strict=True)}
@@ -92,7 +96,7 @@ def main():
     parser = argparse.ArgumentParser()
     for key in ("evidence","runner","tool","versions","dre"):
         parser.add_argument("--"+key,type=Path,required=True)
-    parser.add_argument("--mode",choices=["log","clean"],default="log")
+    parser.add_argument("--mode",choices=["log","clean","rt"],default="log")
     opts = parser.parse_args()
     for key,value in vars(opts).items():
         if isinstance(value,Path):
@@ -105,7 +109,7 @@ def main():
     scores = compare(opts,root,opts.mode)
     if scores.get("residue",{}).get("missed"):
         raise SystemExit("review residual comparison")
-    if scores["log"]["status"]!=0 or scores["engine"]["lost"] or scores["engine"]["lost_paths"]:
+    if scores["rt" if opts.mode=="rt" else "log"]["status"]!=0 or scores["engine"]["lost"] or scores["engine"]["lost_paths"]:
         raise SystemExit("check comparison")
 
 

@@ -323,7 +323,7 @@ func previous(now inode, list []inode) (inode, bool) {
 		if latest.lsn == 0 {
 			latest = in
 		}
-		if in.size != latest.size || in.count != latest.count || in.size == 0 && in.links == 0 {
+		if in.realtime != latest.realtime || in.size != latest.size || in.count != latest.count || in.size == 0 && in.links == 0 {
 			return inode{}, false
 		}
 		if in.size != 0 && in.count > 0 && len(in.body) == 0 {
