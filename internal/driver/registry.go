@@ -21,13 +21,16 @@ type Driver struct {
 	Name string
 	// Legacy defaults have an empty revision. Every additional rule is opt-in
 	// and records its own version in the approved plan.
-	Revision  string
-	Header    string
-	Offset    int64             // file-relative location of Header
-	ProbeSize int               // includes the literal bytes
-	Accept    func([]byte) bool // optional, pure prefilter before charging a marker
-	Footer    string
-	Check     Checker
+	Revision string
+	Header   string
+	// Alternatives use distinct literals of the same width and share
+	// offset, prefilter, validation and the driver's marker allowance.
+	Alternatives []string
+	Offset       int64             // file-relative location of Header
+	ProbeSize    int               // includes the literal bytes
+	Accept       func([]byte) bool // optional, pure prefilter before charging a marker
+	Footer       string
+	Check        Checker
 }
 
 var all = []Driver{
@@ -49,6 +52,7 @@ var all = []Driver{
 	{Name: "pdf", Revision: "pdf/1", Header: "%PDF-", ProbeSize: 9, Accept: pdf.Header, Footer: "%%EOF", Check: pdf.Check},
 	{Name: "elf", Revision: "elf/1", Header: "\x7fELF", ProbeSize: 16, Accept: bin.ELFHeader, Check: bin.ELF},
 	{Name: "pe", Revision: "pe/1", Header: "MZ", ProbeSize: 64, Accept: bin.PEHeader, Check: bin.PE},
+	{Name: "macho", Revision: "macho/1", Header: "\xcf\xfa\xed\xfe", Alternatives: []string{"\xfe\xed\xfa\xcf", "\xce\xfa\xed\xfe", "\xfe\xed\xfa\xce", "\xca\xfe\xba\xbe", "\xca\xfe\xba\xbf"}, ProbeSize: 8, Accept: bin.MachHeader, Check: bin.Mach},
 }
 
 func defaults() []Driver {
@@ -75,6 +79,7 @@ func Select(names []string) ([]Driver, error) {
 	var selected []Driver
 	for _, d := range all {
 		if slices.Contains(names, d.Name) {
+			d.Alternatives = slices.Clone(d.Alternatives)
 			selected = append(selected, d)
 		}
 	}

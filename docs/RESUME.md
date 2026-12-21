@@ -11,7 +11,7 @@
 
 有新驱动时，按[一致性检查](DRIVER_CHECKS.md)增加独立原件与负例，包括 `test/driverfixtures.py` 的卷样本。默认回归不做私有挂载，完整环境另外设置 `DRE_PRIVATE_MOUNT=1`。
 
-继续 [#13](https://github.com/zorrozou/dre/issues/13) 的文件雕刻时，按[内部长度复测](verification/M3-lengths.md)保留六组旧配置的正确并集。先核对普通验证，再在同一远端准备 Pillow、genisoimage 和 isoinfo，显式启用 `DRE_MEDIA=1`。继续[图片规则](verification/M3-images.md)时，除了精确件数也要看旧输出仅含前缀的情况。复测 [ZIP](verification/M3-zip.md) 时，`DRE_ARCHIVE=1` 启用大目录，`DRE_JARS` 指定公开样本。检查同长度输出有无零填充。[PDF](verification/M3-pdf.md) 的扩展样本需 `DRE_PDF=1`，核对两个已知告警、少换行件与正文截短件。[ELF](verification/M3-elf.md) 的编译样本用 `DRE_EXE=1`，只核对原件，禁止执行恢复结果。[PE](verification/M3-pe.md) 对照用同一开关，加上 GNU objcopy、objdump 和 file。每组旧工具与 DRE 的组合必须使用同一镜像，按独立原件判分。
+继续 [#13](https://github.com/zorrozou/dre/issues/13) 的文件雕刻时，按[内部长度复测](verification/M3-lengths.md)保留六组旧配置的正确并集。先核对普通验证，再在同一远端准备 Pillow、genisoimage 和 isoinfo，显式启用 `DRE_MEDIA=1`。继续[图片规则](verification/M3-images.md)时，除了精确件数也要看旧输出仅含前缀的情况。复测 [ZIP](verification/M3-zip.md) 时，`DRE_ARCHIVE=1` 启用大目录，`DRE_JARS` 指定公开样本。检查同长度输出有无零填充。[PDF](verification/M3-pdf.md) 的扩展样本需 `DRE_PDF=1`，核对两个已知告警、少换行件与正文截短件。[ELF](verification/M3-elf.md) 的编译样本用 `DRE_EXE=1`，只核对原件，禁止执行恢复结果。[PE](verification/M3-pe.md) 对照用同一开关，加上 GNU objcopy、objdump 和 file。[Mach-O](verification/M3-macho.md) 额外设置 `DRE_LLVM=1`，需 llvm-lipo 和 llvm-readobj。[混合输入与八组复测](verification/M3-boundaries.md) 汇总独立计分和位置证据，按原件逐件判断。每组旧工具与 DRE 的组合必须使用同一镜像，按独立原件判分。
 
 ## 执行环境
 

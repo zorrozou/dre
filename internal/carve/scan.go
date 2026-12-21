@@ -8,6 +8,7 @@ import (
 	"github.com/zorrozou/dre/internal/content"
 	c "github.com/zorrozou/dre/internal/contracts"
 	"github.com/zorrozou/dre/internal/driver"
+	"slices"
 )
 
 type Group struct {
@@ -106,6 +107,15 @@ func Batch(ctx context.Context, v content.View, w c.Span, remaining int, selecte
 			width = d.ProbeSize
 		}
 		needles = append(needles, needle{[]byte(d.Header), width, d.Offset, d.Accept, &g.Headers})
+		if len(d.Alternatives) > 31 {
+			return m, c.ErrCorrupt
+		}
+		for j, h := range d.Alternatives {
+			if len(h) != len(d.Header) || h == d.Header || slices.Contains(d.Alternatives[:j], h) {
+				return m, c.ErrCorrupt
+			}
+			needles = append(needles, needle{[]byte(h), width, d.Offset, d.Accept, &g.Headers})
+		}
 		if d.Footer != "" {
 			needles = append(needles, needle{[]byte(d.Footer), len(d.Footer), 0, nil, &g.Footers})
 		}
@@ -165,6 +175,13 @@ func Batch(ctx context.Context, v content.View, w c.Span, remaining int, selecte
 	})
 	if err != nil {
 		return Markers{}, err
+	}
+	// Several literals may hit the same read window in a different
+	// order from registration. Keep resume and delivery order stable.
+	for i, d := range selected {
+		if len(d.Alternatives) > 0 {
+			slices.Sort(m.Groups[i].Headers)
+		}
 	}
 	return m, nil
 }
