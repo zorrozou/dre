@@ -183,6 +183,11 @@ func (x *run) selectObjects(selected []driver.Filesystem) error {
 	r.Summary.Withheld = withheld
 	r.Summary.Unmatched = unmatched
 	r.Summary.AmbiguousObjects = ambiguous
+	if q.FromIndex != "" {
+		if e = x.event("index-loaded"); e != nil {
+			return e
+		}
+	}
 	r.Summary.ReusedIndex = q.FromIndex
 	if !q.ListOnly {
 		return nil

@@ -39,3 +39,7 @@ dre run --plan next.json --approve "$NEXT_ID"
 最后一列按 `floor(单独建索引总读取 / 每次少读) + 1` 计算，假设后续各次节省相同。它是读量模型，没有真的执行数百次恢复。若本来就需要第一次常规恢复，五组镜像加 `--save-index` 后源盘额外读取都是 0。下一次恢复即可省去枚举部分。把多个目标合成一次计划通常还可减少重复指纹扫描。未测机械盘随机延迟、服务总耗时、内存峰值及实际费用。
 
 [远端实验](../test/indexed.py) 覆盖五组输入、不可见旧名、重用同号和权限变化。[引擎反例](../internal/engine/index_test.go) 隔离驱动查询、改动索引、换版本、压低写入预算和发布前中断。指定 Linux 测试环境通过 `DRE_REMOTE_LAB=1 DRE_PRIVATE_MOUNT=1 scripts/verify-filesystems.sh` 复测。[代码 dfbaa23](https://github.com/zorrozou/dre/commit/dfbaa23) 的 Linux amd64 CLI SHA-256 为 `fb9d138115b840545c22abf78514791a5e1870750f660726c97f00691c4fd9a1`。
+
+## 同一对象换过存储位置
+
+[精简卷三种映射与中断重开](verification/M4-restart.md)核对了文件内容相同但物理地址变化的情形。不能仅凭文件名、对象号、卷标识、事务号或内容摘要沿用旧索引。保留旧报告和实物，按当前可读来源重建计划。

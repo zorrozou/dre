@@ -38,6 +38,8 @@ python3 test/lvmread.py "$temp/dre"
 python3 test/lvmsnapshot.py "$temp/dre"
 python3 test/lvmthin.py "$temp/dre"
 python3 test/lvmbranch.py "$temp/dre"
+CGO_ENABLED=0 go test -c -o "$temp/restart" ./pkg/dre
+python3 test/restart.py "$temp/dre" "$temp/restart"
 python3 test/oci.py "$temp/dre"
 python3 test/squashfs.py "$temp/dre"
 python3 test/iso9660.py "$temp/dre"
