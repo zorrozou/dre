@@ -309,7 +309,7 @@ func (x *run) process() error {
 		}
 	}
 	for _, item := range st.Report.Candidates {
-		if item.File != nil && item.Grade == "partial" {
+		if item.File != nil && (item.Grade == "partial" || item.Grade == "unverified") {
 			s.Status = "partial"
 		}
 	}

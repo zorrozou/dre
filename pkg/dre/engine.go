@@ -5,6 +5,7 @@ import (
 
 	"github.com/zorrozou/dre/internal/driver"
 	"github.com/zorrozou/dre/internal/engine"
+	"github.com/zorrozou/dre/internal/fs/ext4"
 	"github.com/zorrozou/dre/internal/policy"
 	"github.com/zorrozou/dre/pkg/fsdriver"
 )
@@ -21,7 +22,7 @@ func New(add ...fsdriver.Driver) (*Engine, error) {
 	}
 	return &Engine{registry: reg}, nil
 }
-func builtins() []fsdriver.Driver { return nil }
+func builtins() []fsdriver.Driver { return []fsdriver.Driver{ext4.Driver{}} }
 func defaultEngine() *Engine {
 	e, err := New()
 	if err != nil {

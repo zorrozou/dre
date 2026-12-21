@@ -1,0 +1,19 @@
+#!/bin/sh
+# Dedicated remote lab. Pass DRE_PRIVATE_MOUNT=1 to include kernel deletion
+# experiments in isolated mount namespaces on brand-new, disposable images.
+set -eu
+if [ "${DRE_REMOTE_LAB:-}" != 1 ] || [ "$(uname -s)" != Linux ] || [ "$(id -u)" = 0 ]; then
+    echo "Run as a normal user on the remote Linux lab with DRE_REMOTE_LAB=1" >&2
+    exit 2
+fi
+umask 077
+export GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-buildvcs=false PYTHONDONTWRITEBYTECODE=1
+temp=$(mktemp -d)
+trap 'rm -rf -- "$temp"' EXIT
+trap 'exit 1' INT TERM
+CGO_ENABLED=0 go build -trimpath -o "$temp/dre" ./cmd/dre
+sha256sum "$temp/dre"
+python3 test/ext4.py "$temp/dre"
+if [ "${DRE_PRIVATE_MOUNT:-}" != 1 ]; then
+    echo "Kernel deletion tests skipped. Set DRE_PRIVATE_MOUNT=1 on the isolated lab."
+fi

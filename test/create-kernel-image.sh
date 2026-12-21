@@ -1,0 +1,64 @@
+#!/bin/bash
+# Feed to a private Linux mount namespace from the lab runner.
+# All operations target a newly created regular image. Never accept a path.
+set -euo pipefail
+umask 077
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+test "$(id -u)" = 0
+test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
+test "$#" = 1
+case "$1" in
+  ext4) size=48M ;;
+  *) exit 2 ;;
+esac
+lab=$(mktemp -d /tmp/dre-lab.XXXXXXXXXX)
+mkdir "$lab/m"
+cleanup() {
+  if mountpoint -q "$lab/m"; then umount "$lab/m" || return 1; fi
+  rm -f -- "$lab/disk.img"
+  rmdir "$lab/m" "$lab"
+}
+trap cleanup EXIT
+trap 'exit 2' INT TERM
+truncate -s "$size" "$lab/disk.img"
+test -f "$lab/disk.img" && test ! -L "$lab/disk.img"
+case "$1" in
+  ext4)
+    mkfs.ext4 -F -q -U 01234567-89ab-cdef-1234-56789abcde01 -b 4096 \
+        -E lazy_itable_init=0,lazy_journal_init=0 "$lab/disk.img" >&2
+    mount -t ext4 -o loop,nosuid,nodev,noexec,nodiscard,noatime "$lab/disk.img" "$lab/m" ;;
+esac
+mountpoint -q "$lab/m"
+python3 -I - "$lab/m" >&2 <<'PY'
+from pathlib import Path
+import ctypes
+import os
+import sys
+root = Path(sys.argv[1])
+fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+libc = ctypes.CDLL(None, use_errno=True)
+def commit():
+    if libc.syncfs(fd) != 0:
+        raise OSError(ctypes.get_errno(), "syncfs")
+
+folder = root / "project"
+folder.mkdir()
+a, b, c = [folder / name for name in ("report.txt", "empty", "sometimes")]
+a.write_bytes(b"DRE-kernel-data\n" * 8192 + b"EndOfRecord")
+b.touch()
+c.write_bytes(b"abc")
+(folder / "alive").write_bytes(b"live")
+commit()
+os.link(a, folder / "report-link")
+a.rename(folder / "renamed")
+commit()
+(folder / "renamed").unlink()
+commit()
+(folder / "report-link").unlink()
+b.unlink()
+c.unlink()
+commit()
+os.close(fd)
+PY
+umount "$lab/m"
+cat "$lab/disk.img"

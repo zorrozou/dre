@@ -31,6 +31,9 @@ func SafePath(path string) bool {
 // Allowed evaluates links only in the selected object version. An unknown
 // ancestor or a hidden lower-layer name has no directory delivery authority.
 func Allowed(q c.Request, obj c.Object) bool {
+	if obj.Unresolved != "" {
+		return false
+	}
 	if obj.Status == f.Live && !q.IncludeLive {
 		return false
 	}
@@ -109,6 +112,13 @@ func File(ctx context.Context, vol f.Volume, q c.Request, driver string, probe c
 		}
 	}
 	x.Evidence = append(x.Evidence, obj.Evidence...)
+	if obj.Unresolved != "" {
+		if !f.ValidText(obj.Unresolved, 2048) {
+			return c.Candidate{}, c.ErrCorrupt
+		}
+		x.Evidence = append(x.Evidence, c.Finding{Check: "recovery", Result: "unresolved", Reason: obj.Unresolved})
+		return x, nil
+	}
 	if obj.Size > 0 {
 		view, e := vol.Map(x.ID, obj.Size, obj.Runs)
 		if e != nil {
