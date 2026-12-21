@@ -40,6 +40,9 @@
 | `wav` | `wav/1` | carver | — | [RIFF 与 PCM 帧](verification/M3-lengths.md) |
 | `sqlite` | `sqlite/1` | carver | — | [主库页数与第一页](verification/M3-lengths.md) |
 | `iso` | `iso/1` | carver | — | [按主卷描述符确定镜像边界](verification/M3-lengths.md) |
+| `jpeg` | `jpeg/1` | carver | — | [多扫描、重启标记和内嵌图片](verification/M3-images.md) |
+| `png` | `png/1` | carver | — | [逐块 CRC 和连续 IDAT](verification/M3-images.md) |
+| `gif` | `gif/1` | carver | — | [多帧与扩展数据块](verification/M3-images.md) |
 | `btrfs` | `6` | filesystem | live multi_device retained_snapshots zlib | [已提交树、子卷和可达快照](verification/BT-btrfs.md)，未检索释放的旧根 |
 | `exfat` | `2` | filesystem | allocation allocation_history live deleted | [exFAT 引导区、连续和链式分配](verification/FS-fat.md)。不回放事务 |
 | `ext4` | `10` | filesystem | multi_device allocation allocation_history live deleted locate aggressive journal normal orphan | [inode、目录、小样本内部日志](verification/M2-ext4.md)、[孤儿名单](verification/M3-orphan.md)和[历史索引页](verification/M3-history.md)、[孤立叶](verification/M3-fragments.md)和[外部日志及小目录历史名](verification/M3-extjournal.md) |
