@@ -22,10 +22,11 @@ type AllocationSegment struct {
 	References  []int          `json:"references,omitempty"`
 }
 type AllocationReport struct {
-	Driver  DriverSpec `json:"driver"`
-	Probe   Probe      `json:"probe"`
-	Member  string     `json:"member"`
-	Version string     `json:"version"`
+	Prior   *PriorAssessment `json:"prior,omitempty"`
+	Driver  DriverSpec       `json:"driver"`
+	Probe   Probe            `json:"probe"`
+	Member  string           `json:"member"`
+	Version string           `json:"version"`
 	Span
 	Status   string                  `json:"status"`
 	History  bool                    `json:"history,omitempty"`
@@ -35,4 +36,36 @@ type AllocationReport struct {
 	Conflict int64                   `json:"conflict_bytes"`
 	Evidence []AllocationObservation `json:"evidence,omitempty"`
 	Segments []AllocationSegment     `json:"segments"`
+}
+
+// PriorFile describes direct, byte-preserving mappings on the same member
+// before reformatting. Missing mappings do not describe sparse zeros.
+type PriorFile struct {
+	Key     FileKey       `json:"key"`
+	Size    int64         `json:"size"`
+	Extents []PriorExtent `json:"extents"`
+}
+
+type PriorExtent struct {
+	Span
+	Physical int64 `json:"physical"`
+}
+
+type PriorAssessment struct {
+	Key           FileKey        `json:"key"`
+	Size          int64          `json:"size"`
+	Status        string         `json:"status"`
+	CurrentUse    int64          `json:"current_use_bytes"`
+	HistoryUse    int64          `json:"history_use_bytes"`
+	VerifyContent int64          `json:"verify_content_bytes"`
+	Unknown       int64          `json:"unknown_bytes"`
+	Segments      []PriorSegment `json:"segments"`
+}
+
+// Segment indexes the parent allocation report. -1 means no physical map.
+type PriorSegment struct {
+	Span
+	Physical    int64  `json:"physical"`
+	Segment     int    `json:"segment"`
+	Disposition string `json:"disposition"`
 }

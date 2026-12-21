@@ -12,6 +12,11 @@ import (
 )
 
 type (
+	FileKey               = c.FileKey
+	PriorFile             = c.PriorFile
+	PriorExtent           = c.PriorExtent
+	PriorAssessment       = c.PriorAssessment
+	PriorSegment          = c.PriorSegment
 	AllocationReport      = c.AllocationReport
 	AllocationSegment     = c.AllocationSegment
 	AllocationObservation = c.AllocationObservation

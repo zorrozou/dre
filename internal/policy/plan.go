@@ -28,6 +28,18 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	var err error
 	var root content.View
 	var length int64
+	if q.PriorFile != nil {
+		prior, span, e := usage.NormalizePrior(*q.PriorFile)
+		if e != nil {
+			return p, e
+		}
+		if q.InspectAllocation != (c.Span{}) && q.InspectAllocation != span {
+			return p, c.ErrRange
+		}
+		q.PriorFile = &prior
+		q.InspectAllocation = span
+		q.AllocationHistory = true
+	}
 	if q.InspectAllocation != (c.Span{}) {
 		if !q.InspectAllocation.Valid() {
 			return p, c.ErrRange
@@ -235,6 +247,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		p.Algorithm += "+allocation/1"
 		if q.AllocationHistory {
 			p.Algorithm += "+allocation-history/1"
+			if q.PriorFile != nil {
+				p.Algorithm += "+prior-file/1"
+			}
 		}
 	}
 	if q.InspectLVM {

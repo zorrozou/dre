@@ -130,6 +130,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		}{dre.Schema, dre.Algorithm, []string{"regular-file", "storage-graph"}, dre.Drivers(), []string{"plan", "run", "resume", "query", "explain"}, profiles})
 	case "plan":
 		var q dre.Request
+		prior := fs.String("prior-file", "", "inspect physical overlap with a pre-format file map in JSON, no export")
 		fs.Func("inspect-allocation", "report allocation for member-relative START:LENGTH, requires one filesystem driver, no export", func(arg string) error {
 			v, e := parseSpan(arg)
 			if e == nil && !v.Valid() {
@@ -180,6 +181,13 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		})
 		if err := parse(); err != nil {
 			return err
+		}
+		if *prior != "" {
+			spec, e := readSpec[dre.PriorFile](*prior)
+			if e != nil {
+				return e
+			}
+			q.PriorFile = &spec
 		}
 		if *storage != "" {
 			if q.Source != "" {
