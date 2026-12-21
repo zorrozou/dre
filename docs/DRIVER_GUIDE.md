@@ -12,6 +12,7 @@ TinyFS 是教学格式，盘面由测试代码独立写入。它没有注册到�
 | 缺原长、只剩部分直接指针 | [fsdriver.FragmentObject](../pkg/fsdriver/fragment.go) 和[分片示例](../examples/fragments/fragments_test.go) | 位置未知、跨变换单元或有父级版本冲突时 |
 | 按已核实的事务时点查询元数据 | [history.Index](../pkg/history/index.go) 与[外部示例](../examples/history/history_test.go) | 需要应用增量、处理跨卷时钟或重建中断事务时 |
 | 同一驱动内选择不同恢复方法 | [fsdriver.MethodSelector](../pkg/fsdriver/features.go) 和[并发示例](../examples/methods/methods_test.go) | 需要新授权、独立来源或新的交付判据时 |
+| 按检查点固定对象表 | [选择根和固定视图](CHECKPOINTS.md)、[外部示例](../examples/checkpoints/checkpoints_test.go) | 不同代次和来源不能互相填洞 |
 | 压缩的 inode、目录或索引 | [PageReader](UNITS.md) 和[跨成员读取示例](../examples/metadata/metadata_test.go) | 缺少编解码器、特定页校验或分段条件时 |
 | 从一个有界卷恢复文件 | 新包实现 [fsdriver.Driver](../pkg/fsdriver/driver.go) | 现有运行区间不能表达内容或版本时 |
 | 卷头和正文、数据和日志分布在不同设备 | 实现 `fsdriver.MultiDevice`，参考[双盘示例](../examples/pairfs/pairfs.go) | 需要区间冗余或特定格式的设备映射时 |

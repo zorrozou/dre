@@ -55,7 +55,7 @@
 | --- | --- | --- |
 | 普通镜像、逻辑卷或带缺口的成员 | [Volume、Member、Exact、Block](../pkg/fsdriver/driver.go)，[存储图与来源](verification/M4-graph.md) | 几何边界和来源版本，明确盘面相对地址属于哪个成员 |
 | 多设备、自举块组或分段映射 | [独立成员](../examples/pairfs/pairfs.go)，[地址表](../examples/sections/sections_test.go) | 成员 UUID、角色、代次和副本选择，不能把 Btrfs/ZFS 的冗余一律当作 MD |
-| 磁盘树、对象图或历史索引 | [复合键树](../pkg/btree/tree.go)、[按提交查页](verification/M3-history.md)、[日志环](../pkg/history/ring.go)、`WalkGuard`、`FileKey` | 核实键序、节点所有者、事务根。只有键区间规则一致时才套用现有树遍历 |
+| 磁盘树、对象图或历史索引 | [复合键树](../pkg/btree/tree.go)、[按提交查页](verification/M3-history.md)、[选择检查点](CHECKPOINTS.md)、[日志环](../pkg/history/ring.go)、`WalkGuard`、`FileKey` | 核实键序、节点所有者、事务根。只有键区间规则一致时才套用现有树遍历 |
 | 位表与簇链 | [cluster.Table、Grid.Walk、Grid.Map](CLUSTER.md) | 给出表宽、位序、终止条件、多个副本裁决和有效长度 |
 | 位图、重新分配和历史写入 | [usage.Index](../pkg/usage/index.go)，[分段限制](../pkg/usage/restrict.go) | 按版本给出当前占用和过去写入。缺证据时禁用历史填补 |
 | 碎片、空洞、尾片段、压缩单元 | [文件映射](../pkg/fsdriver/driver.go)、[原长未知的窗口](../pkg/fsdriver/fragment.go)、[解码预算、元数据和来源](UNITS.md) | 区分分配量、实际写入量、解码量和可交付量 |
@@ -90,9 +90,9 @@
 | 文件系统与依据 | 必要的接口 | 必测反例 | 接入判断与缺口 |
 | --- | --- | --- | --- |
 | [Btrfs 磁盘格式](https://btrfs.readthedocs.io/en/latest/dev/On-disk-format.html) 和 [子卷](https://btrfs.readthedocs.io/en/latest/Subvolumes.html) | 先从系统块组引导，再按 chunk tree 映射逻辑地址到设备集合。树根、子卷、事务代次、共享和压缩 extent 独立建模 | 交换盘序、缺一个镜像、同 inode 跨子卷、快照共享部分区间、树块与代次不匹配 | 样本 · [RAID0/1、DUP、子卷、zlib](verification/BT-btrfs.md)。仍需旧根筛选、其余编码和自有校验布局 |
-| [OpenZFS](https://openzfs.github.io/openzfs-docs/Basic%20Concepts/index.html) | pool、[vdev 树](https://openzfs.github.io/openzfs-docs/man/master/7/zpoolconcepts.7.html)、一致事务根、数据集、对象、块指针、压缩及校验链 | 摘要相同的克隆保留各自身份。坏副本与可用副本分别记证据，不能假设是 Linux MD | 补共用层 · 可复用成员、版本、区间和证据。仍需可嵌套副本读取、元数据解码与按事务固定根，RAID-Z 另实现 |
-| [APFS](https://developer.apple.com/support/downloads/Apple-File-System-Reference.pdf) | 容器共享空间、检查点、物理和虚拟对象、对象映射与事务号、卷及快照 | 同对象号在两个事务指向不同位置。损坏最新检查点时旧视图须注明时间点 | 补共用层 · 快照键可表达版本。需对象映射与检查点一致性视图、名称规则。加密卷只接授权可读来源 |
-| [NILFS2](https://docs.kernel.org/filesystems/nilfs2.html) | 以检查点和段为入口解析历史映射 | 被回收的旧段不能与最新映射混合 | 补共用层 · 需固定检查点的映射与回放视图。驱动负责段摘要及虚实地址转换 |
+| [OpenZFS](https://openzfs.github.io/openzfs-docs/Basic%20Concepts/index.html) | pool、[vdev 树](https://openzfs.github.io/openzfs-docs/man/master/7/zpoolconcepts.7.html)、一致事务根、数据集、对象、块指针、压缩及校验链 | 摘要相同的克隆保留各自身份。坏副本与可用副本分别记证据，不能假设是 Linux MD | 补共用层 · 可复用成员、版本、区间和证据。已有[元数据页](UNITS.md)和[选根](CHECKPOINTS.md)。仍需块指针、可嵌套副本和 RAID-Z |
+| [APFS](https://developer.apple.com/support/downloads/Apple-File-System-Reference.pdf) | 容器共享空间、检查点、物理和虚拟对象、对象映射与事务号、卷及快照 | 同对象号在两个事务指向不同位置。损坏最新检查点时旧视图须注明时间点 | 补共用层 · 快照键可表达版本。已有[固定时点查表](CHECKPOINTS.md)，仍需专有对象映射、完整检查点及名称规则。加密卷只接授权可读来源 |
+| [NILFS2](https://docs.kernel.org/filesystems/nilfs2.html) | 以检查点和段为入口解析历史映射 | 被回收的旧段不能与最新映射混合 | 补共用层 · 可[固定历史时点](CHECKPOINTS.md)。驱动需实现段摘要、虚实地址转换和专有回放视图 |
 | [VMFS](https://developer.broadcom.com/xapis/vmware-storage-policy-api/latest/vim.host.VmfsDatastoreOption.MultipleExtentInfo.html)、[VxFS](https://www.veritas.com/content/support/en_US/doc/79662239-159001995-0/v6486505-159001995) | 多 extent 数据存储、文件范围与版本识别。先取得可核实的磁盘格式资料和相应样本 | 虚拟磁盘文件和其内部来宾卷属于不同视图。禁止依次拼接未知成员 | 需输入 · 先补相应版本的格式与样本。VMFS 的虚拟盘作为嵌套输入，VxFS 独立解析 |
 
 ### 闪存、只读镜像与光盘
