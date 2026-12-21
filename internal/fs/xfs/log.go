@@ -137,10 +137,18 @@ func (d *disk) parseLog(h, data []byte, sector uint32) (logRecord, error) {
 }
 
 func (d *disk) history(ctx context.Context) (map[uint64][]inode, error) {
-	return d.walkLog(ctx, nil)
+	history, e := d.walkLog(ctx, nil)
+	if e != nil && d.external {
+		return nil, e
+	}
+	return history, e
 }
 func (d *disk) walkLog(ctx context.Context, visit func(logRecord) error) (map[uint64][]inode, error) {
 	history := make(map[uint64][]inode)
+	read, err := d.logReader()
+	if err != nil {
+		return history, err
+	}
 	size := d.logblocks * d.block
 	if size > 512<<20 {
 		return history, f.ErrBudget
@@ -151,18 +159,27 @@ func (d *disk) walkLog(ctx context.Context, visit func(logRecord) error) (map[ui
 	entries := map[uint32]uint64{}
 	var latest uint64
 	for at := int64(0); at < size; at += 1 << 20 {
-		chunk, e := d.read(ctx, base+at, min(1<<20, size-at))
+		chunk, e := read(ctx, base+at, min(1<<20, size-at))
 		if e != nil {
 			return history, e
 		}
 		for j := 0; j+512 <= len(chunk); j += 512 {
 			b := chunk[j : j+512]
-			if u32(b, 0) != 0xfeedbabe || u32(b, 4) == 0 || !bytes.Equal(b[304:320], d.uuid) {
+			if u32(b, 0) != 0xfeedbabe || u32(b, 4) == 0 {
+				continue
+			}
+			if !bytes.Equal(b[304:320], d.uuid) {
+				if d.external {
+					return nil, fmt.Errorf("%w: external XFS log UUID mismatch", f.ErrCorrupt)
+				}
 				continue
 			}
 			sector := uint32((at + int64(j)) / 512)
 			lsn := u64(b, 16)
 			if uint32(lsn) != sector || uint32(lsn>>32) != u32(b, 4) {
+				if d.external {
+					return nil, fmt.Errorf("%w: external XFS log sector or cycle mismatch", f.ErrCorrupt)
+				}
 				continue
 			}
 			if len(entries) >= 131072 {
@@ -173,6 +190,9 @@ func (d *disk) walkLog(ctx context.Context, visit func(logRecord) error) (map[ui
 		}
 	}
 	if latest == 0 {
+		if d.external {
+			return nil, fmt.Errorf("%w: no XFS log header matching the data volume", f.ErrGap)
+		}
 		return history, nil
 	}
 	seen := f.NewWalkGuard(131072)
@@ -180,6 +200,9 @@ func (d *disk) walkLog(ctx context.Context, visit func(logRecord) error) (map[ui
 	var count int
 	var childLSN uint64
 	var childSector uint32
+	var tail uint64
+	var anchored, tailSeen bool
+	seenCount := 0
 	for {
 		lsn, exists := entries[current]
 		if !exists {
@@ -189,18 +212,19 @@ func (d *disk) walkLog(ctx context.Context, visit func(logRecord) error) (map[ui
 			return history, e
 		}
 		pos := int64(current) * 512
-		h, e := d.read(ctx, base+pos, 512)
+		h, e := read(ctx, base+pos, 512)
 		if e != nil {
 			return history, e
 		}
 		if current == 0 && u32(h, 32) == 0 && u32(h, 36) == 0xffffffff {
+			anchored = u32(h, 4) == 1 && u32(h, 8) == 2 && u32(h, 12) == 512 && u32(h, 40) == 1 && childSector == 2
 			break
 		}
 		n := int64(u32(h, 12))
 		if n == 0 || n > 32768 || pos+512+n > size {
 			return history, fmt.Errorf("%w: unsupported log geometry", f.ErrCorrupt)
 		}
-		b, e := d.read(ctx, base+pos+512, n)
+		b, e := read(ctx, base+pos+512, n)
 		if e != nil {
 			return history, e
 		}
@@ -210,10 +234,27 @@ func (d *disk) walkLog(ctx context.Context, visit func(logRecord) error) (map[ui
 		}
 		if childLSN == 0 {
 			if !record.unmount {
-				return history, fmt.Errorf("%w: log has no clean terminal unmount", f.ErrCorrupt)
+				// Only the external, fully linked first cycle is eligible.
+				// Allocation history still requires a clean endpoint.
+				if !d.external || visit != nil || record.lsn>>32 != 1 {
+					return history, fmt.Errorf("%w: log has no clean terminal unmount", f.ErrCorrupt)
+				}
+				tail = u64(h, 24)
+				if tail == 0 || tail > record.lsn || entries[uint32(tail)] != tail {
+					return nil, fmt.Errorf("%w: unproven active log tail", f.ErrCorrupt)
+				}
 			}
 		} else if record.lsn >= childLSN || uint64(record.sector+record.length)%uint64(size/512) != uint64(childSector) {
 			return history, f.ErrCorrupt
+		}
+		seenCount++
+		if record.lsn == tail {
+			tailSeen = true
+		}
+		if visit == nil {
+			if err := d.rememberDirectories(ctx, record); err != nil {
+				return nil, err
+			}
 		}
 		if visit != nil {
 			if err := visit(record); err != nil {
@@ -233,13 +274,20 @@ func (d *disk) walkLog(ctx context.Context, visit func(logRecord) error) (map[ui
 			break
 		}
 		if prev, ok := entries[record.previous]; !ok || prev >= record.lsn {
-			if visit != nil {
+			if visit != nil || d.external {
 				return history, fmt.Errorf("%w: missing log predecessor", f.ErrGap)
 			}
 			break
 		}
 		current = record.previous
 	}
+	if d.external && seenCount == 0 {
+		return nil, fmt.Errorf("%w: no verified external XFS log records", f.ErrGap)
+	}
+	if tail != 0 && (!anchored || !tailSeen || len(entries) != seenCount+1) {
+		return nil, fmt.Errorf("%w: incomplete active XFS log chain", f.ErrGap)
+	}
+	d.logHead, d.activeTail = latest, tail
 	return history, nil
 }
 

@@ -311,7 +311,7 @@ func (s *scanner) names(ctx context.Context) error {
 			}
 		}
 		// Hints from the same directory incarnation are not access grants.
-		for _, old := range s.hist[in.number] {
+		for i, old := range s.hist[in.number] {
 			if old.gen != in.gen || old.birth != in.birth || old.mode != directory {
 				break
 			}
@@ -322,7 +322,31 @@ func (s *scanner) names(ctx context.Context) error {
 			if err != nil || p != at.parent {
 				continue
 			}
+			upper := ^uint64(0)
+			if i > 0 {
+				upper = s.hist[in.number][i-1].lsn
+			}
+			counts := map[string]int{}
 			for _, r := range entries {
+				counts[r.name]++
+			}
+			for _, r := range entries {
+				if counts[r.name] != 1 {
+					continue
+				}
+				if r.kind == 2 {
+					sub, ok := at.prefix.Child(r.name)
+					if !ok {
+						continue
+					}
+					if err := s.removedDirectory(ctx, sub, r.number, old, upper); err != nil {
+						if !isolated(err) {
+							return err
+						}
+						s.note(r.number, "removed XFS directory page or identity not proven")
+					}
+					continue
+				}
 				h := s.hist[r.number]
 				if len(h) < 2 || h[0].mode != 0 || h[0].lsn <= old.lsn {
 					continue

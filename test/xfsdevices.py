@@ -1,0 +1,321 @@
+"""Fresh XFS log and data members, unprivileged recovery after unmount."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import tempfile
+
+from acceptance import cli
+from extmeta import crc
+from storage import MIB, storage_job
+
+LOG = 128*MIB
+SIZE = 1024*MIB
+
+
+def originals(mode):
+    name,n,step = ("rt",40,13001) if mode in ("rt","both") else ("d",50,2003)
+    return {f"{name}/f{i}": hashlib.shake_256(f"{name}/f{i}".encode()).digest(step*i)
+            for i in range(1,n+1)}
+
+
+def require_lab():
+    if (not __debug__ or os.geteuid()==0 or os.getenv("DRE_REMOTE_LAB")!="1"
+            or os.getenv("DRE_PRIVATE_MOUNT")!="1"):
+        raise SystemExit("Use an unprivileged user on the designated lab")
+
+
+def create(root, mode):
+    require_lab()
+    assert mode in ("log","clean","rt","both")
+    script = Path(__file__).with_name("create-xfs-members.sh")
+    parts = [("image",SIZE)]
+    if mode != "rt":
+        parts.append(("log",LOG))
+    if mode in ("rt","both"):
+        parts.append(("rt",SIZE))
+    with tempfile.TemporaryFile() as f:
+        p = subprocess.run(["sudo","-n","unshare","--mount","--propagation","private",
+                            "/bin/bash","-s","--",mode],input=script.read_bytes(),
+                           stdout=f,stderr=subprocess.PIPE,timeout=120)
+        assert p.returncode==0,p.stderr[-500:]
+        assert f.tell()==sum(n for _,n in parts)
+        f.seek(0)
+        for name,n in parts:
+            path = root/name
+            with path.open("xb") as dst:
+                subprocess.run(["dd","bs=1M",f"count={n//MIB}","conv=sparse","status=none"],
+                               stdin=f,stdout=dst,check=True,timeout=60)
+            assert path.stat().st_size==n
+            path.chmod(0o400)
+
+
+def spec(root, log="log", missing=False):
+    doc = dict(members=[dict(id="main",path=str(root/"image"))],views=[],target="main")
+    if log:
+        member = dict(id="journal",role="xfs-log")
+        if missing:
+            member.update(missing_bytes=LOG)
+        else:
+            member.update(path=str(root/log))
+        doc["members"].append(member)
+        doc["attachments"] = [dict(id="wal",view="journal",role="xfs-log")]
+    return doc
+
+
+def trial(exe, root, doc, *args):
+    with tempfile.TemporaryDirectory(dir=root) as tmp:
+        return storage_job(exe,Path(tmp),doc,["--driver","xfs",*args])
+
+
+def listing(exe,root,doc,*args,invalid=False):
+    with tempfile.TemporaryDirectory(dir=root) as tmp:
+        work = Path(tmp)
+        path = root/"plan.json"
+        path.write_text(json.dumps(doc))
+        p = cli(exe,"plan","--storage",path,"--work",work,"--list-only","--driver","xfs",*args,fail=invalid)
+        if invalid:
+            assert not list(work.iterdir())
+            return
+        path.write_text(json.dumps(p))
+        s = cli(exe,"run","--plan",path,"--approve",p["id"])
+        assert s["list_only"] and not s["delivered"] and not s["written"]
+        return cli(exe,"query","--job",p["id"],"--work",work)
+
+
+def validate(report, bodies, mode, *, paths=True):
+    files = originals(mode)
+    assert sorted(bodies)==sorted(files.values()), (len(bodies),str(report["filesystems"])[:470])
+    assert len(report["receipts"])==len(report["candidates"])==len(files)
+    reverse = {b:name for name,b in files.items()}
+    labels = {r["candidate_id"]:reverse[b] for r,b in zip(report["receipts"],bodies,strict=True)}
+    for c in report["candidates"]:
+        row = c["file"]
+        assert row["status"]=="deleted" and c["grade"]=="mapped"
+        assert row["key"]["snapshot"].startswith("xlog-")
+        if mode!="rt":
+            assert any(v["check"]=="external XFS log" and v["result"]=="bound"
+                       and "member wal" in v["reason"] for v in c["evidence"])
+        if mode=="log":
+            assert any(v["result"]=="pending retirement" for v in c["evidence"])
+        if paths:
+            l, = row["links"]
+            assert l["path"]==labels[c["id"]] and l["visibility"]=="deleted" and not l["proven"],l
+    print("XF06",mode,"verified",len(files),"objects",sum(map(len,bodies)),"bytes",
+          sum(bool(x["file"].get("links")) for x in report["candidates"]),"names",flush=True)
+
+
+def headers(log):
+    with log.open("rb") as f:
+        while True:
+            pos = f.tell()
+            b = f.read(512)
+            if len(b)<512 or b[:4]!=bytes.fromhex("feedbabe") or b[4:8]==bytes(4):
+                return
+            n = int.from_bytes(b[12:16],"big")
+            assert n>0 and n<=32768
+            yield pos,b+f.read(n)
+
+
+def write_at(path, at, body):
+    path.chmod(0o600)
+    with path.open("r+b") as f:
+        f.seek(at)
+        f.write(body)
+    path.chmod(0o400)
+
+
+def seal_xlog(record):
+    sizes = [size for size in (324,328)
+             if crc(record[:32]+bytes(4)+record[36:size]+record[512:])^0xffffffff==
+             int.from_bytes(record[32:36],"little")]
+    size, = sizes
+    def renewed(data):
+        data[32:36] = bytes(4)
+        struct.pack_into("<I",data,32,crc(data[:size]+data[512:])^0xffffffff)
+    return renewed
+
+
+def log_faults(exe,root):
+    def deny(doc,reason):
+        r = listing(exe,root,doc)
+        assert not r.get("candidates") and reason in str(r["filesystems"]),str(r["filesystems"])[:490]
+    for doc in (spec(root,None),spec(root,missing=True)):
+        deny(doc,"unavailable")
+    short = root/"short"
+    short.write_bytes(bytes(4096))
+    deny(spec(root,"short"),"truncated")
+    for ident,role in [("wal","data"),("data","xfs-log"),("wal","ext4-journal")]:
+        doc = spec(root)
+        doc["attachments"][0].update(id=ident,role=role)
+        listing(exe,root,doc,invalid=True)
+    doc = spec(root)
+    doc["members"].append(dict(id="two",missing_bytes=LOG))
+    doc["attachments"].append(dict(id="two",role="xfs-log",view="two"))
+    listing(exe,root,doc,invalid=True)
+    log = root/"log"
+    chain = list(headers(log))
+    pos,head = chain[-1]
+    refresh = seal_xlog(head)
+    assert len(chain)>=3 and pos>1024
+    doc = spec(root)
+    doc["members"][1]["gaps"]=[dict(offset=pos+513,length=1)]
+    deny(doc,"unreadable")
+    doc = spec(root)
+    for label,offset,why in [("uuid",304,"UUID mismatch"),("crc",700,"corrupt transaction"),
+                             ("sector",23,"sector or cycle"),("tail",31,"active log tail"),
+                             ("previous",39,"predecessor")]:
+        changed = bytearray(head)
+        changed[offset] ^= 1
+        if label in ("previous","tail"):
+            refresh(changed)
+        write_at(log,pos,changed)
+        deny(doc,why)
+        write_at(log,pos,head)
+    r = listing(exe,root,doc,"--directory","d")
+    assert not any(c["disposition"]=="listed" for c in (r["candidates"] or []))
+    print("XF06 external log missing, truncated, gap, conflicting roles, wrong UUID, CRC, sector, tail, predecessor and path grants",flush=True)
+
+
+def conflict(exe,root,report):
+    image = root/"image"
+    target = report["candidates"][0]
+    no = int(target["file"]["key"]["object"])
+    with image.open("rb") as f:
+        sb = f.read(512)
+        assert sb[123]==3 and int.from_bytes(sb[104:106],"big")==512
+        agsize = int.from_bytes(sb[84:88],"big")
+        group,relative = divmod(no,1<<(sb[123]+sb[124]))
+        pos = group*agsize*4096+relative*512
+        f.seek(pos)
+        item = f.read(512)
+    assert int.from_bytes(item[152:160],"big")==no
+    for index in (95,151,63,189):
+        changed = bytearray(item)
+        changed[index] ^= 1
+        changed[100:104] = bytes(4)
+        struct.pack_into("<I",changed,100,crc(changed)^0xffffffff)
+        write_at(image,pos,changed)
+        r = listing(exe,root,spec(root),"--include-live")
+        assert len(r["candidates"])==49 and all(int(c["file"]["key"]["object"])!=no
+                                                for c in r["candidates"])
+        assert "without a matching committed preimage" in str(r["filesystems"])
+        write_at(image,pos,item)
+    print("XF06 changed generation, birth, length and extent retain the other 49 only",flush=True)
+
+
+def volume_set(root,mode):
+    from lvm import group, volume, stripe, pv, PE, START
+    inputs = [("body","image",SIZE)]
+    if mode!="rt":
+        inputs.append(("wal","log",LOG))
+    if mode in ("rt","both"):
+        inputs.append(("fast","rt",SIZE))
+    size = sum(n for _,_,n in inputs)+4*MIB
+    spec = dict(members=[],views=[],target="body",attachments=[])
+    lvs,offsets = [],{}
+    offset = 0
+    for name,source,n in inputs:
+        offsets[source] = START+offset
+        lvs.append(volume(name,[stripe(0,n//PE,[("pv0",offset//PE)])]))
+        spec["views"].append(dict(id=name,kind="lvm2",length=n,inputs=["disk"],lvm=dict(lv=name)))
+        if name!="body":
+            role = "xfs-log" if name=="wal" else "xfs-rt"
+            spec["attachments"].append(dict(id=name,role=role,view=name))
+        offset += n
+    path = pv(root,"pvol",0,group(count=1,lvs=lvs,dev=size),dev=size)
+    path.chmod(0o600)
+    with path.open("r+b") as dst:
+        for _,source,n in inputs:
+            with (root/source).open("rb") as f:
+                for k in range(0,n,MIB):
+                    data = f.read(MIB)
+                    if data != bytes(MIB):
+                        dst.seek(offsets[source]+k)
+                        dst.write(data)
+    path.chmod(0o400)
+    spec["members"].append(dict(id="disk",path=str(path)))
+    return spec,offsets
+
+
+def stacked(exe,root,mode):
+    doc,offsets = volume_set(root,mode)
+    r,b = trial(exe,root,doc)
+    validate(r,b,mode)
+    assert len(r["lvm_assemblies"])==len(offsets)
+    assert len({v["inventory_digest"] for v in r["lvm_assemblies"]})==1
+    for c in r["candidates"]:
+        for z in c["content"]:
+            pos = z["offset"]
+            run, = [p for p in c["file"]["runs"] if p["offset"]<=pos<p["offset"]+p["length"]]
+            base = offsets["image" if run["member"]=="data" else "rt"]
+            assert z["source_id"]=="disk" and z["physical"]==base+run["physical"]+pos-run["offset"]
+    print("IT02 S28",mode,"different LVs in the same VG, offsets and contents verified",flush=True)
+
+
+def directory_faults(exe,root):
+    log = root/"log"
+    for pos,good in headers(log):
+        unfolded = bytearray(good)
+        for chunk in range(len(good)//512-1):
+            word = (1+chunk)*512
+            unfolded[word:word+4] = good[44+chunk*4:48+chunk*4]
+        if b"XDB3" in unfolded[512:]:
+            start = unfolded.index(b"XDB3",512)
+            break
+    else:
+        raise AssertionError("no logged block directory")
+    refresh = seal_xlog(good)
+    assert unfolded[start+105:start+107]==b"f1"
+    for label,idx in [("name",105),("owner",47),("parent",87),("tag",111)]:
+        changed = bytearray(good)
+        # Address the original first word through cycle restoration.
+        where = start+idx
+        if where%512<4:
+            where = 44+4*(where//512-1)+where%512
+        changed[where] ^= 1
+        refresh(changed)
+        write_at(log,pos,changed)
+        r = listing(exe,root,spec(root))
+        assert len(r["candidates"])==50, (label,r["filesystems"])
+        assert not any(c["file"].get("links") for c in r["candidates"]),label
+        assert "removed XFS directory" in str(r["filesystems"])
+        write_at(log,pos,good)
+    print("XF07 checksummed log with wrong name, owner, parent or entry tag withheld names",flush=True)
+
+
+def allocation(exe,root,report):
+    from allocation import checked
+    pos = report["candidates"][0]["file"]["runs"][0]["physical"]
+    r,b = trial(exe,root,spec(root),"--inspect-allocation",f"{pos}:4096","--allocation-history")
+    a = checked(r,"xfs",pos,4096)
+    assert not b and a["free_bytes"]==4096
+    assert any(v["kind"]=="claim" and v["source"].startswith("XFS log") for v in a["evidence"]),a["evidence"]
+    print("XF06 allocation current free and earlier claim from separate XFS log",flush=True)
+
+
+def main(exe):
+    for mode in ("log","clean"):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            create(root,mode)
+            r,b = trial(exe,root,spec(root))
+            validate(r,b,mode)
+            assert all(z.get("source_id")=="main" for c in r["candidates"] for z in c["content"])
+            if mode=="log":
+                stacked(exe,root,mode)
+                log_faults(exe,root)
+                conflict(exe,root,r)
+                assert "no log replay" in str(r["candidates"])
+            else:
+                assert r["summary"]["status"]=="completed"
+                directory_faults(exe,root)
+                allocation(exe,root,r)
+
+
+if __name__=="__main__":
+    require_lab()
+    main(Path(sys.argv[1]).resolve())

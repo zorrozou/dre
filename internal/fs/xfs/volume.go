@@ -13,11 +13,12 @@ import (
 	"math/bits"
 
 	f "github.com/zorrozou/dre/pkg/fsdriver"
+	"github.com/zorrozou/dre/pkg/history"
 )
 
 type Driver struct{}
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "3"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "4"} }
 
 var be = binary.BigEndian
 var le = binary.LittleEndian
@@ -40,7 +41,7 @@ type geometry struct {
 	block, sector, blocks, agblocks, ags, inodeSize, inopb, dirBlock int64
 	agbits, inobits                                                  uint
 	logstart, logblocks                                              int64
-	ftype, sparse                                                    bool
+	ftype, sparse, external                                          bool
 	root, rbm, rsum                                                  uint64
 	quotas                                                           [3]uint64
 	uuid, meta                                                       []byte
@@ -48,9 +49,13 @@ type geometry struct {
 }
 type disk struct {
 	geometry
-	m      f.Member
-	vol    f.Volume
-	groups []ag
+	m                   f.Member
+	vol                 f.Volume
+	groups              []ag
+	logHead, activeTail uint64
+	dirPages            map[dirVersion]*history.Buffer
+	dirBytes            int64
+	dirLimit            bool
 }
 
 func detect(ctx context.Context, m f.Member) (geometry, f.Probe, error) {
@@ -128,23 +133,29 @@ func detect(ctx context.Context, m f.Member) (geometry, f.Probe, error) {
 		return bad("invalid root inode")
 	}
 	g.logblocks = int64(u32(b, 96))
-	if u64(b, 48) == 0 || g.logblocks == 0 {
-		return bad("external log requires an extra member")
+	if g.logblocks == 0 {
+		return bad("empty XFS log")
 	}
-	g.logstart, e = g.physical(u64(b, 48), g.logblocks)
-	if e != nil {
-		return bad("invalid internal log")
+	g.external = u64(b, 48) == 0
+	if !g.external {
+		g.logstart, e = g.physical(u64(b, 48), g.logblocks)
+		if e != nil {
+			return bad("invalid internal log")
+		}
 	}
 	p.BlockSize = g.block
 	p.Reason = "XFS v5 with valid CRC32C and bounded allocation groups"
 	return g, p, nil
 }
 func (Driver) Probe(ctx context.Context, v f.Volume) (f.Probe, error) {
-	m, e := v.Single()
+	m, e := primary(v)
 	if e != nil {
 		return f.Probe{}, e
 	}
-	_, p, e := detect(ctx, m)
+	g, p, e := detect(ctx, m)
+	if _, attached := externalMember(v); attached && p.Matched && p.Unsupported == "" && !g.external {
+		p.Unsupported = "extra XFS log member supplied for an internal log"
+	}
 	return p, e
 }
 func (g geometry) agSize(a int64) int64 { return min(g.agblocks, g.blocks-a*g.agblocks) }

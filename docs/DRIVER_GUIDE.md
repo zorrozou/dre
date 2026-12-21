@@ -11,6 +11,7 @@ TinyFS 是教学格式，盘面由测试代码独立写入。它没有注册到�
 | 原始名字节与目录授权 | [names.Path](NAMES.md)、[fsdriver.Named](../pkg/fsdriver/names.go) 和[独立示例](../examples/names/names_test.go) | 需要卷上的码表、规范化或名字比较方法时 |
 | 缺原长、只剩部分直接指针 | [fsdriver.FragmentObject](../pkg/fsdriver/fragment.go) 和[分片示例](../examples/fragments/fragments_test.go) | 位置未知、跨变换单元或有父级版本冲突时 |
 | 按已核实的事务时点查询元数据 | [history.Index](../pkg/history/index.go) 与[外部示例](../examples/history/history_test.go) | 需要应用增量、处理跨卷时钟或重建中断事务时 |
+| 日志只保存了元数据页的几个区域 | [history.Buffer](../pkg/history/buffer.go) 和[独立示例](../examples/buffer/buffer_test.go) | 需要经过多笔修改才能凑出字段时必须另行证明基线及顺序 |
 | 同一驱动内选择不同恢复方法 | [fsdriver.MethodSelector](../pkg/fsdriver/features.go) 和[并发示例](../examples/methods/methods_test.go) | 需要新授权、独立来源或新的交付判据时 |
 | 多个位置都应该是同一段字节 | [完整副本读取](REPLICAS.md)、[独立示例](../examples/replicas/replicas_test.go) | 同代同范围逐份检查，有效内容冲突不按多数决定 |
 | 按位图确定两个版本中哪页有效 | [cluster.PairTable](CLUSTER.md)、[F2FS 地址表与段表](verification/FS-f2fs.md) | 非活动页不能替代当前页，日志增量只在所属检查点内有效 |
@@ -133,6 +134,8 @@ func recoverTiny(ctx context.Context, q dre.Request,
 ## 按提交查询历史元数据
 
 先由驱动核实事务连续性与身份，再按提交次序而非原始环形序号建立 [history.Index](../pkg/history/index.go)。索引键可为树号、对象号和块号的组合。返回完整版本引用、撤销、缺失、冲突或无记录。只有 `Present` 可以进入后续读取与盘面校验。不能用当前页替换没有证据的历史页。
+
+若本次提交只记录了部分页面，先按卷、树、页身份和提交分组。用 `history.NewBuffer(ctx, at, pageBytes, patches)` 建只读页。每个 `history.Patch{At, Offset, Data}` 都要来自这次提交，偏移相对页首。支持乱序、不重叠的 8192 个非空区间，单页上限 16 MiB。`Read(ctx, span)` 可跨相邻片段，遇未记录的字节返回 `ErrGap` 且没有半个字段。输入输出均复制，未覆盖区域不分配空间，不从其他时点借字节。驱动仍负责校验来源、身份和本次读取需要的全部字段。[XFS 块目录](verification/M3-xfs-devices.md) 利用同一页末尾的索引查找开头的名字。未记录的空闲区域不需要读取。
 
 参考[外部示例](../examples/history/history_test.go)与[ext4 接入实测](verification/M3-history.md)。按旧时点还原索引后，对正文另查当前分配和后续写入。版本读取不决定交付权限。
 

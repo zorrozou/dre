@@ -8,7 +8,7 @@ import (
 )
 
 func (Driver) Allocation(ctx context.Context, v f.Volume, p f.Probe, q u.Query, emit func(u.Observation) error) error {
-	m, e := v.Single()
+	m, e := primary(v)
 	if e != nil || m.ID != q.Member {
 		return f.ErrRange
 	}
