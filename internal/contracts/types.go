@@ -181,15 +181,16 @@ type Summary struct {
 	Withheld         int    `json:"withheld"`
 }
 type Report struct {
-	Coverage    *Coverage          `json:"coverage,omitempty"`
-	Assemblies  []Assembly         `json:"assemblies,omitempty"`
-	LVM         *LVMInventory      `json:"lvm,omitempty"`
-	MD          *MDInventory       `json:"md,omitempty"`
-	Attachments []AttachmentStatus `json:"attachments,omitempty"`
-	Volumes     []LocatedVolume    `json:"volumes,omitempty"`
-	Layout      *Layout            `json:"layout,omitempty"`
-	Filesystems []Progress         `json:"filesystems,omitempty"`
-	Summary     Summary            `json:"summary"`
-	Candidates  []Candidate        `json:"candidates"`
-	Receipts    []Receipt          `json:"receipts"`
+	Coverage      *Coverage          `json:"coverage,omitempty"`
+	LVMAssemblies []LVMAssembly      `json:"lvm_assemblies,omitempty"`
+	Assemblies    []Assembly         `json:"assemblies,omitempty"`
+	LVM           *LVMInventory      `json:"lvm,omitempty"`
+	MD            *MDInventory       `json:"md,omitempty"`
+	Attachments   []AttachmentStatus `json:"attachments,omitempty"`
+	Volumes       []LocatedVolume    `json:"volumes,omitempty"`
+	Layout        *Layout            `json:"layout,omitempty"`
+	Filesystems   []Progress         `json:"filesystems,omitempty"`
+	Summary       Summary            `json:"summary"`
+	Candidates    []Candidate        `json:"candidates"`
+	Receipts      []Receipt          `json:"receipts"`
 }

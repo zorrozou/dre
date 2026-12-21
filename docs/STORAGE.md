@@ -40,6 +40,7 @@ dre resume --plan plan.json --approve "$REVIEWED_PLAN_ID"
 | `missing_bytes` | 正长度代替路径和读取范围，例如 `{"id":"lost","missing_bytes":8388608}`。没有打开设备或制造全零内容。至少一个来源可用 |
 | `slice` | 一个输入，给出上层视图内的 `offset` 与正的 `length`，输出从零开始 |
 | `linear` | 只按 `inputs` 顺序连接至少两段，允许长度不同。适用于已知顺序的分片 |
+| `lvm2` | 以 PV ID、卷组记录和选择条件组装指定逻辑卷。[示例与限制](LVM.md) |
 | `md` | 自动检查 Linux MD 元数据与槽位。支持的级别和约束见 [读卷说明](MD.md) |
 | `stripe` | 按输入顺序交错，`chunk` 是单个成员的条带单元。512 字节至 64 MiB，按 512 字节对齐。至少两份等长输入，须包含整条带，不截断尾段 |
 | `target` | 引用一个成员或映射名。可继续选分区、找卷、指定驱动。命令行 `--read` 与 `--gap` 在该目标的逻辑坐标上解释 |

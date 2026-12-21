@@ -100,3 +100,25 @@ type LVMColumn struct {
 	PV    string `json:"pv"`
 	Start int64  `json:"start_extent"`
 }
+
+// LVMOptions selects an LV by name, with optional immutable identifiers.
+// An external backup requires exact VG, generation, and metadata digest.
+type LVMOptions struct {
+	VG       string `json:"vg,omitempty"`
+	LV       string `json:"lv"`
+	ID       string `json:"lv_id,omitempty"`
+	Sequence uint64 `json:"sequence,omitempty"`
+	Digest   string `json:"digest,omitempty"`
+	Backup   string `json:"backup,omitempty"`
+}
+
+type LVMAssembly struct {
+	View            string   `json:"view"`
+	LV              string   `json:"lv"`
+	ID              string   `json:"lv_id"`
+	Length          int64    `json:"length"`
+	Selection       string   `json:"selection"`
+	InventoryDigest string   `json:"inventory_digest"`
+	Group           LVMGroup `json:"group"`
+	Issues          []string `json:"issues,omitempty"`
+}

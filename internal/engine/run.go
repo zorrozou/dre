@@ -151,13 +151,14 @@ func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, 
 	if err != nil {
 		return empty, err
 	}
-	if resume && !reflect.DeepEqual(resolver.Assemblies, st.Report.Assemblies) {
+	if resume && (!reflect.DeepEqual(resolver.Assemblies, st.Report.Assemblies) || !reflect.DeepEqual(resolver.LVM, st.Report.LVMAssemblies)) {
 		return empty, c.ErrIdentity
 	}
 	st.Report.Assemblies = resolver.Assemblies
+	st.Report.LVMAssemblies = resolver.LVM
 	var losses []c.Span
 	var obs *observation
-	if len(resolver.Assemblies) > 0 {
+	if len(resolver.Assemblies) > 0 || len(resolver.LVM) > 0 {
 		obs = &observation{}
 	}
 	scoped, layout, digest, err := resolveView(ctx, v, p.Request, &losses, obs)

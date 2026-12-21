@@ -152,11 +152,20 @@ func Open(p c.PlanSpec, files *source.Set, meter *content.Meter, resolver *Resol
 	if !reflect.DeepEqual(p.Views, r.Descriptors) || !reflect.DeepEqual(p.View, d) {
 		return nil, c.ErrIdentity
 	}
-	if r.Target.Descriptor().Kind == "md-ceiling" {
-		if len(resolver.Assemblies) == 0 {
-			return nil, c.ErrIdentity
+	kind := r.Target.Descriptor().Kind
+	if kind == "md-ceiling" || kind == "lvm-ceiling" {
+		var selected struct {
+			View   string
+			Length int64
 		}
-		selected := resolver.Assemblies[len(resolver.Assemblies)-1]
+		if kind == "md-ceiling" && len(resolver.Assemblies) > 0 {
+			a := resolver.Assemblies[len(resolver.Assemblies)-1]
+			selected.View, selected.Length = a.View, a.Length
+		}
+		if kind == "lvm-ceiling" && len(resolver.LVM) > 0 {
+			a := resolver.LVM[len(resolver.LVM)-1]
+			selected.View, selected.Length = a.View, a.Length
+		}
 		if selected.View != q.Storage.Target || q.Read.Offset >= selected.Length {
 			return nil, c.ErrRange
 		}
