@@ -20,6 +20,15 @@ func Tally(v *c.Coverage, p Piece) (bool, error) {
 		method = p.Derivation.Method
 	}
 	special := true
+	for m, depth := p.Mapping, 0; m != nil; m, depth = m.Next, depth+1 {
+		if depth >= 32 {
+			return false, c.ErrCorrupt
+		}
+		if m.Kind == "qcow2-inherit" {
+			v.Inherited += p.Length
+			break
+		}
+	}
 	switch p.State {
 	case c.Data:
 		v.Direct += p.Length

@@ -81,7 +81,7 @@ def storage_job(exe, root, spec, options, replay=True):
     if replay:
         cli(exe, "resume", *auth)
         again = cli(exe, "query", *query)
-        for k in ("candidates", "receipts", "layout", "coverage", "assemblies", "lvm_assemblies", "allocation"):
+        for k in ("candidates", "receipts", "layout", "coverage", "assemblies", "lvm_assemblies", "images", "allocation"):
             assert again.get(k) == r.get(k)
     assert all(source_hash(path) == expected for path, expected in origin.items())
     bodies = []
