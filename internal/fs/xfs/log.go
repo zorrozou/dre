@@ -234,23 +234,35 @@ func previous(now inode, list []inode) (inode, bool) {
 		return inode{}, false
 	}
 	retired := list[0]
-	if retired.mode != 0 || retired.links != 0 || retired.gen != now.gen || retired.birth != now.birth || retired.lsn != now.lsn {
+	if retired.number != now.number || retired.mode != 0 || retired.links != 0 || retired.gen != now.gen || retired.birth != now.birth || retired.lsn != now.lsn {
 		return inode{}, false
 	}
-	latest := list[1]
+	limit := retired.lsn
+	var latest inode
+	truncated := false
 	for _, in := range list[1:] {
-		if in.gen+1 != now.gen || in.birth != now.birth || in.mode != regular || in.size != latest.size || in.count != latest.count || in.format != latest.format {
+		if in.number != now.number || in.lsn == 0 || in.lsn >= limit || in.gen+1 != now.gen || in.birth != now.birth || in.mode != regular || in.format != extents {
 			return inode{}, false
 		}
-		// A post-unlink truncate to zero does not prove an empty original.
-		if in.size == 0 && in.links == 0 {
+		limit = in.lsn
+		// Inactivation can commit a zero-size, zero-link checkpoint
+		// separately from the actual retirement. It proves neither that
+		// the linked file was empty nor that an older fork was sparse.
+		if in.size == 0 && in.links == 0 && in.count == 0 && latest.lsn == 0 {
+			truncated = true
 			continue
+		}
+		if truncated && (in.links == 0 || in.size > 0 && in.count == 0) {
+			return inode{}, false
+		}
+		if latest.lsn == 0 {
+			latest = in
+		}
+		if in.size != latest.size || in.count != latest.count || in.size == 0 && in.links == 0 {
+			return inode{}, false
 		}
 		if in.size != 0 && in.count > 0 && len(in.body) == 0 {
 			continue
-		}
-		if in.format != extents {
-			return inode{}, false
 		}
 		return in, true
 	}

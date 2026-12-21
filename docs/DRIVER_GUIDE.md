@@ -74,6 +74,10 @@ func recoverTiny(ctx context.Context, q dre.Request,
 - `Data` 必须指向已登记成员。`Zero` 需要明确的稀疏或未写入证明。`Missing` 和 `Unreadable` 记录原因。`Inferred` 保留猜测依据，不自动作为已知正文交付。缺盘用已登记且 View 为空的成员表示。未知成员、区间越界和覆盖不完整会被拒绝。
 - 公共库已验证多成员映射。现阶段单镜像作业向驱动提供一个名为 `data` 的成员。完整多源作业、变换及设备接入依照路线图推进。不要把分散或缺失输入预先擅自拼成连续零填充文件。
 
+### 删除、共享与二次分配
+
+若驱动可判断块的当前占用或历史变化，按成员视图调用 [usage.New](../pkg/usage/index.go) 一次建索引。每条观察写明区间、来源和是否已核实。用 `Stamp` 表示同一时间线内的已提交顺序。不同卷、快照和不可比较的日志不能直接比较序号。用 `Assess` 查看分段及证据，或在已完成基础映射后用 `RestrictDeleted` 隔离冲突段。后者只会缩小可交付范围。参见 [ext4 和 XFS 的真实删除反例](verification/M3-usage.md)。
+
 ## 5. 对象、名字和权限
 
 1. `Key` 用 Volume、Tree、Snapshot、Object、Generation、Stream 区分一个版本中的数据流。Volume 必须与 Probe 一致。目录链接集中放在同一 Object.Links。同一对象不能按硬链接数重复提交。相同摘要和物理地址都不足以合并不同版本。
