@@ -137,7 +137,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		})
 		fs.Int64Var(&q.SectorSize, "sector-size", 0, "logical sector bytes for partitioning (512 or 4096, default GPT auto / MBR 512)")
 		fs.Func("driver", "enable recovery driver (repeatable; default: all carving formats)", func(s string) error { q.Drivers = append(q.Drivers, s); return nil })
-		fs.Int64Var(&q.MaxExpanded, "max-expanded", 0, "maximum decompressed bytes per member (default 256 MiB)")
+		fs.Int64Var(&q.MaxExpanded, "max-expanded", 0, "maximum expanded bytes per gzip member or sum of compression units per file (default 256 MiB)")
 		fs.StringVar(&q.Source, "source", "", "read-only regular image")
 		fs.StringVar(&q.Work, "work", "", "private existing job root")
 		fs.StringVar(&q.Output, "output", "", "separate existing output root")

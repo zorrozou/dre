@@ -8,7 +8,7 @@ import c "github.com/zorrozou/dre/internal/contracts"
 // entire corresponding logical interval.
 func Reconstructed(e c.Extent) bool {
 	d := e.Derivation
-	if e.State != c.Rebuilt || !e.Span.Valid() || e.SourceID != "" || e.Physical != 0 || d == nil || d.View == "" || len(d.Inputs) < 2 || len(d.Inputs) > 256 {
+	if e.Decoding != nil || e.State != c.Rebuilt || !e.Span.Valid() || e.SourceID != "" || e.Physical != 0 || d == nil || d.View == "" || len(d.Inputs) < 2 || len(d.Inputs) > 256 {
 		return false
 	}
 	if s := d.Stripe; s != nil {

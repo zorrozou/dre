@@ -57,6 +57,9 @@ type (
 	Object            = c.Object
 	Span              = c.Span
 	Extent            = c.Extent
+	Decoding          = c.Decoding
+	Unit              = c.Unit
+	EncodedRange      = c.EncodedRange
 	State             = c.State
 	PlanSpec          = c.PlanSpec
 	Grant             = c.Grant
@@ -78,6 +81,7 @@ const (
 	Missing    = c.Missing
 	Unreadable = c.Unreadable
 	Rebuilt    = c.Rebuilt
+	Decoded    = c.Decoded
 	Inferred   = c.Inferred
 )
 

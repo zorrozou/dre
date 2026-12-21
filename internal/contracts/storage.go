@@ -49,6 +49,7 @@ type LayerSpec struct {
 // Coverage counts each logical byte once during the source fingerprint.
 // Fallback is part of Direct and Conflict is part of Missing.
 type Coverage struct {
+	Decoded int64 `json:"decoded,omitempty"`
 	Span
 	Direct    int64    `json:"direct"`
 	Inferred  int64    `json:"inferred,omitempty"`

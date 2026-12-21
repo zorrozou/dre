@@ -44,10 +44,12 @@ const (
 	Missing    State = "missing"
 	Unreadable State = "unreadable"
 	Rebuilt    State = "rebuilt"
+	Decoded    State = "decoded"
 	Inferred   State = "inferred"
 )
 
 type Extent struct {
+	Decoding   *Decoding   `json:"decoding,omitempty"`
 	Mapping    *Mapping    `json:"mapping,omitempty"`
 	Derivation *Derivation `json:"derivation,omitempty"`
 	Span

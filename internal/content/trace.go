@@ -12,7 +12,7 @@ import (
 // independent of how many physical members contributed. The boolean
 // selects the exceptional ranges retained by the job summary.
 func Tally(v *c.Coverage, p Piece) (bool, error) {
-	if !v.Span.Contains(p.Span) || p.Offset != v.Offset+v.Direct+v.Rebuilt+v.Missing+v.KnownZero+v.Inferred {
+	if !v.Span.Contains(p.Span) || p.Offset != v.Offset+v.Direct+v.Rebuilt+v.Decoded+v.Missing+v.KnownZero+v.Inferred {
 		return false, c.ErrCorrupt
 	}
 	method := ""
@@ -33,6 +33,11 @@ func Tally(v *c.Coverage, p Piece) (bool, error) {
 		special = false
 	case c.Rebuilt:
 		v.Rebuilt += p.Length
+	case c.Decoded:
+		if !Decoded(p.Extent) {
+			return false, c.ErrCorrupt
+		}
+		v.Decoded += p.Length
 	case c.Inferred:
 		v.Inferred += p.Length
 	case c.Unreadable, c.Missing:
@@ -65,6 +70,28 @@ func ownedTrace(x c.Extent) (c.Extent, int, error) {
 	}
 	x.Mapping = ownMapping(x.Mapping)
 	refs := 0
+	if x.Decoding != nil {
+		if x.State != c.Decoded && x.State != c.Missing || x.State == c.Decoded && !Decoded(x) || len(x.Decoding.Inputs) > maxUnitProof {
+			return c.Extent{}, 0, c.ErrCorrupt
+		}
+		u := *x.Decoding
+		u.Inputs = slices.Clone(u.Inputs)
+		for i, p := range u.Inputs {
+			if p.Decoding != nil {
+				return c.Extent{}, 0, c.ErrCorrupt
+			}
+			v, n, err := ownedTrace(p)
+			if err != nil {
+				return c.Extent{}, 0, err
+			}
+			refs += n + 1
+			if refs > maxUnitProof {
+				return c.Extent{}, 0, c.ErrBudget
+			}
+			u.Inputs[i] = v
+		}
+		x.Decoding = &u
+	}
 	if x.Derivation != nil {
 		d := *x.Derivation
 		if len(d.Inputs) == 0 || len(d.Inputs) > 256 || d.View == "" || d.Method == "" {

@@ -130,7 +130,11 @@ func File(ctx context.Context, vol f.Volume, q c.Request, driver string, probe c
 		return x, nil
 	}
 	if obj.Size > 0 {
-		view, e := vol.MapObject(x.ID, obj)
+		view, e := vol.MapObjectLimit(x.ID, obj, q.MaxExpanded)
+		if e == c.ErrBudget {
+			x.Evidence = append(x.Evidence, c.Finding{Check: "expanded-size", Result: "skipped", Reason: "compression units exceed the file expansion budget"})
+			return x, nil
+		}
 		if e != nil {
 			return c.Candidate{}, e
 		}
@@ -147,7 +151,7 @@ func File(ctx context.Context, vol f.Volume, q c.Request, driver string, probe c
 			if len(x.Content) > 32768 {
 				return c.ErrBudget
 			}
-			if p.State == c.Data || p.State == c.Zero || content.Reconstructed(p.Extent) {
+			if p.State == c.Data || p.State == c.Zero || content.Reconstructed(p.Extent) || content.Decoded(p.Extent) {
 				x.Readable += int64(len(p.Bytes))
 			}
 			return nil

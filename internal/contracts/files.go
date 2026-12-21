@@ -49,6 +49,7 @@ type Link struct {
 // Run maps a file-relative span to a member-relative offset or explicit state.
 type Run struct {
 	Span
+	Unit     *Unit  `json:"unit,omitempty"`
 	Member   string `json:"member,omitempty"`
 	Physical int64  `json:"physical,omitempty"`
 	State    State  `json:"state"`
