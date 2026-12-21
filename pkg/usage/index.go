@@ -24,6 +24,9 @@ const (
 	Written  Kind = "write"
 	Claimed  Kind = "claim"
 	Released Kind = "release"
+	// HistoryGap records an unavailable source of past events without
+	// casting doubt on an independently readable current allocation map.
+	HistoryGap Kind = "history_unknown"
 )
 
 // Stamp is comparable only inside the same nonempty timeline. Drivers order
@@ -65,7 +68,7 @@ func validObservation(r Observation) bool {
 	switch r.Kind {
 	case Free, Used, Reserved, Shared:
 		return r.At == (Stamp{})
-	case Unknown:
+	case Unknown, HistoryGap:
 		return !r.Confirmed && r.At == (Stamp{})
 	case Claimed, Written, Released:
 		return true
@@ -141,14 +144,15 @@ type edge struct {
 	start bool
 }
 
-func (ix *Index) Assess(ctx context.Context, view f.Descriptor, w f.Span, after Stamp, owner string) ([]Decision, error) {
-	if ix == nil || view.ID != ix.id || view.Version != ix.version || view.Read != ix.bound || !ix.bound.Contains(w) || !validStamp(after) || !f.ValidText(owner, 256) {
-		return nil, f.ErrRange
+// Visit emits each overlapping observation once, clipped to w. References
+// identify the original, untrimmed evidence in the same index.
+func (ix *Index) Visit(ctx context.Context, view f.Descriptor, w f.Span, emit func(int, Observation) error) error {
+	if ix == nil || view.ID != ix.id || view.Version != ix.version || view.Read != ix.bound || !ix.bound.Contains(w) || emit == nil {
+		return f.ErrRange
 	}
 	if e := ctx.Err(); e != nil {
-		return nil, e
+		return e
 	}
-	var edges []edge
 	var visit func(int, int) error
 	visit = func(lo, hi int) error {
 		if lo == hi {
@@ -161,19 +165,33 @@ func (ix *Index) Assess(ctx context.Context, view f.Descriptor, w f.Span, after 
 		if e := ctx.Err(); e != nil {
 			return e
 		}
-		r := ix.items[mid]
-		if r.Offset < w.End() && r.End() > w.Offset {
-			if len(edges) >= 1<<18 {
-				return f.ErrBudget
-			}
-			edges = append(edges, edge{max(w.Offset, r.Offset), mid, true}, edge{min(w.End(), r.End()), mid, false})
-		}
 		if e := visit(lo, mid); e != nil {
 			return e
 		}
+		r := ix.items[mid]
+		if r.Offset < w.End() && r.End() > w.Offset {
+			start, end := max(w.Offset, r.Offset), min(w.End(), r.End())
+			r.Span = f.Span{Offset: start, Length: end - start}
+			if e := emit(mid, r); e != nil {
+				return e
+			}
+		}
 		return visit(mid+1, hi)
 	}
-	if e := visit(0, len(ix.items)); e != nil {
+	return visit(0, len(ix.items))
+}
+func (ix *Index) Assess(ctx context.Context, view f.Descriptor, w f.Span, after Stamp, owner string) ([]Decision, error) {
+	if !validStamp(after) || !f.ValidText(owner, 256) {
+		return nil, f.ErrRange
+	}
+	var edges []edge
+	if e := ix.Visit(ctx, view, w, func(ref int, r Observation) error {
+		if len(edges) >= 1<<18 {
+			return f.ErrBudget
+		}
+		edges = append(edges, edge{r.Offset, ref, true}, edge{r.End(), ref, false})
+		return nil
+	}); e != nil {
 		return nil, e
 	}
 	sort.Slice(edges, func(i, j int) bool { return edges[i].pos < edges[j].pos })

@@ -19,6 +19,7 @@ type logRecord struct {
 	sector   uint32
 	unmount  bool
 	inodes   []inode
+	buffers  [][][]byte
 }
 
 func logCRC(header, payload []byte) bool {
@@ -101,6 +102,11 @@ func (d *disk) parseLog(h, data []byte, sector uint32) (logRecord, error) {
 		if parts < 1 || parts > len(regions)-i {
 			return r, f.ErrCorrupt
 		}
+		if le.Uint16(header) == 0x123c {
+			// Preserve the region grouping for optional allocation observations.
+			// These buffers have already passed the containing log record CRC.
+			r.buffers = append(r.buffers, regions[i:i+parts])
+		}
 		if le.Uint16(header) == 0x123b {
 			if len(header) != 56 || parts < 2 || len(regions[i+1]) < 176 {
 				return r, f.ErrCorrupt
@@ -131,6 +137,9 @@ func (d *disk) parseLog(h, data []byte, sector uint32) (logRecord, error) {
 }
 
 func (d *disk) history(ctx context.Context) (map[uint64][]inode, error) {
+	return d.walkLog(ctx, nil)
+}
+func (d *disk) walkLog(ctx context.Context, visit func(logRecord) error) (map[uint64][]inode, error) {
 	history := make(map[uint64][]inode)
 	size := d.logblocks * d.block
 	if size > 512<<20 {
@@ -206,6 +215,11 @@ func (d *disk) history(ctx context.Context) (map[uint64][]inode, error) {
 		} else if record.lsn >= childLSN || uint64(record.sector+record.length)%uint64(size/512) != uint64(childSector) {
 			return history, f.ErrCorrupt
 		}
+		if visit != nil {
+			if err := visit(record); err != nil {
+				return history, err
+			}
+		}
 		for _, in := range record.inodes {
 			if count >= 1<<17 {
 				return history, f.ErrBudget
@@ -219,6 +233,9 @@ func (d *disk) history(ctx context.Context) (map[uint64][]inode, error) {
 			break
 		}
 		if prev, ok := entries[record.previous]; !ok || prev >= record.lsn {
+			if visit != nil {
+				return history, fmt.Errorf("%w: missing log predecessor", f.ErrGap)
+			}
 			break
 		}
 		current = record.previous

@@ -233,6 +233,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	p.Algorithm = c.Algorithm
 	if q.InspectAllocation.Valid() {
 		p.Algorithm += "+allocation/1"
+		if q.AllocationHistory {
+			p.Algorithm += "+allocation-history/1"
+		}
 	}
 	if q.InspectLVM {
 		p.Algorithm += "+" + lvm2.InspectVersion

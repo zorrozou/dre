@@ -44,7 +44,7 @@ def inspect(exe, raw, name, start, length, *extra):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         args = ["--driver", name, "--inspect-allocation", f"{start}:{length}",
-                "--max-read", 8*MIB, *extra]
+                "--max-read", 256*MIB if "--allocation-history" in extra else 8*MIB, *extra]
         s, items, bodies = run_job(exe, root, raw, args)
         assert not items and not bodies and not list((root/"out").iterdir())
         r = cli(exe, "query", "--work", root/"work", "--job", s["job_id"])
