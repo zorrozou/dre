@@ -50,3 +50,17 @@ func TestOfflineMetadataCopy(t *testing.T) {
 		t.Fatal(string(value), ok, err)
 	}
 }
+
+// A complete inventory can contain a regular name for which data binding
+// is unsafe. Preserve the evidence, the shadowing and unrelated siblings.
+func TestUnresolvedOccupiesName(t *testing.T) {
+	k := func(id string) f.Key { return f.Key{Volume: "v", Object: id} }
+	layers := []n.Layer{
+		{ID: "new", Entries: []n.Entry{{Path: "record", Key: k("19"), Kind: n.UnresolvedFile}}},
+		{ID: "old", Entries: []n.Entry{{Path: "record", Key: k("8"), Kind: n.File}, {Path: "another", Key: k("9"), Kind: n.File}}},
+	}
+	rows, err := n.ComposeContext(t.Context(), layers)
+	if err != nil || len(rows) != 3 || rows[0].Kind != n.File || rows[0].Visibility != f.Unknown || rows[0].Data != nil || rows[1].Visibility != f.Hidden || rows[2].Visibility != f.Visible || rows[2].Data == nil {
+		t.Fatal(rows, err)
+	}
+}

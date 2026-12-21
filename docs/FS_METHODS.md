@@ -116,7 +116,7 @@
 | ROMFS | `WalkGuard` `Path` `Key` | 对齐、条目和硬链接解析 | — |
 | QNX6 | `Select` `Table` `WalkGuard` `Path` | 两个根各自的地址树和长名字表 | — |
 | ZoneFS | `MapSections` `Key` | 区域类型、可用容量与固定写指针 | — |
-| OverlayFS | `ObjectList` `BindDirectoryMoves` `filecheck.Scan` `MultiDevice` `Bind` `Path` `Key` | 合并层、删除遮蔽、元数据与下层正文的绑定 | [`overlay`](../test/overlay.py) |
+| OverlayFS | `ObjectList` `BindDirectoryMoves` `filecheck.Scan` `MultiDevice` `Bind` `Path` `Key` | 合并层、删除遮蔽、元数据与下层正文的绑定、来源未决的名字 | [`overlay`](../test/overlay.py) |
 | OCI 镜像层 | `ObjectList` `Bind` `Path` `Key` | 归档目录边界、变更顺序与删除标记 | [`overlay`](../test/oci.py) |
 | eCryptfs | `Key` `Path` | 已授权可读的内容和可信的名字关联 | — |
 | GFS2 | `NewCut` `ResolveCut` `MultiDevice` `NewRing` `history.Index` | 多份日志与跨节点可证明时点 | — |

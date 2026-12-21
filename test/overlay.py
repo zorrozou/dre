@@ -241,6 +241,128 @@ def replay_redirects(exe,p,expected):
         print("OV02 five exits, hidden source filter and equal-size rule change rejected",flush=True)
 
 
+def user_order(mode="user"):
+    return dict(format="dre-overlay/1", mode=mode, layers=[
+        dict(id=root, member="disk", root=root) for root in ("upper", "middle", "base")])
+
+
+def user_view(exe, p, *opts, mode="user"):
+    return merged_job(exe, user_order(mode),
+                      [dict(id="backing", path=str(p), role="ext4")],
+                      [dict(id="disk", view="backing", role="ext4")], *opts)
+
+
+def check_user(r, bodies, expected, marker):
+    paths = check(r, bodies, expected)
+    fs, = r["filesystems"]
+    assert fs["status"] == ("partial" if marker else "completed")
+    if marker:
+        issue, = fs["issues"]
+        assert issue["check"] == "user.overlay.metacopy" and issue["result"] == "withheld"
+    assert len(paths) == 15 and len(bodies) == 14 and sum(map(len, bodies)) == 32868
+    assert paths["cfg/alias"]["id"] == paths["cfg/linked"]["id"]
+    # chmod copied the content to the upper layer. An empty file alongside
+    # the xattr whiteout is visible. The marker is not a deliverable file.
+    for name, source in (("cfg/mode", "upper"), ("layers/covered", "upper"),
+                         ("layers/empty", "middle"), ("layers/shared", "middle"),
+                         ("below/only", "middle"), ("layers/base", "base")):
+        obj = paths[name]["file"]
+        assert obj["metadata_layer"] == obj["data_layer"] == source
+    assert paths["layers/empty"]["file"]["size"] == 0
+    hidden = set()
+    for item in r["candidates"]:
+        meta = item["file"]["metadata_layer"]
+        for link in item["file"]["links"]:
+            if link["visibility"] == "hidden":
+                hidden.add((meta, link["path"]))
+    want = {("middle", p) for p in ("cfg/second", "layers/covered")}
+    want.update(("base", p) for p in ("below/old", "cfg/mode", "cfg/remove", "cfg/replace",
+                 "cfg/second", "layers/covered", "layers/drop", "layers/shared", "mask", "tree/old"))
+    if marker:
+        want.add(("base", "probe"))
+    assert hidden == want and r["summary"]["withheld"] == (14 if marker else 12)
+    probes = [c for c in r["candidates"] if any(l["path"] == "probe" for l in c["file"]["links"])]
+    assert len(probes) == (2 if marker else 0)
+    for item in probes:
+        info = item["file"]
+        assert item["disposition"] == "withheld" and info["unresolved"] and not info.get("data_layer")
+        assert info["links"][0]["visibility"] == ("unknown" if info["metadata_layer"] == "upper" else "hidden")
+        assert not info["links"][0]["proven"] and not item.get("readable")
+    assert not {b"lower", b"upper"} & set(bodies)
+    return probes
+
+
+def user_restart(exe, p, expected):
+    from restart import Job, snapshot
+    worker = Path(os.environ["DRE_RESTART_TEST"]).resolve()
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp).resolve()
+        order = root/"order"
+        order.write_text(json.dumps(user_order()))
+        order.chmod(0o400)
+        spec = dict(members=[dict(id="order", path=str(order)), dict(id="backing", path=str(p), role="ext4")],
+                    target="order", attachments=[dict(id="disk", view="backing", role="ext4")])
+        args = ("--driver", "overlay", "--include-live")
+        j = Job(exe, worker, root/"fresh", spec, args)
+        plan = j.plan("--save-index")
+        j.stop(plan, "filesystem-batch")
+        j.call("resume", plan)
+        r = j.report(plan)
+        probes = check_user(r, j.files(plan, r), expected, True)
+        index_id = r["summary"]["index_id"]
+        for candidate in probes:
+            task = j.plan("--from-index", index_id, "--candidate", candidate["id"], "--allow-partial")
+            j.call("run", task)
+            assert not j.files(task, j.report(task))
+        task = j.plan("--from-index", index_id, "--directory", "layers")
+        j.call("run", task)
+        again = j.report(task)
+        check(again, j.files(task, again), {k: v for k, v in expected.items() if k.startswith("layers/")})
+        old = os.getenv("DRE_BEFORE_USERXATTR")
+        if not old:
+            return
+        # Demonstrate the historical behaviour only with our private 5-byte
+        # test strings. A prior list and its seal must not authorize output.
+        prev = Job(old, worker, root/"prior", spec, args)
+        before = prev.plan("--list-only", "--save-index")
+        prev.call("run", before)
+        legacy = prev.report(before)
+        assert legacy["filesystems"][0]["driver"]["version"] == "3"
+        leaked, = [c for c in legacy["candidates"] if c["file"].get("data_layer") == "base"
+                   and any(l["path"] == "probe" and l["visibility"] == "visible" for l in c["file"]["links"])]
+        key = legacy["summary"]["index_id"]
+        task = prev.plan("--from-index", key, "--candidate", leaked["id"])
+        prev.call("run", task)
+        assert prev.files(task, prev.report(task)) == [b"lower"]
+        prev.exe = exe
+        original = snapshot(prev.out)
+        prev.call("resume", before, fail=True)
+        rejected = prev.plan("--from-index", key, "--candidate", leaked["id"])
+        assert rejected["id"] != task["id"]
+        prev.call("run", rejected, fail=True)
+        assert not prev.output(rejected).exists() and snapshot(prev.out) == original
+        print("OV03 overlay/3 selected the 5-byte lower payload, old plan and index refused by overlay/4", flush=True)
+
+
+def userxattr(exe, marker):
+    with tempfile.TemporaryDirectory() as tmp:
+        p, lines = images(Path(tmp).resolve(), "user-meta" if marker else "user")
+        original = digest(p.read_bytes())
+        expected, = [json.loads(s[11:]) for s in lines.splitlines() if s.startswith("DRE-MERGED ")]
+        if marker:
+            assert "DRE-USER-META error " in lines and "probe" not in expected
+        assert "user.overlay.opaque" in lines and "trusted.overlay." not in lines
+        for flags in ((), ("--allow-partial",)):
+            r, data = user_view(exe, p, *flags)
+            check_user(r, data, expected, marker)
+        wrong, data = user_view(exe, p, "--allow-partial", mode="trusted")
+        assert not data and wrong["filesystems"][0]["status"] == "partial"
+        if marker and os.getenv("DRE_RESTART_TEST"):
+            user_restart(exe, p, expected)
+        assert digest(p.read_bytes()) == original
+        print("OV03 userxattr 3 layers, 15 paths, 14 delivered, 32868 bytes, ambiguous marker", marker, flush=True)
+
+
 if __name__ == "__main__":
     if (os.getuid() == 0 or os.environ.get("DRE_REMOTE_LAB") != "1" or
             os.environ.get("DRE_PRIVATE_MOUNT") != "1"):
@@ -249,3 +371,5 @@ if __name__ == "__main__":
         verify(sys.argv[1], *images(Path(tmp).resolve()))
     with tempfile.TemporaryDirectory() as tmp:
         redirects(sys.argv[1],*images(Path(tmp).resolve(),"redirect"))
+    userxattr(sys.argv[1], False)
+    userxattr(sys.argv[1], True)

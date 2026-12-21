@@ -16,6 +16,10 @@ const (
 	File      Kind = "file"
 	Directory Kind = "directory"
 	Whiteout  Kind = "whiteout"
+	// UnresolvedFile occupies this name, but the layer cannot establish
+	// the file's content. It cannot serve a higher metadata-only file.
+	// Compose reports a File with no Data, retaining the losing names.
+	UnresolvedFile Kind = "unresolved_file"
 )
 
 // Entry describes one name in a complete layer inventory. Each non-root
@@ -78,7 +82,7 @@ func build(layers []Layer) ([]index, error) {
 			if _, ok := idx.lookup[e.Path]; ok {
 				return nil, f.ErrCorrupt
 			}
-			if e.Kind != File && e.Kind != Directory && e.Kind != Whiteout && e.Kind != Special {
+			if e.Kind != File && e.Kind != Directory && e.Kind != Whiteout && e.Kind != Special && e.Kind != UnresolvedFile {
 				return nil, f.ErrCorrupt
 			}
 			if e.Kind != Whiteout && (e.Key.Volume == "" || e.Key.Object == "") {
@@ -212,7 +216,13 @@ func compose(ctx context.Context, all []index) ([]Resolution, error) {
 					}
 				}
 			}
-			if entry.Kind == File {
+			if entry.Kind == UnresolvedFile {
+				r.Kind = File
+				if r.Visibility == f.Visible {
+					r.Visibility = f.Unknown
+					r.Reason = "file data source unsupported by the layer configuration"
+				}
+			} else if entry.Kind == File {
 				if !entry.MetadataOnly {
 					data := r.Metadata
 					r.Data = &data

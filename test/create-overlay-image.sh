@@ -7,7 +7,7 @@ test "$(id -u)" = 0
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 test "$#" -le 1
 profile=${1:-normal}
-case "$profile" in normal|redirect) ;; *) exit 2 ;; esac
+case "$profile" in normal|redirect|user|user-meta) ;; *) exit 2 ;; esac
 lab=$(mktemp -d /tmp/dre-overlay.XXXXXXXXXX)
 src="$lab/back"
 view="$lab/view"
@@ -64,6 +64,28 @@ for path, body in {
     p.write_bytes(body)
 os.link(base / "cfg/linked", base / "cfg/alias")
 os.setxattr(base / "cfg/mode","user.large",b"x"*1024)
+if sys.argv[2] in ("user","user-meta"):
+    middle=base.parent/"middle"
+    for parent, items in (
+        (base, {"layers/drop":b"masked by xattr", "layers/base":b"still visible",
+                "layers/shared":b"old base", "layers/covered":b"base hidden",
+                "below/old":b"hidden by middle", "cfg/second":b"old in base"}),
+        (middle, {"layers/drop":b"", "layers/empty":b"", "layers/shared":b"middle",
+                  "layers/covered":b"middle hidden", "below/only":b"second layer",
+                  "cfg/second":b"masked by upper"}),
+    ):
+        for name,body in items.items():
+            p=parent/name
+            p.parent.mkdir(exist_ok=True,parents=True)
+            p.write_bytes(body)
+    os.setxattr(middle/"layers","user.overlay.opaque",b"x")
+    os.setxattr(middle/"layers/drop","user.overlay.whiteout",b"y")
+    os.setxattr(middle/"below","user.overlay.opaque",b"y")
+    if sys.argv[2]=="user-meta":
+        (base/"probe").write_bytes(b"lower")
+        top=base.parent/"upper"/"probe"
+        top.write_bytes(b"upper")
+        os.setxattr(top,"user.overlay.metacopy",b"")
 if sys.argv[2]=="redirect":
     for name,body in {
         "same/first/plain":b"lower",
@@ -79,10 +101,16 @@ if sys.argv[2]=="redirect":
         p.write_bytes(body)
     os.link(base/"same/first/plain",base/"keep-alias")
 PY
-mount -t overlay overlay -o "lowerdir=$src/base,upperdir=$src/upper,workdir=$src/work,index=off,metacopy=on,redirect_dir=on,nosuid,nodev,noexec" "$view"
+lower="$src/base"
+opts=metacopy=on,redirect_dir=on
+if [[ "$profile" = user* ]]; then
+    lower="$src/middle:$src/base"
+    opts=userxattr,metacopy=off,redirect_dir=nofollow
+fi
+mount -t overlay overlay -o "lowerdir=$lower,upperdir=$src/upper,workdir=$src/work,index=off,$opts,nosuid,nodev,noexec" "$view"
 mountpoint -q "$view"
 owns_disk
-awk -v mp="$view" -v base="$src/base" -v upper="$src/upper" '
+awk -v mp="$view" -v base="$lower" -v upper="$src/upper" '
   $5==mp {for(i=7;i<=NF;i++)if($i=="-" && $(i+1)=="overlay" && index($(i+3),"lowerdir=" base ",") && index($(i+3),"upperdir=" upper ",")) n++}
   END {exit n!=1}
 ' /proc/self/mountinfo
@@ -94,6 +122,15 @@ import os
 import stat
 import sys
 view, upper = map(Path, sys.argv[1:3])
+user=sys.argv[3].startswith("user")
+prefix="user.overlay." if user else "trusted.overlay."
+if user:
+    assert not (view/"layers/drop").exists() and not (view/"below/old").exists()
+    assert (view/"layers/shared").read_bytes()==b"middle"
+    assert (view/"layers/base").read_bytes()==b"still visible"
+    (view/"cfg/second").unlink()
+    (view/"layers/covered").write_bytes(b"fresh")
+    (view/"below/top").write_bytes(b"top")
 if sys.argv[3]=="redirect":
     (view/"same/first").rename(view/"same/renamed")
     (view/"src/files").rename(view/"dst/received")
@@ -116,22 +153,38 @@ if sys.argv[3]=="redirect":
 (view / "tree/new").write_bytes(b"created")
 (view / "cfg/new").write_bytes(b"entirely new")
 files = {}
+if sys.argv[3]=="user-meta":
+    try:
+        (view/"probe").read_bytes()
+    except OSError as e:
+        print("DRE-USER-META error",e.errno,flush=True)
+    else:
+        raise AssertionError("kernel accepted a metacopy with userxattr")
 for p in sorted(view.rglob("*")):
+    if sys.argv[3]=="user-meta" and p==view/"probe":
+        continue
     if stat.S_ISREG(p.lstat().st_mode):
         files[p.relative_to(view).as_posix()] = hashlib.sha256(p.read_bytes()).hexdigest()
 print("DRE-MERGED",json.dumps(files,sort_keys=True),flush=True)
 markers = {}
 for p in sorted(upper.rglob("*")):
     attrs = {k:len(os.getxattr(p,k,follow_symlinks=False)) for k in
-             os.listxattr(p,follow_symlinks=False) if k.startswith("trusted.overlay.")}
+             os.listxattr(p,follow_symlinks=False) if k.startswith(prefix)}
     if attrs:
         markers[p.relative_to(upper).as_posix()] = attrs
 print("DRE-MARKERS",json.dumps(markers,sort_keys=True),flush=True)
 w = (upper / "cfg/remove").lstat()
 assert stat.S_ISCHR(w.st_mode) and w.st_rdev == 0
-assert os.getxattr(upper / "tree","trusted.overlay.opaque") == b"y"
-assert os.getxattr(upper / "cfg/mode","trusted.overlay.metacopy") == b""
-assert (upper / "cfg/mode").stat().st_blocks < (view / "cfg/mode").stat().st_size//512
+assert os.getxattr(upper / "tree",prefix+"opaque") == b"y"
+if user:
+    second=(upper/"cfg/second").lstat()
+    assert stat.S_ISCHR(second.st_mode) and second.st_rdev==0
+    assert prefix+"metacopy" not in os.listxattr(upper/"cfg/mode")
+    assert (upper/"cfg/mode").read_bytes()==hashlib.shake_256(b"keep-base").digest(32771)
+    assert not {"layers/drop","below/old","cfg/second"} & files.keys()
+else:
+    assert os.getxattr(upper / "cfg/mode","trusted.overlay.metacopy") == b""
+    assert (upper / "cfg/mode").stat().st_blocks < (view / "cfg/mode").stat().st_size//512
 PY
 umount "$view"
 umount "$src"

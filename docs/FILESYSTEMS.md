@@ -59,7 +59,7 @@
 | `iso9660` | `1` | filesystem | locate live primary joliet rock-ridge | [单卷、三种目录与多段文件](verification/FS-iso9660.md) |
 | `jffs2` | `2` | filesystem | live deleted lzo1x rtime zlib | [大小端主数据区、分段覆盖与末次删除](verification/FS-jffs2.md)，不接原始 NAND 带外区 |
 | `ntfs` | `5` | filesystem | allocation allocation_history live deleted locate lznt1 | [单记录](verification/M2-ntfs.md)、[多记录数据流和属性列表](verification/M3-ntlist.md)，系统表自身的多段引导未实现 |
-| `overlay` | `3` | filesystem | live multi_device merged_namespace | [授权目录层](OVERLAY.md)，不单独恢复下层被删除的文件 |
+| `overlay` | `4` | filesystem | live multi_device merged_namespace | [授权目录层](OVERLAY.md)，不单独恢复下层被删除的文件 |
 | `squashfs` | `4` | filesystem | live lz4 lzo1x zlib zstd | [4.0 的目录、块表与共享尾片](verification/SQ-squashfs.md)，支持 gzip、LZ4、LZO、Zstandard 和明文块 |
 | `udf` | `1` | filesystem | live | [单物理分区、主备描述符、短长分配表、内联和稀疏内容](verification/UD-udf.md) |
 | `xfs` | `7` | filesystem | allocation allocation_history live deleted locate multi_device backup residue residue-trim standard | [V5、内部日志和共享段](verification/M2-xfs.md)及[外部日志、传统实时区、目录与分片](verification/M3-xfs-devices.md)、[次级卷头](verification/M3-xfs-backup.md) |
