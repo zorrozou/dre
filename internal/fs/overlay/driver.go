@@ -32,12 +32,13 @@ type layer struct {
 	DiffID string `json:"diff_id,omitempty"`
 }
 type order struct {
-	Format string  `json:"format"`
-	Mode   string  `json:"mode"`
-	Layers []layer `json:"layers"`
+	Format      string  `json:"format"`
+	Mode        string  `json:"mode"`
+	RedirectDir bool    `json:"redirect_dir,omitempty"`
+	Layers      []layer `json:"layers"`
 }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "overlay", Version: "2"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "overlay", Version: "3"} }
 func (Driver) ValidateMembers(slots []f.Slot) error {
 	if len(slots) < 2 || len(slots) > 129 {
 		return f.ErrRange
@@ -70,6 +71,9 @@ func (o order) valid(v f.Volume) bool {
 		return false
 	}
 	used := map[string]bool{}
+	if o.RedirectDir && (o.Mode != "trusted" || len(o.Layers) != 2) {
+		return false
+	}
 	roots := map[string][]string{}
 	for _, l := range o.Layers {
 		if !validID(l.ID) || used[l.ID] || l.Member == "data" || !fs.ValidPath(l.Root) || !f.ValidText(l.Root, 4096) || strings.ContainsAny(l.Root, "\\:") || strings.ContainsRune(l.Root, '\uFFFD') || strings.Count(l.Root, "/") > 128 {
@@ -155,12 +159,25 @@ func (Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error
 	var layers []n.Layer
 	objects := map[n.Reference]f.Object{}
 	count, runs := 0, 0
-	for _, l := range o.Layers {
+	var upper []n.Node
+	for i, l := range o.Layers {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
 		m, _ := v.Member(l.Member)
-		inv, byKey, err := read(ctx, o, l, m)
+		var inv n.Layer
+		var byKey map[f.Key]f.Object
+		var err error
+		if o.RedirectDir && i == 0 {
+			if m.View == nil {
+				err = f.ErrGap
+			} else {
+				upper, byKey, err = ext4.Inventory(ctx, m, l.Root)
+			}
+			inv = n.Layer{ID: l.ID}
+		} else {
+			inv, byKey, err = read(ctx, o, l, m)
+		}
 		if err != nil {
 			if !errors.Is(err, f.ErrGap) && !errors.Is(err, f.ErrCorrupt) && !errors.Is(err, f.ErrRange) {
 				return nil, err
@@ -184,7 +201,20 @@ func (Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error
 		}
 		layers = append(layers, inv)
 	}
-	s.files, e = n.Bind(ctx, p.VolumeID, layers, objects)
+	if o.RedirectDir && !layers[0].Missing {
+		var issues []f.Finding
+		s.files, issues, e = n.BindDirectoryMoves(ctx, p.VolumeID, layers[0].ID, upper, layers[1], objects)
+		if errors.Is(e, f.ErrCorrupt) {
+			// A malformed higher inventory cannot be treated as empty.
+			layers[0].Missing = true
+			s.issues = append(s.issues, f.Finding{Check: "overlay directory redirect", Result: "withheld", Reason: "invalid upper layer or unsupported directory move"})
+			s.files, e = n.Bind(ctx, p.VolumeID, layers, objects)
+		} else {
+			s.issues = append(s.issues, issues...)
+		}
+	} else {
+		s.files, e = n.Bind(ctx, p.VolumeID, layers, objects)
+	}
 	if e != nil {
 		return nil, e
 	}

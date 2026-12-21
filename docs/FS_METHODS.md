@@ -73,6 +73,7 @@
 | `NewOrder` | [`names.NewOrder`](../pkg/names/order.go) | 按指定的字节或 UTF-16 权重表产生比较键，未知权重不作结论。比较相等与授权分开 | [仓库外示例](../examples/order/order_test.go) |
 | `Path` | [`names.Path`](../pkg/names/path.go) | 保留原始分量和显示名。准确卷内等价规则需由驱动提供 | [仓库外示例](../examples/names/names_test.go) |
 | `Key` | [`fsdriver.Key`](../pkg/fsdriver/driver.go) | 卷、树、快照、对象、代次和流共同标识一个文件版本 | [远端用例](../test/selectfiles.py) |
+| `BindDirectoryMoves` | [`namespace.BindDirectoryMoves`](../pkg/namespace/redirect.go) | 受信上层的一次目录改名，核对来源目录、旧名遮蔽和元数据引用，保留原始路径 | [仓库外示例](../examples/overlay/redirect_test.go) |
 | `Bind` | [`namespace.Bind`](../pkg/namespace/bind.go) | 将合并目录中的可见引用绑定到已有内容对象，避免扩大授权 | [仓库外示例](../examples/overlay/overlay_test.go) |
 | `FragmentObject` | [`fsdriver.FragmentObject`](../pkg/fsdriver/fragment.go) | 原长不明时保存可交付片段和原始偏移，不猜完整文件 | [仓库外示例](../examples/fragments/fragments_test.go) |
 
@@ -111,7 +112,7 @@
 | ROMFS | `WalkGuard` `Path` `Key` | 对齐、条目和硬链接解析 | — |
 | QNX6 | `Select` `Table` `WalkGuard` `Path` | 两个根各自的地址树和长名字表 | — |
 | ZoneFS | `MapSections` `Key` | 区域类型、可用容量与固定写指针 | — |
-| OverlayFS | `filecheck.Scan` `MultiDevice` `Bind` `Path` `Key` | 合并层、删除遮蔽、元数据与下层正文的绑定 | [`overlay`](../test/overlay.py) |
+| OverlayFS | `BindDirectoryMoves` `filecheck.Scan` `MultiDevice` `Bind` `Path` `Key` | 合并层、删除遮蔽、元数据与下层正文的绑定 | [`overlay`](../test/overlay.py) |
 | OCI 镜像层 | `Bind` `Path` `Key` | 归档目录边界、变更顺序与删除标记 | [`overlay`](../test/oci.py) |
 | eCryptfs | `Key` `Path` | 已授权可读的内容和可信的名字关联 | — |
 | GFS2 | `NewCut` `ResolveCut` `MultiDevice` `NewRing` `history.Index` | 多份日志与跨节点可证明时点 | — |

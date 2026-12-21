@@ -30,6 +30,10 @@ func Bind(ctx context.Context, volume string, layers []Layer, files map[Referenc
 	if err != nil {
 		return nil, err
 	}
+	return bind(ctx, volume, rows, files)
+}
+
+func bind(ctx context.Context, volume string, rows []Resolution, files map[Reference]f.Object) ([]f.Object, error) {
 	var order []*binding
 	index := map[Reference]*binding{}
 	for _, r := range rows {

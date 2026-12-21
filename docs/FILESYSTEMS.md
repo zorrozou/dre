@@ -58,7 +58,7 @@
 | `iso9660` | `1` | filesystem | locate live primary joliet rock-ridge | [单卷、三种目录与多段文件](verification/FS-iso9660.md) |
 | `jffs2` | `2` | filesystem | live deleted lzo1x rtime zlib | [大小端主数据区、分段覆盖与末次删除](verification/FS-jffs2.md)，不接原始 NAND 带外区 |
 | `ntfs` | `5` | filesystem | allocation allocation_history live deleted locate lznt1 | [单记录](verification/M2-ntfs.md)、[多记录数据流和属性列表](verification/M3-ntlist.md)，系统表自身的多段引导未实现 |
-| `overlay` | `2` | filesystem | live multi_device merged_namespace | [授权目录层](OVERLAY.md)，不单独恢复下层被删除的文件 |
+| `overlay` | `3` | filesystem | live multi_device merged_namespace | [授权目录层](OVERLAY.md)，不单独恢复下层被删除的文件 |
 | `squashfs` | `3` | filesystem | live lz4 lzo1x zlib | [4.0 的目录、块表与共享尾片](verification/SQ-squashfs.md)，支持 gzip、LZ4、LZO 和明文块 |
 | `xfs` | `7` | filesystem | allocation allocation_history live deleted locate multi_device backup residue residue-trim standard | [V5、内部日志和共享段](verification/M2-xfs.md)及[外部日志、传统实时区、目录与分片](verification/M3-xfs-devices.md)、[次级卷头](verification/M3-xfs-backup.md) |
 
@@ -139,7 +139,7 @@
 
 | 体系与依据 | 应在何处接入 | 必测反例 | 接入判断与缺口 |
 | --- | --- | --- | --- |
-| [OverlayFS](https://docs.kernel.org/filesystems/overlayfs.html) | [目录树合并](OVERLAY.md)。上层优先、whiteout、opaque、目录重定向、metacopy。名字、属性和数据提供者分别追踪 | 隐藏文件仍存在于下层。元数据在上而正文在下。缺层或重定向循环时不得越权追踪 | 样本 · [原生 ext4 层](OVERLAY.md)。其他下层驱动需提供带属性的目录，尚未按重定向追踪 |
+| [OverlayFS](https://docs.kernel.org/filesystems/overlayfs.html) | [目录树合并](OVERLAY.md)。上层优先、whiteout、opaque、目录重定向、metacopy。名字、属性和数据提供者分别追踪 | 隐藏文件仍存在于下层。元数据在上而正文在下。缺层或重定向循环时不得越权追踪 | 样本 · [原生 ext4 层](OVERLAY.md)。支持单个受信上层与单个下层的已核实目录改名。其他后端需提供带属性的目录，文件数据重定向待验 |
 | [OCI 镜像层](https://github.com/opencontainers/image-spec/blob/main/layer.md) | 先按清单顺序解释归档的增删，再应用目录合并。格式专用的 whiteout 标记在适配器归一 | 同一层新增项不能被该层针对下层的删除标记错误隐藏。禁止解包路径逃逸 | 样本 · [未压缩归档](OVERLAY.md)。压缩层另需有预算的可寻址归档视图 |
 | [eCryptfs](https://docs.kernel.org/filesystems/ecryptfs.html) | 区分堆叠层的名字和原始存储。只接入已有授权且可读的上层副本 | 只有不可读的下层内容，不能交付为明文 | 需输入 · 需要已授权的可读视图及名称依据，不在引擎中尝试解锁 |
 | [GFS2](https://docs.kernel.org/filesystems/gfs2/index.html) | 共享设备上的资源组、锁与各节点日志分别固定时点 | 节点日志缺失、未完成写入，不能把一个节点的顺序当成整个集群顺序 | 驱动可接 · [离线同步与先后关系](CUT.md)已用三份新卷日志头验证。仍需目录、资源组、恢复纪元和日志事务解析 |
