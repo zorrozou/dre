@@ -49,6 +49,8 @@
 
 - [MD06 同步和重排](docs/verification/M4-md.md) 已核对可用同步前缀和同级 RAID5/6 重排，包括增减槽位、正反向、移动数据位置和不确定区间。其余过渡类型仍受限。
 
+- [MP01 分段地址表](docs/verification/M4-graph.md) 供文件系统和块设备层复用，第三个[仓库外示例](examples/sections/sections_test.go) 已编译运行。
+
 ## 下一批可独立推进
 
 1. CP02、XF07 继续补可浏览的目录导出和别名。尚未证明与旧工具及商业产品功能等价。
