@@ -104,7 +104,7 @@ func (s *scanner) file(ctx context.Context, in inode, active bool) (f.Object, er
 			return o, nil
 		}
 	}
-	if in.deleted && s.methods&currentMethod == 0 {
+	if in.deleted && s.methods&currentMethod == 0 && !s.retainedExtent(in) {
 		o.Unresolved = "no matching committed inode version"
 		if in.size > 0 {
 			o.Runs = []f.Run{{Span: f.Span{Length: in.size}, State: f.Missing, Reason: o.Unresolved}}
@@ -116,7 +116,11 @@ func (s *scanner) file(ctx context.Context, in inode, active bool) (f.Object, er
 		o.Evidence = append(o.Evidence, f.Finding{Check: "original length", Result: "unknown", Reason: "deleted inode length is zero and may have been truncated"})
 	}
 	if in.deleted {
-		o.Evidence = append(o.Evidence, f.Finding{Check: "normal", Result: "examined", Reason: "current unallocated inode"})
+		method := "normal"
+		if s.methods&currentMethod == 0 {
+			method = "aggressive"
+		}
+		o.Evidence = append(o.Evidence, f.Finding{Check: method, Result: "examined", Reason: "current unallocated inode"})
 	}
 	runs, e := s.d.mapping(ctx, in)
 	if e != nil {
@@ -127,10 +131,13 @@ func (s *scanner) file(ctx context.Context, in inode, active bool) (f.Object, er
 }
 
 // Next consumes the table in small contiguous reads. The cursor counts inode
-// slots already examined, including unreadable slots with recorded issues.
+// slots already examined, followed by volume blocks for the optional leaf pass.
 func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, error) {
 	var batch f.Batch
 	d := s.d
+	if cursor >= uint64(d.inodes) && s.methods&aggressiveMethod != 0 {
+		return s.leaves(ctx, cursor-uint64(d.inodes), limit)
+	}
 	if cursor > uint64(d.inodes) || limit < 1 {
 		return batch, f.ErrRange
 	}
@@ -204,7 +211,7 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 				issue(n, "unknown inode allocation")
 				continue
 			}
-			if !used && s.methods&(currentMethod|journalMethod) == 0 {
+			if !used && s.methods&(currentMethod|journalMethod) == 0 && !s.retainedExtent(in) {
 				continue
 			}
 			if used && in.links == 0 {
@@ -232,7 +239,7 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 			batch.Objects = append(batch.Objects, o)
 		}
 	}
-	batch.Done = pos >= d.inodes
+	batch.Done = pos >= d.inodes && s.methods&aggressiveMethod == 0
 	batch.Next = uint64(pos)
 	return batch, nil
 }

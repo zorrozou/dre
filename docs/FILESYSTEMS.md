@@ -37,7 +37,7 @@
 | `gzip` | `recovery/5` | carver | — | [流和预算](verification/M2-carving.md)，不等于文件系统压缩 |
 | `btrfs` | `3` | filesystem | live multi_device retained_snapshots zlib | [已提交树、子卷和可达快照](verification/BT-btrfs.md)，未检索释放的旧根 |
 | `exfat` | `1` | filesystem | allocation allocation_history live deleted | [exFAT 引导区、连续和链式分配](verification/FS-fat.md)。不回放事务 |
-| `ext4` | `5` | filesystem | allocation allocation_history live deleted locate journal normal orphan | [inode、目录、小样本内部日志](verification/M2-ext4.md)、[孤儿名单](verification/M3-orphan.md)和[历史索引页](verification/M3-history.md) |
+| `ext4` | `6` | filesystem | allocation allocation_history live deleted locate aggressive journal normal orphan | [inode、目录、小样本内部日志](verification/M2-ext4.md)、[孤儿名单](verification/M3-orphan.md)和[历史索引页](verification/M3-history.md)、[孤立叶](verification/M3-fragments.md) |
 | `fat` | `1` | filesystem | allocation allocation_history live deleted | [FAT12/16/32 与 VFAT](verification/FS-fat.md)，已清除后继只记推测。独立历史查询限干净、双表一致的 FAT32 |
 | `ntfs` | `3` | filesystem | allocation allocation_history live deleted locate lznt1 | [单记录与数据流](verification/M2-ntfs.md)，尚未拼接属性列表 |
 | `overlay` | `2` | filesystem | live multi_device merged_namespace | [授权目录层](OVERLAY.md)，不单独恢复下层被删除的文件 |
@@ -57,7 +57,7 @@
 | 磁盘树、对象图或历史索引 | [复合键树](../pkg/btree/tree.go)、[按提交查页](verification/M3-history.md)、`WalkGuard`、`FileKey` | 核实键序、节点所有者、事务根。只有键区间规则一致时才套用现有树遍历 |
 | 位表与簇链 | [cluster.Table、Grid.Walk、Grid.Map](CLUSTER.md) | 给出表宽、位序、终止条件、多个副本裁决和有效长度 |
 | 位图、重新分配和历史写入 | [usage.Index](../pkg/usage/index.go)，[分段限制](../pkg/usage/restrict.go) | 按版本给出当前占用和过去写入。缺证据时禁用历史填补 |
-| 碎片、空洞、尾片段、压缩单元 | [文件映射](../pkg/fsdriver/driver.go)，[解码预算和来源](UNITS.md) | 区分分配量、实际写入量、解码量和可交付量 |
+| 碎片、空洞、尾片段、压缩单元 | [文件映射](../pkg/fsdriver/driver.go)、[原长未知的窗口](../pkg/fsdriver/fragment.go)、[解码预算和来源](UNITS.md) | 区分分配量、实际写入量、解码量和可交付量 |
 | 名字、别名、合并层和授权根 | [组合与绑定](../pkg/namespace/layers.go)，[Linux 与 OCI 适配](../pkg/namespace/adapters.go) | 驱动解出相应编码和父代次，合并层独立核实可见性，交付层单独检查权限 |
 
 **调用顺序**　接入程序询问可用能力，选择驱动，创建只含授权边界的计划。确认后引擎只打开批准的来源，按需重组卷并切分分区，再执行 `Probe → Open → Next`。每批对象交给目录与证据模块。`MapObjectLimit` 将文件范围转为只读视图。写出前再次检查来源与依据，交付和断点由引擎掌管。驱动不得另开路径或自定权限。

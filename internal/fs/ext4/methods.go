@@ -8,17 +8,20 @@ const (
 	currentMethod methodSet = 1 << iota
 	journalMethod
 	orphanMethod
+	aggressiveMethod
 	defaultMethods = currentMethod | journalMethod | orphanMethod
 )
 
 var _ f.MethodSelector = Driver{}
 
-func (Driver) Methods() []string { return []string{"journal", "normal", "orphan"} }
+func (Driver) Methods() []string { return []string{"aggressive", "journal", "normal", "orphan"} }
 func (Driver) SelectMethods(names []string) (f.Driver, error) {
 	var methods methodSet
 	for _, n := range names {
 		var m methodSet
 		switch n {
+		case "aggressive":
+			m = aggressiveMethod
 		case "normal":
 			m = currentMethod
 		case "journal":

@@ -13,6 +13,7 @@ import (
 	"github.com/zorrozou/dre/internal/job"
 	"github.com/zorrozou/dre/internal/safefs"
 	"github.com/zorrozou/dre/internal/source"
+	f "github.com/zorrozou/dre/pkg/fsdriver"
 	"io"
 	"os"
 	"strings"
@@ -31,8 +32,15 @@ func Parts(p c.PlanSpec, x c.Candidate, v content.View) ([]Part, error) {
 	if x.ViewID != p.View.ID || !safefs.Name(x.ID) {
 		return nil, c.ErrGrant
 	}
+	var base int64
 	if x.File != nil {
 		obj := x.File
+		if obj.Fragment != nil {
+			if f.ValidateFragment(*obj) != nil || x.Grade != "partial" || x.Disposition != "fragments" || x.Region.Length != obj.Fragment.Length {
+				return nil, c.ErrGrant
+			}
+			base = obj.Fragment.Offset
+		}
 		if !catalog.Allowed(p.Request, *obj) || catalog.FileID(x.Driver, obj.Key) != x.ID || x.Region.Offset != 0 || obj.Size < 0 || x.Region.Length != obj.Size {
 			return nil, c.ErrGrant
 		}
@@ -82,7 +90,8 @@ func Parts(p c.PlanSpec, x c.Candidate, v content.View) ([]Part, error) {
 		if e.State != c.Data && !(e.State == c.Zero && x.File != nil) && !content.Reconstructed(e) && !(x.File != nil && content.Decoded(e)) {
 			continue
 		}
-		parts = append(parts, Part{v, x.ID, fmt.Sprintf("%s.at-%016x.part", x.ID, e.Offset), c.Span{Offset: x.Region.Offset + e.Offset, Length: e.Length}, e.Span})
+		logical := c.Span{Offset: base + e.Offset, Length: e.Length}
+		parts = append(parts, Part{v, x.ID, fmt.Sprintf("%s.at-%016x.part", x.ID, logical.Offset), c.Span{Offset: x.Region.Offset + e.Offset, Length: e.Length}, logical})
 	}
 	return parts, nil
 }
