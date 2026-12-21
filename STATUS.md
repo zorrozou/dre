@@ -123,5 +123,6 @@
 - [FS03e.1 / ET05a 外部日志](docs/verification/M3-extjournal.md) 用 ext4/9 绑定独立 JBD2 附件。1、2、4 KiB 块每组找回三件 47966 字节，九次逐件比较与旧工具均正确。已验证错配和缺失降级、占用历史、RAID1 组合。
 - [ET08c 小目录历史名](docs/verification/M3-extjournal.md) 已在 ext4/10 通过三种布局。改名后两条硬链接、独立提交时点、越界、父目录代次和出生时间、授权隔离与 50 万次随机输入均通过。
 - [FS03e.2 / S25b / S43](docs/verification/M4-graph.md) 已验证同一组 PV 上的不同 LV。单 PV、MD RAID1、双 PV 反向条带各交付三件 47966 字节。日志换成同 UUID 的早期版本后拒绝旧断点和索引。
-- [XF06a / XF07b / FS03e.3a 外部 XFS 日志](docs/verification/M3-xfs-devices.md) 已在正常卸载、异常停机和同卷组的两个 LV 上分别恢复 50 件 2553825 字节及 50 条路径。两种有日志样本与旧工具逐项一致。无日志时旧程序另有 49 件估算长度命中，需补残留范围。实时区待验。
+- [XF06a / XF07b / FS03e.3a 外部 XFS 日志](docs/verification/M3-xfs-devices.md) 已在正常卸载、异常停机和同卷组的两个 LV 上分别恢复 50 件 2553825 字节及 50 条路径。两种有日志样本与旧工具逐项一致。无日志的估算结果见下方 XF04a。实时区待验。
 - [FS03f 部分元数据页](docs/DRIVER_GUIDE.md) 分离可验证字段与未知区间，XFS 块目录和公共读页各 50 万次随机输入，第 17 个[仓库外示例](examples/buffer/buffer_test.go)。
+- [XF04a / XF05a / FS03g](docs/verification/M3-xfs-devices.md) 无日志 XFS 旧映射和公共尾零估算。50 份分片覆盖全部 2553825 个原件字节，估算与旧工具同样命中 49 件，少 1 字节的反例已保留。
