@@ -6,6 +6,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 ## 当前可运行的部分
 
+[NTFS 单卷实验](docs/verification/M2-ntfs.md) 可通过 `--driver ntfs` 单独运行，读取基本驻留、非驻留和命名流，检查记录与簇分配。已测 Linux NTFS3 删除样本，Windows 原生仍待验证。
+
 [ext4 单卷实验](docs/verification/M2-ext4.md) 已支持普通镜像内的删除对象、部分 JBD2 历史与缺段交付。用 `--driver ext4` 单独启用。带 `--include-live` 才包含现存文件。`mapped` 表示有映射和可读字节，不保证删除后内容没有变化。
 
 [首次验收](docs/verification/M1.md) 在普通文件中发现 Lucene 封装和 [gzip 成员](docs/verification/M2-carving.md)，校验边界与 CRC，按授权写出完整件或已知片段，复读并记录摘要。命令行调用 [Go 库](pkg/dre/dre.go) 的同一组接口。路径和版本没有证据时保持未知。该阶段尚不支持直接打开源设备。
