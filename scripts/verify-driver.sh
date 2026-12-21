@@ -11,6 +11,8 @@ root=$(pwd -P)
 dir=$(mktemp -d)
 trap 'rm -rf -- "$dir"' EXIT
 trap 'exit 1' INT TERM
+mkdir "$dir/methods"
+cp examples/methods/methods_test.go "$dir/methods/"
 mkdir "$dir/allocation"
 cp examples/allocation/allocation_test.go "$dir/allocation/"
 mkdir "$dir/tinyfs" "$dir/pairfs" "$dir/sections" "$dir/trees" "$dir/trace" "$dir/overlay" "$dir/units" "$dir/chain"

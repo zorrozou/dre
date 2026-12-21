@@ -147,6 +147,15 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if err != nil {
 		return c.PlanSpec{}, err
 	}
+	if len(q.Methods) != 0 {
+		if q.InspectAllocation.Valid() || q.LayoutOnly || q.InspectMD || q.InspectLVM {
+			return p, c.ErrGrant
+		}
+		q.Methods, err = driver.SelectMethods(filesystems, q.Methods)
+		if err != nil {
+			return p, err
+		}
+	}
 	if q.InspectAllocation.Valid() {
 		if len(filesystems) != 1 || len(drivers) != 0 {
 			return p, c.ErrGrant
@@ -243,6 +252,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	p.Request = q
 	p.Schema = c.Schema
 	p.Algorithm = c.Algorithm
+	if len(q.Methods) != 0 {
+		p.Algorithm += "+methods/1"
+	}
 	if q.InspectAllocation.Valid() {
 		p.Algorithm += "+allocation/1"
 		if q.AllocationHistory {

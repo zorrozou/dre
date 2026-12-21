@@ -138,7 +138,7 @@ func Inventory(ctx context.Context, m f.Member, root string) ([]n.Node, map[f.Ke
 	if e != nil {
 		return nil, nil, e
 	}
-	if !p.Matched || p.Unsupported != "" || !g.metadata || !g.filetype {
+	if !p.Matched || p.Unsupported != "" || !g.metadata || !g.filetype || g.orphanPresent {
 		return nil, nil, fmt.Errorf("%w: layer requires ext4 metadata checksums", f.ErrCorrupt)
 	}
 	d, e := openDisk(ctx, m, p)

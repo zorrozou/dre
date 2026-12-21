@@ -18,6 +18,8 @@ type directory struct {
 func validName(name string) bool { return !strings.ContainsAny(name, "/\\:\x00") }
 
 type scanner struct {
+	methods     methodSet
+	orphans     map[uint32]orphanSource
 	history     *history
 	directories map[uint64]dirLocation
 	d           *disk

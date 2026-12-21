@@ -35,6 +35,10 @@ func TestDeclaredScope(t *testing.T) {
 			t.Fatal(v)
 		}
 		switch v.Name {
+		case "ext4":
+			if !slices.Equal(v.Methods, []string{"journal", "normal", "orphan"}) {
+				t.Fatal(v)
+			}
 		case "btrfs":
 			if !v.MultiDevice || v.Features.Deleted || !v.Features.RetainedSnapshots || !slices.Equal(v.Features.Codecs, []string{"zlib"}) {
 				t.Fatal(v)

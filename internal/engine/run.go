@@ -304,6 +304,9 @@ func (x *run) process() error {
 	if err != nil {
 		return err
 	}
+	if _, err = driver.SelectMethods(filesystems, q.Methods); err != nil {
+		return err
+	}
 	if len(st.Markers.Groups) > 0 {
 		if len(st.Markers.Groups) != len(drivers) {
 			return c.ErrCorrupt

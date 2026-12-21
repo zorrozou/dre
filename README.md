@@ -26,6 +26,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [FAT 系列实验](docs/verification/FS-fat.md) 通过 `--driver fat` 处理 FAT12、16、32 和 VFAT。删除后簇链断开时，保留首簇和不确定的后续位置。猜测区间不计入恢复成功。`--driver exfat` 使用 exFAT 目录项组、分配位图与有效长度。在删除记录明确指出连续位置时，可以绕过失效的链，分别核验每一簇。
 
+[ext4 已删除但仍被打开的文件](docs/verification/M3-orphan.md)可用 `--driver ext4 --method orphan`，也可重复指定 `--method` 与 `journal`、`normal` 合用。仅处理不需要回放的离线来源。
+
 [XFS 单卷实验](docs/verification/M2-xfs.md) 通过 `--driver xfs` 读取 v5 分配组、内部日志和目录。共享范围冲突时记录具体缺口，`--allow-partial` 可交付两端。
 
 [NTFS 单卷实验](docs/verification/M2-ntfs.md) 可通过 `--driver ntfs` 单独运行，读取基本驻留、非驻留和命名流，检查记录与簇分配。已测 Linux NTFS3 删除样本，Windows 原生仍待验证。

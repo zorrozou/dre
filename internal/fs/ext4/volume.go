@@ -15,9 +15,9 @@ import (
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
 
-type Driver struct{}
+type Driver struct{ methods methodSet }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "ext4", Version: "3"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "ext4", Version: "4"} }
 
 var le = binary.LittleEndian
 var castagnoli = crc32.MakeTable(crc32.Castagnoli)
@@ -32,6 +32,8 @@ func numbered(seed uint32, n uint32) uint32 {
 }
 
 type geometry struct {
+	orphanFile, lastOrphan                                                          uint32
+	orphanPresent                                                                   bool
 	journalInode                                                                    uint32
 	id                                                                              string
 	block, blocks, first, bpg, ipg, inodes, inodeSize, firstInode, descSize, groups int64
@@ -109,8 +111,19 @@ func geometryOf(ctx context.Context, m f.Member) (geometry, f.Probe, error) {
 	if incompat&^uint32(0x2|0x40|0x80|0x100|0x200|0x400|0x2000|0x4000|0x8000|0x10000|0x20000) != 0 {
 		return unsupported(fmt.Sprintf("incompatible flags %#x, including recovery-required or nonstandard layouts", incompat))
 	}
-	if ro&(0x200|0x10000) != 0 {
-		return unsupported("bigalloc or outstanding orphans")
+	if ro&0x200 != 0 {
+		return unsupported("bigalloc")
+	}
+	g.lastOrphan = u32(b, 0xe8)
+	g.orphanPresent = ro&0x10000 != 0
+	if u32(b, 92)&0x1000 != 0 {
+		g.orphanFile = u32(b, 0x280)
+	}
+	if g.orphanPresent && g.orphanFile == 0 {
+		return unsupported("orphan list without backing inode")
+	}
+	if (g.orphanPresent || g.lastOrphan != 0) && u16(b, 58)&3 != 1 {
+		return unsupported("unclean orphan metadata requires replay")
 	}
 	if !g.metadata && ro&0x10 != 0 {
 		return unsupported("legacy group descriptor CRC16")

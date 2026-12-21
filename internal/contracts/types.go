@@ -94,6 +94,7 @@ type Request struct {
 	Partition         int        `json:"partition,omitempty"`
 	SectorSize        int64      `json:"sector_size,omitempty"`
 	IncludeLive       bool       `json:"include_live,omitempty"`
+	Methods           []string   `json:"methods,omitempty"`
 	Drivers           []string   `json:"drivers"`
 	MaxExpanded       int64      `json:"max_expanded"`
 	Source            string     `json:"source"`

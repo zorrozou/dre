@@ -34,6 +34,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 test/fat.py "$temp/dre"
     python3 test/retained.py "$temp/dre"
     python3 test/former.py "$temp/dre"
+    python3 test/orphans.py "$temp/dre"
     python3 test/overlay.py "$temp/dre"
     python3 test/btrfsset.py "$temp/dre"
     python3 test/reuse.py "$temp/dre"
