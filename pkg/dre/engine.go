@@ -6,6 +6,7 @@ import (
 	"github.com/zorrozou/dre/internal/driver"
 	"github.com/zorrozou/dre/internal/engine"
 	"github.com/zorrozou/dre/internal/fs/btrfs"
+	"github.com/zorrozou/dre/internal/fs/erofs"
 	"github.com/zorrozou/dre/internal/fs/ext4"
 	"github.com/zorrozou/dre/internal/fs/f2fs"
 	"github.com/zorrozou/dre/internal/fs/fat"
@@ -33,7 +34,7 @@ func New(add ...fsdriver.Driver) (*Engine, error) {
 	return &Engine{registry: reg}, nil
 }
 func builtins() []fsdriver.Driver {
-	return []fsdriver.Driver{btrfs.Driver{}, ext4.Driver{}, f2fs.Driver{}, fat.ExFAT{}, fat.Driver{}, hfsplus.Driver{}, iso9660.Driver{}, jffs2.Driver{}, ntfs.Driver{}, overlay.Driver{}, squashfs.Driver{}, xfs.Driver{}}
+	return []fsdriver.Driver{btrfs.Driver{}, erofs.Driver{}, ext4.Driver{}, f2fs.Driver{}, fat.ExFAT{}, fat.Driver{}, hfsplus.Driver{}, iso9660.Driver{}, jffs2.Driver{}, ntfs.Driver{}, overlay.Driver{}, squashfs.Driver{}, xfs.Driver{}}
 }
 func defaultEngine() *Engine {
 	e, err := New()
