@@ -22,3 +22,9 @@
 - `go test -count=1 -race ./pkg/cluster` 按位独立计算 1 至 64 位两种位序的结果。覆盖同一页缺口、跨页共享字节、并发读取、取消、溢出、循环、越界、复用、未知后继和映射尾部。
 - `go test -run '^$' -fuzz '^FuzzPacked$' -fuzztime=15s -parallel=4 ./pkg/cluster` 本轮执行 2855511 次，未发现与独立判分器不一致的结果。
 - [NTFS 实验](verification/M2-ntfs.md)以同一接口读取主表记录位图和卷分配位图。记录位图一字节缺失时保留其他 9 件。数据位图一字节缺失时保留其余 16 簇。此结果只说明这两个受控输入的影响范围。
+
+## 按位图选定版本页
+
+[PairTable](../pkg/cluster/pair.go) 用于两个版本成组存放、由已验证检查点的单比特表选择其一的结构。先以 `NewTable(view, bitmap, 1, MSB0)` 绑定选择位，再以 `NewPairTable(view, area, pageBytes, groupPages, bits)` 指明页区、页长和每组的逻辑页数。`area` 覆盖两个版本，布局为第一组 A、第一组 B、第二组 A、第二组 B。页区不能越出授权读范围，两版完整等长且按组对齐。
+
+`Select(ctx, i)` 返回逻辑页号、版本号、选中页的字节范围，以及决定该选择的字节和位序号。它只读选择位，驱动再用 `fsdriver.Exact` 读选中的页。选择位有缺口时没有结果，选中页缺失时也不能借用另一页。[F2FS 示例](verification/FS-f2fs.md) 按每组 512 页解释节点表，按整张表分组解释段表。检查点归属、页内记录校验及日志替代由驱动处理。
