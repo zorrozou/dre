@@ -84,7 +84,7 @@ func recoverTiny(ctx context.Context, q dre.Request,
 
 要把分配信息单独开放给引擎查询，给现有驱动实现 [usage.Provider](ALLOCATION.md)，有历史依据时再实现 `usage.Historian`。参见[第九个外部模块示例](../examples/allocation/allocation_test.go)。该查询只调用探测和占用方法，外部模块示例故意在 `Open` 中报错，以验证它不会误启动文件恢复。
 
-若驱动可判断块的当前占用或历史变化，按成员视图调用 [usage.New](../pkg/usage/index.go) 一次建索引。每条观察写明区间、来源和是否已核实。用 `Stamp` 表示同一时间线内的已提交顺序。不同卷、快照和不可比较的日志不能直接比较序号。用 `Assess` 查看分段及证据，或在已完成基础映射后用 `RestrictDeleted` 隔离冲突段。后者只会缩小可交付范围。参见 [ext4 和 XFS 的真实删除反例](verification/M3-usage.md)。
+若驱动可判断块的当前占用或历史变化，可通过 [usage.DiffFree](../pkg/usage/changes.go) 对比同一组前后两份完整空闲表，再按成员视图调用 [usage.New](../pkg/usage/index.go) 一次建索引。每条观察写明区间、来源和是否已核实。用 `Stamp` 表示同一时间线内的已提交顺序。不同卷、快照和不可比较的日志不能直接比较序号。用 `Assess` 查看分段及证据，或在已完成基础映射后用 `RestrictDeleted` 隔离冲突段。后者只会缩小可交付范围。参见 [ext4 和 XFS 的真实删除反例](verification/M3-usage.md)。
 
 ## 5. 对象、名字和权限
 

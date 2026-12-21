@@ -92,3 +92,5 @@
 - [FS01d exFAT](docs/verification/FS-fat.md) 已验证两种扇区、位图、有效长度、主备引导、连续与碎片分配。两份镜像各 30 件、57859 字节。已登记 `exfat/1`。目录项校验通过仍需验证内容，未覆盖事务恢复。
 
 - [FS01e、IX02 公开占用接口](docs/ALLOCATION.md) 已覆盖五种当前卷读法、19 个作业和[第九个外部示例](examples/allocation/allocation_test.go)。下一步为各驱动接入历史线索，逐一核验当前空闲但有覆盖的反例。
+
+- [IX02 分配历史](docs/ALLOCATION.md) 在 `--allocation-history` 下保留 ext4 JBD2 与 XFS 内部日志事件。以删除前 FIEMAP 复核 1024 和 6144 块，二次占用后又释放的 512 和 3072 块全部定位。对历史未知独立标记。继续 FAT32、exFAT 和 NTFS 遗留记录及异格式冲突。

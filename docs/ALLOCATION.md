@@ -60,3 +60,25 @@
 这批样本只验证当前占用及公共扩展点。重格式化后的旧卷定位、历史事件、重新释放、旧 inode 和摘要交付需分别补证。当前 FAT 分配查询未遍历所有目录交叉认领，ext4 组描述符整表不可读可能同时影响其他组。对照结果不能换算成生产恢复率。
 
 全套回归通过，含 9 个仓库外示例、9 个驱动声明、5 个纯 Go 构建和私有挂载实验。Linux amd64 两次 CLI SHA-256 均为 `eb54d9ef1127a349c994fae64e2d2205e942021a7bdaafd435c23221d373c97e`。
+
+## FS01e.2、IX02　查询先占用后释放的范围
+
+`--driver ext4 --inspect-allocation 4096:8192 --allocation-history` 会在当前位图之外查询可验证的 JBD2 事务。`--driver xfs` 的相同参数查询 XLOG。读取预算应包括日志，可能大于只问当前状态时的代价。时间线上有一条 `release`，只能说明相应空间曾经被释放。重新认领与旧内容被改写需要各自的依据。
+
+- [ext4](../internal/fs/ext4/allocation_history.go) 复用[已提交的 JBD2 事务和位图变化](verification/M3-usage.md)。时间线包含卷和本次保留的日志序列首尾。`order` 为该连续序列中的先后，原始事务号记录在来源。可见的日志目标块也会保留。并非每次用户写入都会写入日志。参见 [内核 JBD2 说明](https://docs.kernel.org/filesystems/ext4/journal.html)。
+- [XFS](../internal/fs/xfs/allocation_history.go) 保留日志中 inode 的认领。另按 [XFS 日志格式](https://github.com/torvalds/linux/blob/master/fs/xfs/libxfs/xfs_log_format.h) 和[缓冲区回放方式](https://github.com/torvalds/linux/blob/master/fs/xfs/xfs_buf_item_recover.c) 读取同一已提交事务中的 AGF 与块号空闲树。要求日志自身校验、UUID、位置、层数、记录顺序、总计和最长空闲段均吻合。日志中的缓冲区 CRC 可能仍是刷盘前的值。仅取有完整前缀的单叶根，禁止用现盘补足未记录字节。丢失一侧、缓冲区撤销、非连续脏块、分裂树和证据冲突时中断比较。
+- 其他按区间记录空闲空间的驱动可使用 [usage.DiffFree](../pkg/usage/changes.go)。驱动先证明同一范围的两个完整状态可按从旧到新的顺序比较。公共层核实边界、递增和不重叠，按差集给出认领与释放。若只剩一张空闲表，就不能构造状态变化。`Index.Visit` 保持原始证据不变，只向请求者交出相交区间。
+- `history_unknown` 表示被查范围的历史来源有缺口，当前分配仍可独立有效。没有观察到某次变化不能反证它没有发生。当前能力不包括完整环形日志重放、任意多层 XFS 空间树与覆写时间推断。
+
+### 独立验收
+
+远端执行 `DRE_REMOTE_LAB=1 DRE_PRIVATE_MOUNT=1 python3 test/allocationhistory.py ./dre`。[造样](../test/create-kernel-image.sh) 先记录两个文件各自删除前的 FIEMAP，再用[独立判分器](../test/allocationhistory.py)按物理块逐个验证。当前查询中两个文件对应的数据块均空闲。对每一块核对事务顺序和是否与第二份文件重叠。
+
+| 文件系统 | 原文件块数 | 释放、再次认领、再释放 | 对照结果 |
+| --- | ---: | ---: | --- |
+| ext4 | 1024 | 512 | 重叠 2 MiB，两段。位图变化与各次映射一致 |
+| XFS | 6144 | 3072 | 重叠 12 MiB，空间树变化和另一 inode 的记录相符 |
+
+同一位置额外查询 73 字节，事件严格裁剪。分别破坏中间事务校验和制造一个不可读字节，当前分配结论保持不变，历史不足标为部分完成。22 种 XFS 缓冲区、树、组和地址损坏逐一核对，不跨损坏记录比较。测试是小镜像的定点验证。每次造样的实际分配由 FIEMAP 给出。
+
+远端复查时，`FuzzFreeTransitions` 首次按 20 秒限时运行，在约 199 万次后返回 `context deadline exceeded`，没有可重放的失败输入。无法据此确定原因。改用 `-fuzztime=2000000x -timeout=180s -parallel=3`，`FuzzFreeTransitions` 与 `FuzzSpaceLog` 各完成 200 万次。另在地址上界穷举 8 个位置的 65536 种状态变化，三轮竞态检测均通过。常规和文件系统全套通过，Linux amd64 CLI 两次 SHA-256 同为 `458f3295b9b1ba117aa55ad2acda76687c3be27d457eec3d357f1a3d15a8dca9`。

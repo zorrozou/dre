@@ -125,7 +125,7 @@ func Collect(ctx context.Context, d Provider, v f.Volume, p f.Probe, q Query, hi
 			failed = f.ErrRange
 		case len(records) >= limit:
 			failed = f.ErrBudget
-		case past != (r.Kind == Written || r.Kind == Claimed || r.Kind == Released):
+		case past != (r.Kind == Written || r.Kind == Claimed || r.Kind == Released || r.Kind == HistoryGap):
 			failed = f.ErrCorrupt
 		case !validObservation(r):
 			failed = f.ErrCorrupt
