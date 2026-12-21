@@ -137,3 +137,22 @@ func TestHolesAndExtentAccounting(t *testing.T) {
 		}
 	}
 }
+
+func TestRootKeySeparatesSnapshotCreationFromGeneration(t *testing.T) {
+	r := root{edge: edge{gen: 17}, rootKey: 10}
+	v := make([]byte, 439)
+	le.PutUint64(v[239:], 17)
+	le.PutUint64(v[303:], 10)
+	if !r.validRootKey(257, v) || r.validRootKey(5, v) || r.validRootKey(7, v) || r.validRootKey(257, v[:239]) {
+		t.Fatal("root key scope")
+	}
+	le.PutUint64(v[303:], 11)
+	if r.validRootKey(257, v) {
+		t.Fatal("creation transaction mismatch")
+	}
+	r.rootKey = 18
+	le.PutUint64(v[303:], 18)
+	if r.validRootKey(257, v) {
+		t.Fatal("future root key accepted")
+	}
+}

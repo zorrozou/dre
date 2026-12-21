@@ -43,7 +43,8 @@ def storage_job(exe, root, spec, options, replay=True):
     manifest.write_text(json.dumps(spec))
     p = cli(exe, *args)
     assert "origin" not in p and len(p["origins"]) == len(origin)
-    assert p["view"]["parents"] == [spec["target"]]
+    ports = sorted(spec.get("attachments", []), key=lambda port: port["id"])
+    assert p["view"]["parents"] == [spec["target"], *(port["view"] for port in ports)]
     assert p["view"]["kind"] == "grant"
     # Reordering declarations must not change identity or change edge order.
     alternate = copy.deepcopy(spec)
