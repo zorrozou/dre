@@ -161,6 +161,22 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if err = normalizeSelection(&q, len(drivers), filesystems); err != nil {
 		return p, err
 	}
+	var streamDrivers []driver.Driver
+	if len(q.StreamFormats) > 0 {
+		if len(filesystems) == 0 || q.ListOnly || q.InspectAllocation.Valid() || q.LayoutOnly || q.FindVolumes || q.InspectMD || q.InspectLVM {
+			return p, fmt.Errorf("%w: stream checks require filesystem recovery", c.ErrGrant)
+		}
+		streamDrivers, err = driver.Select(q.StreamFormats)
+		if err != nil {
+			return p, err
+		}
+		q.StreamFormats = nil
+		for _, d := range streamDrivers {
+			q.StreamFormats = append(q.StreamFormats, d.Name)
+		}
+	} else {
+		q.StreamFormats = nil
+	}
 	if len(q.Methods) != 0 {
 		if q.InspectAllocation.Valid() || q.LayoutOnly || q.InspectMD || q.InspectLVM {
 			return p, c.ErrGrant
@@ -271,6 +287,16 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	p.Request = q
 	p.Schema = c.Schema
 	p.Algorithm = c.Algorithm
+	if len(streamDrivers) > 0 {
+		p.Algorithm += "+filecheck/1"
+		for _, d := range streamDrivers {
+			revision := d.Revision
+			if revision == "" {
+				revision = c.Algorithm
+			}
+			p.Algorithm += "+stream-" + d.Name + "@" + revision
+		}
+	}
 	for _, d := range drivers {
 		if d.Revision != "" {
 			p.Algorithm += "+" + d.Revision

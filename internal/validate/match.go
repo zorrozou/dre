@@ -40,3 +40,38 @@ func Alternatives(hits []Match) bool {
 	}
 	return false
 }
+
+// Region converts a driver marker into the bounded interval it describes.
+// A trailing directory may identify a start before the marker.
+func (m Match) Region(w c.Span, start, maximum int64) (c.Span, error) {
+	if !w.Valid() || start < w.Offset || start >= w.End() || m.Back < 0 || m.Back > start-w.Offset || m.End <= start || m.End > w.End() {
+		return c.Span{}, c.ErrRange
+	}
+	start -= m.Back
+	if m.Anchor < m.Back || m.Anchor >= m.End-start || maximum > 0 && m.End-start > maximum {
+		return c.Span{}, c.ErrRange
+	}
+	return c.Span{Offset: start, Length: m.End - start}, nil
+}
+
+func (m Match) Bounded() bool { return m.Result == "passed" || m.Result == "structured" }
+
+// Grade keeps logical-stream observations and raw carving on the same
+// evidence scale. A passing checksum can still exclude an unreadable field.
+func (m Match) Grade(length, readable int64, alternative bool) string {
+	switch {
+	case alternative:
+		return "ambiguous"
+	case m.Bounded() && readable == length:
+		if m.Result == "structured" {
+			return "structured"
+		}
+		return "verified"
+	case m.Result == "failed":
+		return "invalid"
+	case (m.Result == "unknown" || m.Bounded()) && readable > 0 && readable < length:
+		return "partial"
+	default:
+		return "unverified"
+	}
+}

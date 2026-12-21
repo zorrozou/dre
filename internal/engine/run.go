@@ -11,7 +11,6 @@ import (
 	"math"
 	"os"
 	"reflect"
-	"slices"
 	"strings"
 
 	"github.com/zorrozou/dre/internal/carve"
@@ -376,34 +375,9 @@ func (x *run) process() error {
 	}
 	if st.Phase == "validate" {
 		s.Status = "validating"
-		preparedGroup := -1
-		var prepared validate.Prepared
+		pass := carve.NewEvaluator(x.view, q, drivers, st.Markers)
 		for st.Checked < st.Markers.Headers() {
-			group, start, e := st.Markers.At(st.Checked)
-			if e != nil {
-				return e
-			}
-			d := drivers[group]
-			marks := st.Markers.Groups[group]
-			if preparedGroup != group {
-				preparedGroup, prepared = group, nil
-				if d.Prepare != nil {
-					at, found := slices.BinarySearch(marks.Headers, start)
-					if !found {
-						return c.ErrCorrupt
-					}
-					prepared, e = d.Prepare(x.ctx, x.view, marks.Headers[at:], marks.Footers, q)
-					if e != nil {
-						return e
-					}
-				}
-			}
-			var matches []validate.Match
-			if prepared != nil {
-				matches, e = prepared(x.ctx, start)
-			} else {
-				matches, e = d.Check(x.ctx, x.view, start, marks.Footers, q)
-			}
+			name, start, matches, e := pass.Check(x.ctx, st.Checked)
 			if e != nil {
 				return e
 			}
@@ -412,7 +386,7 @@ func (x *run) process() error {
 			}
 			alternative := validate.Alternatives(matches)
 			for _, m := range matches {
-				a, e := catalog.Build(x.ctx, x.view, q, d.Name, start, m, alternative)
+				a, e := catalog.Build(x.ctx, x.view, q, name, start, m, alternative)
 				if e != nil {
 					return e
 				}
@@ -450,6 +424,12 @@ func (x *run) process() error {
 			return err
 		}
 		if err = catalog.Containment(&st.Report, q.OuterOnly); err != nil {
+			return err
+		}
+		st.Phase = "streams"
+	}
+	if st.Phase == "streams" {
+		if err := x.streams(); err != nil {
 			return err
 		}
 		st.Phase = "export"
@@ -516,6 +496,9 @@ func (x *run) publish() error {
 	}
 	if err := catalog.Containment(&st.Report, p.Request.OuterOnly); err != nil {
 		return err
+	}
+	if e := x.verifyStreams(true); e != nil {
+		return e
 	}
 	var parts []export.Part
 	for _, candidate := range st.Report.Candidates {

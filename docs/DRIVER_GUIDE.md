@@ -12,6 +12,7 @@ TinyFS 是教学格式，盘面由测试代码独立写入。它没有注册到�
 
 | 目标 | 写在哪里 | 何时需要补公共能力 |
 | --- | --- | --- |
+| 文件碎片、多个来源或解压后的内容需要格式验证 | [filecheck.Scan](STREAMS.md) 和[独立示例](../examples/streams/streams_test.go) | 驱动负责映射，通用检查器处理单个逻辑视图的匹配、缺口和多解。引擎可按计划执行 |
 | 重叠区间或多个结尾需要 CRC 校验 | [fsdriver.IndexCRC32](CRC.md) 和[独立示例](../examples/checksums/crc_test.go) | 驱动决定覆盖范围、多项式、初值和缺失语义。跨缺口不能给出肯定校验 |
 | 原始名字节与目录授权 | [names.Path](NAMES.md)、[fsdriver.Named](../pkg/fsdriver/names.go) 和[独立示例](../examples/names/names_test.go) | 需要卷上的码表、规范化或名字比较方法时 |
 | 同一时点，多个文件和系统区可能占用同一片物理空间 | [usage.FindOverlaps](CLAIMS.md) 和[独立示例](../examples/claims/claims_test.go) | 检查完整分配块。共享标识只能来自该格式已核对的引用，按成员、时点隔离 |

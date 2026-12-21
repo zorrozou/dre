@@ -93,6 +93,8 @@ type (
 	Origin            = c.Origin
 	ViewDescriptor    = c.ViewDescriptor
 	Finding           = c.Finding
+	StreamReport      = c.StreamReport
+	StreamRecord      = c.StreamRecord
 	FormatHeader      = c.FormatHeader
 	Candidate         = c.Candidate
 	Receipt           = c.Receipt

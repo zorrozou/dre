@@ -7,6 +7,8 @@ import (
 	"math/bits"
 	"slices"
 	"sort"
+
+	"github.com/zorrozou/dre/internal/content"
 )
 
 // CRC32End is an observed checksum and the exclusive end of its checked
@@ -146,10 +148,11 @@ func IndexCRC32(ctx context.Context, v View, poly uint32, windows []Span, checks
 			if p.Offset != at || !w.Contains(p.Span) {
 				return ErrCorrupt
 			}
-			missing := len(p.Bytes) == 0
-			if !missing && (int64(len(p.Bytes)) != p.Length || p.State == Missing || p.State == Unreadable) {
-				return ErrCorrupt
+			known, e := content.Observed(p)
+			if e != nil {
+				return e
 			}
+			missing := !known
 			if missing {
 				n := len(idx.gaps)
 				if n > 0 && idx.gaps[n-1].End() == at {

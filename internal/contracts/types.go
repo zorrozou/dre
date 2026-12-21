@@ -79,6 +79,7 @@ type Budget struct {
 	Candidates int   `json:"candidates,omitempty"`
 }
 type Request struct {
+	StreamFormats     []string       `json:"stream_formats,omitempty"`
 	MemberSHA256      []MemberDigest `json:"member_sha256,omitempty"`
 	MatchSHA256       []string       `json:"match_sha256,omitempty"`
 	SaveIndex         bool           `json:"save_index,omitempty"`
@@ -159,25 +160,26 @@ type FormatHeader struct {
 }
 
 type Candidate struct {
-	Header           FormatHeader `json:"format_header,omitzero"`
-	CheckedSHA256    string       `json:"checked_sha256,omitempty"`
-	StorageVersion   string       `json:"storage_version,omitempty"`
-	ContainedBy      string       `json:"contained_by,omitempty"`
-	NestedReportOnly bool         `json:"nested_report_only,omitempty"`
-	Correlation      *Correlation `json:"correlation,omitempty"`
-	File             *Object      `json:"file,omitempty"`
-	Driver           string       `json:"driver"`
-	ID               string       `json:"id"`
-	ViewID           string       `json:"view_id"`
-	Region           Span         `json:"region"`
-	Codec            string       `json:"codec"`
-	Content          []Extent     `json:"content"`
-	Readable         int64        `json:"readable"`
-	Evidence         []Finding    `json:"evidence"`
-	Grade            string       `json:"grade"`
-	Provenance       string       `json:"provenance"`
-	Version          string       `json:"version"`
-	Disposition      string       `json:"disposition"`
+	Stream           *StreamReport `json:"stream_check,omitempty"`
+	Header           FormatHeader  `json:"format_header,omitzero"`
+	CheckedSHA256    string        `json:"checked_sha256,omitempty"`
+	StorageVersion   string        `json:"storage_version,omitempty"`
+	ContainedBy      string        `json:"contained_by,omitempty"`
+	NestedReportOnly bool          `json:"nested_report_only,omitempty"`
+	Correlation      *Correlation  `json:"correlation,omitempty"`
+	File             *Object       `json:"file,omitempty"`
+	Driver           string        `json:"driver"`
+	ID               string        `json:"id"`
+	ViewID           string        `json:"view_id"`
+	Region           Span          `json:"region"`
+	Codec            string        `json:"codec"`
+	Content          []Extent      `json:"content"`
+	Readable         int64         `json:"readable"`
+	Evidence         []Finding     `json:"evidence"`
+	Grade            string        `json:"grade"`
+	Provenance       string        `json:"provenance"`
+	Version          string        `json:"version"`
+	Disposition      string        `json:"disposition"`
 }
 
 // CarvedWhole means the entire proposed interval was readable and the
@@ -194,6 +196,8 @@ type Receipt struct {
 	Verified    bool   `json:"verified"`
 }
 type Summary struct {
+	StreamsChecked   int      `json:"streams_checked,omitempty"`
+	StreamRecords    int      `json:"stream_records,omitempty"`
 	DigestChecks     int      `json:"digest_checks,omitempty"`
 	DigestMatches    int      `json:"digest_matches,omitempty"`
 	UnmatchedSHA256  []string `json:"unmatched_sha256,omitempty"`
