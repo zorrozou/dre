@@ -225,3 +225,65 @@ func TestPhysicalContinuity(t *testing.T) {
 		})
 	}
 }
+
+func TestExternalRing(t *testing.T) {
+	user := []byte("distinct-fs-uuid")
+	for _, mode := range []string{"valid", "missing", "wrong-user", "unused", "shared", "foreign-log", "self", "truncated", "wrong-limit", "wrong-start", "damaged", "cancel"} {
+		t.Run(mode, func(t *testing.T) {
+			// Keep an unrelated header-shaped prefix at block 0. The external
+			// header is at block 2 for 1 KiB blocks. Positions stay absolute.
+			b := append(bytes.Clone(fixture()[:2*bs]), fixture()...)
+			header := b[2*bs : 3*bs]
+			owner, id := bytes.Clone(user), bytes.Clone(uuid)
+			order.PutUint32(header[16:], 10)
+			order.PutUint32(header[20:], 3)
+			order.PutUint32(header[64:], 1)
+			copy(header[256:], owner)
+			var gaps []f.Span
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			switch mode {
+			case "missing":
+				gaps = []f.Span{{Offset: bs*2 + 123, Length: 1}}
+			case "wrong-user":
+				owner[0] ^= 1
+			case "unused":
+				order.PutUint32(header[64:], 0)
+			case "shared":
+				order.PutUint32(header[64:], 2)
+			case "foreign-log":
+				id[0] ^= 1
+			case "self":
+				owner = id
+			case "truncated":
+				b = b[:len(b)-1]
+			case "wrong-limit":
+				order.PutUint32(header[16:], 9)
+			case "wrong-start":
+				order.PutUint32(header[20:], 1)
+			case "cancel":
+				cancel()
+			}
+			pin(header, 7)
+			if mode == "damaged" {
+				header[290] ^= 1
+			}
+			v, e := f.ReaderView("journal", "1", bytes.NewReader(b), int64(len(b)), gaps)
+			if e != nil {
+				t.Fatal(e)
+			}
+			result, e := jbd2.ScanExternal(ctx, v, id, owner, bs, 100)
+			if mode == "valid" {
+				if e != nil || len(result.Transactions) != 2 || result.Head != 7 || result.Rejected != 0 {
+					t.Fatal(result, e)
+				}
+				tx := result.Transactions[1]
+				if tx.Start != 9 || tx.Commit != 4 || len(tx.Blocks) != 1 || tx.Blocks[0].LogBlock != 3 || tx.Blocks[0].Target != 42 {
+					t.Fatal(tx)
+				}
+			} else if e == nil || len(result.Transactions) != 0 {
+				t.Fatal(mode, result, e)
+			}
+		})
+	}
+}

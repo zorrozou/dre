@@ -22,6 +22,20 @@ type Provider interface {
 	Allocation(context.Context, f.Volume, f.Probe, Query, func(Observation) error) error
 }
 
+// MemberScope optionally limits which members can be the subject of
+// allocation queries. A journal can supply historical observations about
+// a data volume without sharing its allocation map. This check receives
+// planned geometry only. The driver must still verify on-disk membership.
+type MemberScope interface {
+	Provider
+	AcceptAllocation(f.Slot) bool
+}
+
+func accepts(d Provider, m f.Member) bool {
+	scope, ok := d.(MemberScope)
+	return !ok || scope.AcceptAllocation(f.Slot{ID: m.ID, Role: m.Role, Size: m.Size, Missing: m.View == nil})
+}
+
 // Historian can supplement current allocation with attributable past events.
 // A recovered entry alone need not establish a write or a time ordering.
 type Historian interface {
@@ -101,7 +115,7 @@ func (q Query) Units(ctx context.Context, area f.Span, unit int64, source string
 // receives an output handle. The evidence is scoped to this member/version.
 func Collect(ctx context.Context, d Provider, v f.Volume, p f.Probe, q Query, history bool, limit int) (*Index, error) {
 	m, ok := v.Member(q.Member)
-	if d == nil || !p.Matched || p.Unsupported != "" || p.VolumeID == "" || !ok || m.View == nil || !m.View.Descriptor().Read.Contains(q.Span) || limit < 1 || limit > 1<<20 {
+	if d == nil || !p.Matched || p.Unsupported != "" || p.VolumeID == "" || !ok || m.View == nil || !accepts(d, m) || !m.View.Descriptor().Read.Contains(q.Span) || limit < 1 || limit > 1<<20 {
 		return nil, f.ErrRange
 	}
 	hist, supports := d.(Historian)
@@ -165,7 +179,7 @@ func Collect(ctx context.Context, d Provider, v f.Volume, p f.Probe, q Query, hi
 // separately. A free entry never entails a surviving older payload.
 func Inspect(ctx context.Context, d Provider, v f.Volume, q Query, history bool, limit int) (Report, error) {
 	m, ok := v.Member(q.Member)
-	if d == nil || !ok || m.View == nil || !m.View.Descriptor().Read.Contains(q.Span) || limit < 1 || limit > 1<<20 {
+	if d == nil || !ok || m.View == nil || !accepts(d, m) || !m.View.Descriptor().Read.Contains(q.Span) || limit < 1 || limit > 1<<20 {
 		return Report{}, f.ErrRange
 	}
 	if _, ok := d.(Historian); history && !ok {

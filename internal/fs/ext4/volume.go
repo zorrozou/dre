@@ -17,7 +17,7 @@ import (
 
 type Driver struct{ methods methodSet }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "ext4", Version: "8"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "ext4", Version: "9"} }
 
 var le = binary.LittleEndian
 var castagnoli = crc32.MakeTable(crc32.Castagnoli)
@@ -32,6 +32,7 @@ func numbered(seed uint32, n uint32) uint32 {
 }
 
 type geometry struct {
+	journalUUID                                                                     [16]byte
 	orphanFile, lastOrphan                                                          uint32
 	orphanPresent                                                                   bool
 	journalInode                                                                    uint32
@@ -85,6 +86,7 @@ func geometryOf(ctx context.Context, m f.Member) (geometry, f.Probe, error) {
 	g.id = hex.EncodeToString(b[104:120])
 	if u32(b, 92)&4 != 0 {
 		g.journalInode = u32(b, 224)
+		copy(g.journalUUID[:], b[208:224])
 	}
 	p.Matched = true
 	p.VolumeID = g.id
@@ -178,7 +180,7 @@ func geometryOf(ctx context.Context, m f.Member) (geometry, f.Probe, error) {
 	return g, p, nil
 }
 func (Driver) Probe(ctx context.Context, v f.Volume) (f.Probe, error) {
-	m, e := v.Single()
+	m, e := dataMember(v)
 	if e != nil {
 		return f.Probe{}, e
 	}

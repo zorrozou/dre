@@ -176,14 +176,19 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 			return p, fmt.Errorf("%w: no allocation history provider", c.ErrGrant)
 		}
 		var size int64
+		role := "data"
 		if q.AllocationMember == "data" {
 			size = q.Read.Length
 		} else {
 			for _, port := range graph.Companions(root) {
 				if port.ID == q.AllocationMember && port.Input.Descriptor().Kind != "missing" {
 					size = port.Input.Descriptor().Read.Length
+					role = port.Role
 				}
 			}
+		}
+		if scope, ok := fs.(usage.MemberScope); ok && !scope.AcceptAllocation(f.Slot{ID: q.AllocationMember, Role: role, Size: size, Missing: size <= 0}) {
+			return p, fmt.Errorf("%w: driver does not describe allocation on this member", c.ErrGrant)
 		}
 		if !(c.Span{Length: size}).Contains(q.InspectAllocation) {
 			return p, c.ErrRange

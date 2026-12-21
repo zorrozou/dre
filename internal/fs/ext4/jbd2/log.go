@@ -1,4 +1,4 @@
-// Package jbd2 indexes checksum-v3 transactions retained in a clean internal
+// Package jbd2 indexes checksum-v3 transactions retained in a clean internal or external
 // journal. It is a historical reader only. It never replays into a filesystem.
 package jbd2
 
@@ -19,6 +19,7 @@ const magic = 0xc03b3998
 
 var be = binary.BigEndian
 var table = crc32.MakeTable(crc32.Castagnoli)
+var ErrOwner = errors.New("external journal filesystem identity mismatch")
 var ErrUnsupported = errors.New("unsupported or active journal")
 
 func get(b []byte, off int) uint32     { return be.Uint32(b[off:]) }
@@ -212,12 +213,33 @@ func assemble(id uint32, g *group) (Transaction, bool) {
 // Scan accepts an internal journal with no pending recovery. Transaction age
 // uses modular subtraction bounded by the ring, including sequence wrap.
 func Scan(ctx context.Context, v f.View, uuid []byte, blockSize int64, deviceBlocks uint64) (Index, error) {
+	return scan(ctx, v, uuid, nil, blockSize, deviceBlocks)
+}
+
+// ScanExternal validates a single registered filesystem on a journal device.
+// Addresses in s_first and descriptor locations are relative to the entire
+// companion device, including the ext header before the JBD2 header.
+func ScanExternal(ctx context.Context, v f.View, uuid, owner []byte, blockSize int64, deviceBlocks uint64) (Index, error) {
+	if len(owner) != 16 || bytes.Equal(owner, make([]byte, 16)) || bytes.Equal(owner, uuid) {
+		return Index{}, ErrOwner
+	}
+	return scan(ctx, v, uuid, owner, blockSize, deviceBlocks)
+}
+
+func scan(ctx context.Context, v f.View, uuid, owner []byte, blockSize int64, deviceBlocks uint64) (Index, error) {
 	var idx Index
 	if v == nil || len(uuid) != 16 || blockSize < 1024 || blockSize > 65536 || deviceBlocks == 0 {
 		return idx, f.ErrRange
 	}
 	l := log{ctx: ctx, view: v, block: blockSize, size: deviceBlocks, uuid: uuid}
-	s, e := l.read(0)
+	var header uint32
+	if owner != nil {
+		header = 1
+		if blockSize == 1024 {
+			header = 2
+		}
+	}
+	s, e := l.read(header)
 	if e != nil {
 		return idx, e
 	}
@@ -231,6 +253,14 @@ func Scan(ctx context.Context, v f.View, uuid []byte, blockSize int64, deviceBlo
 	}
 	if get(s, 28) != 0 || get(s, 32) != 0 || get(s, 36) != 0 || get(s, 44) != 0 || l.last > 131072 {
 		return idx, ErrUnsupported
+	}
+	if owner != nil {
+		if l.first != header+1 || int64(l.last)*blockSize != v.Descriptor().Read.Length {
+			return idx, f.ErrCorrupt
+		}
+		if get(s, 64) != 1 || !bytes.Equal(owner, s[256:272]) {
+			return idx, ErrOwner
+		}
 	}
 	if flags == 0 && l.sequence == 1 {
 		return idx, nil
