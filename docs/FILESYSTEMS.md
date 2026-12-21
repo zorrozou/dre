@@ -41,7 +41,7 @@
 | `fat` | `2` | filesystem | allocation allocation_history live deleted | [FAT12/16/32 与 VFAT](verification/FS-fat.md)，已清除后继只记推测。独立历史查询限干净、双表一致的 FAT32 |
 | `ntfs` | `4` | filesystem | allocation allocation_history live deleted locate lznt1 | [单记录与数据流](verification/M2-ntfs.md)，尚未拼接属性列表 |
 | `overlay` | `2` | filesystem | live multi_device merged_namespace | [授权目录层](OVERLAY.md)，不单独恢复下层被删除的文件 |
-| `squashfs` | `1` | filesystem | live zlib | [4.0 的目录、块表与共享尾片](UNITS.md)，限 gzip 和明文块 |
+| `squashfs` | `1` | filesystem | live zlib | [4.0 的目录、块表与共享尾片](verification/SQ-squashfs.md)，限 gzip 和明文块 |
 | `xfs` | `3` | filesystem | allocation allocation_history live deleted locate | [V5、内部日志和共享段](verification/M2-xfs.md) |
 
 - `allocation` 由 [usage.Provider](ALLOCATION.md) 接口声明，用 `--driver 名称 --inspect-allocation 起点:长度` 查询当前成员内的字节范围。`allocation_history` 需另外实现 `usage.Historian`。两者均不交付文件。
@@ -103,7 +103,7 @@
 | [UBIFS / UBI](https://docs.kernel.org/filesystems/ubifs.html) | 物理擦除块到逻辑擦除块的独立来源层，再读索引、日志和压缩节点 | 多份逻辑擦除块版本冲突、坏块和缺卷 | 补共用层 · 需擦除块版本裁决与损伤标签。压缩节点须可作为下一级元数据视图 |
 | [JFFS2](https://www.sourceware.org/jffs2/jffs2-html/)、[YAFFS2](https://yaffs.net/sites/yaffs.net/files/HowYaffsWorks.pdf) | 变长日志节点或 NAND 页、标签区、对象版本和覆盖关系 | 缺少页标签或校正状态时限制确定性，旧块不重复认领 | 补共用层 · 需按版本、范围和截断点合并。YAFFS 另需标签与主区的证据关联 |
 | [EROFS](https://docs.kernel.org/filesystems/erofs.html) | 压缩物理簇、尾部合并、块内起点和外部数据源 | 同一簇内的不同逻辑范围，缺外部 blob 时禁止补零 | 补共用层 · 已有成员和正文切片。需补具体压缩格式与布局 |
-| [SquashFS](https://docs.kernel.org/filesystems/squashfs.html) | 目录页、块长表、共享尾片、独立压缩与明文块 | 两个文件共享一个压缩单元，缺失只影响依赖该单元的文件范围 | 样本 · [元数据页](UNITS.md)和 4.0 的 gzip、明文、空洞、硬链接与跨页索引已联调。其他编码与已删除对象未支持 |
+| [SquashFS](https://docs.kernel.org/filesystems/squashfs.html) | 目录页、块长表、共享尾片、独立压缩与明文块 | 两个文件共享一个压缩单元，缺失只影响依赖该单元的文件范围 | 样本 · [元数据页](UNITS.md)和 [4.0](verification/SQ-squashfs.md) 的 gzip、明文、空洞、硬链接与跨页索引已联调。其他编码与已删除对象未支持 |
 | [CramFS](https://www.kernel.org/doc/html/latest/filesystems/cramfs.html) | 每页末端指针、明文或压缩数据、零长度空洞及字节序 | 验证尾指针倒退、未对齐直接块和末页短读 | 驱动可接 · 基础切片、按页解码和字节读取已可用，需专门验证变体和真实样本 |
 | [ISO 9660](https://ecma-international.org/publications-and-standards/standards/ecma-119/)、[UDF](https://ecma-international.org/publications-and-standards/standards/ecma-167/) | 描述符、逻辑扇区、名称扩展与分区映射、跨 extent 内容 | 光盘会话和视图分开，错误描述符、异名与不连续范围保留依据 | 驱动可接 · 会话用版本标识，文件用多段映射。UDF 的虚拟分区和备用表由专有视图解析 |
 | [ZoneFS](https://docs.kernel.org/filesystems/zonefs.html) | 来源必须保留分区几何和可读边界，识别对设备状态的依赖 | 仅有线性转储时无法凭空确定写指针 | 需输入 · 需来源声明 zone 类型、长度、容量和写指针。仅凭普通镜像不宣布完整恢复 |
