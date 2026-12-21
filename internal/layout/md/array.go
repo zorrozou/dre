@@ -12,7 +12,7 @@ import (
 	c "github.com/zorrozou/dre/internal/contracts"
 )
 
-const Algorithm = "md-read/1"
+const Algorithm = "md-read/2"
 
 type slot struct {
 	input content.View
@@ -43,6 +43,8 @@ func (a *array) Read(ctx context.Context, w c.Span, emit func(content.Piece) err
 		return a.striped(ctx, w, emit)
 	case 1:
 		return a.mirror(ctx, w, emit)
+	case 5, 6:
+		return a.parity(ctx, w, emit)
 	}
 	return c.ErrGrant
 }
@@ -149,6 +151,17 @@ func Open(ctx context.Context, d c.ViewDescriptor, inputs []Input, opt c.MDOptio
 			return nil, proof, fmt.Errorf("%w: unsupported RAID1 layout", c.ErrGrant)
 		}
 		size = set.Component
+	case 5, 6:
+		if _, err := parityRow(set.Level, set.Layout, len(a.slots), 0); err != nil {
+			return nil, proof, err
+		}
+		if set.Chunk <= 0 || set.Component%set.Chunk != 0 {
+			return nil, proof, fmt.Errorf("%w: incomplete parity stripe", c.ErrRange)
+		}
+		size, e = checkedSize(set.Component, int64(len(a.slots)-(set.Level-4)))
+		if e != nil {
+			return nil, proof, e
+		}
 	default:
 		return nil, proof, fmt.Errorf("%w: unsupported MD level %d", c.ErrGrant, set.Level)
 	}

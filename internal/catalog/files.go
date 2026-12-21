@@ -143,7 +143,7 @@ func File(ctx context.Context, vol f.Volume, q c.Request, driver string, probe c
 			if len(x.Content) > 32768 {
 				return c.ErrBudget
 			}
-			if p.State == c.Data || p.State == c.Zero {
+			if p.State == c.Data || p.State == c.Zero || content.Reconstructed(p.Extent) {
 				x.Readable += int64(len(p.Bytes))
 			}
 			return nil

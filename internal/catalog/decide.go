@@ -19,6 +19,9 @@ func Build(ctx context.Context, view content.View, q c.Request, format string, s
 	}
 	err := view.Read(ctx, x.Region, func(p content.Piece) error {
 		e := p.Extent
+		if e.State == c.Rebuilt && !content.Reconstructed(e) {
+			return c.ErrCorrupt
+		}
 		e.Offset -= start
 		x.Content = content.AppendExtent(x.Content, e)
 		x.Readable += int64(len(p.Bytes))

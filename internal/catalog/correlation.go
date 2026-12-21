@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"encoding/json"
+	"github.com/zorrozou/dre/internal/content"
 	"math"
 
 	c "github.com/zorrozou/dre/internal/contracts"
@@ -34,7 +35,8 @@ func exactOrigin(x *c.Candidate) (origin, bool) {
 	// transformed segments. Never correlate on a content hash.
 	cursor := int64(0)
 	for _, part := range x.Content {
-		if part.Offset != cursor || !part.Span.Valid() || part.End() > x.Readable || part.SourceID == "" || part.State != c.Data || !(c.Span{Offset: part.Physical, Length: part.Length}).Valid() {
+		known := part.SourceID != "" && part.State == c.Data && (c.Span{Offset: part.Physical, Length: part.Length}).Valid()
+		if part.Offset != cursor || !part.Span.Valid() || part.End() > x.Readable || !known && !content.Reconstructed(part) {
 			return origin{}, false
 		}
 		cursor = part.End()

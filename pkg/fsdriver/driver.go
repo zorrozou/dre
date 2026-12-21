@@ -33,6 +33,7 @@ type (
 
 const (
 	Data       = c.Data
+	Rebuilt    = c.Rebuilt
 	Zero       = c.Zero
 	Missing    = c.Missing
 	Unreadable = c.Unreadable

@@ -74,7 +74,7 @@ func Parts(p c.PlanSpec, x c.Candidate, v content.View) ([]Part, error) {
 		if !(c.Span{Length: x.Region.Length}).Contains(e.Span) {
 			return nil, c.ErrRange
 		}
-		if e.State != c.Data && !(e.State == c.Zero && x.File != nil) {
+		if e.State != c.Data && !(e.State == c.Zero && x.File != nil) && !content.Reconstructed(e) {
 			continue
 		}
 		parts = append(parts, Part{v, x.ID, fmt.Sprintf("%s.at-%016x.part", x.ID, e.Offset), c.Span{Offset: x.Region.Offset + e.Offset, Length: e.Length}, e.Span})
@@ -136,7 +136,7 @@ func Stage(ctx context.Context, dir *os.Root, v content.View, part Part, reserve
 	var written int64
 	if part.Source.Length > 0 {
 		err = v.Read(ctx, part.Source, func(p content.Piece) error {
-			if (p.State != c.Data && p.State != c.Zero) || int64(len(p.Bytes)) != p.Length {
+			if (p.State != c.Data && p.State != c.Zero && !content.Reconstructed(p.Extent)) || int64(len(p.Bytes)) != p.Length {
 				return c.ErrIdentity
 			}
 			n, e := out.Write(p.Bytes)
