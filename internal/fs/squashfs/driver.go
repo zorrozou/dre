@@ -14,9 +14,9 @@ import (
 
 type Driver struct{}
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "squashfs", Version: "3"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "squashfs", Version: "4"} }
 func (Driver) Features() f.Features {
-	return f.Features{Live: true, Codecs: []string{"lz4", "lzo1x", "zlib"}}
+	return f.Features{Live: true, Codecs: []string{"lz4", "lzo1x", "zlib", "zstd"}}
 }
 
 var le = binary.LittleEndian
@@ -80,6 +80,8 @@ func probe(ctx context.Context, v f.Volume) (*disk, f.Probe, error) {
 		d.codec = "lzo1x"
 	case 5:
 		d.codec = "lz4"
+	case 6:
+		d.codec = "zstd"
 	}
 	var options []byte
 	if flags&1024 != 0 {
@@ -91,8 +93,12 @@ func probe(ctx context.Context, v f.Volume) (*disk, f.Probe, error) {
 		if n == 0 || n > pageSize || d.data+2+n > d.inodes {
 			return nil, p, nil
 		}
-		if codec == 3 || codec == 5 {
-			if n != 8 || u16(h, 0)&0x8000 == 0 {
+		if codec == 3 || codec == 5 || codec == 6 {
+			expected := int64(8)
+			if codec == 6 {
+				expected = 4
+			}
+			if n != expected || u16(h, 0)&0x8000 == 0 {
 				return nil, p, nil
 			}
 			options, ok, e = f.Exact(ctx, m.View, d.data+2, n)
@@ -109,12 +115,37 @@ func probe(ctx context.Context, v f.Volume) (*disk, f.Probe, error) {
 		p.Unsupported = "SquashFS LZ4 requires version 1 compressor options"
 	} else if codec == 3 && !lzoOptions(options) {
 		p.Unsupported = "unsupported SquashFS LZO encoder options"
-	} else if codec != 1 && codec != 3 && codec != 5 {
+	} else if codec == 6 && !zstdOptions(options) {
+		p.Unsupported = "unsupported SquashFS Zstandard encoder options"
+	} else if codec != 1 && codec != 3 && codec != 5 && codec != 6 {
 		p.Unsupported = fmt.Sprintf("SquashFS compressor %d unavailable", codec)
 	} else if flags&^uint16(0xfff) != 0 {
 		p.Unsupported = "unknown SquashFS flags"
 	}
 	return d, p, nil
+}
+
+// mksquashfs omits the default level, and records non-default levels
+// as one signed little-endian word. Match squashfs-tools 4.7.5.
+// https://github.com/plougher/squashfs-tools/blob/master/squashfs-tools/zstd_wrapper.c
+func zstdOptions(raw []byte) bool {
+	if len(raw) == 0 {
+		return true
+	}
+	if len(raw) != 4 {
+		return false
+	}
+	level := int32(u32(raw, 0))
+	return level >= -131072 && level != 0 && level <= 22
+}
+
+// The same bound applies to metadata, data blocks and fragments.
+// https://github.com/torvalds/linux/blob/master/fs/squashfs/zstd_wrapper.c
+func (d *disk) window() int64 {
+	if d.codec == "zstd" {
+		return max(d.block, pageSize)
+	}
+	return 0
 }
 
 // mksquashfs omits the options for LZO1X-999 at its default level.

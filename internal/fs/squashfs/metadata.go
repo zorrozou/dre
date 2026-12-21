@@ -161,7 +161,7 @@ func (c *cursor) take(ctx context.Context, n int64) ([]byte, error) {
 		size := p.stored
 		var view f.View
 		if !p.plain {
-			unit := f.Unit{Codec: c.d.codec, Inputs: []f.EncodedRange{{Member: c.d.m.ID, Physical: p.start + 2, Length: p.stored}}, DecodedSize: pageSize, MinDecoded: 1}
+			unit := f.Unit{Codec: c.d.codec, MaxWindow: c.d.window(), Inputs: []f.EncodedRange{{Member: c.d.m.ID, Physical: p.start + 2, Length: p.stored}}, DecodedSize: pageSize, MinDecoded: 1}
 			if p.want > 0 {
 				unit.DecodedSize = p.want
 				unit.MinDecoded = p.want

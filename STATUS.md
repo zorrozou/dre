@@ -180,3 +180,4 @@
 - [BT05 Btrfs XXH64](docs/verification/BT-btrfs.md) 第 53 个公共入口 NewXXH64。4377 份独立对照、50 万次分片模糊测试。单卷 8 件、内核双盘 18 件，坏副本和无校验分歧按扇区隔离。`btrfs/8` 须重建索引与计划。下一步为多个文件系统提供有界 Zstandard 解码。
 - [FS08g Zstandard 单帧解码](docs/UNITS.md) 1482 帧共 44408974 字节，16384 次单比特扰动与 100 万次随机输入。31 个跨成员分界、错误填充、文件切片及元数据缓存。无内容校验时单列证据限制。后续接入 Btrfs 和 SquashFS。
 - [BT06 Btrfs Zstandard](docs/verification/BT-btrfs.md) 五种扇区每卷 2 增至 5 件，独立库对照 26 帧。双盘快照 6 增至 18 件，损坏后保留中间改写区。公共 `Unit.MaxWindow` 限制窗口并区分元数据缓存。`btrfs/9` 须重建旧计划和索引。下一步验证 SquashFS 的独立块和共享尾片。
+- [SQ04 SquashFS Zstandard](docs/verification/SQ-squashfs.md) 31 组小镜像、实际展开 1 MiB 的单帧、522 个对象和跨页索引。共享尾片逐文件隔离、无内容校验时以原件摘要区分、5 处退出重启。`squashfs/4` 需重建旧计划与索引。下一步核对 EROFS 的压缩配置、前置填充和物理簇。

@@ -21,7 +21,7 @@
 - 首轮使用普通文件及合成数据，不依赖裸设备、挂载、格式化和管理员权限。新目录按运行批次隔离。保留输入摘要、程序版本、命令、输出和失败信息。
 - [文件系统实验](verification/M2-ext4.md) 的内核删除样本额外使用私有挂载命名空间，仅处理脚本刚创建的普通文件。不得传入真实设备。未启用该实验时记录跳过。
 - 设备专项另行核对稳定标识、授权、独占锁和工作盘。不可默认使用任何固定盘符。严格分离源、造样、报告和交付。
-- 文件系统实验所需的 `hfsprogs`、`f2fs-tools`、支持 gzip、LZ4 和 LZO 的 `squashfs-tools`（[驱动版本 3](verification/SQ-squashfs.md)需重建索引与计划）、`dosfstools`、`exfatprogs` 等工具只用于指定实验环境。核对[各格式实测记录](../STATUS.md)的版本与边界。
+- 文件系统实验所需的 `hfsprogs`、`f2fs-tools`、支持 gzip、LZ4、LZO 和 Zstandard 的 `squashfs-tools`（[驱动版本 4](verification/SQ-squashfs.md)需重建索引与计划）、`dosfstools`、`exfatprogs` 等工具只用于指定实验环境。核对[各格式实测记录](../STATUS.md)的版本与边界。
 - 发布包要求纯 Go。竞态检测可以在远端使用专门的开发工具链，不能把开发依赖引入发行包。
 
 ## 每次交接
