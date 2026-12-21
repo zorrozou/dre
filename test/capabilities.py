@@ -52,7 +52,7 @@ def main(binary):
         assert len(cells) == 4 and all(cells), line
         assert "(https://" in cells[0], line
         assert cells[-1].split(" · ")[0] in {"样本", "补共用层", "驱动可接", "需输入"}, line
-    assert len(rows) >= 31
+    assert len(rows) >= 33
     print("Driver declarations checked", len(info), "profiles and", len(rows), "input families")
 
 

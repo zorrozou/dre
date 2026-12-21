@@ -1,0 +1,135 @@
+// Package squashfs enumerates regular files reachable from the committed
+// root in a v4 image. It has no mount, subprocess or host path dependency.
+package squashfs
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"errors"
+	"fmt"
+
+	f "github.com/zorrozou/dre/pkg/fsdriver"
+)
+
+type Driver struct{}
+
+func (Driver) Spec() f.Spec         { return f.Spec{Name: "squashfs", Version: "1"} }
+func (Driver) Features() f.Features { return f.Features{Live: true, Codecs: []string{"zlib"}} }
+
+var le = binary.LittleEndian
+
+func u16(b []byte, at int) uint16 { return le.Uint16(b[at:]) }
+func u32(b []byte, at int) uint32 { return le.Uint32(b[at:]) }
+func i64(b []byte, at int) int64  { return int64(le.Uint64(b[at:])) }
+
+const (
+	superSize = 96
+	pageSize  = 8192
+	noFrag    = ^uint32(0)
+	maxNodes  = 131072
+	maxPages  = 65536
+)
+
+type disk struct {
+	m                                                   f.Member
+	id                                                  string
+	block, used, data, inodes, dirs, frags, export, ids int64
+	root                                                uint64
+	count, fragments                                    uint32
+	idCount                                             uint16
+	cache                                               *f.PageReader
+	inodeTable, dirTable, fragTable, lookup             table
+}
+
+func probe(ctx context.Context, v f.Volume) (*disk, f.Probe, error) {
+	p := f.Probe{Reason: "no valid SquashFS 4.0 superblock"}
+	m, e := v.Single()
+	if e != nil {
+		return nil, p, e
+	}
+	if m.Size < superSize {
+		return nil, p, nil
+	}
+	b, ok, e := f.Exact(ctx, m.View, 0, superSize)
+	if e != nil || !ok || string(b[:4]) != "hsqs" || u16(b, 28) != 4 || u16(b, 30) != 0 {
+		return nil, p, e
+	}
+	d := &disk{
+		m: m, count: u32(b, 4), block: int64(u32(b, 12)), fragments: u32(b, 16),
+		idCount: u16(b, 26), root: le.Uint64(b[32:]), used: i64(b, 40), ids: i64(b, 48),
+		inodes: i64(b, 64), dirs: i64(b, 72), frags: i64(b, 80), export: i64(b, 88), data: superSize,
+	}
+	log, flags := u16(b, 22), u16(b, 24)
+	if d.count == 0 || d.idCount == 0 || log < 12 || log > 20 || d.block != 1<<log || d.used < superSize || d.used > m.Size ||
+		d.inodes < superSize || d.dirs <= d.inodes || d.ids < d.dirs || d.ids > d.used-8 ||
+		d.root>>16 >= uint64(d.dirs-d.inodes) || uint16(d.root) >= pageSize ||
+		d.fragments > d.count || d.fragments > 0 && (flags&16 != 0 || d.frags <= d.dirs || d.frags > d.ids-8) ||
+		(d.export != -1) != (flags&128 != 0) || d.export != -1 && (d.export <= d.dirs || d.export > d.ids-8) {
+		return nil, p, nil
+	}
+	// The compressor options precede all file bytes. The length includes
+	// neither the two-byte metadata header nor any subsequent payload.
+	if flags&1024 != 0 {
+		h, ok, e := f.Exact(ctx, m.View, d.data, 2)
+		if e != nil || !ok {
+			return nil, p, e
+		}
+		n := int64(u16(h, 0) & 0x7fff)
+		if n == 0 || n > pageSize || d.data+2+n > d.inodes {
+			return nil, p, nil
+		}
+		d.data += 2 + n
+	}
+	digest := sha256.Sum256(b)
+	d.id = fmt.Sprintf("squashfs-%x", digest[:])
+	p = f.Probe{Matched: true, VolumeID: d.id, BlockSize: d.block, Reason: "SquashFS 4.0 superblock, bounded tables and root reference"}
+	if codec := u16(b, 20); codec != 1 {
+		p.Unsupported = fmt.Sprintf("SquashFS compressor %d unavailable", codec)
+	} else if flags&^uint16(0xfff) != 0 {
+		p.Unsupported = "unknown SquashFS flags"
+	}
+	return d, p, nil
+}
+func (Driver) Probe(ctx context.Context, v f.Volume) (f.Probe, error) {
+	_, p, e := probe(ctx, v)
+	return p, e
+}
+func (Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error) {
+	d, current, e := probe(ctx, v)
+	if e != nil {
+		return nil, e
+	}
+	if d == nil || current != p || p.Unsupported != "" {
+		return nil, f.ErrCorrupt
+	}
+	d.cache, e = f.NewPageReader(v, f.PageLimits{Units: maxPages, Expansion: 512 << 20, Retain: 16 << 20})
+	if e != nil {
+		return nil, e
+	}
+	s := &scanner{disk: d}
+	if e = d.tables(ctx); e == nil {
+		e = s.walk(ctx)
+	}
+	if e != nil {
+		if !damaged(e) {
+			return nil, e
+		}
+		s.note(d.root, "index or root unreadable")
+	}
+	return s, nil
+}
+func damaged(e error) bool { return errors.Is(e, f.ErrCorrupt) || errors.Is(e, f.ErrGap) }
+func (d *disk) exact(ctx context.Context, at, n int64) ([]byte, error) {
+	if at < 0 || n <= 0 || at > d.used-n {
+		return nil, f.ErrCorrupt
+	}
+	b, ok, e := f.Exact(ctx, d.m.View, at, n)
+	if e != nil {
+		return nil, e
+	}
+	if !ok {
+		return nil, f.ErrGap
+	}
+	return b, nil
+}
