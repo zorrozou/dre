@@ -17,6 +17,7 @@ import jffs2
 import overlay
 import squashfs
 import udf
+import romfs
 
 
 def main():
@@ -40,6 +41,7 @@ def main():
         write("f2fs", f2fs.kernel("checksummed"))
         write("hfsplus", hfsplus.patched(hfsplus.image("binary"), True))
         write("iso9660", iso9660.mini()[0])
+        write("romfs", romfs.mini()[0])
         write("udf", udf.bridge()[0])
         write("jffs2", jffs2.mini()[0])
         write("erofs", erofs.mini()[0])

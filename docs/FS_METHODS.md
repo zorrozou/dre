@@ -4,12 +4,12 @@
 
 | 当前判断 | 输入数 | 落地动作 |
 | --- | ---: | --- |
-| 样本 | 16 | 确认已有驱动的具体版本、限制和对应试验。合并目录和 OCI 两项共用 `overlay` |
-| 驱动可接 | 26 | 可以着手写专有模块、注册和样本，实际接入中仍可能暴露缺口 |
+| 样本 | 17 | 确认已有驱动的具体版本、限制和对应试验。合并目录和 OCI 两项共用 `overlay` |
+| 驱动可接 | 25 | 可以着手写专有模块、注册和样本，实际接入中仍可能暴露缺口 |
 | 补共用层 | 0 | 先为缺少的通用方法准备跨格式反例，避免将某一种磁盘格式写进公共层 |
 | 需输入 | 33 | 先明确可得的元数据、数据、时点或格式证据，再决定能恢复什么 |
 
-75 项里有 15 个注册的文件系统或目录层驱动覆盖了部分样本。文件雕刻驱动另外计数。主机平台、存储组合、快照和删除恢复能力仍须分别验收。表中的方法是可复用入口，有些驱动尚未改用这些方法。补共用层为零仅表示本轮已辨明的共用缺口都有可运行的接口示例，不能推断所有专有行为都能实现。
+75 项里有 16 个注册的文件系统或目录层驱动覆盖了部分样本。文件雕刻驱动另外计数。主机平台、存储组合、快照和删除恢复能力仍须分别验收。表中的方法是可复用入口，有些驱动尚未改用这些方法。补共用层为零仅表示本轮已辨明的共用缺口都有可运行的接口示例，不能推断所有专有行为都能实现。
 
 写好模块后可用 [fsdrivertest.Check](DRIVER_CHECKS.md) 复核接口。这个工具也用于内置驱动的验收，不计入下列磁盘方法。
 
@@ -113,7 +113,7 @@
 | CramFS | `ObjectList` `Unit` `IndexCRC32` `WalkGuard` `Path` `FindOverlaps` | 整卷校验、逐页终点、空洞、原始页和压缩页 | [`cramfs`](../test/cramfs.py) |
 | ISO 9660 | `ObjectList` `filecheck.Scan` `FindOverlaps` `JoinParts` `WalkGuard` `Key` `Path` | 两种字节序、多段文件、三种目录来源。多会话待补 | [`iso9660`](../test/iso9660.py) |
 | UDF | `ObjectList` `CRC16ITU` `Bitmap` `FindOverlaps` `Key` `Path` | 主备描述符、物理分区和目录。虚拟表与备用块待补 | [`udf`](../test/udf.py) |
-| ROMFS | `WalkGuard` `Path` `Key` | 对齐、条目和硬链接解析 | — |
+| ROMFS | `ObjectList` `WalkGuard` `FindOverlaps` `Path` `Key` | 前缀和头部校验、对齐、目录循环和硬链接解析 | [`romfs`](../test/romfs.py) |
 | QNX6 | `Select` `Table` `WalkGuard` `Path` | 两个根各自的地址树和长名字表 | — |
 | ZoneFS | `MapSections` `Key` | 区域类型、可用容量与固定写指针 | — |
 | OverlayFS | `ObjectList` `BindDirectoryMoves` `filecheck.Scan` `MultiDevice` `Bind` `Path` `Key` | 合并层、删除遮蔽、元数据与下层正文的绑定、来源未决的名字 | [`overlay`](../test/overlay.py) |

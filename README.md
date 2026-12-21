@@ -14,6 +14,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [闪存采集](docs/NAND.md)、[UBI 卷](docs/UBI.md)和[QCOW2 父子镜像](docs/QCOW2.md)分别在卷图构建读取视图。[JFFS2](docs/verification/FS-jffs2.md)、[EROFS](docs/verification/ER-erofs.md)、[SquashFS](docs/verification/SQ-squashfs.md) 和 [CramFS](docs/verification/CR-cramfs.md) 的已支持变体和内容范围见各自验证记录。
 
+[Linux ROMFS](docs/verification/RO-romfs.md) 用 `--driver romfs --find-volumes` 查找镜像，`--include-live` 提取可达普通文件。可识别硬链接，不按扩展名猜测内容。
+
 [UDF](docs/verification/UD-udf.md) 用 `--driver udf --include-live` 提取闭卷上的普通文件。已测单物理分区、嵌入、短长分配描述符、空洞和主备选择。未实现虚拟分区或备用表。
 
 [ISO 9660](docs/verification/FS-iso9660.md) 用 `--driver iso9660 --include-live` 提取卷内文件。默认读主目录，可显式选择 `--method joliet` 或 `--method rock-ridge`。`--driver iso` 则交付整个镜像。

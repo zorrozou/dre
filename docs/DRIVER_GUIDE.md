@@ -24,6 +24,7 @@ TinyFS 是教学格式，盘面由测试代码独立写入。它没有注册到�
 | 要在缺少原卷头的输入中枚举几种可能的页长 | [fsdriver.WalkPages](PAGES.md) 和[独立例子](../examples/pages/pages_test.go) | 先确定历史起点和范围。命中还要交给驱动核实页内结构、地址、身份和关联 |
 | 文件碎片、多个来源或解压后的内容需要格式验证 | [filecheck.Scan](STREAMS.md) 和[独立示例](../examples/streams/streams_test.go) | 驱动负责映射，通用检查器处理单个逻辑视图的匹配、缺口和多解。引擎可按计划执行 |
 | 连续或分片存储的 XXH64 校验 | [fsdriver.NewXXH64](../pkg/fsdriver/xxh64.go) 和[独立示例](../examples/checksums/xxh64_test.go) | 先确认数据完整，按格式提供种子。`Sum64` 是数值，`Sum` 追加大端字节。小端字段需先读成数值再比较 |
+| 固件镜像的逻辑长度和外部填充 | [Linux ROMFS](verification/RO-romfs.md) | 报告可解释的长度与逻辑分配单位。检查根、父子和兄弟关系，目录别名须能指向已证明可达的目标 |
 | 光盘与复合格式中不同目录树 | [UDF 卷与分区](verification/UD-udf.md)、[ISO 9660](verification/FS-iso9660.md) 和 [CS0 名字证据](NAMES.md) | 介质可以同时有多套目录。分别检查分区、描述符和名字。不能跨树给旧正文补名字 |
 | 短记录需要 CRC16 | [CRC16IBM、CRC16ITU](CRC.md) 和[独立示例](../examples/checksums/crc16_test.go) | 低位先入和高位先入是两种算法。格式指定初始寄存器、字段排除或置零、结果字节序及证据上限 |
 | 重叠区间或多个结尾需要 CRC 校验 | [fsdriver.IndexCRC32](CRC.md) 和[独立示例](../examples/checksums/crc_test.go) | 驱动决定覆盖范围、多项式、初值和缺失语义。跨缺口不能给出肯定校验 |
@@ -189,7 +190,7 @@ func recoverTiny(ctx context.Context, q dre.Request,
 
 1. `Anchor()` 提供 2 到 256 字节的固定特征和相对卷起点的字节偏移。偏移上限为 16 MiB。特征与驱动版本进入授权计划。
 2. `Locate(ctx, volume)` 收到从可能起点开始直至授权范围末尾的只读视图。验证几何、分组、身份或镜像记录。返回有证据的正长度。误命中返回 `0, nil`，读错和取消要向上传递。
-3. 引擎在精确切片上再次 `Probe`，确认标识和块大小。搜索不会调用 `Open`，不会从备份超级块、历史名称或命中数量推导交付权限。
+3. 引擎在精确切片上再次 `Probe`，确认标识和块大小。命中的 `Probe.BlockSize` 必须为正。例如 ROMFS 报告 16 字节的逻辑分配单位，外层对齐填充不纳入文件系统长度。搜索不会调用 `Open`，不会从备份超级块、历史名称或命中数量推导交付权限。
 4. 用 [pkg/layout](../pkg/layout/partition.go) 可以在自有只读视图上检查分区并取得零起点子视图。常规恢复作业通过计划中的分区号选择，避免在驱动内重复解码 GPT 或 MBR。
 
 测试要覆盖假标识、备份副本、越界声明、跨批次特征、缺口、游标续跑及同一卷在包裹镜像中的源地址。
