@@ -38,6 +38,17 @@ func (a *array) collect(ctx context.Context, r request, n int64) (column, error)
 	if r.pos > m.disk.Data.Length || n > m.disk.Data.Length-r.pos {
 		return col, c.ErrRange
 	}
+	// A recovery offset is relative to the member's data area, not the
+	// array volume. Never read bytes beyond this checkpoint as a replica.
+	var suffix int64
+	if m.disk.Role == "recovering" {
+		suffix = n - min(n, max(0, m.disk.Recovered-r.pos))
+		n -= suffix
+		if n == 0 {
+			col.parts = []c.Extent{{Span: c.Span{Length: suffix}, State: c.Missing, Reason: "outside synchronized prefix"}}
+			return col, nil
+		}
+	}
 	w := c.Span{Offset: m.disk.Data.Offset + r.pos, Length: n}
 	col.data = make([]byte, n)
 	next := w.Offset
@@ -76,6 +87,9 @@ func (a *array) collect(ctx context.Context, r request, n int64) (column, error)
 	}
 	if next != w.End() {
 		return col, c.ErrCorrupt
+	}
+	if suffix != 0 {
+		col.parts = append(col.parts, c.Extent{Span: c.Span{Offset: n, Length: suffix}, State: c.Missing, Reason: "outside synchronized prefix"})
 	}
 	return col, nil
 }

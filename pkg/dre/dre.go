@@ -23,6 +23,8 @@ type (
 	MDProbe          = c.MDProbe
 	MDRecord         = c.MDRecord
 	MDArray          = c.MDArray
+	MDChange         = c.MDChange
+	MDRegion         = c.MDRegion
 	Correlation      = c.Correlation
 	LocatedVolume    = c.LocatedVolume
 	Anchor           = c.Anchor

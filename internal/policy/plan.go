@@ -175,7 +175,7 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	p.Schema = c.Schema
 	p.Algorithm = c.Algorithm
 	if q.InspectMD {
-		p.Algorithm += "+md-inspect/1"
+		p.Algorithm += "+md-inspect/2"
 	}
 	if q.LayoutOnly || q.Partition > 0 {
 		p.Algorithm += "+partitions/1"

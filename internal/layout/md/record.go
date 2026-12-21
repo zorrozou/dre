@@ -52,7 +52,7 @@ func geometry(r *c.MDRecord, w c.Span) error {
 	if !w.Contains(r.Data) || r.Component <= 0 || r.Component > r.Data.Length {
 		return errors.New("invalid or truncated data geometry")
 	}
-	if r.Slot >= r.Count {
+	if r.Slot >= slotCount(r) {
 		return errors.New("device role outside array")
 	}
 	switch r.Level {
@@ -108,6 +108,22 @@ func v1(b []byte, p c.MDProbe, bound c.Span) (*c.MDRecord, error) {
 			break
 		}
 	}
+	if r.Flags&4 != 0 {
+		ch := &c.MDChange{Level: int(int32(u32(b, 100))), Position: sectors(u64(b, 104)), Delta: int(int32(u32(b, 112))), Layout: u32(b, 116), Chunk: sectors(uint64(u32(b, 120)))}
+		ch.Backward = ch.Delta < 0 || r.Flags&32 != 0
+		if r.Flags&64 != 0 {
+			ch.Shift = int64(int32(u32(b, 124))) * sector
+		}
+		r.Change = ch
+		if ch.Delta < -maxSlots || ch.Delta > maxSlots || r.Count-ch.Delta < 1 || r.Count-ch.Delta > maxSlots {
+			return nil, errors.New("invalid previous MD width")
+		}
+		if ch.Level != r.Level || (r.Level != 5 && r.Level != 6) || ch.Chunk < sector || ch.Chunk > 64<<20 || ch.Position < 0 || (r.Flags&32 != 0 && ch.Delta != 0) || r.Flags&(2|16|128) != 0 {
+			r.Issues = append(r.Issues, "unsupported or incomplete reshape geometry")
+		}
+	} else if r.Flags&(32|64) != 0 {
+		r.Issues = append(r.Issues, "reshape features without active reshape")
+	}
 	roles := b[256:end]
 	// Spare tail capacity can vary with metadata placement. Keep the active
 	// number -> slot assignments for exact cross-device comparison.
@@ -143,7 +159,7 @@ func v1(b []byte, p c.MDProbe, bound c.Span) (*c.MDRecord, error) {
 			}
 			continue
 		}
-		if int(value) >= r.Count {
+		if int(value) >= slotCount(r) {
 			return nil, errors.New("invalid slot in device role table")
 		}
 		if active[value] {
@@ -152,19 +168,23 @@ func v1(b []byte, p c.MDProbe, bound c.Span) (*c.MDRecord, error) {
 		}
 		active[value] = true
 	}
-	if r.Flags&2 != 0 {
+	if r.Flags&2 != 0 && r.Role == "active" {
 		r.Role = "recovering"
+		n := sectors(u64(b, 152))
+		if n < 0 || n > r.Component {
+			r.Issues = append(r.Issues, "invalid recovery offset")
+		} else if r.Flags&(1|4|16|128) == 0 && r.Level != 0 {
+			r.Recovered = n
+		}
 	}
 	if r.Flags&16 != 0 {
 		r.Role = "replacement"
 	}
-	if r.Flags&4 != 0 {
-		r.Issues = append(r.Issues, "reshape in progress")
-	}
+
 	if r.Flags&8 != 0 {
 		r.Issues = append(r.Issues, "unresolved bad block log")
 	}
-	if unsupported := r.Flags &^ uint32(1|2|4|8|16|4096); unsupported != 0 {
+	if unsupported := r.Flags &^ uint32(1|2|4|8|16|32|64|4096); unsupported != 0 {
 		r.Issues = append(r.Issues, fmt.Sprintf("unhandled MD features %#x", unsupported))
 	}
 	if r.Flags&4096 != 0 && r.Level != 0 {
@@ -183,6 +203,15 @@ func v1(b []byte, p c.MDProbe, bound c.Span) (*c.MDRecord, error) {
 	header := (int64(end) + block - 1) / block * block
 	if p.Version == "1.0" && r.Data.End() > p.Offset || p.Version != "1.0" && r.Data.Offset < p.Offset+header {
 		return nil, errors.New("data collides with metadata")
+	}
+	if ch := r.Change; ch != nil {
+		if ch.Shift > 0 && r.Data.Offset > math.MaxInt64-ch.Shift {
+			return nil, errors.New("invalid reshaped start")
+		}
+		data := c.Span{Offset: r.Data.Offset + ch.Shift, Length: r.Component}
+		if !bound.Contains(data) || p.Version == "1.0" && data.End() > p.Offset || p.Version != "1.0" && data.Offset < p.Offset+header {
+			return nil, errors.New("reshaped data outside available area")
+		}
 	}
 	return r, nil
 }

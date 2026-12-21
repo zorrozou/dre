@@ -20,6 +20,8 @@ type (
 	MDProbe     = c.MDProbe
 	MDRecord    = c.MDRecord
 	MDArray     = c.MDArray
+	MDChange    = c.MDChange
+	MDRegion    = c.MDRegion
 )
 
 // InspectMD examines conventional Linux MD metadata windows on separately
