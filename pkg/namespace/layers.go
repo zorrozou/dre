@@ -1,12 +1,11 @@
 // Package namespace combines normalized directory evidence without mounting
-// filesystems. Adapters, not this package, interpret on-disk flags and xattrs.
+// filesystems. Adapters translate native xattrs and OCI markers before merging.
 package namespace
 
 import (
+	"context"
 	"fmt"
-	"io/fs"
 	"path"
-	"strings"
 
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
@@ -71,17 +70,22 @@ func build(layers []Layer) ([]index, error) {
 		total += len(l.Entries)
 		idx := index{layer: l, lookup: make(map[string]Entry, len(l.Entries))}
 		for _, e := range l.Entries {
-			if !fs.ValidPath(e.Path) || e.Path == "." || !f.ValidText(e.Path, 4096) || strings.ContainsAny(e.Path, "\\:") || strings.Count(e.Path, "/") > 128 {
+			if !safeName(e.Path) {
 				return nil, f.ErrCorrupt
 			}
 			if _, ok := idx.lookup[e.Path]; ok {
 				return nil, f.ErrCorrupt
 			}
-			if e.Kind != File && e.Kind != Directory && e.Kind != Whiteout {
+			if e.Kind != File && e.Kind != Directory && e.Kind != Whiteout && e.Kind != Special {
 				return nil, f.ErrCorrupt
 			}
 			if e.Kind != Whiteout && (e.Key.Volume == "" || e.Key.Object == "") {
 				return nil, f.ErrCorrupt
+			}
+			for _, v := range []string{e.Key.Volume, e.Key.Object, e.Key.Tree, e.Key.Generation, e.Key.Stream, e.Key.Snapshot, e.Key.StorageVersion} {
+				if !f.ValidText(v, 1024) {
+					return nil, f.ErrCorrupt
+				}
 			}
 			if e.Opaque && e.Kind != Directory || e.MetadataOnly && e.Kind != File {
 				return nil, f.ErrCorrupt
@@ -140,13 +144,34 @@ func provider(layers []index, name string) *Reference {
 // and separates the metadata owner from the data provider. A missing layer
 // prevents an unsupported claim of visibility. Nothing is fetched by path.
 func Compose(layers []Layer) ([]Resolution, error) {
+	return ComposeContext(context.Background(), layers)
+}
+
+// ComposeContext bounds cross-layer work and stops between entries.
+func ComposeContext(ctx context.Context, layers []Layer) ([]Resolution, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	all, e := build(layers)
 	if e != nil {
 		return nil, e
 	}
 	var out []Resolution
+	budget := int64(256 << 20)
 	for i, idx := range all {
 		for _, entry := range idx.layer.Entries {
+			if e := ctx.Err(); e != nil {
+				return nil, e
+			}
+			// Bound byte work even for deep path inventories on many layers.
+			cost := int64(len(entry.Path)) * int64(i+1)
+			if entry.MetadataOnly {
+				cost += int64(len(entry.Path)) * int64(len(all)-i)
+			}
+			budget -= cost
+			if budget < 0 {
+				return nil, f.ErrBudget
+			}
 			r := Resolution{Path: entry.Path, Kind: entry.Kind, Metadata: Reference{Layer: idx.layer.ID, Key: entry.Key}, Visibility: f.Visible, Reason: "highest visible entry"}
 			if entry.Kind == Whiteout {
 				r.Visibility = f.Hidden
