@@ -33,3 +33,62 @@ go vet ./...
 ```
 
 [反例](../pkg/namespace/adapters_test.go) 涵盖同一 `.wh.report` 名字两种语义、两种 xattr 前缀、同层替换前后顺序、根和子目录遮蔽、空标记、逃逸、重复名字、缺层和来源冲突。目录合并限 128 层、合计 100000 项、每路径 4096 字节、同对象最多 1024 个名字。调用方必须提供可信层顺序和完整目录。格式依据见 [Linux OverlayFS](https://docs.kernel.org/filesystems/overlayfs.html) 与 [OCI Layer](https://github.com/opencontainers/image-spec/blob/main/layer.md)。
+
+## OV01b　从卸载后的 ext4 镜像恢复 OverlayFS
+
+`ead5d96` 已将 `overlay` 注册为需要显式选择的文件系统驱动。仅适用已知层顺序、已知根和已授权镜像。当前流程读取文件中保留的目录记录，执行时不需要 OverlayFS 内核模块或 root 权限。下面的两个文件都由操作者准备。清单内根名为镜像内相对目录，不能写宿主路径。最高优先级的上层排在第一位。
+
+### 对同一 ext4 镜像里的两个目录进行合并
+
+`layers.json` 为可读、长度至多 64 KiB 的普通文件。`mode` 取 `trusted` 或 `user`，后者用于按 userxattr 挂载的配置。配置与实际 overlay 属性命名空间冲突时拒绝将该层视为空层。同一成员上的根目录必须互不包含。不同成员各自用 `.` 可选择各自文件系统根。
+
+```json
+{
+  "format":"dre-overlay/1",
+  "mode":"trusted",
+  "layers":[
+    {"id":"rw","member":"disk","root":"upper"},
+    {"id":"base","member":"disk","root":"base"}
+  ]
+}
+```
+
+`storage.json` 按[独立成员接口](STORAGE.md)授权。主视图是层顺序清单，`disk` 指向作为底盘的普通镜像文件。添加成员时要在两处清单中给出相同的绑定名。下例中实际的后台工作目录从未作为恢复层。
+
+```json
+{
+  "members":[
+    {"id":"order","path":"layers.json"},
+    {"id":"backing","role":"ext4","path":"disk.img"}
+  ],
+  "views":[],
+  "target":"order",
+  "attachments":[{"id":"disk","role":"ext4","view":"backing"}]
+}
+```
+
+```sh
+dre plan --storage storage.json --work "$WORK" --output "$OUT" \
+  --driver overlay --include-live --directory cfg
+```
+
+使用通用计划批准、执行、查询和断点流程。报告中的 `file.metadata_layer` 为上层属性来源，`file.data_layer` 为正文提供者，`content` 记录底盘物理区间。隐藏、缺层或找不到可靠正文的对象保留为 `withheld`，即使允许分片也不能交付。合并视图中包含这类未决对象时整单会显示 `partial`。查找旧层被删除标记覆盖的原件时，另按底层镜像和已批准目录调用相应的单卷驱动。
+
+### 证据与边界
+
+- [驱动](../internal/fs/overlay/driver.go)将输入清单、层级和成员纳入同一作业。未知字段、重复键、超过 128 层、重复 ID、重叠根和未声明成员拒绝进入扫描。不按 JSON 所称路径访问宿主。
+- [ext4 目录读取](../internal/fs/ext4/layer.go)核实分配、inode 校验、目录块校验、父子关系和类型，包括字符设备。当前要求具有元数据校验和文件类型的普通目录块。尚不解析散列索引目录、内联目录、外置属性值 inode 和加密目录。没有完整目录的层保持缺失状态。
+- [扩展属性](../internal/fs/ext4/attributes.go)区分 inode 内属性与外置块的相对起点，校验外置块的分配、块号和 CRC32C。数据结构见 [ext4 扩展属性](https://docs.kernel.org/filesystems/ext4/attributes.html)及[内核校验过程](https://codebrowser.dev/linux/linux/fs/ext4/xattr.c.html#132)。
+- 若 metacopy 携带可解析的下层 [origin 记录](https://codebrowser.dev/linux/linux/fs/overlayfs/overlayfs.h.html#108)，先比较目标的卷 UUID、inode 和代次。已测 [FILEID_INO32_GEN](https://codebrowser.dev/linux/linux/include/linux/exportfs.h.html#36)。不会用句柄打开外部对象。没有来源句柄时，仅按已知层清单、同名可见性及长度约束处理，不能证明下层从未改变。上层根的 [overlay.uuid](https://codebrowser.dev/linux/linux/fs/overlayfs/util.c.html#794) 不充当下层卷号。
+
+2026-12-21 在指定的非特权远端执行 `DRE_REMOTE_LAB=1 DRE_PRIVATE_MOUNT=1 python3 test/overlay.py ./dre`。造样阶段才在私有挂载命名空间内使用一个新建的 64 MiB 普通文件。先由 Linux 原生 OverlayFS 枚举合并视图并计算各文件 SHA-256，卸载后由 DRE 做盲读对照。见[造样](../test/create-overlay-image.sh)与[核对](../test/overlay.py)。
+
+| 场景 | 结果 |
+| --- | --- |
+| 删除白化、同名替换、重建目录、权限变化、别名和符号链接遮挡 | 与内核的 9 个可见普通文件名及正文摘要完全相同，导出 8 件。5 项被遮蔽的下层记录没有输出。`.wh.literal` 作为普通文件保留 |
+| 仅更改 `cfg/mode` 权限，扩展属性溢出 inode | 32771 字节来自 base，属性来自 rw。上层稀疏占位内容未被交付 |
+| 使用 debugfs 改写下层 inode 代次并更新校验，路径和大小保持原值 | 不再交付该 metacopy 结果。其余 7 件仍与内核原始摘要一致 |
+| 上层外置属性块缺失 1 字节，或明确声明上层缺失 | 不交付任何下层正文。不存在把上层读取失败当作空上层的情况 |
+| 按目录限定、错误授权、断点续跑、源文件一致性 | `cfg` 与 `tree` 分别核验，交付摘要及重放结果一致，所有输入保持不变 |
+
+本次内核样本只覆盖 trusted 属性。user 命名空间、特殊标记和大端句柄有构造测试。多底盘生产容器、重定向、非 ext4 目录和历史合并仍需独立验证。
