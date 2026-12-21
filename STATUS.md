@@ -67,6 +67,8 @@
 
 - [OV01a 目录合并](docs/OVERLAY.md) 已验证 Linux 与 OCI 两套标记、隐藏与缺层、元数据和正文分离。[第六个仓库外示例](examples/overlay/overlay_test.go) 通过。
 
+- [OV01b 原生 OverlayFS](docs/OVERLAY.md) 以 Linux 实际挂载目录为对照，在卸载的 ext4 镜像中核对 9 名 8 件、5 个遮蔽项和同名异代拒绝。支持范围见对应章节。
+
 ## 下一批可独立推进
 
 1. CP02、XF07 继续补可浏览的目录导出和别名。尚未证明与旧工具及商业产品功能等价。

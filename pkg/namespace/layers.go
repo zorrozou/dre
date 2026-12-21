@@ -27,6 +27,8 @@ type Entry struct {
 	Opaque       bool
 	MetadataOnly bool
 	Redirect     string
+	// Origin is an optional lower file identity for a metacopy. It is never followed as a path.
+	Origin f.Key
 }
 type Layer struct {
 	ID         string
@@ -90,6 +92,9 @@ func build(layers []Layer) ([]index, error) {
 			if e.Opaque && e.Kind != Directory || e.MetadataOnly && e.Kind != File {
 				return nil, f.ErrCorrupt
 			}
+			if e.Origin != (f.Key{}) && (!e.MetadataOnly || !validOrigin(e.Origin)) {
+				return nil, f.ErrCorrupt
+			}
 			if e.Redirect != "" {
 				return nil, fmt.Errorf("%w: resolve redirect inside authorized layer before composition", f.ErrCorrupt)
 			}
@@ -120,7 +125,11 @@ func (i index) hidesDescendant(name string) bool {
 	return false
 }
 
-func provider(layers []index, name string) *Reference {
+func validOrigin(o f.Key) bool {
+	return o.Volume != "" && o.Object != "" && o.Generation != "" && f.ValidText(o.Volume, 1024) && f.ValidText(o.Object, 1024) && f.ValidText(o.Generation, 1024) && o.Tree == "" && o.Snapshot == "" && o.Stream == "" && o.StorageVersion == ""
+}
+
+func provider(layers []index, name string, want f.Key) *Reference {
 	for _, idx := range layers {
 		if idx.layer.Missing {
 			return nil
@@ -129,9 +138,13 @@ func provider(layers []index, name string) *Reference {
 			if e.Kind != File {
 				return nil
 			}
+			if want != (f.Key{}) && (e.Key.Volume != want.Volume || e.Key.Object != want.Object || e.Key.Generation != want.Generation) {
+				return nil
+			}
 			if !e.MetadataOnly {
 				return &Reference{Layer: idx.layer.ID, Key: e.Key}
 			}
+			want = e.Origin
 		}
 		if idx.hidesDescendant(name) {
 			return nil
@@ -201,7 +214,7 @@ func ComposeContext(ctx context.Context, layers []Layer) ([]Resolution, error) {
 					r.Data = &data
 				} else {
 					if !idx.hidesDescendant(entry.Path) {
-						r.Data = provider(all[i+1:], entry.Path)
+						r.Data = provider(all[i+1:], entry.Path, entry.Origin)
 					}
 					if r.Data == nil && r.Visibility == f.Visible {
 						r.Visibility = f.Unknown
