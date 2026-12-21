@@ -66,3 +66,35 @@ func (x *run) finishLVM() error {
 	}
 	return x.save("done")
 }
+
+// Version the primary dependency chain, not unrelated attachment snapshots.
+// Filesystem-level roots and journal generations remain independent fields.
+func storageVersion(q c.Request, assemblies []c.LVMAssembly) string {
+	if q.Storage == nil || len(assemblies) == 0 {
+		return ""
+	}
+	active := map[string]bool{q.Storage.Target: true}
+	for i := len(q.Storage.Views) - 1; i >= 0; i-- {
+		v := q.Storage.Views[i]
+		if active[v.ID] {
+			for _, p := range v.Inputs {
+				active[p] = true
+			}
+		}
+	}
+	var ids []string
+	for _, a := range assemblies {
+		if active[a.View] {
+			ids = append(ids, a.Version)
+		}
+	}
+	if len(ids) == 0 {
+		return ""
+	}
+	if len(ids) == 1 {
+		return ids[0]
+	}
+	b, _ := json.Marshal(ids)
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:])
+}

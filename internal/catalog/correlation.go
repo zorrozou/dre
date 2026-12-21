@@ -9,7 +9,7 @@ import (
 )
 
 type origin struct {
-	view, sequence string
+	view, storageVersion, sequence string
 }
 type group struct {
 	file, format   int // index+1
@@ -48,7 +48,7 @@ func exactOrigin(x *c.Candidate) (origin, bool) {
 	if err != nil {
 		return origin{}, false
 	}
-	return origin{x.ViewID, string(sequence)}, true
+	return origin{x.ViewID, x.StorageVersion, string(sequence)}, true
 }
 
 // Correlate links one conclusive format result to one mapped object only when

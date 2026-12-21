@@ -22,6 +22,7 @@ python3 test/mdten.py "$temp/dre"
 python3 test/mdtransition.py "$temp/dre"
 python3 test/lvm.py "$temp/dre"
 python3 test/lvmread.py "$temp/dre"
+python3 test/lvmsnapshot.py "$temp/dre"
 python3 test/ext4.py "$temp/dre"
 python3 test/ntfs.py "$temp/dre"
 if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then

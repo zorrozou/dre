@@ -48,6 +48,7 @@ const (
 )
 
 type Extent struct {
+	Mapping    *Mapping    `json:"mapping,omitempty"`
 	Derivation *Derivation `json:"derivation,omitempty"`
 	Span
 	State    State  `json:"state"`
@@ -133,6 +134,7 @@ type Correlation struct {
 	DeliverVia string `json:"deliver_via,omitempty"`
 }
 type Candidate struct {
+	StorageVersion   string       `json:"storage_version,omitempty"`
 	ContainedBy      string       `json:"contained_by,omitempty"`
 	NestedReportOnly bool         `json:"nested_report_only,omitempty"`
 	Correlation      *Correlation `json:"correlation,omitempty"`

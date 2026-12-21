@@ -71,6 +71,7 @@ func (a *array) replicas(ctx context.Context, w c.Span, requests []request, emit
 				src := cells[best].source
 				p.State = c.Data
 				p.SourceID = src.SourceID
+				p.Mapping = content.ShiftMapping(src.Mapping, at)
 				p.Physical = src.Physical + at
 				p.Bytes = cells[best].data[at:end:end]
 				if valid < len(cells) {

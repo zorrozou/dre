@@ -223,7 +223,7 @@ func forward(ctx context.Context, parent View, src c.Span, dst int64, emit func(
 		if failed = ctx.Err(); failed != nil {
 			return failed
 		}
-		if p.Offset != next || !src.Contains(p.Span) {
+		if p.Offset != next || !src.Contains(p.Span) || !ValidMapping(p.Mapping, p.Length) {
 			failed = c.ErrCorrupt
 			return failed
 		}

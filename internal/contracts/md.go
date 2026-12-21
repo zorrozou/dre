@@ -112,12 +112,13 @@ type Zone struct {
 // Contributions are parallel spans of the same length as the outer extent.
 // A missing slot has no physical address or source identifier.
 type Contribution struct {
-	Slot     int    `json:"slot"`
-	Role     string `json:"role"`
-	SourceID string `json:"source_id,omitempty"`
-	Physical int64  `json:"physical"`
-	State    State  `json:"state"`
-	Reason   string `json:"reason,omitempty"`
+	Mapping  *Mapping `json:"mapping,omitempty"`
+	Slot     int      `json:"slot"`
+	Role     string   `json:"role"`
+	SourceID string   `json:"source_id,omitempty"`
+	Physical int64    `json:"physical"`
+	State    State    `json:"state"`
+	Reason   string   `json:"reason,omitempty"`
 }
 type Derivation struct {
 	View   string         `json:"view"`

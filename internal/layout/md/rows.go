@@ -53,7 +53,7 @@ func (a *array) collect(ctx context.Context, r request, n int64) (column, error)
 	col.data = make([]byte, n)
 	next := w.Offset
 	err := m.input.Read(ctx, w, func(p content.Piece) error {
-		if p.Offset != next || !w.Contains(p.Span) {
+		if p.Offset != next || !w.Contains(p.Span) || !content.ValidMapping(p.Mapping, p.Length) {
 			return c.ErrCorrupt
 		}
 		next = p.End()
@@ -129,7 +129,7 @@ func (a *array) aligned(ctx context.Context, logical int64, n int64, requests []
 			}
 			for i, col := range columns {
 				piece := col.parts[0]
-				source := c.Contribution{Role: requests[i].role, Slot: requests[i].slot, State: piece.State, SourceID: piece.SourceID, Physical: piece.Physical, Reason: piece.Reason}
+				source := c.Contribution{Mapping: content.ShiftMapping(piece.Mapping, at-piece.Offset), Role: requests[i].role, Slot: requests[i].slot, State: piece.State, SourceID: piece.SourceID, Physical: piece.Physical, Reason: piece.Reason}
 				if source.SourceID != "" {
 					source.Physical += at - piece.Offset
 				}
@@ -154,6 +154,7 @@ func (a *array) proof(method string, cells []cell, offset int64) *c.Derivation {
 	d := &c.Derivation{View: a.desc.ID, Method: method, Inputs: make([]c.Contribution, len(cells))}
 	for i, v := range cells {
 		d.Inputs[i] = v.source
+		d.Inputs[i].Mapping = content.ShiftMapping(v.source.Mapping, offset)
 		if d.Inputs[i].SourceID != "" {
 			d.Inputs[i].Physical += offset
 		}

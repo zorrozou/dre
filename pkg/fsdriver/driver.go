@@ -28,6 +28,7 @@ type (
 	Descriptor   = c.ViewDescriptor
 	Piece        = content.Piece
 	Derivation   = c.Derivation
+	Mapping      = c.Mapping
 	Contribution = c.Contribution
 )
 

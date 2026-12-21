@@ -113,12 +113,23 @@ type LVMOptions struct {
 }
 
 type LVMAssembly struct {
-	View            string   `json:"view"`
-	LV              string   `json:"lv"`
-	ID              string   `json:"lv_id"`
-	Length          int64    `json:"length"`
-	Selection       string   `json:"selection"`
-	InventoryDigest string   `json:"inventory_digest"`
-	Group           LVMGroup `json:"group"`
-	Issues          []string `json:"issues,omitempty"`
+	Version         string       `json:"storage_version"`
+	Snapshot        *LVMSnapshot `json:"snapshot,omitempty"`
+	View            string       `json:"view"`
+	LV              string       `json:"lv"`
+	ID              string       `json:"lv_id"`
+	Length          int64        `json:"length"`
+	Selection       string       `json:"selection"`
+	InventoryDigest string       `json:"inventory_digest"`
+	Group           LVMGroup     `json:"group"`
+	Issues          []string     `json:"issues,omitempty"`
+}
+
+type LVMSnapshot struct {
+	Origin      string `json:"origin"`
+	Store       string `json:"store"`
+	Chunk       int64  `json:"chunk"`
+	Exceptions  int    `json:"exceptions"`
+	Tables      int    `json:"tables"`
+	TableDigest string `json:"table_digest"`
 }

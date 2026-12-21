@@ -114,6 +114,7 @@ func (x *run) filesystems(selected []driver.Filesystem) error {
 				if len(report.Candidates) >= q.Budget.Candidates {
 					return c.ErrBudget
 				}
+				obj.Key.StorageVersion = x.storageVersion
 				a, e := catalog.File(x.ctx, vol, q, entry.Spec.Name, p.Probe, obj)
 				if e != nil {
 					return fmt.Errorf("%s object: %w", entry.Spec.Name, e)

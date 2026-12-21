@@ -70,6 +70,7 @@ func TestSegmentedOrigin(t *testing.T) {
 
 func TestDistinctEvidence(t *testing.T) {
 	cases := map[string]func(*c.Report){
+		"storage":    func(r *c.Report) { r.Candidates[0].StorageVersion = "different" },
 		"disk":       func(r *c.Report) { r.Candidates[0].Content[0].SourceID = "other" },
 		"version":    func(r *c.Report) { r.Candidates[0].ViewID = "older" },
 		"inferred":   func(r *c.Report) { r.Candidates[1].Content[0].State = c.Inferred },
