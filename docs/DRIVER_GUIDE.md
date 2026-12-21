@@ -1,6 +1,6 @@
 # 怎样给 DRE 增加一种文件系统
 
-**读者**　能用 Go 解析磁盘数据，准备增加一个文件系统驱动的开发者。最短路径是复制 [TinyFS 驱动](../examples/tinyfs/tinyfs.go) 和 [外部调用测试](../examples/tinyfs/tinyfs_test.go)，替换探测和遍历，再用自己生成的镜像逐字节对照。只导入 `pkg/fsdriver` 与 `pkg/dre`，处理叠加目录时还可以使用 `pkg/namespace`。
+**读者**　能用 Go 解析磁盘数据，准备增加一个文件系统驱动的开发者。最短路径是复制 [TinyFS 驱动](../examples/tinyfs/tinyfs.go) 和 [外部调用测试](../examples/tinyfs/tinyfs_test.go)，替换探测和遍历，再用自己生成的镜像逐字节对照。基础接口在 `pkg/fsdriver` 与 `pkg/dre`。按需使用 `pkg/btree`、`pkg/usage`、`pkg/layout` 与 `pkg/namespace`。
 
 TinyFS 是教学格式，盘面由测试代码独立写入。它没有注册到发行 CLI。以下接口仍在首版开发期，集成时请固定 Git 提交。
 
@@ -10,6 +10,7 @@ TinyFS 是教学格式，盘面由测试代码独立写入。它没有注册到�
 | --- | --- | --- |
 | 从一个有界卷恢复文件 | 新包实现 [fsdriver.Driver](../pkg/fsdriver/driver.go) | 现有运行区间不能表达内容或版本时 |
 | 卷头和正文、数据和日志分布在不同设备 | 实现 `fsdriver.MultiDevice`，参考[双盘示例](../examples/pairfs/pairfs.go) | 需要区间冗余或特定格式的设备映射时 |
+| 用下界划分子树的索引 | [btree.Tree](../pkg/btree/tree.go) 和[复合键示例](../examples/trees/trees_test.go) | 分隔规则或值存放位置不同时 |
 | 多段地址、镜像内分片、不同宽度的条带 | [`Volume.MapSections`](../pkg/fsdriver/sections.go) 和[可运行示例](../examples/sections/sections_test.go) | 需要校验或编码变换才能得到字节时 |
 | 增加一种可雕刻格式 | [格式注册表](../internal/driver/registry.go) 和对应校验包 | 标记不足以发现、需要新的流式变换时 |
 | 引入分区、卷组、快照或多盘重组 | 新建提供只读视图的布局模块 | 成员授权、版本或冗余证据不足时 |
@@ -130,3 +131,12 @@ func recoverTiny(ctx context.Context, q dre.Request,
 ### 同号对象的两层版本
 
 用 [传统快照实验](verification/M4-lvm.md) 作为最小反例。两个 ext4 视图中的文件使用相同路径、inode 和长度，正文不同。引擎按主输入依赖链填入 `StorageVersion`。驱动独立填写卷、树、文件系统内的快照或回放分支、对象、代次和数据流。不能把日志序号写成存储版本，也不能按同号、同路径或同长补齐另一分支的缺口。提交新驱动时，至少覆盖同一卷两个根、同根多个名字、同号再分配，以及旧树损坏但新树同位置可读的情况。
+
+### 可复用的 B+ 树遍历
+
+[公共包 btree](../pkg/btree/tree.go) 支持每个内部键代表一个子树下界、实际值位于叶页的索引。先确定磁盘结构符合这个约定。使用上界分隔符、将值存入内部节点或允许同键连续出现的格式，需先做有依据的转换或采用专用遍历。不要直接套用。
+
+1. 参照[仓库外复合键示例](../examples/trees/trees_test.go)定义键、引用、值。键比较器应给出全序。引用可以带父页声明的代次、层级及属主。`ID` 在同一树内唯一代表页位置，切换期望代次不可绕过环检测。每个根和快照独立调用。
+2. `Read` 从授权视图中定位、验证、解码一页。先检查字节范围、记录数、长度和校验，再分配内存。遍历器处理跨页键域、重复引用、深度、页数和总键数。根深度为 1，最大为 64。根页可为空。
+3. `Lookup` 只读取对应路径。确认不存在才返回 `false, nil`。`Walk` 按序遍历半开区间。第一个分隔键之前的前缀归第一支负责。传入 `Unbounded` 可以包含最大键。
+4. 明确隔离的坏页可返回 `btree.ErrUnavailable`。开启 `AllowGaps` 时，非根坏页在遍历中产生 `Leaf.Gap`，该键域整体未知。点查及根错误始终上报。取消、预算、输入变更和结构冲突须直接返回错误。回调可能先收到可用记录，只有函数整体成功才可以据此确认不存在其他映射。
