@@ -73,10 +73,36 @@ dre resume --plan plan.json --approve "$REVIEWED_PLAN_ID"
 ```
 
 1. 主目标作为 `data`，额外成员按 ID 排序。上例的 `second` 是驱动识别的成员名，`secondary` 是组合视图名，`disk-b` 是物理来源。角色声明表达用途，实际卷号、成员号和代次必须读盘核对。
-2. `fsdriver.MultiDevice` 的 `ValidateMembers` 在计划阶段接收角色、长度和缺失标记，无读取能力。主目标的 `--read` 与 `--gap` 只作用于主目标。附加视图的范围由各自的物理授权与映射决定。目前要求各目标没有共同输入，避免通过一个视图绕开另一个的范围。
+2. `fsdriver.MultiDevice` 的 `ValidateMembers` 在计划阶段接收角色、长度和缺失标记，无读取能力。主目标的 `--read` 与 `--gap` 只作用于主目标。附加视图的范围由各自的物理授权与映射决定。默认要求各目标没有共同输入。基础逻辑卷通过下述两步核对后，可以共用一组物理卷。
 3. `Probe` 和 `Open` 获取受限的 `fsdriver.Volume`。用 `Member(id)` 或 `Members()` 查设备，不凭列表顺序认定槽位。直接声明缺失的附加成员保留长度且 `View == nil`。局部缺口仍由该成员的 View 返回。驱动在每个文件区间注明成员与该成员内的偏移。
 4. 主视图和附加视图分别计入内容摘要，共用作业物理读取上限。报告的 `attachments[].gaps` 以附加视图起点为基准，不合入主视图的 `summary.gaps`。缺失或发生读错可使整份作业为 `partial`，已核实的其他段仍可交付。
 5. 目前仅显式支持这一接口的驱动可以接受独立成员。与雕刻、分区选择和找卷混用会在计划时拒绝。[ext4 外部日志](verification/M3-extjournal.md) 额外接受一个角色为 `ext4-journal` 的成员，内联正文和数据区位置按实际来源分别记录。请查 `dre capabilities --details` 的 `multi_device` 及相应驱动说明。
+
+### 数据卷与附加卷使用同一组 PV
+
+下面的 `storage.json` 对应 [S25b 样本](verification/M4-graph.md)。两份普通文件是一个 MD RAID1 的成员。其 84 MiB 阵列承载一个 PV。数据和外部日志分别占用 64、16 MiB 的两个 LV。所有长度均为字节，实际使用请按本次输入填写。直接读一个 PV 时，只保留一个 `members` 项，把两个 LV 的 `inputs` 都改为该成员 ID，并移除阵列层。
+
+```json
+{
+  "members": [
+    {"id":"east","path":"east.img"},
+    {"id":"west","path":"west.img"}
+  ],
+  "views": [
+    {"id":"array","kind":"md","inputs":["east","west"],"length":88080384},
+    {"id":"body","kind":"lvm2","inputs":["array"],"length":67108864,"lvm":{"lv":"source"}},
+    {"id":"log","kind":"lvm2","inputs":["array"],"length":16777216,"lvm":{"lv":"archive"}}
+  ],
+  "target":"body",
+  "attachments":[{"id":"wal","role":"ext4-journal","view":"log"}]
+}
+```
+
+1. 生成计划时，[检查图的声明](../internal/layout/graph/siblings.go)。两个根都必须直接选择不同名字的 LV，指定完整长度，使用相同的输入集合。若指定了卷组、序号、元数据摘要或 LV 身份，不能互相冲突。每个上游只接受独立普通输入，或这些输入直接组成的 MD。硬链接别名、绕路切片、混用备份和重复父设备都拒绝。此时只检查文件身份与连接关系，不读取卷内容。计划标记 `lvm-siblings/1`。
+2. 授权后，[验证实际映射](../internal/layout/lvm2/separate.go)。每个 MD 必须是无变形区的 RAID1。每个 PV 必须唯一落到一个输入。所有选择必须来自同一份已提交、一致且无冲突的卷组，盘面清单摘要及解析后的整组信息一致。只接受可见、完整的线性或条带段。把每列换算到 PV 上的半开字节区间，按来源排序并拒绝重叠。通过后，驱动才能得到对应的 `Member`。
+3. 主卷上禁止读取的范围仍然生效。文件系统驱动继续核对设备身份和版本。UUID 相同无法证明两份镜像取自同一时点。需要保存同批次采集证据。换盘或换日志后应重建计划和索引，原报告可离线查询。
+
+这项例外不含共享的快照源、精简池、其他 RAID 级别、任意切片或重复声明同一路径。这些布局单独作为输入的支持程度见 [LVM2](verification/M4-lvm.md) 和 [Linux MD](MD.md)。
 
 [实验、反例和未覆盖项](verification/M4-graph.md)
 
