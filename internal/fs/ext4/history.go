@@ -138,15 +138,9 @@ func (s *scanner) oldLinks(ctx context.Context, h *history, in inode, order int)
 			if !ok {
 				break
 			}
-			if id == in.num && name != "" && name != "." && name != ".." && f.ValidText(name, 255) {
-				if validName(name) {
-					path := name
-					if loc.dir.path != "" {
-						path = loc.dir.path + "/" + name
-					}
-					if len(path) <= 4096 && len(links) < 1024 {
-						links = append(links, f.Link{Path: path, Parent: strconv.FormatUint(uint64(loc.dir.num), 10), Visibility: f.Deleted, Reason: "committed directory record, historical ancestors not proven"})
-					}
+			if id == in.num && len(links) < 1024 {
+				if path, ok := loc.dir.path.Child(name); ok {
+					links = append(links, f.Named(f.Link{Parent: strconv.FormatUint(uint64(loc.dir.num), 10), Visibility: f.Deleted, Reason: "committed directory record, historical ancestors not proven"}, path))
 				}
 			}
 			b = b[n:]

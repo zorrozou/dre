@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	f "github.com/zorrozou/dre/pkg/fsdriver"
+	"github.com/zorrozou/dre/pkg/names"
 )
 
 const (
@@ -232,7 +233,7 @@ func (d *disk) children(t *folder) (map[uint64][]child, error) {
 
 type mount struct {
 	id     uint64
-	prefix string
+	prefix names.Path
 }
 type file struct {
 	tree uint64
@@ -240,12 +241,12 @@ type file struct {
 	n    *inode
 }
 
-func (d *disk) bind(ctx context.Context, t *folder, base string, cost *int) ([]file, []mount, error) {
+func (d *disk) bind(ctx context.Context, t *folder, base names.Path, cost *int) ([]file, []mount, error) {
 	byParent, e := d.children(t)
 	if e != nil {
 		return nil, nil, e
 	}
-	paths := map[uint64]string{t.dir: base}
+	paths := map[uint64]names.Path{t.dir: base}
 	todo := []uint64{t.dir}
 	var subs []mount
 	for len(todo) > 0 {
@@ -255,16 +256,12 @@ func (d *disk) bind(ctx context.Context, t *folder, base string, cost *int) ([]f
 		p := todo[0]
 		todo = todo[1:]
 		for _, ch := range byParent[p] {
-			path := paths[p]
-			if path != "" {
-				path += "/"
-			}
-			path += ch.name
-			if len(path) > 4096 {
-				d.note("path", "withheld", "path exceeds limit")
+			path, ok := paths[p].Child(ch.name)
+			if !ok {
+				d.note("path", "withheld", "path exceeds limit or invalid component")
 				continue
 			}
-			*cost += len(path)
+			*cost += path.Cost()
 			if *cost > maxPaths {
 				return nil, nil, f.ErrBudget
 			}
@@ -284,7 +281,7 @@ func (d *disk) bind(ctx context.Context, t *folder, base string, cost *int) ([]f
 				if len(n.links) >= 1024 {
 					return nil, nil, f.ErrBudget
 				}
-				n.links = append(n.links, f.Link{Path: path, Parent: number(p), Proven: true, Visibility: f.Visible, Reason: "directory item, index and back-reference agree in selected root"})
+				n.links = append(n.links, f.Named(f.Link{Parent: number(p), Proven: true, Visibility: f.Visible, Reason: "directory item, index and back-reference agree in selected root"}, path))
 			}
 		}
 	}

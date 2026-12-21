@@ -13,7 +13,7 @@ import (
 
 type ExFAT struct{}
 
-func (ExFAT) Spec() f.Spec         { return f.Spec{Name: "exfat", Version: "1"} }
+func (ExFAT) Spec() f.Spec         { return f.Spec{Name: "exfat", Version: "2"} }
 func (ExFAT) Features() f.Features { return f.Features{Live: true, Deleted: true} }
 
 type extended struct {

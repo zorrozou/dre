@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	dn "github.com/zorrozou/dre/pkg/names"
 	"strconv"
-	"strings"
 
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
@@ -267,15 +267,16 @@ func reference(x uint64) ref { return ref{x & 0xffffffffffff, uint16(x >> 48)} }
 
 type name struct {
 	parent ref
-	value  string
+	raw    string
 }
 
 func parseName(b []byte) (name, bool) {
 	if len(b) < 66 || b[64] == 0 || b[65] > 3 || 66+int(b[64])*2 > len(b) {
 		return name{}, false
 	}
-	s, ok := text(b[66 : 66+int(b[64])*2])
-	return name{reference(u64(b, 0)), s}, ok && s != "." && s != ".."
+	raw := string(b[66 : 66+int(b[64])*2])
+	_, ok := (dn.Path{}).Append(raw, dn.UTF16LE)
+	return name{reference(u64(b, 0)), raw}, ok
 }
 func names(r record) []name {
 	var out []name
@@ -343,37 +344,41 @@ func (d *disk) directories(ctx context.Context) error {
 	}
 	return nil
 }
-func (d *disk) path(n name) (string, bool) {
-	value := n.value
+func (d *disk) path(n name) (dn.Path, bool) {
+	base, _ := (dn.Path{}).Append(n.raw, dn.UTF16LE)
+	chain := []string{n.raw}
 	seen := f.NewWalkGuard(128)
 	for {
 		dir, ok := d.parents[n.parent.index]
 		if !ok || dir.seq != n.parent.seq || seen.Visit(dir.number) != nil {
-			return value, false
+			return base, false
 		}
 		if dir.number == 5 {
-			return value, true
+			break
 		}
 		list := names(dir)
 		if len(list) == 0 {
-			return value, false
+			return base, false
 		}
 		n = list[0]
-		if len(value)+1+len(n.value) > 4096 {
-			return value, false
-		}
-		value = n.value + "/" + value
+		chain = append(chain, n.raw)
 	}
+	var full dn.Path
+	for i := len(chain) - 1; i >= 0; i-- {
+		var ok bool
+		full, ok = full.Append(chain[i], dn.UTF16LE)
+		if !ok {
+			return base, false
+		}
+	}
+	return full, true
 }
 func (d *disk) links(r record) []f.Link {
 	var out []f.Link
-	seen := map[string]bool{}
+	seen := map[dn.Path]bool{}
 	add := func(n name, slack bool) {
 		full, ok := d.path(n)
-		if !ok {
-			full = n.value
-		}
-		if seen[full] || strings.HasPrefix(full, "/") {
+		if seen[full] || full.String() == "" {
 			return
 		}
 		seen[full] = true
@@ -389,7 +394,7 @@ func (d *disk) links(r record) []f.Link {
 		if slack {
 			why = "directory record slack, previous alias only"
 		}
-		out = append(out, f.Link{Path: full, Parent: fmt.Sprintf("%d-%d", n.parent.index, n.parent.seq), Proven: ok && !slack, Visibility: state, Reason: why})
+		out = append(out, f.Named(f.Link{Parent: fmt.Sprintf("%d-%d", n.parent.index, n.parent.seq), Proven: ok && !slack, Visibility: state, Reason: why}, full))
 	}
 	for _, n := range names(r) {
 		add(n, false)

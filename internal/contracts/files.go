@@ -1,5 +1,7 @@
 package contracts
 
+import "github.com/zorrozou/dre/pkg/names"
+
 // DriverSpec is part of the signed-off plan. Bump Version for incompatible
 // cursor, discovery, ownership or mapping semantics.
 type DriverSpec struct {
@@ -40,12 +42,13 @@ type FileKey struct {
 }
 
 type Link struct {
-	Path       string `json:"path"`
-	Parent     string `json:"parent,omitempty"`
-	Layer      string `json:"layer,omitempty"`
-	Visibility string `json:"visibility"`
-	Proven     bool   `json:"proven"`
-	Reason     string `json:"reason"`
+	Original   names.Original `json:"original,omitzero"`
+	Path       string         `json:"path"`
+	Parent     string         `json:"parent,omitempty"`
+	Layer      string         `json:"layer,omitempty"`
+	Visibility string         `json:"visibility"`
+	Proven     bool           `json:"proven"`
+	Reason     string         `json:"reason"`
 }
 
 // Run maps a file-relative span to a member-relative offset or explicit state.

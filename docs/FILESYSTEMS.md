@@ -35,13 +35,13 @@
 | --- | --- | --- | --- | --- |
 | `lucene` | `recovery/5` | carver | — | [按格式复核](verification/M1.md)，不证明原路径 |
 | `gzip` | `recovery/5` | carver | — | [流和预算](verification/M2-carving.md)，不等于文件系统压缩 |
-| `btrfs` | `3` | filesystem | live multi_device retained_snapshots zlib | [已提交树、子卷和可达快照](verification/BT-btrfs.md)，未检索释放的旧根 |
-| `exfat` | `1` | filesystem | allocation allocation_history live deleted | [exFAT 引导区、连续和链式分配](verification/FS-fat.md)。不回放事务 |
-| `ext4` | `6` | filesystem | allocation allocation_history live deleted locate aggressive journal normal orphan | [inode、目录、小样本内部日志](verification/M2-ext4.md)、[孤儿名单](verification/M3-orphan.md)和[历史索引页](verification/M3-history.md)、[孤立叶](verification/M3-fragments.md) |
-| `fat` | `1` | filesystem | allocation allocation_history live deleted | [FAT12/16/32 与 VFAT](verification/FS-fat.md)，已清除后继只记推测。独立历史查询限干净、双表一致的 FAT32 |
-| `ntfs` | `3` | filesystem | allocation allocation_history live deleted locate lznt1 | [单记录与数据流](verification/M2-ntfs.md)，尚未拼接属性列表 |
+| `btrfs` | `4` | filesystem | live multi_device retained_snapshots zlib | [已提交树、子卷和可达快照](verification/BT-btrfs.md)，未检索释放的旧根 |
+| `exfat` | `2` | filesystem | allocation allocation_history live deleted | [exFAT 引导区、连续和链式分配](verification/FS-fat.md)。不回放事务 |
+| `ext4` | `7` | filesystem | allocation allocation_history live deleted locate aggressive journal normal orphan | [inode、目录、小样本内部日志](verification/M2-ext4.md)、[孤儿名单](verification/M3-orphan.md)和[历史索引页](verification/M3-history.md)、[孤立叶](verification/M3-fragments.md) |
+| `fat` | `2` | filesystem | allocation allocation_history live deleted | [FAT12/16/32 与 VFAT](verification/FS-fat.md)，已清除后继只记推测。独立历史查询限干净、双表一致的 FAT32 |
+| `ntfs` | `4` | filesystem | allocation allocation_history live deleted locate lznt1 | [单记录与数据流](verification/M2-ntfs.md)，尚未拼接属性列表 |
 | `overlay` | `2` | filesystem | live multi_device merged_namespace | [授权目录层](OVERLAY.md)，不单独恢复下层被删除的文件 |
-| `xfs` | `2` | filesystem | allocation allocation_history live deleted locate | [V5、内部日志和共享段](verification/M2-xfs.md) |
+| `xfs` | `3` | filesystem | allocation allocation_history live deleted locate | [V5、内部日志和共享段](verification/M2-xfs.md) |
 
 - `allocation` 由 [usage.Provider](ALLOCATION.md) 接口声明，用 `--driver 名称 --inspect-allocation 起点:长度` 查询当前成员内的字节范围。`allocation_history` 需另外实现 `usage.Historian`。两者均不交付文件。
 - `locate` 和 `multi_device` 分别从 `Locator`、`MultiDevice` 接口判断。前者允许在无分区表时查找卷起点，后者允许驱动声明独立成员需求。任一驱动仍可在允许的已重组逻辑卷上工作。
@@ -58,7 +58,7 @@
 | 位表与簇链 | [cluster.Table、Grid.Walk、Grid.Map](CLUSTER.md) | 给出表宽、位序、终止条件、多个副本裁决和有效长度 |
 | 位图、重新分配和历史写入 | [usage.Index](../pkg/usage/index.go)，[分段限制](../pkg/usage/restrict.go) | 按版本给出当前占用和过去写入。缺证据时禁用历史填补 |
 | 碎片、空洞、尾片段、压缩单元 | [文件映射](../pkg/fsdriver/driver.go)、[原长未知的窗口](../pkg/fsdriver/fragment.go)、[解码预算和来源](UNITS.md) | 区分分配量、实际写入量、解码量和可交付量 |
-| 名字、别名、合并层和授权根 | [组合与绑定](../pkg/namespace/layers.go)，[Linux 与 OCI 适配](../pkg/namespace/adapters.go) | 驱动解出相应编码和父代次，合并层独立核实可见性，交付层单独检查权限 |
+| 名字、别名、合并层和授权根 | [原始分量与标签](NAMES.md)、[组合与绑定](../pkg/namespace/layers.go)，[Linux 与 OCI 适配](../pkg/namespace/adapters.go) | 驱动解出相应编码和父代次，合并层独立核实可见性，交付层单独检查权限 |
 
 **调用顺序**　接入程序询问可用能力，选择驱动，创建只含授权边界的计划。确认后引擎只打开批准的来源，按需重组卷并切分分区，再执行 `Probe → Open → Next`。每批对象交给目录与证据模块。`MapObjectLimit` 将文件范围转为只读视图。写出前再次检查来源与依据，交付和断点由引擎掌管。驱动不得另开路径或自定权限。
 
@@ -80,7 +80,7 @@
 | [FAT12 / FAT16 / FAT32、VFAT](https://academy.cba.mit.edu/classes/networking_communications/SD/FAT.pdf) | 变宽表项、簇链、短名与长名拼接、目录项删除和多个分配表 | 跨扇区 FAT12 表项、链成环、长名校验不符。链被清除后连续性只能推测 | 样本 · [双表、簇链和长短名字](verification/FS-fat.md)。仍需更广泛的代码页、已删目录和重建验证 |
 | [exFAT](https://learn.microsoft.com/en-us/windows/win32/fileio/exfat-specification) | 目录项组、校验、簇位图、NoFatChain、有效长度和文件长度分离 | 连续文件无需 FAT 链，已分配但未初始化的尾部不能泄露旧字节 | 样本 · [主备区、连续及链式分配、位图、有效长度](verification/FS-fat.md)。事务回放与厂商扩展仍需独立验证 |
 | [ReFS](https://learn.microsoft.com/en-us/windows-server/storage/refs/refs-overview) | 副本、完整性流、共享区间、存储空间层分离。具体磁盘版本需要额外证据 | 不由产品功能说明推断页布局。未知版本只报告线索 | 需输入 · 版本化磁盘样本和可验证的页规格。已有区间、共享和修复证据可承接结果 |
-| [HFS+ / HFSX](https://developer.apple.com/library/archive/technotes/tn/tn1150.html) | 目录与溢出树、资源叉、属性、硬链接、名字比较策略 | 数据叉相同而资源叉不同，规范化后同名的对象均保留 | 补共用层 · 资源叉可复用 Stream。需原名保真和比较规则，目录树与溢出树分别解析 |
+| [HFS+ / HFSX](https://developer.apple.com/library/archive/technotes/tn/tn1150.html) | 目录与溢出树、资源叉、属性、硬链接、名字比较策略 | 数据叉相同而资源叉不同，规范化后同名的对象均保留 | 补共用层 · 资源叉可复用 Stream。大端 UTF-16 组件可用 [names](NAMES.md)，仍需卷特有的规范化和比较规则，目录树与溢出树分别解析 |
 | [UFS1 / UFS2、FFS](https://raw.githubusercontent.com/freebsd/freebsd-src/main/sys/ufs/ufs/dinode.h) | 块、片段、直接与多级间接、不同指针宽度与代次 | 尾片段不能扩大到整块，相同位置不同代次分别记账 | 驱动可接 · 复用受检块号、切片、代次和树遍历保护。设备字节序和间接块单独实现 |
 | [JFS](https://raw.githubusercontent.com/torvalds/linux/master/fs/jfs/jfs_inode.h)、[ReiserFS](https://raw.githubusercontent.com/torvalds/linux/v6.6/fs/reiserfs/reiserfs.h)、[MINIX](https://raw.githubusercontent.com/torvalds/linux/master/fs/minix/inode.c) | 分别需要 inode 内树与范围、树项和小尾部、分区号及间接块。共享精确切片和有界遍历 | 树节点自引用、内嵌尾部与块范围重复、坏索引越界 | 驱动可接 · 按格式自有树或间接块读出碎片，分别验证树的分隔键方向和文件内嵌范围 |
 
@@ -120,7 +120,7 @@
 
 | 文件系统与依据 | 必要的接口 | 必测反例 | 接入判断与缺口 |
 | --- | --- | --- | --- |
-| [Classic HFS](https://docs.kernel.org/filesystems/hfs.html) | 旧式卷头、目录、数据叉与资源叉各自建流 | 本地编码和显示名冲突、仅资源叉有数据 | 补共用层 · 需保留原始命名字节和编码选择，不能套用 HFS+ 的统一名称规则 |
+| [Classic HFS](https://docs.kernel.org/filesystems/hfs.html) | 旧式卷头、目录、数据叉与资源叉各自建流 | 本地编码和显示名冲突、仅资源叉有数据 | 补共用层 · 字节形式可用 [names](NAMES.md) 保留，仍需旧编码选择，不能套用 HFS+ 的统一名称规则 |
 | [bcachefs](https://bcachefs.org/Snapshots/) | 按快照祖先查询同键记录，成员位置和副本分别留证 | 子快照删除记录阻止继续从祖先补入同名文件 | 补共用层 · 复用复合键与版本，需继承、遮蔽及按代次查找 |
 | [HAMMER2](https://www.dragonflybsd.org/hammer/) | 卷和伪文件系统根、块引用、可变尾块与快照 | 尾块和正文长度不等，克隆同源但版本不同 | 驱动可接 · 复用版本、受检范围和共享映射。专有块引用必须校验 |
 | [virtio-fs](https://docs.kernel.org/filesystems/virtiofs.html) | 来宾端只持有授权的共享路径 | 来宾不能从共享目录枚举宿主未分配空间 | 需输入 · 服务端历史或后端只读副本。协议本身不提供完整盘面 |

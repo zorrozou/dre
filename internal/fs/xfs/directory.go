@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"github.com/zorrozou/dre/pkg/names"
 	"strconv"
-	"strings"
 
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
@@ -204,20 +204,8 @@ func (d *disk) dirEntries(ctx context.Context, in inode, parent uint64) ([]entry
 	return list, nil
 }
 
-func full(prefix, name string) string {
-	if name == "" || name == "." || name == ".." || !f.ValidText(name, 255) || strings.ContainsAny(name, "/\\:") {
-		return ""
-	}
-	if prefix != "" {
-		name = prefix + "/" + name
-	}
-	if len(name) > 4096 {
-		return ""
-	}
-	return name
-}
-func (s *scanner) link(r entry, name string, parent, lsn uint64) error {
-	if name == "" {
+func (s *scanner) link(r entry, name names.Path, parent, lsn uint64) error {
+	if name.String() == "" {
 		return nil
 	}
 	live := lsn == 0
@@ -228,22 +216,22 @@ func (s *scanner) link(r entry, name string, parent, lsn uint64) error {
 		state = f.Deleted
 	}
 	for _, link := range s.links[r.number] {
-		if link.Path == name && link.Visibility == state {
+		if link.Path == name.String() && link.Original == name.Original() && link.Visibility == state {
 			return nil
 		}
 	}
 	if len(s.links[r.number]) >= 1024 || s.nameCost > 64<<20 {
 		return f.ErrBudget
 	}
-	s.nameCost += len(name) + len(reason) + 128
-	s.links[r.number] = append(s.links[r.number], f.Link{Path: name, Parent: strconv.FormatUint(parent, 10), Visibility: state, Proven: live, Reason: reason})
+	s.nameCost += name.Cost() + len(reason) + 128
+	s.links[r.number] = append(s.links[r.number], f.Named(f.Link{Parent: strconv.FormatUint(parent, 10), Visibility: state, Proven: live, Reason: reason}, name))
 	return nil
 }
 
 func (s *scanner) names(ctx context.Context) error {
 	type subdir struct {
 		number, parent uint64
-		prefix         string
+		prefix         names.Path
 		depth          int
 	}
 	d := s.d
@@ -288,8 +276,8 @@ func (s *scanner) names(ctx context.Context) error {
 			counts[r.name]++
 		}
 		for _, r := range rows {
-			name := full(at.prefix, r.name)
-			if name == "" || counts[r.name] != 1 || !d.allocated(r.number) {
+			name, ok := at.prefix.Child(r.name)
+			if !ok || counts[r.name] != 1 || !d.allocated(r.number) {
 				s.note(at.number, "unsafe, ambiguous or stale entry")
 				continue
 			}
@@ -350,7 +338,11 @@ func (s *scanner) names(ctx context.Context) error {
 					}
 				}
 				if same {
-					if e = s.link(r, full(at.prefix, r.name), in.number, old.lsn); e != nil {
+					oldPath, ok := at.prefix.Child(r.name)
+					if !ok {
+						continue
+					}
+					if e = s.link(r, oldPath, in.number, old.lsn); e != nil {
 						return e
 					}
 				}

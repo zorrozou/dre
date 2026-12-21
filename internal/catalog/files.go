@@ -12,6 +12,7 @@ import (
 	c "github.com/zorrozou/dre/internal/contracts"
 	"github.com/zorrozou/dre/internal/layout/graph"
 	f "github.com/zorrozou/dre/pkg/fsdriver"
+	"github.com/zorrozou/dre/pkg/names"
 )
 
 // Volume rebases a granted partition or subregion to zero for the filesystem.
@@ -57,7 +58,7 @@ func Allowed(q c.Request, obj c.Object) bool {
 		return true
 	}
 	for _, link := range obj.Links {
-		if link.Proven && link.Reason != "" && SafePath(link.Path) && (link.Visibility == f.Visible || link.Visibility == f.Deleted) && strings.HasPrefix(link.Path, q.Directory+"/") {
+		if link.Original == (names.Original{}) && link.Proven && link.Reason != "" && SafePath(link.Path) && (link.Visibility == f.Visible || link.Visibility == f.Deleted) && strings.HasPrefix(link.Path, q.Directory+"/") {
 			return true
 		}
 	}
@@ -87,7 +88,7 @@ func validateObject(obj c.Object, probe c.Probe) error {
 		return c.ErrCorrupt
 	}
 	for _, link := range obj.Links {
-		if !SafePath(link.Path) || !f.ValidText(link.Reason, 2048) || !f.ValidText(link.Parent, 1024) || !f.ValidText(link.Layer, 1024) || link.Proven && link.Reason == "" {
+		if !SafePath(link.Path) || !link.Original.Matches(link.Path) || link.Proven && link.Original != (names.Original{}) || !f.ValidText(link.Reason, 2048) || !f.ValidText(link.Parent, 1024) || !f.ValidText(link.Layer, 1024) || link.Proven && link.Reason == "" {
 			return c.ErrCorrupt
 		}
 		switch link.Visibility {
