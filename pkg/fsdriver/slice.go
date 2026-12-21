@@ -1,6 +1,9 @@
 package fsdriver
 
-import "slices"
+import (
+	"github.com/zorrozou/dre/internal/content"
+	"slices"
+)
 
 // SliceRun crops one mapping to a nonempty absolute file interval. It
 // preserves the original encoded stream and expansion charge. The caller
@@ -37,7 +40,7 @@ func SliceRun(r Run, keep Span) (Run, error) {
 			}
 			total += in.Length
 		}
-		if a := u.Align; a != 0 && (a < 2 || a > 65536 || a&(a-1) != 0 || total%a != 0) {
+		if !content.UnitAlignment(u, total) {
 			return Run{}, ErrCorrupt
 		}
 		u.Inputs = slices.Clone(u.Inputs)

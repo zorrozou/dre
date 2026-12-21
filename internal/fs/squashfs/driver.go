@@ -14,8 +14,8 @@ import (
 
 type Driver struct{}
 
-func (Driver) Spec() f.Spec         { return f.Spec{Name: "squashfs", Version: "1"} }
-func (Driver) Features() f.Features { return f.Features{Live: true, Codecs: []string{"zlib"}} }
+func (Driver) Spec() f.Spec         { return f.Spec{Name: "squashfs", Version: "2"} }
+func (Driver) Features() f.Features { return f.Features{Live: true, Codecs: []string{"lz4", "zlib"}} }
 
 var le = binary.LittleEndian
 
@@ -32,6 +32,7 @@ const (
 )
 
 type disk struct {
+	codec                                               string
 	m                                                   f.Member
 	id                                                  string
 	block, used, data, inodes, dirs, frags, export, ids int64
@@ -70,6 +71,12 @@ func probe(ctx context.Context, v f.Volume) (*disk, f.Probe, error) {
 	}
 	// The compressor options precede all file bytes. The length includes
 	// neither the two-byte metadata header nor any subsequent payload.
+	codec := u16(b, 20)
+	d.codec = "zlib"
+	if codec == 5 {
+		d.codec = "lz4"
+	}
+	var options []byte
 	if flags&1024 != 0 {
 		h, ok, e := f.Exact(ctx, m.View, d.data, 2)
 		if e != nil || !ok {
@@ -79,12 +86,23 @@ func probe(ctx context.Context, v f.Volume) (*disk, f.Probe, error) {
 		if n == 0 || n > pageSize || d.data+2+n > d.inodes {
 			return nil, p, nil
 		}
+		if codec == 5 {
+			if n != 8 || u16(h, 0)&0x8000 == 0 {
+				return nil, p, nil
+			}
+			options, ok, e = f.Exact(ctx, m.View, d.data+2, n)
+			if e != nil || !ok {
+				return nil, p, e
+			}
+		}
 		d.data += 2 + n
 	}
-	digest := sha256.Sum256(b)
+	digest := sha256.Sum256(append(b, options...))
 	d.id = fmt.Sprintf("squashfs-%x", digest[:])
 	p = f.Probe{Matched: true, VolumeID: d.id, BlockSize: d.block, Reason: "SquashFS 4.0 superblock, bounded tables and root reference"}
-	if codec := u16(b, 20); codec != 1 {
+	if codec == 5 && (len(options) != 8 || u32(options, 0) != 1 || u32(options, 4) > 1) {
+		p.Unsupported = "SquashFS LZ4 requires version 1 compressor options"
+	} else if codec != 1 && codec != 5 {
 		p.Unsupported = fmt.Sprintf("SquashFS compressor %d unavailable", codec)
 	} else if flags&^uint16(0xfff) != 0 {
 		p.Unsupported = "unknown SquashFS flags"

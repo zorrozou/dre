@@ -32,7 +32,7 @@ func (d *disk) blockRun(span f.Span, at int64, word uint32, tail bool, skip int6
 			r.Reason = "shared compressed fragment slice"
 		}
 		r.State = f.Decoded
-		r.Unit = &f.Unit{Codec: "zlib", DecodedSize: end, Inputs: []f.EncodedRange{{Member: d.m.ID, Physical: at, Length: stored}}, Skip: skip, MinDecoded: skip + span.Length}
+		r.Unit = &f.Unit{Codec: d.codec, DecodedSize: end, Inputs: []f.EncodedRange{{Member: d.m.ID, Physical: at, Length: stored}}, Skip: skip, MinDecoded: skip + span.Length}
 	}
 	return r, stored, nil
 }

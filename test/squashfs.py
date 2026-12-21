@@ -128,13 +128,70 @@ def basic(exe):
     print("SQ01 independent fragment metadata and payload faults, incomplete indices, damaged root and XZ passed")
 
 
-def large(exe):
+def lz4(exe):
+    files={"docs/body": b"a"*4096+hashlib.shake_256(b"independent").digest(4096)+bytes(4096)+b"end!"*79,
+           "docs/小样": b"xyz"*191, "other": b"newer"*56, "empty": b"", "docs/deep/end": b"q"*4096}
+    first=make(files,"-always-use-fragments",codec="lz4")
+    paths=verify(exe,first,files)
+    for opts,size in [(("-Xhc",),4096),(("-noI","-noF","-noD","-no-exports"),4096),
+                      (("-no-fragments",),4096),(("-Xhc",),1<<20)]:
+        verify(exe,make(files,*opts,codec="lz4",block=size),files)
+    runs=paths["docs/body"]["file"]["runs"]
+    assert [x["state"] for x in runs]==["decoded","data","known_zero","decoded"]
+    unit=runs[0]["unit"]
+    where=unit["inputs"][0]["physical"]
+    assert unit["codec"]=="lz4" and first[where]>>4==1
+    sliced=paths["docs/小样"]["file"]["runs"][0]["unit"]
+    shared=sliced["inputs"][0]["physical"]
+    assert paths["other"]["file"]["runs"][0]["unit"]["inputs"][0]["physical"]==shared
+    tail=runs[-1]["unit"]["inputs"][0]["physical"]
+    for off in {shared,tail}:
+        r,b=recover(exe,first,"--gap",f"{off+1}:1","--allow-partial")
+        found=index(r)
+        byid={x["id"]:x for x in r["candidates"]}
+        checked={key:0 for key in files}
+        for rec,x in zip(r["receipts"],b,strict=True):
+            k=next(name for name in files if found[name]["id"]==rec["candidate_id"])
+            start=rec["logical"]["offset"]
+            assert byid[rec["candidate_id"]]["file"]["key"]==found[k]["file"]["key"]
+            assert x==files[k][start:start+len(x)]
+            checked[k]+=len(x)
+        for k,orig in files.items():
+            depends=any(y["physical"]==off for run in paths[k]["file"].get("runs") or []
+                        for y in run.get("unit",{}).get("inputs",[]))
+            want=len(orig)
+            if depends:
+                want=12288 if k=="docs/body" else 0
+            assert checked[k]==want and found[k]["readable"]==want,(k,checked[k],want)
+    # Invalid history distance is detected. Changing a literal can leave
+    # a fully decodable block, so cryptographic identity is a separate test.
+    broken=first[:where+2]+bytes(2)+first[where+4:]
+    r,b=recover(exe,broken,"--allow-partial")
+    assert index(r)["docs/body"]["readable"]==len(files["docs/body"])-4096
+    changed=tamper(first,where+1)
+    key=paths["docs/body"]["file"]["key"]["object"]
+    old=hashlib.sha256(files["docs/body"]).hexdigest()
+    assert recover(exe,first,"--object",key,"--match-sha256",old)[1]==[files["docs/body"]]
+    r,b=recover(exe,changed,"--object",key)
+    assert b==[bytes([96])*4091+files["docs/body"][4091:]] and index(r)["docs/body"]["grade"]=="mapped"
+    assert not recover(exe,changed,"--object",key,"--match-sha256",old)[1]
+    verify(exe,tamper(first,102),files)  # encoder preference only, valid high compression flag
+    for i in [20,96,97,98,103,105]:
+        r,b=recover(exe,tamper(first,i))
+        assert not b,i
+    for i in [96,99,105]:
+        assert not recover(exe,first,"--gap",f"{i}:1")[1]
+    print("SQ02 five LZ4 packings",len(files),"objects,",sum(map(len,files.values())),
+          "bytes per image, shared tails, invalid offset, changed literal and 9 option faults")
+
+
+def large(exe,codec="gzip"):
     # More than 512 separate fragment blocks and more than 2048 block
     # lengths in one inode require crossing page boundaries in three tables.
     files = {f"nested/name-{n:04d}-abcdefghijklmnopqrstuvwxyz":
              n.to_bytes(4, "big") + bytes([1+n % 239])*2500 for n in range(521)}
     files["large"] = b"S" + bytes(2061*4096-1) + b"last"
-    data = make(files, "-always-use-fragments", alias=False)
+    data = make(files, "-always-use-fragments", alias=False,codec=codec)
     fragments = struct.unpack_from("<I", data, 16)[0]
     assert fragments > 512
     r, _ = recover(exe, data, "--list-only")
@@ -148,7 +205,7 @@ def large(exe):
     r, bodies = recover(exe, data, *args)
     assert sorted(bodies) == sorted(files[k] for k in selected)
     assert r["summary"]["written"] == sum(len(files[k]) for k in selected)
-    print("SQ01 multi-page listing", len(files), "objects,", fragments,
+    print("SQ01 multi-page listing" if codec=="gzip" else "SQ02 LZ4 multi-page listing", len(files), "objects,", fragments,
           "fragment blocks, 2062 runs and selected", r["summary"]["written"], "bytes verified")
 
 
@@ -158,3 +215,5 @@ if __name__ == "__main__":
     binary = Path(sys.argv[1]).resolve()
     basic(binary)
     large(binary)
+    lz4(binary)
+    large(binary,"lz4")
