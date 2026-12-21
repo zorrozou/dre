@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"strings"
 
@@ -113,6 +114,9 @@ func Run(ctx context.Context, p c.PlanSpec, g c.Grant, resume bool, h Hook) (c.R
 		st.Report.Summary = c.Summary{JobID: p.ID, Status: "scanning", Unscanned: p.Request.Read.Length}
 	}
 	limit := p.Request.Budget.ReadBytes
+	if limit == 0 {
+		limit = math.MaxInt64
+	}
 	if limit > 0 {
 		if prior >= limit {
 			return empty, c.ErrBudget
@@ -286,7 +290,7 @@ func (x *run) publish() error {
 		return c.ErrCorrupt
 	}
 	if len(parts) == 0 {
-		if st.Pending != nil || st.Cleanup != "" {
+		if st.Pending != nil || st.Cleanup != "" || st.Staging != nil {
 			return c.ErrCorrupt
 		}
 		return nil
@@ -297,7 +301,7 @@ func (x *run) publish() error {
 	}
 	defer root.Close()
 	folder := job.Folder(p.ID)
-	dir, err := source.Subdir(root, folder, st.Pending == nil && len(st.Report.Receipts) == 0)
+	dir, err := source.Subdir(root, folder, st.Pending == nil && st.Staging == nil && len(st.Report.Receipts) == 0)
 	if err != nil {
 		return err
 	}
@@ -334,15 +338,25 @@ func (x *run) publish() error {
 			return c.ErrBudget
 		}
 		if st.Pending == nil {
-			pending, e := export.Stage(x.ctx, dir, x.view, part)
+
+			if st.Staging != nil {
+				if e := export.Discard(dir, part, *st.Staging); e != nil {
+					return e
+				}
+				st.Staging = nil
+			}
+			pending, e := export.Stage(x.ctx, dir, x.view, part, func(stage job.Stage) error {
+				st.Staging = &stage
+				return x.save("reserved")
+			}, func() error { return x.event("writing") })
 			if e != nil {
 				return e
 			}
-			st.Pending = pending
 			if err = x.file.Check(); err != nil {
-				dir.Remove(pending.Temp)
 				return err
 			}
+			st.Staging = nil
+			st.Pending = pending
 			if err = x.save("intent"); err != nil {
 				return err
 			}
@@ -379,7 +393,7 @@ func (x *run) publish() error {
 			return err
 		}
 	}
-	if st.Pending != nil {
+	if st.Pending != nil || st.Cleanup != "" || st.Staging != nil {
 		return c.ErrCorrupt
 	}
 	return nil

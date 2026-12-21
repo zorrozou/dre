@@ -8,7 +8,7 @@ import (
 )
 
 const Schema = 1
-const Algorithm = "lucene-stream/1"
+const Algorithm = "lucene-stream/2"
 
 var (
 	ErrRange    = errors.New("outside authorized extent")

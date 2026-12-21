@@ -21,10 +21,18 @@ const MaxState = 16 << 20
 const stateName = "state.json"
 
 type Pending struct {
+	Object  string    `json:"object"`
 	Temp    string    `json:"temp"`
 	Receipt c.Receipt `json:"receipt"`
 }
+type Stage struct {
+	Temp      string `json:"temp"`
+	Object    string `json:"object"`
+	Candidate string `json:"candidate"`
+	File      string `json:"file"`
+}
 type State struct {
+	Staging *Stage        `json:"staging,omitempty"`
 	Cleanup string        `json:"cleanup,omitempty"`
 	Plan    c.PlanSpec    `json:"plan"`
 	Digest  string        `json:"source_digest"`

@@ -74,7 +74,7 @@ func TestCrashWorker(t *testing.T) {
 	t.Fatal("hook not hit")
 }
 func TestProcessDeathAndReplay(t *testing.T) {
-	for _, stop := range []string{"batch", "validated", "intent", "published", "receipt"} {
+	for _, stop := range []string{"created", "batch", "validated", "reserved", "writing", "intent", "published", "receipt"} {
 		for _, mode := range []string{"full", "hole"} {
 			t.Run(stop+"-"+mode, func(t *testing.T) {
 				body := testkit.Envelope(4272)

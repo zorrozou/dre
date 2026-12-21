@@ -50,6 +50,13 @@ func parseSpan(s string) (dre.Span, error) {
 }
 func readPlan(path string) (dre.PlanSpec, error) {
 	var p dre.PlanSpec
+	before, err := os.Lstat(path)
+	if err != nil {
+		return p, err
+	}
+	if !before.Mode().IsRegular() || before.Size() > 2<<20 {
+		return p, dre.ErrUnsafe
+	}
 	file, err := os.Open(path)
 	if err != nil {
 		return p, err
@@ -59,7 +66,7 @@ func readPlan(path string) (dre.PlanSpec, error) {
 	if err != nil {
 		return p, err
 	}
-	if !fi.Mode().IsRegular() || fi.Size() > 2<<20 {
+	if !os.SameFile(before, fi) || !fi.Mode().IsRegular() || fi.Size() > 2<<20 {
 		return p, errors.New("expected a regular plan file up to 2 MiB")
 	}
 	b, err := io.ReadAll(io.LimitReader(file, (2<<20)+1))

@@ -69,6 +69,10 @@ func object(fi fs.FileInfo, dir bool) string {
 	return out
 }
 
+// StableObject omits mutable metadata so an interrupted new file can be
+// recognized while its size and change time are still evolving.
+func StableObject(fi fs.FileInfo) string { return object(fi, true) }
+
 func describe(path string, f fs.FileInfo) c.Origin {
 	return c.Origin{ID: "src-0", Role: "data", Path: path, Size: f.Size(), ModifiedNS: f.ModTime().UnixNano(), Object: object(f, false)}
 }

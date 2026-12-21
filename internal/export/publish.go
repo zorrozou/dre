@@ -11,6 +11,7 @@ import (
 	c "github.com/zorrozou/dre/internal/contracts"
 	"github.com/zorrozou/dre/internal/job"
 	"github.com/zorrozou/dre/internal/safefs"
+	"github.com/zorrozou/dre/internal/source"
 	"io"
 	"os"
 	"strings"
@@ -46,7 +47,30 @@ func Parts(p c.PlanSpec, x c.Candidate) ([]Part, error) {
 	}
 	return parts, nil
 }
-func Stage(ctx context.Context, dir *os.Root, v content.View, part Part) (*job.Pending, error) {
+
+// Discard releases an interrupted, never-published stage. A name alone
+// cannot establish ownership. Never truncate an existing file or follow a link.
+func Discard(dir *os.Root, part Part, st job.Stage) error {
+	if !safefs.Name(st.Temp) || !strings.HasPrefix(st.Temp, ".dre-") || !strings.HasSuffix(st.Temp, ".tmp") || st.File != part.Name || st.Candidate != part.ID || st.Object == "" {
+		return c.ErrCorrupt
+	}
+	info, err := dir.Lstat(st.Temp)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || source.StableObject(info) != st.Object || info.Size() > part.Logical.Length {
+		return c.ErrConflict
+	}
+	if err = dir.Remove(st.Temp); err != nil {
+		return err
+	}
+	return safefs.SyncDir(dir)
+}
+
+func Stage(ctx context.Context, dir *os.Root, v content.View, part Part, reserve func(job.Stage) error, started func() error) (*job.Pending, error) {
 	if err := safefs.Absent(dir, part.Name); err != nil {
 		return nil, err
 	}
@@ -54,13 +78,25 @@ func Stage(ctx context.Context, dir *os.Root, v content.View, part Part) (*job.P
 	if err != nil {
 		return nil, err
 	}
+	info, e := f.Stat()
+	if e != nil {
+		f.Close()
+		return nil, e
+	}
+	st := job.Stage{Temp: tmp, Object: source.StableObject(info), Candidate: part.ID, File: part.Name}
 	keep := false
 	defer func() {
 		if !keep {
 			f.Close()
-			dir.Remove(tmp)
+			_ = Discard(dir, part, st)
 		}
 	}()
+	if err = safefs.SyncDir(dir); err != nil {
+		return nil, err
+	}
+	if err = reserve(st); err != nil {
+		return nil, err
+	}
 	h := sha256.New()
 	out := io.MultiWriter(f, h)
 	var written int64
@@ -69,6 +105,9 @@ func Stage(ctx context.Context, dir *os.Root, v content.View, part Part) (*job.P
 			return c.ErrIdentity
 		}
 		n, e := out.Write(p.Bytes)
+		if e == nil && written == 0 {
+			e = started()
+		}
 		written += int64(n)
 		return e
 	})
@@ -87,9 +126,13 @@ func Stage(ctx context.Context, dir *os.Root, v content.View, part Part) (*job.P
 	if err = safefs.SyncDir(dir); err != nil {
 		return nil, err
 	}
+	now, err := dir.Lstat(tmp)
+	if err != nil || !os.SameFile(info, now) || !now.Mode().IsRegular() {
+		return nil, c.ErrConflict
+	}
 	r := c.Receipt{CandidateID: part.ID, File: part.Name, Logical: part.Logical, SHA256: hex.EncodeToString(h.Sum(nil))}
 	keep = true
-	return &job.Pending{Temp: tmp, Receipt: r}, nil
+	return &job.Pending{Temp: tmp, Object: st.Object, Receipt: r}, nil
 }
 
 func Verify(ctx context.Context, dir *os.Root, name string, r c.Receipt) error {
@@ -138,6 +181,13 @@ func Publish(ctx context.Context, dir *os.Root, p *job.Pending) error {
 	if !safefs.Name(p.Temp) || !strings.HasPrefix(p.Temp, ".dre-") || !strings.HasSuffix(p.Temp, ".tmp") || !safefs.Name(p.Receipt.File) {
 		return c.ErrUnsafe
 	}
+	original, err := dir.Lstat(p.Temp)
+	if err != nil {
+		return err
+	}
+	if !original.Mode().IsRegular() || source.StableObject(original) != p.Object {
+		return c.ErrConflict
+	}
 	if err := Verify(ctx, dir, p.Temp, p.Receipt); err != nil {
 		return err
 	}
@@ -152,7 +202,7 @@ func Publish(ctx context.Context, dir *os.Root, p *job.Pending) error {
 	if e != nil {
 		return e
 	}
-	if !a.Mode().IsRegular() || !b.Mode().IsRegular() || !os.SameFile(a, b) {
+	if !a.Mode().IsRegular() || !b.Mode().IsRegular() || !os.SameFile(a, b) || !os.SameFile(original, a) {
 		return c.ErrConflict
 	}
 	return safefs.SyncDir(dir)
