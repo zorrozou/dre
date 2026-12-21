@@ -210,8 +210,8 @@ func (d *disk) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, err
 				batch.Next = uint64(n)<<16 | uint64(i)
 				return batch, nil
 			}
-			if a.flags&0x4001 != 0 {
-				note("compressed or encrypted stream")
+			if a.flags&^uint16(0x8001) != 0 {
+				note("encrypted or unknown stream encoding")
 				continue
 			}
 			runs, e := d.fileRuns(ctx, r, a)
@@ -228,6 +228,9 @@ func (d *disk) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, err
 				form = "nonresident"
 			}
 			proof := []f.Finding{{Check: "file record", Result: status, Reason: "multi-sector fixup, attribute bounds and MFT bitmap agree"}, {Check: "stream", Result: form, Reason: fmt.Sprintf("size %d, initialized %d", a.size, a.initialized)}}
+			if a.flags&1 != 0 && a.nonresident {
+				proof = append(proof, f.Finding{Check: "NTFS compression", Result: "LZNT1", Reason: "16-cluster units, allocated input checked against volume bitmap, no independent data checksum"})
+			}
 			if d.mirrorUsed {
 				proof = append(proof, f.Finding{Check: "bootstrap", Result: "mirror", Reason: "MFT bootstrap used the mirror record"})
 			}
