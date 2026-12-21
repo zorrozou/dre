@@ -48,7 +48,7 @@
 | `elf` | `elf/1` | carver | — | [ELF 32 和 64 位](verification/M3-elf.md) |
 | `pe` | `pe/1` | carver | — | [PE32 和 PE32+](verification/M3-pe.md) |
 | `macho` | `macho/1` | carver | — | [Mach-O 和多架构容器](verification/M3-macho.md) |
-| `btrfs` | `7` | filesystem | live lzo1x multi_device retained_snapshots zlib | [已提交树、子卷和可达快照](verification/BT-btrfs.md)，未检索释放的旧根 |
+| `btrfs` | `8` | filesystem | live lzo1x multi_device retained_snapshots zlib | [已提交树、子卷和可达快照](verification/BT-btrfs.md)，未检索释放的旧根 |
 | `erofs` | `2` | filesystem | live multi_device lz4 | [常规文件、内联尾部、分块、LZ4 与外部数据源](verification/ER-erofs.md) |
 | `exfat` | `3` | filesystem | allocation allocation_history live deleted | [exFAT 引导区、连续和链式分配](verification/FS-fat.md)。不回放事务 |
 | `ext4` | `11` | filesystem | multi_device allocation allocation_history live deleted locate aggressive backup journal normal orphan raw-leaves raw-tree block_probe | [inode、目录、小样本内部日志](verification/M2-ext4.md)、[孤儿名单](verification/M3-orphan.md)和[历史索引页](verification/M3-history.md)、[孤立叶](verification/M3-fragments.md)和[外部日志及小目录历史名](verification/M3-extjournal.md)、[旧布局的外部树](PRIOR_TREE.md)及[无父叶组合](CHAINS.md)、[显式零假设](HYPOTHESES.md)及[块长探测](BLOCK_PROBE.md)、[备份超级块](verification/M3-ext-backup.md) |

@@ -32,6 +32,7 @@
 | `PriorLayout` | [`fsdriver.PriorLayout`](../pkg/fsdriver/prior.go) | 仅为指定方法传入旧块长、单件上限和候选数。历史推断独立于当前参数 | [仓库外示例](../examples/prior/prior_test.go) |
 | `WalkPages` | [`fsdriver.WalkPages`](../pkg/fsdriver/pages.go) | 一次顺序读取，按历史起点对齐多种页长。缺一个字节就不把该页报告为完整命中 | [仓库外示例](../examples/pages/pages_test.go) |
 | `filecheck.Scan` | [`filecheck.Scan`](../pkg/filecheck/scan.go) | 在单一逻辑视图上检查明确指定的格式。结果不提供新目录、版本或交付授权 | [仓库外示例](../examples/streams/streams_test.go) |
+| `NewXXH64` | [`fsdriver.NewXXH64`](../pkg/fsdriver/xxh64.go) | 分段计算 XXH64，格式层选择种子、覆盖范围及存储字节序 | [仓库外示例](../examples/checksums/xxh64_test.go) |
 | `IndexCRC32` | [`fsdriver.IndexCRC32`](../pkg/fsdriver/crc.go) | 一次读取重合的候选范围，核对有界的 CRC32 或 CRC32C，不跨缺口推断 | [仓库外示例](../examples/checksums/crc_test.go) |
 | `MemberDigest` | [`dre.MemberDigest`](../pkg/dre/dre.go) | 在探测前核对已获准的逻辑输入。只对有独立采集摘要的成员启用 | [仓库外示例](../examples/pairfs/pairfs_test.go) |
 | `MultiDevice` | [`fsdriver.MultiDevice`](../pkg/fsdriver/driver.go) | 同一驱动消费角色、版本和缺失状态各异的成员 | [仓库外示例](../examples/pairfs/pairfs_test.go) |
@@ -94,7 +95,7 @@
 | JFS | `Tree` `WalkGuard` `MapSections` | 判别键方向后解析目录和范围树 | — |
 | ReiserFS | `Tree` `WalkGuard` `Key` | 树项、外部块与尾部重叠处理 | — |
 | MINIX | `Table` `WalkGuard` | 区域号、间接地址和格式代别 | — |
-| Btrfs 磁盘格式 | `SliceEncoded` `CheckGeometry` `WalkPages` `filecheck.Scan` `IndexCRC32` `MultiDevice` `Select` `Tree` `Key` `ReadReplicas` `Unit` | 超级块与系统块组自举、子卷及 CRC 校验 | [`btrfs`](../test/btrfsset.py) |
+| Btrfs 磁盘格式 | `NewXXH64` `SliceEncoded` `CheckGeometry` `WalkPages` `filecheck.Scan` `IndexCRC32` `MultiDevice` `Select` `Tree` `Key` `ReadReplicas` `Unit` | 超级块与系统块组自举、子卷及 CRC32C、XXH64、SHA-256 校验 | [`btrfs`](../test/btrfsset.py) |
 | OpenZFS | `MultiDevice` `Select` `Key` `ReadPointer` `ReadReplicas` `PageReader` | 可嵌套块指针副本、vdev、RAID-Z 与对象集 | — |
 | APFS | `WalkPages` `MultiDevice` `Select` `NewObjectMap` `history.Index` `Key` `Path` | 容器事务、对象映射、快照及卷内命名比较 | — |
 | NILFS2 | `Select` `NewObjectMap` `history.Index` `NewRing` | 固定段的虚实地址、提交和回放分支 | — |

@@ -261,9 +261,15 @@ def main(exe):
     if (os.getuid() == 0 or os.environ.get("DRE_REMOTE_LAB") != "1" or
             os.environ.get("DRE_PRIVATE_MOUNT") != "1"):
         raise SystemExit("Requires non-root remote private mount lab")
-    for profile, check in (("raid1", mirrors), ("raid0", stripes), ("zlib", compressed), ("lzo", lzo)):
+    for profile, check in (("raid1", mirrors), ("xxhash", mirrors), ("raid0", stripes), ("zlib", compressed), ("lzo", lzo)):
         with tempfile.TemporaryDirectory() as tmp:
-            check(exe, *pair(Path(tmp).resolve(), profile))
+            members = pair(Path(tmp).resolve(), profile)
+            if profile == "xxhash":
+                for member in members:
+                    for at in (65536, 64 << 20):
+                        assert int.from_bytes(member[at+196:at+198], "little") == 1
+                print("Checking XXH64", flush=True)
+            check(exe, *members)
 
 
 if __name__ == "__main__":

@@ -15,6 +15,7 @@ import (
 	"slices"
 	"sort"
 
+	"github.com/zorrozou/dre/internal/xxh64"
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 	"github.com/zorrozou/dre/pkg/history"
 )
@@ -90,6 +91,8 @@ func checksumSize(n uint16) int {
 	switch n {
 	case 0:
 		return 4
+	case 1:
+		return 8
 	case 2:
 		return 32
 	}
@@ -102,6 +105,8 @@ func matches(n uint16, expected, raw []byte) bool {
 	switch n {
 	case 0:
 		return u32(expected, 0) == crc32.Checksum(raw, castagnoli)
+	case 1:
+		return u64(expected, 0) == xxh64.Checksum(raw)
 	case 2:
 		s := sha256.Sum256(raw)
 		return bytes.Equal(expected[:32], s[:])
@@ -168,7 +173,7 @@ func parseSuper(a []byte, at, limit int64) (super, error) {
 
 type Driver struct{}
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "btrfs", Version: "7"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "btrfs", Version: "8"} }
 func (Driver) ValidateMembers(slots []f.Slot) error {
 	if len(slots) == 0 || len(slots) > maxDevices {
 		return f.ErrRange

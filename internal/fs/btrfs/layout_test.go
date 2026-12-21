@@ -200,6 +200,10 @@ func TestLayoutBoundaries(t *testing.T) {
 	if compare(a, z) >= 0 || compare(z, a) <= 0 || compare(z, z) != 0 {
 		t.Fatal("invalid ordering")
 	}
+	field := le.AppendUint64(nil, 0x8cb841db40e6ae83)
+	if checksumSize(1) != 8 || !matches(1, field, []byte("123456789")) || matches(1, field[:7], []byte("123456789")) || matches(1, field, []byte("123456788")) || matches(0, field, []byte("123456789")) {
+		t.Fatal("XXH64 width, value or selector")
+	}
 	sum := sha256.Sum256([]byte("image"))
 	if !matches(2, sum[:], []byte("image")) || matches(2, sum[:], []byte("other")) || matches(3, sum[:], nil) {
 		t.Fatal("checksum selection")
