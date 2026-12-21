@@ -39,6 +39,7 @@
 | `Bitmap` | [`cluster.Bitmap`](../pkg/cluster/bitmap.go) | 完整位图按字节序和位序合并连续区间，位含义留给驱动 | [仓库外示例](../examples/bitmap/bitmap_test.go) |
 | `PairTable` | [`cluster.PairTable`](../pkg/cluster/pair.go) | 借选择位在成对页中选定历史时点的一页 | [远端用例](../test/f2fs.py) |
 | `Grid` | [`cluster.Grid`](../pkg/cluster/chain.go) | 受界簇链、续段、有效长度与已初始化范围 | [仓库外示例](../examples/chain/chain_test.go) |
+| `ExtractBits` | [`cluster.ExtractBits`](../pkg/cluster/table.go) | 在已读记录内按位提取 1 至 64 位的字段，不越过已知字节界限 | [仓库外示例](../examples/chunks/packed_test.go) |
 | `MapChunks` | [`cluster.MapChunks`](../pkg/cluster/chunks.go) | 设备编号到成员的显式绑定、定长逻辑块、重复引用和不满整块的尾部 | [仓库外示例](../examples/chunks/chunks_test.go) |
 | `NewBlocks` | [`flash.NewBlocks`](../pkg/flash/blocks.go) | 按稀疏逻辑块号查候选和已选地址，隔离冲突、缺块和短尾块 | [仓库外示例](../examples/flash/blocks_test.go) |
 | `NewPages` | [`flash.NewPages`](../pkg/flash/pages.go) | 页主区和带外区、坏块、纠错标签与原始地址 | [仓库外示例](../examples/flash/flash_test.go) |
@@ -87,7 +88,7 @@
 | UBIFS / UBI | `NewPages` `Choose` `NewBlocks` `ResolveRanges` `history.Index` `MapSections` `PageReader` | [UBI 卷](UBI.md)之后仍要解析 UBIFS 日志、索引与压缩节点 | — |
 | JFFS2 | `NewPages` `ResolveRanges` `SliceRun` `Unit` `Key` | 节点和目录校验、压缩标记、版本排序 | [`jffs2`](../test/jffs2.py) |
 | YAFFS2 | `NewPages` `Choose` `NewBlocks` `ResolveRanges` `history.Index` `Key` `FragmentObject` | 页数据与带外标签、块状态及对象版本 | — |
-| EROFS | `MultiDevice` `MapChunks` `FindOverlaps` `Unit` `PageReader` | 数据簇索引、外部设备顺序和合法重复引用 | [`erofs`](../test/erofs.py) |
+| EROFS | `MultiDevice` `MapChunks` `ExtractBits` `FindOverlaps` `Unit` `PageReader` | 数据簇索引、外部设备顺序和合法重复引用 | [`erofs`](../test/erofs.py) |
 | SquashFS | `Unit` `PageReader` `WalkGuard` | 压缩元数据、内嵌目录与共享尾片 | [`squashfs`](../test/squashfs.py) |
 | CramFS | `Unit` `PageReader` | 逐页终点、空洞、原始页和压缩页 | — |
 | ISO 9660 | `FindOverlaps` `JoinParts` `WalkGuard` `Key` `Path` | 两种字节序、多段文件、三种目录来源。多会话待补 | [`iso9660`](../test/iso9660.py) |

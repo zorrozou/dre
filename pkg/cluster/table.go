@@ -125,19 +125,35 @@ func (t *Table) At(ctx context.Context, index uint64) (uint64, error) {
 		}
 		b[i] = t.data[at]
 	}
+	return ExtractBits(b[:w.Length], uint64(skip), int(t.width), t.order)
+}
+
+// ExtractBits reads one fixed or variable-width field from a complete,
+// already checked record. Bit numbering and significance follow Table.
+// It never consumes the next record to complete a truncated field.
+func ExtractBits(record []byte, start uint64, width int, order Order) (uint64, error) {
+	if width < 1 || width > 64 || order != LSB0 && order != MSB0 || start/8 >= uint64(len(record)) {
+		return 0, f.ErrRange
+	}
+	base, skip := int(start/8), int(start%8)
+	n := (skip + width + 7) / 8
+	if n > len(record)-base {
+		return 0, f.ErrRange
+	}
+	b := record[base : base+n]
 	var v uint64
-	if t.order == LSB0 {
-		for i := int(w.Length) - 1; i >= 0; i-- {
+	if order == LSB0 {
+		for i := n - 1; i >= 0; i-- {
 			v = v<<8 | uint64(b[i])
 		}
 		// A nonaligned 57..63-bit entry may occupy nine bytes.
 		v >>= skip
-		if w.Length == 9 {
+		if n == 9 {
 			v |= uint64(b[8]) << (64 - skip)
 		}
-		return v & ((uint64(1) << t.width) - 1), nil
+		return v & ((uint64(1) << width) - 1), nil
 	}
-	for i := skip; i < skip+int(t.width); i++ {
+	for i := skip; i < skip+width; i++ {
 		v = v<<1 | uint64(b[i/8]>>(7-i%8)&1)
 	}
 	return v, nil

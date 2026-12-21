@@ -44,7 +44,7 @@ func TestDeclaredScope(t *testing.T) {
 				t.Fatal(v)
 			}
 		case "erofs":
-			if !v.MultiDevice || !v.Features.Live || v.Features.Deleted || len(v.Features.Codecs) != 0 {
+			if !v.MultiDevice || !v.Features.Live || v.Features.Deleted || !slices.Equal(v.Features.Codecs, []string{"lz4"}) {
 				t.Fatal(v)
 			}
 		case "squashfs":
