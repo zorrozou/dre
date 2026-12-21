@@ -11,6 +11,8 @@ root=$(pwd -P)
 dir=$(mktemp -d)
 trap 'rm -rf -- "$dir"' EXIT
 trap 'exit 1' INT TERM
+mkdir "$dir/prepared"
+cp examples/prepared/prepared_test.go "$dir/prepared/"
 mkdir "$dir/geometry"
 cp examples/geometry/geometry_test.go "$dir/geometry/"
 mkdir "$dir/blockprobe"

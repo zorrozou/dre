@@ -13,6 +13,12 @@ import (
 var _ f.Driver = Driver{}
 
 func (cfg Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error) {
+	return cfg.open(ctx, v, p, 0)
+}
+func (cfg Driver) open(ctx context.Context, v f.Volume, p f.Probe, at int64) (f.Scanner, error) {
+	if e := ctx.Err(); e != nil {
+		return nil, e
+	}
 	m, e := dataMember(v)
 	if e != nil {
 		return nil, e
@@ -20,7 +26,7 @@ func (cfg Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, e
 	if cfg.backup && len(v.Members()) != 1 {
 		return nil, f.ErrRange
 	}
-	d, e := cfg.readDisk(ctx, m, p)
+	d, e := cfg.readDisk(ctx, m, p, at)
 	if cfg.backup && errors.Is(e, f.ErrGap) {
 		return &scanner{d: &disk{}, withhold: true, issues: []f.Finding{{Check: "ext4 secondary evidence", Result: "incomplete", Reason: "current descriptor table unavailable"}}}, nil
 	}

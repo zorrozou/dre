@@ -207,14 +207,17 @@ func (cfg Driver) Probe(ctx context.Context, v f.Volume) (f.Probe, error) {
 	return p, e
 }
 func openDisk(ctx context.Context, m f.Member, p f.Probe) (*disk, error) {
-	return (Driver{}).readDisk(ctx, m, p)
+	return (Driver{}).readDisk(ctx, m, p, 0)
 }
-func (cfg Driver) readDisk(ctx context.Context, m f.Member, p f.Probe) (*disk, error) {
-	geometryFn := geometryOf
+func (cfg Driver) readDisk(ctx context.Context, m f.Member, p f.Probe, at int64) (*disk, error) {
+	var g geometry
+	var current f.Probe
+	var e error
 	if cfg.backup {
-		geometryFn = secondaryGeometry
+		g, current, e = checkSecondary(ctx, m, at, nil)
+	} else {
+		g, current, e = geometryOf(ctx, m)
 	}
-	g, current, e := geometryFn(ctx, m)
 	if e != nil {
 		return nil, e
 	}

@@ -72,6 +72,7 @@
 | 要解决的问题 | 复用入口 | 专有模块须交付的依据 |
 | --- | --- | --- |
 | 普通镜像、逻辑卷或带缺口的成员 | [Volume、Member、Exact、Block](../pkg/fsdriver/driver.go)，[存储图与来源](verification/M4-graph.md) | 几何边界和来源版本，明确盘面相对地址属于哪个成员 |
+| 探测后首次打开 | [复用本次验证过的位置](PREPARED.md) | 共享驱动不得保留上次作业的缓存。从探测检查点重启时重新验证 |
 | 比较多个位置的卷头 | [布局一致性检查](GEOMETRY.md)，含四类真实卷和独立校验 | 签名、版本、校验和与稳定字段由驱动决定。根和最新事务单独核实 |
 | 多设备、自举块组或分段映射 | [独立成员](../examples/pairfs/pairfs.go)，[地址表](../examples/sections/sections_test.go)、[逐单元选择副本](REPLICAS.md) | 成员 UUID、角色、代次和副本选择，不能把 Btrfs/ZFS 的冗余一律当作 MD |
 | 磁盘树、对象图或历史索引 | [复合键树](../pkg/btree/tree.go)、[按提交查页](verification/M3-history.md)、[读取页内片段](../examples/buffer/buffer_test.go)、[选择检查点](CHECKPOINTS.md)、[日志环](../pkg/history/ring.go)、`WalkGuard`、`FileKey` | 核实键序、节点所有者、事务根。只有键区间规则一致时才套用现有树遍历 |

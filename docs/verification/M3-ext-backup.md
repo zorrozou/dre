@@ -43,6 +43,8 @@ dre query --work "$WORK" --job "$PLAN_ID"
 - 四盘条带在探测、文件批次、验证、发布及索引就绪各中断一次，分别重新进入两次。逐项对比候选、凭据、覆盖和实际输出。另验只按摘要选取一个文件、错误方法复用索引、读预算与 513 字节的非对齐起点。
 - 使用 `DRE_REMOTE_LAB=1 DRE_PRIVATE_MOUNT=1 scripts/verify-filesystems.sh` 复测。旧工具需可选的 `DRE_PROBE_REFERENCE=1`、`DRE_OLD`、`DRE_EVIDENCE` 和 `DRE_RUNNER`，可加 `DRE_EXT_REFERENCE_RUNNER` 对照两种常规命令。按照[隔离对照](M2-baseline.md)的四参数约定，探测适配器只传模式和源文件给旧命令。DRE 不依赖旧工具。
 
+[首次打开对照](../PREPARED.md)单列发现、打开、重启时的实际读量与上限。
+
 ## 仍待验证
 
 当前主组描述符表丢失时不会直接使用备份中可能过期的分配状态。尚未覆盖重格式化后的旧卷与新卷联合判断、外置日志、无日志、根目录使用索引或内联数据、旧孤儿链与需回放的卷。发现可读的旧备份不代表旧数据仍属该卷。
