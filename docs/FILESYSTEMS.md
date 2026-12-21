@@ -51,7 +51,7 @@
 | `btrfs` | `6` | filesystem | live multi_device retained_snapshots zlib | [已提交树、子卷和可达快照](verification/BT-btrfs.md)，未检索释放的旧根 |
 | `erofs` | `2` | filesystem | live multi_device lz4 | [常规文件、内联尾部、分块、LZ4 与外部数据源](verification/ER-erofs.md) |
 | `exfat` | `3` | filesystem | allocation allocation_history live deleted | [exFAT 引导区、连续和链式分配](verification/FS-fat.md)。不回放事务 |
-| `ext4` | `10` | filesystem | multi_device allocation allocation_history live deleted locate aggressive journal normal orphan raw-tree | [inode、目录、小样本内部日志](verification/M2-ext4.md)、[孤儿名单](verification/M3-orphan.md)和[历史索引页](verification/M3-history.md)、[孤立叶](verification/M3-fragments.md)和[外部日志及小目录历史名](verification/M3-extjournal.md)、[旧布局的外部树](PRIOR_TREE.md) |
+| `ext4` | `10` | filesystem | multi_device allocation allocation_history live deleted locate aggressive journal normal orphan raw-leaves raw-tree | [inode、目录、小样本内部日志](verification/M2-ext4.md)、[孤儿名单](verification/M3-orphan.md)和[历史索引页](verification/M3-history.md)、[孤立叶](verification/M3-fragments.md)和[外部日志及小目录历史名](verification/M3-extjournal.md)、[旧布局的外部树](PRIOR_TREE.md)及[无父叶组合](CHAINS.md) |
 | `f2fs` | `1` | filesystem | live | [4 KiB 单成员、干净检查点](verification/FS-f2fs.md)，尚无删除和非正常关机回放 |
 | `fat` | `2` | filesystem | allocation allocation_history live deleted | [FAT12/16/32 与 VFAT](verification/FS-fat.md)，已清除后继只记推测。独立历史查询限干净、双表一致的 FAT32 |
 | `hfsplus` | `1` | filesystem | allocation live | [HFS+ 与 HFSX 目录、双叉及溢出树](verification/HF-hfsplus.md)，仅正常卸载的无日志样本 |

@@ -114,8 +114,10 @@ func collectLayouts(ctx context.Context, m f.Member, sizes []int64) ([]*rawLayou
 }
 
 type rawMapping struct {
-	pages   []*rawNode
-	extents []leafExtent
+	chain       bool
+	previousEnd int64
+	pages       []*rawNode
+	extents     []leafExtent
 }
 
 // A detached index is usable only as a complete tree, with exact lower

@@ -36,7 +36,7 @@ func TestDeclaredScope(t *testing.T) {
 		}
 		switch v.Name {
 		case "ext4":
-			if !slices.Equal(v.Methods, []string{"aggressive", "journal", "normal", "orphan", "raw-tree"}) {
+			if !slices.Equal(v.Methods, []string{"aggressive", "journal", "normal", "orphan", "raw-leaves", "raw-tree"}) {
 				t.Fatal(v)
 			}
 		case "btrfs":

@@ -24,6 +24,7 @@
 
 | 表中简称 | 公开符号 | 复用边界 | 示例或实测 |
 | --- | --- | --- | --- |
+| `WalkChains` | [`fsdriver.WalkChains`](../pkg/fsdriver/chains.go) | 在相同地址空间内，枚举没有可信父索引的区间页。按全段交集判断冲突，显式区分空洞、未写入与推测 | [仓库外示例](../examples/chains/chains_test.go) |
 | `PriorLayout` | [`fsdriver.PriorLayout`](../pkg/fsdriver/prior.go) | 仅为指定方法传入旧块长、单件上限和候选数。历史推断独立于当前参数 | [仓库外示例](../examples/prior/prior_test.go) |
 | `WalkPages` | [`fsdriver.WalkPages`](../pkg/fsdriver/pages.go) | 一次顺序读取，按历史起点对齐多种页长。缺一个字节就不把该页报告为完整命中 | [仓库外示例](../examples/pages/pages_test.go) |
 | `filecheck.Scan` | [`filecheck.Scan`](../pkg/filecheck/scan.go) | 在单一逻辑视图上检查明确指定的格式。结果不提供新目录、版本或交付授权 | [仓库外示例](../examples/streams/streams_test.go) |
@@ -76,13 +77,13 @@
 
 | 输入 | 优先复用 | 专有工作或前置资料 | 样本驱动 |
 | --- | --- | --- | --- |
-| ext2、ext3、ext4 | `PriorLayout` `WalkPages` `filecheck.Scan` `WalkGuard` `usage.Index` `NewRing` `history.Index` `FragmentObject` `MultiDevice` | 块组、extent 与间接页、JBD2 等 | [`ext4`](../test/ext4.py) |
-| XFS | `WalkPages` `filecheck.Scan` `MultiDevice` `MemberDigest` `Bitmap` `Buffer` `usage.Index` `FragmentObject` | 分配组、外置日志和传统实时区，按成员分开归属 | [`xfs`](../test/xfs.py) |
+| ext2、ext3、ext4 | `WalkChains` `PriorLayout` `WalkPages` `filecheck.Scan` `WalkGuard` `usage.Index` `NewRing` `history.Index` `FragmentObject` `MultiDevice` | 块组、extent 与间接页、JBD2 等 | [`ext4`](../test/ext4.py) |
+| XFS | `WalkChains` `WalkPages` `filecheck.Scan` `MultiDevice` `MemberDigest` `Bitmap` `Buffer` `usage.Index` `FragmentObject` | 分配组、外置日志和传统实时区，按成员分开归属 | [`xfs`](../test/xfs.py) |
 | NTFS | `WalkPages` `filecheck.Scan` `JoinParts` `Key` `Path` `Table` `usage.Index` `Unit` | MFT、属性、流、更新序列和压缩单元 | [`ntfs`](../test/ntfs.py) |
 | FAT12 / FAT16 / FAT32、VFAT | `Grid` `Table` `Path` `usage.Index` | FAT12 跨字节、长短名字、链终止和副本裁决 | [`fat`](../test/fat.py) |
 | exFAT | `Grid` `Table` `Path` `NewOrder` `usage.Index` | 校验目录项组、连续分配和有效长度 | [`exfat`](../test/fat.py) |
 | ReFS | `OpenGraph` `ReadReplicas` `Key` | 版本化页规格及可靠样本 | — |
-| HFS+ / HFSX | `NewOrder` `FindOverlaps` `Linked` `JoinParts` `Path` `Tree` `Key` `Table` | 卷内比较规则、溢出树、数据叉和资源叉 | [`hfsplus`](../test/hfsplus.py) |
+| HFS+ / HFSX | `WalkChains` `NewOrder` `FindOverlaps` `Linked` `JoinParts` `Path` `Tree` `Key` `Table` | 卷内比较规则、溢出树、数据叉和资源叉 | [`hfsplus`](../test/hfsplus.py) |
 | UFS1 / UFS2、FFS | `WalkGuard` `Bitmap` `Key` | 按版本和字节序读取块组及多级间接地址 | — |
 | JFS | `Tree` `WalkGuard` `MapSections` | 判别键方向后解析目录和范围树 | — |
 | ReiserFS | `Tree` `WalkGuard` `Key` | 树项、外部块与尾部重叠处理 | — |
