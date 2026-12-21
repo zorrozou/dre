@@ -19,8 +19,8 @@ import (
 
 type Driver struct{}
 
-func (Driver) Spec() f.Spec         { return f.Spec{Name: "erofs", Version: "2"} }
-func (Driver) Features() f.Features { return f.Features{Live: true, Codecs: []string{"lz4"}} }
+func (Driver) Spec() f.Spec         { return f.Spec{Name: "erofs", Version: "3"} }
+func (Driver) Features() f.Features { return f.Features{Live: true, Codecs: []string{"lz4", "zstd"}} }
 
 var le = binary.LittleEndian
 
@@ -66,6 +66,8 @@ func (Driver) ValidateMembers(slots []f.Slot) error {
 }
 
 type disk struct {
+	compression      compression
+	headerEnd        int64
 	v                f.Volume
 	m                f.Member
 	slots            []f.Slot
@@ -140,16 +142,34 @@ func probe(ctx context.Context, v f.Volume) (*disk, f.Probe, error) {
 	}
 	h := sha256.New()
 	h.Write(b)
-	d.structural = append(d.structural, u.Claim{Member: d.m.ID, Span: f.Span{Length: 1152}})
+	d.headerEnd = recordBase
 	unsupported := ""
 	count := int(u16(b[86:]))
-	if d.flags & ^uint32(1|4|8) != 0 || b[13] != 0 || b[90] != 0 || compat & ^uint32(7) != 0 {
+	if d.flags & ^uint32(1|2|4|8) != 0 || b[13] != 0 || b[90] != 0 || compat & ^uint32(7) != 0 {
 		unsupported = "unhandled EROFS addressing, compression or metadata flags"
-	} else if count != len(members)-1 || count > 32 || (count > 0) != (d.flags&8 != 0) {
+	} else {
+		raw, err := d.readCompression(ctx, u16(b[84:]))
+		if err == f.ErrGap {
+			return nil, p, nil
+		}
+		if err == f.ErrCorrupt {
+			unsupported = "unsupported EROFS compression configuration"
+		} else if err != nil {
+			return nil, p, err
+		} else {
+			h.Write(raw)
+			d.headerEnd += int64(len(raw))
+			if d.meta+int64(d.root)*32 < d.headerEnd {
+				return nil, p, nil
+			}
+		}
+	}
+	d.structural = append(d.structural, u.Claim{Member: d.m.ID, Span: f.Span{Length: d.headerEnd}})
+	if unsupported == "" && (count != len(members)-1 || count > 32 || (count > 0) != (d.flags&8 != 0)) {
 		unsupported = "supply exactly one named member or missing member per EROFS device slot"
-	} else if count > 0 {
+	} else if unsupported == "" && count > 0 {
 		at := int64(u16(b[88:])) * 128
-		if at < 1152 {
+		if at < d.headerEnd {
 			return nil, p, nil
 		}
 		slots, e := d.exact(ctx, at, int64(count)*128)

@@ -7,7 +7,7 @@ import (
 
 func TestFullOffsets(t *testing.T) {
 	entries := []zentry{{kind: lzHead, block: 1}, {kind: lzHead, block: 2, offset: 197}, {kind: continuation, back: 1, forward: 1, offset: 197}, {kind: plainHead, offset: 27}}
-	if heads, e := validateHeads(entries, 3*4096+27, 4096, 2, false); e != nil || !slices.Equal(heads, []int{0, 1}) {
+	if heads, e := validateHeads(entries, 3*4096+27, 4096, 2, false, false); e != nil || !slices.Equal(heads, []int{0, 1}) {
 		t.Fatal(heads, e)
 	}
 	for _, change := range []func([]zentry){
@@ -24,7 +24,7 @@ func TestFullOffsets(t *testing.T) {
 	} {
 		x := slices.Clone(entries)
 		change(x)
-		if _, e := validateHeads(x, 3*4096+27, 4096, 2, false); e == nil {
+		if _, e := validateHeads(x, 3*4096+27, 4096, 2, false, false); e == nil {
 			t.Fatal(x)
 		}
 	}
@@ -36,11 +36,11 @@ func FuzzIndexes(fz *testing.F) {
 			return
 		}
 		tmp := make([]zentry, int(code%17))
-		if unpackGroup(raw, tmp) == nil {
-			_, _ = validateHeads(tmp, int64(len(tmp))*4096, 4096, uint32(len(tmp)), true)
+		if unpackGroup(raw, tmp, false) == nil {
+			_, _ = validateHeads(tmp, int64(len(tmp))*4096, 4096, uint32(len(tmp)), true, false)
 		}
-		if readFull(raw, tmp) == nil {
-			_, _ = validateHeads(tmp, int64(len(tmp))*4096, 4096, uint32(len(tmp)), false)
+		if readFull(raw, tmp, false) == nil {
+			_, _ = validateHeads(tmp, int64(len(tmp))*4096, 4096, uint32(len(tmp)), false, false)
 		}
 		// Independently encode one 16-entry pack, without byte-aligned fields.
 		var want []int
@@ -78,14 +78,14 @@ func FuzzIndexes(fz *testing.F) {
 			index := make([]zentry, 16)
 			var e error
 			if compact {
-				e = unpackGroup(packed, index)
+				e = unpackGroup(packed, index, false)
 			} else {
-				e = readFull(full, index)
+				e = readFull(full, index, false)
 			}
 			if e != nil {
 				t.Fatal(e)
 			}
-			got, e := validateHeads(index, 65536, 4096, uint32(len(want)), compact)
+			got, e := validateHeads(index, 65536, 4096, uint32(len(want)), compact, false)
 			if e != nil || !slices.Equal(got, want) {
 				t.Fatal(e, mask, got, want)
 			}

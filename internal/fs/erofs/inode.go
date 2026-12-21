@@ -34,7 +34,7 @@ func (d *disk) node(ctx context.Context, nid uint64) (*inode, error) {
 		return nil, f.ErrCorrupt
 	}
 	pos := d.meta + int64(nid)*32
-	if pos < 1152 {
+	if pos < max(recordBase, d.headerEnd) {
 		return nil, f.ErrCorrupt
 	}
 	b, e := d.exact(ctx, pos, 32)

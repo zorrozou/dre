@@ -40,7 +40,7 @@ func UnitAlignment(u c.Unit, n int64) bool {
 	}
 	a := u.Align
 	if u.PrefixAlign != 0 {
-		if a != 0 || u.Codec != "lz4" {
+		if a != 0 || u.Codec != "lz4" && u.Codec != "zstd" {
 			return false
 		}
 		a = u.PrefixAlign
@@ -242,7 +242,7 @@ func (u *unitView) read(ctx context.Context, w c.Span, whole bool, emit func(Pie
 			if whole {
 				return c.ErrCorrupt
 			}
-			x.Reason = "no LZ4 data in first aligned block"
+			x.Reason = "no compressed data in first aligned block"
 			return emit(Piece{Extent: x})
 		}
 		buf = buf[d.PrefixPadding:]
@@ -292,10 +292,10 @@ func Decoded(e c.Extent) bool {
 	if e.State != c.Decoded || !e.Span.Valid() || e.SourceID != "" || e.Physical != 0 || e.Derivation != nil || d == nil || !supported(d.Codec) {
 		return false
 	}
-	if d.EncodedSize <= 0 || d.EncodedSize > MaxUnit || d.DecodedSize <= 0 || d.DecodedSize > MaxUnit || d.OutputOffset < 0 || d.ActualSize < 1 || d.ActualSize > d.DecodedSize || d.OutputOffset > d.ActualSize-e.Length || d.Padding < 0 || d.Padding >= d.EncodedSize || !digest(d.InputSHA256) || !digest(d.OutputSHA256) {
+	if d.EncodedSize <= 0 || d.EncodedSize > MaxUnit || d.DecodedSize <= 0 || d.DecodedSize > MaxUnit || d.OutputOffset < 0 || d.ActualSize < 1 || d.ActualSize > d.DecodedSize || d.OutputOffset > d.ActualSize-e.Length || d.Padding < 0 || d.Padding >= 65536 || d.Padding >= d.EncodedSize || !digest(d.InputSHA256) || !digest(d.OutputSHA256) {
 		return false
 	}
-	if d.PrefixPadding < 0 || d.PrefixPadding >= d.EncodedSize || d.PrefixPadding >= 65536 || d.PrefixPadding > 0 && d.Codec != "lz4" || (d.Codec == "lz4" || d.Codec == "lzo1x") && d.Padding != 0 {
+	if d.PrefixPadding < 0 || d.PrefixPadding >= d.EncodedSize || d.PrefixPadding >= 65536 || d.PrefixPadding > 0 && (d.Codec != "lz4" && d.Codec != "zstd" || d.Padding != 0) || (d.Codec == "lz4" || d.Codec == "lzo1x") && d.Padding != 0 {
 		return false
 	}
 	if len(d.Inputs) == 0 || len(d.Inputs) > maxUnitProof {
