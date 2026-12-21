@@ -53,6 +53,8 @@
 
 - [LV01 卷组识别](docs/verification/M4-lvm.md) 已由 pvck 交叉验证标签、回绕记录和第二元数据区。覆盖历史、离线备份和 24 组冲突及异常。见[使用说明](docs/LVM.md)。
 
+- [LV03 传统快照](docs/verification/M4-lvm.md) 已按表项区分写时复制区和原卷。同号同名 ext4 文件的两个版本分别核对，缺盘 RAID5 重建贡献保留。
+
 - [LV02 基础卷](docs/verification/M4-lvm.md) 已核对线性段、跨三块 PV 的条带参数变化、局部缺盘、独立卷、外部版本和双盘条带至 GPT、ext4、Lucene 的交付。
 
 ## 下一批可独立推进
