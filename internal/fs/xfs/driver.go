@@ -24,6 +24,7 @@ type scanner struct {
 	links    map[uint64][]f.Link
 	issues   []f.Finding
 	nameCost int
+	backup   string
 }
 
 func isolated(e error) bool {
@@ -61,7 +62,7 @@ func (cfg Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, e
 	if e != nil {
 		return nil, e
 	}
-	g, actual, e := detect(ctx, m)
+	g, actual, e := cfg.geometryFor(ctx, v, m)
 	if e != nil {
 		return nil, e
 	}
@@ -73,8 +74,27 @@ func (cfg Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, e
 		cfg.methods = standard
 	}
 	s := &scanner{d: d, links: make(map[uint64][]f.Link), methods: cfg.methods}
+	if cfg.backup {
+		s.backup = p.Reason
+		d.secondary = true
+		s.issues = append(s.issues, f.Finding{Check: "XFS secondary geometry", Result: "incomplete", Reason: s.backup})
+	}
 	if e = s.loadGroups(ctx, true); e != nil {
 		return nil, e
+	}
+	if cfg.backup {
+		in, err := d.inodeAt(ctx, d.root)
+		if err == nil {
+			_, err = d.dirEntries(ctx, in, d.root)
+		}
+		if err != nil {
+			if !isolated(err) {
+				return nil, err
+			}
+			s.chunks = nil
+			s.issues = append(s.issues, f.Finding{Check: "XFS secondary root", Result: "incomplete", Reason: "root namespace could not be checked, withholding all objects"})
+			return s, nil
+		}
 	}
 	if d.rtBlocks != 0 {
 		if e = d.openRT(ctx); e != nil {
@@ -90,6 +110,11 @@ func (cfg Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, e
 			return nil, e
 		}
 		s.issues = append(s.issues, f.Finding{Check: "XFS historical log", Result: "incomplete", Reason: e.Error()})
+	}
+	if cfg.backup && (e != nil || d.logHead == 0 || d.activeTail != 0) {
+		s.chunks = nil
+		s.issues = append(s.issues, f.Finding{Check: "XFS secondary log", Result: "incomplete", Reason: "no verified clean log endpoint, withholding all objects"})
+		return s, nil
 	}
 	if d.activeTail != 0 {
 		s.issues = append(s.issues, f.Finding{Check: "XFS log endpoint", Result: "incomplete", Reason: "committed external log without a final unmount, checking on-disk preimages without replay"})
@@ -133,6 +158,9 @@ func (s *scanner) file(ctx context.Context, in inode, free, pending bool) (f.Obj
 	}
 	o.Evidence = []f.Finding{{Check: "metadata CRC32C", Result: "passed", Reason: "v5 superblock, allocation group inode tree and on-disk inode"},
 		{Check: "inode allocation", Result: o.Status, Reason: fmt.Sprintf("inode %d generation %d, birth stamp %016x, links %d", in.number, in.gen, in.birth, in.links)}}
+	if s.backup != "" {
+		o.Evidence = append(o.Evidence, f.Finding{Check: "XFS secondary geometry", Result: "corroborated", Reason: s.backup})
+	}
 	if s.d.external {
 		observation := f.Finding{Check: "external XFS log", Result: "unavailable", Reason: "on-disk allocation only, updates may be missing"}
 		if m, ok := externalMember(s.d.vol); ok && s.d.logHead != 0 {
@@ -267,6 +295,11 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 				return b, e
 			}
 			note(n, e.Error())
+			continue
+		}
+		if s.backup != "" && o.Status == f.Live && !slices.ContainsFunc(o.Links, func(l f.Link) bool { return l.Proven && l.Visibility == f.Visible }) {
+			// Historical secondary copies may omit internal inode numbers.
+			note(n, "unnamed live inode on secondary geometry withheld")
 			continue
 		}
 		b.Objects = append(b.Objects, o)

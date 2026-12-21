@@ -72,7 +72,7 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [ext4 已删除但仍被打开的文件](docs/verification/M3-orphan.md)可用 `--driver ext4 --method orphan`，也可重复指定 `--method` 与 `journal`、`normal` 合用。仅处理不需要回放的离线来源。
 
-[XFS 单卷实验](docs/verification/M2-xfs.md) 通过 `--driver xfs` 读取 v5 分配组、内部日志和目录。[XFS 外部日志](docs/verification/M3-xfs-devices.md) 使用 `xfs-log` 角色，核对正常卸载及已提交但未更新盘面的删除。传统实时区用 `xfs-rt` 单独寻址，可与外部日志组合，成员配对依赖调用方。原长未知时，显式 `--method residue` 保留块尾，`--method residue-trim` 估算尾零，两者只允许分片交付。共享范围冲突时记录具体缺口，`--allow-partial` 可交付两端。
+[XFS 单卷实验](docs/verification/M2-xfs.md) 通过 `--driver xfs` 读取 v5 分配组、内部日志和目录。[主卷头受损](docs/verification/M3-xfs-backup.md)时，可用 `--method backup` 检查多个次级卷头、分配组和根目录。[XFS 外部日志](docs/verification/M3-xfs-devices.md) 使用 `xfs-log` 角色，核对正常卸载及已提交但未更新盘面的删除。传统实时区用 `xfs-rt` 单独寻址，可与外部日志组合，成员配对依赖调用方。原长未知时，显式 `--method residue` 保留块尾，`--method residue-trim` 估算尾零，两者只允许分片交付。共享范围冲突时记录具体缺口，`--allow-partial` 可交付两端。
 
 [NTFS 单卷实验](docs/verification/M2-ntfs.md) 可通过 `--driver ntfs` 单独运行，读取驻留属性、非驻留属性、[跨记录数据流与命名流](docs/verification/M3-ntlist.md)，检查记录与簇分配。已测 Linux NTFS3 删除样本，Windows 原生仍待验证。
 

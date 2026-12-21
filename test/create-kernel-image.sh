@@ -11,6 +11,7 @@ case "$1" in
   ext4|ext4-reuse) size=48M ;;
   ntfs|ntfs-lz|ntfs-list|ntfs-list-deleted) size=64M ;;
   xfs|xfs-tree|xfs-join|xfs-reuse) size=384M ;;
+  xfs-small|xfs-large) size=387M ;;
   *) exit 2 ;;
 esac
 lab=$(mktemp -d /tmp/dre-lab.XXXXXXXXXX)
@@ -32,6 +33,15 @@ case "$1" in
   xfs|xfs-tree|xfs-join|xfs-reuse)
     mkfs.xfs -f -q -b size=4096 -m crc=1,reflink=1 -d agcount=4 "$lab/disk.img" >&2
     mount -t xfs -o loop,nosuid,nodev,noexec,noatime,nodiscard "$lab/disk.img" "$lab/m" ;;
+  xfs-small|xfs-large)
+    if [ "$1" = xfs-small ]; then block=1024 sector=512 groups=5
+    else block=4096 sector=4096 groups=4; fi
+    mkfs.xfs -f -q -b "size=$block" -s "size=$sector" -m crc=1,reflink=1 -d "agcount=$groups" "$lab/disk.img" >&2
+    mount -t xfs -o loop,nosuid,nodev,noexec,noatime,nodiscard "$lab/disk.img" "$lab/m"
+    source=$(findmnt -nro SOURCE --mountpoint "$lab/m")
+    [[ $source =~ ^/dev/loop[0-9]+$ ]]
+    test "$(losetup -n -O BACK-FILE "$source")" = "$lab/disk.img"
+    awk -v m="$lab/m" -v dev="$source" '$5 == m && $(NF-1)==dev {ok=1} END {exit !ok}' /proc/self/mountinfo ;;
   ntfs-lz)
     mkntfs -Q -C -F -s 512 -c 4096 -p 0 -H 255 -S 63 -L DRE "$lab/disk.img" >&2
     python3 -I - "$lab/payload" <<'PY'

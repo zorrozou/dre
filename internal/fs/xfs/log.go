@@ -169,6 +169,9 @@ func (d *disk) walkLog(ctx context.Context, visit func(logRecord) error) (map[ui
 				continue
 			}
 			if !bytes.Equal(b[304:320], d.uuid) {
+				if d.secondary {
+					return nil, fmt.Errorf("%w: XFS log identity mismatch on secondary layout", f.ErrCorrupt)
+				}
 				if d.external {
 					return nil, fmt.Errorf("%w: external XFS log UUID mismatch", f.ErrCorrupt)
 				}
@@ -177,6 +180,9 @@ func (d *disk) walkLog(ctx context.Context, visit func(logRecord) error) (map[ui
 			sector := uint32((at + int64(j)) / 512)
 			lsn := u64(b, 16)
 			if uint32(lsn) != sector || uint32(lsn>>32) != u32(b, 4) {
+				if d.secondary {
+					return nil, fmt.Errorf("%w: XFS log position mismatch on secondary layout", f.ErrCorrupt)
+				}
 				if d.external {
 					return nil, fmt.Errorf("%w: external XFS log sector or cycle mismatch", f.ErrCorrupt)
 				}
@@ -280,6 +286,9 @@ func (d *disk) walkLog(ctx context.Context, visit func(logRecord) error) (map[ui
 			break
 		}
 		current = record.previous
+	}
+	if d.secondary && seenCount == 0 {
+		return nil, fmt.Errorf("%w: no verified terminal record for secondary geometry", f.ErrGap)
 	}
 	if d.external && seenCount == 0 {
 		return nil, fmt.Errorf("%w: no verified external XFS log records", f.ErrGap)
