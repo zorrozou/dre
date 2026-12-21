@@ -1,0 +1,172 @@
+// Package job persists bounded single-writer checkpoints. The digest catches
+// truncation and accidental edits. It is not authentication of a hostile job store.
+package job
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"github.com/zorrozou/dre/internal/carve"
+	c "github.com/zorrozou/dre/internal/contracts"
+	"github.com/zorrozou/dre/internal/safefs"
+	"github.com/zorrozou/dre/internal/source"
+	"io"
+	"os"
+	"strings"
+)
+
+const MaxState = 16 << 20
+const stateName = "state.json"
+
+type Pending struct {
+	Object  string    `json:"object"`
+	Temp    string    `json:"temp"`
+	Receipt c.Receipt `json:"receipt"`
+}
+type Stage struct {
+	Temp      string `json:"temp"`
+	Object    string `json:"object"`
+	Candidate string `json:"candidate"`
+	File      string `json:"file"`
+}
+type State struct {
+	Staging *Stage        `json:"staging,omitempty"`
+	Cleanup string        `json:"cleanup,omitempty"`
+	Plan    c.PlanSpec    `json:"plan"`
+	Digest  string        `json:"source_digest"`
+	Phase   string        `json:"phase"`
+	Cursor  int64         `json:"cursor"`
+	Markers carve.Markers `json:"markers"`
+	Checked int           `json:"checked"`
+	Pending *Pending      `json:"pending,omitempty"`
+	Report  c.Report      `json:"report"`
+}
+type Store struct {
+	root *os.Root
+	lock *os.File
+}
+
+func ValidID(id string) bool {
+	if len(id) != 64 || id != strings.ToLower(id) {
+		return false
+	}
+	_, err := hex.DecodeString(id)
+	return err == nil
+}
+func Folder(id string) string { return "job-" + id }
+
+func Open(work, object, id string, write, create bool) (*Store, error) {
+	if !ValidID(id) {
+		return nil, c.ErrUnsafe
+	}
+	parent, err := source.OpenRoot(work, object)
+	if err != nil {
+		return nil, err
+	}
+	defer parent.Close()
+	r, err := source.Subdir(parent, Folder(id), create)
+	if err != nil {
+		return nil, err
+	}
+	s := &Store{root: r}
+	if write {
+		if err = s.acquire(); err != nil {
+			s.Close()
+			return nil, err
+		}
+	}
+	if create {
+		if err = safefs.Absent(r, stateName); err != nil {
+			s.Close()
+			return nil, err
+		}
+		if err = safefs.SyncDir(parent); err != nil {
+			s.Close()
+			return nil, err
+		}
+	}
+	return s, nil
+}
+
+func (s *Store) acquire() error {
+	const name = "job.lock"
+	f, err := s.root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	if errors.Is(err, os.ErrExist) {
+		f, err = safefs.OpenRegular(s.root, name)
+	}
+	if err != nil {
+		return err
+	}
+	if err = lockFile(f); err != nil {
+		f.Close()
+		return fmt.Errorf("%w: %v", c.ErrBusy, err)
+	}
+	s.lock = f
+	return nil
+}
+func (s *Store) Close() {
+	if s.lock != nil {
+		s.lock.Close()
+	}
+	s.root.Close()
+}
+
+type document struct {
+	Digest string          `json:"digest"`
+	Body   json.RawMessage `json:"body"`
+}
+
+func checksum(b []byte) string { sum := sha256.Sum256(b); return hex.EncodeToString(sum[:]) }
+func (s *Store) Save(st *State) error {
+	if s.lock == nil {
+		return c.ErrGrant
+	}
+	body, err := json.Marshal(st)
+	if err != nil {
+		return err
+	}
+	b, err := json.Marshal(document{checksum(body), body})
+	if err != nil {
+		return err
+	}
+	if len(b) > MaxState {
+		return fmt.Errorf("%w: checkpoint size", c.ErrBudget)
+	}
+	return safefs.Replace(s.root, stateName, b)
+}
+func (s *Store) Load(id string) (*State, error) {
+	f, e := safefs.OpenRegular(s.root, stateName)
+	if e != nil {
+		return nil, e
+	}
+	defer f.Close()
+	b, e := io.ReadAll(io.LimitReader(f, MaxState+1))
+	if e != nil {
+		return nil, e
+	}
+	var d document
+	var st State
+	if len(b) > MaxState || json.Unmarshal(b, &d) != nil || checksum(d.Body) != d.Digest || json.Unmarshal(d.Body, &st) != nil {
+		return nil, c.ErrCorrupt
+	}
+	if st.Plan.ID != id || st.Report.Summary.JobID != id || st.Plan.Schema != c.Schema || !ValidID(st.Digest) || !st.Plan.Request.Read.Valid() {
+		return nil, c.ErrCorrupt
+	}
+	w := st.Plan.Request.Read
+	if st.Cursor < w.Offset || st.Cursor > w.End() || st.Checked < 0 || st.Checked > len(st.Markers.Headers) {
+		return nil, c.ErrCorrupt
+	}
+	if st.Report.Summary.ReadBytes < 0 || st.Report.Summary.Written < 0 {
+		return nil, c.ErrCorrupt
+	}
+	for _, list := range [][]int64{st.Markers.Headers, st.Markers.Footers} {
+		for i, x := range list {
+			if x < w.Offset || x >= st.Cursor || i > 0 && x <= list[i-1] {
+				return nil, c.ErrCorrupt
+			}
+		}
+	}
+	return &st, nil
+}

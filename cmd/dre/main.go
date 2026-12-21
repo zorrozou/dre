@@ -1,0 +1,203 @@
+// Command dre is a JSON-first adapter for the public DRE library.
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"strconv"
+	"strings"
+
+	"github.com/zorrozou/dre/pkg/dre"
+)
+
+const usage = `dre · Data Recovery Engine (experimental)
+  dre capabilities
+  dre plan --source IMAGE --work DIR --output DIR [--read START:LENGTH] [--gap START:LENGTH] [--allow-partial]
+  dre run --plan FILE --approve PLAN_ID
+  dre resume --plan FILE --approve PLAN_ID
+  dre query --work DIR --job PLAN_ID [--summary]
+  dre explain --work DIR --job PLAN_ID --candidate ID
+Input: a regular image. Work and output: separate, existing directories.
+Plans and reports are JSON. Use 'dre plan -h' for budgets and other options.`
+
+func main() {
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer cancel()
+	if err := execute(ctx, os.Args[1:], os.Stdout, os.Stderr); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return
+		}
+		fmt.Fprintln(os.Stderr, "dre:", err)
+		os.Exit(1)
+	}
+}
+func parseSpan(s string) (dre.Span, error) {
+	a, b, ok := strings.Cut(s, ":")
+	off, e1 := strconv.ParseInt(a, 10, 64)
+	n, e2 := strconv.ParseInt(b, 10, 64)
+	w := dre.Span{Offset: off, Length: n}
+	if !ok || e1 != nil || e2 != nil || !w.Valid() {
+		return dre.Span{}, errors.New("expected START:LENGTH in bytes")
+	}
+	return w, nil
+}
+func readPlan(path string) (dre.PlanSpec, error) {
+	var p dre.PlanSpec
+	before, err := os.Lstat(path)
+	if err != nil {
+		return p, err
+	}
+	if !before.Mode().IsRegular() || before.Size() > 2<<20 {
+		return p, dre.ErrUnsafe
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return p, err
+	}
+	defer file.Close()
+	fi, err := file.Stat()
+	if err != nil {
+		return p, err
+	}
+	if !os.SameFile(before, fi) || !fi.Mode().IsRegular() || fi.Size() > 2<<20 {
+		return p, errors.New("expected a regular plan file up to 2 MiB")
+	}
+	b, err := io.ReadAll(io.LimitReader(file, (2<<20)+1))
+	if err != nil {
+		return p, err
+	}
+	if int64(len(b)) != fi.Size() {
+		return p, dre.ErrIdentity
+	}
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	if err = d.Decode(&p); err != nil {
+		return p, err
+	}
+	if err = d.Decode(new(any)); err != io.EOF {
+		return p, errors.New("trailing data after plan")
+	}
+	return p, nil
+}
+func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
+	if len(args) == 0 {
+		return errors.New(usage)
+	}
+	command := args[0]
+	fs := flag.NewFlagSet("dre "+command, flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	parse := func() error {
+		if err := fs.Parse(args[1:]); err != nil {
+			return err
+		}
+		if fs.NArg() != 0 {
+			return errors.New("unexpected positional arguments")
+		}
+		return nil
+	}
+	enc := json.NewEncoder(out)
+	enc.SetIndent("", "  ")
+	enc.SetEscapeHTML(false)
+	switch command {
+	case "-h", "--help", "help":
+		_, e := fmt.Fprintln(out, usage)
+		return e
+	case "capabilities":
+		if err := parse(); err != nil {
+			return err
+		}
+		return enc.Encode(struct {
+			Schema    int      `json:"schema"`
+			Algorithm string   `json:"algorithm"`
+			Sources   []string `json:"sources"`
+			Commands  []string `json:"commands"`
+		}{dre.Schema, dre.Algorithm, []string{"regular-file"}, []string{"plan", "run", "resume", "query", "explain"}})
+	case "plan":
+		var q dre.Request
+		fs.StringVar(&q.Source, "source", "", "read-only regular image")
+		fs.StringVar(&q.Work, "work", "", "private existing job root")
+		fs.StringVar(&q.Output, "output", "", "separate existing output root")
+		fs.StringVar(&q.Directory, "directory", "", "restrict delivery to a relative directory with proven attribution")
+		fs.BoolVar(&q.AllowPartial, "allow-partial", false, "export separate known fragments when the footer cannot be verified across a gap")
+		fs.IntVar(&q.Window, "window", 0, "read window in bytes (default 1 MiB)")
+		fs.Int64Var(&q.MaxRecord, "max-record", 0, "maximum record size to inspect (default 256 MiB)")
+		fs.Int64Var(&q.Budget.ReadBytes, "max-read", 0, "cumulative source byte budget, 0 = unlimited")
+		fs.Int64Var(&q.Budget.WriteBytes, "max-write", 0, "payload byte budget, 0 = unlimited")
+		fs.IntVar(&q.Budget.Candidates, "max-candidates", 0, "maximum candidates (default 4096)")
+		fs.Func("read", "allowed START:LENGTH in absolute bytes", func(arg string) error { v, e := parseSpan(arg); q.Read = v; return e })
+		fs.Func("gap", "unavailable START:LENGTH in absolute bytes (repeatable)", func(arg string) error {
+			s, e := parseSpan(arg)
+			if e == nil {
+				q.Gaps = append(q.Gaps, s)
+			}
+			return e
+		})
+		if err := parse(); err != nil {
+			return err
+		}
+		p, err := dre.Plan(q)
+		if err != nil {
+			return err
+		}
+		return enc.Encode(p)
+	case "run", "resume":
+		plan := fs.String("plan", "", "JSON plan file")
+		approval := fs.String("approve", "", "original reviewed plan ID")
+		if err := parse(); err != nil {
+			return err
+		}
+		if *approval == "" {
+			return dre.ErrGrant
+		}
+		p, err := readPlan(*plan)
+		if err != nil {
+			return err
+		}
+		run := dre.Run
+		if command == "resume" {
+			run = dre.Resume
+		}
+		r, err := run(ctx, p, dre.Grant{PlanID: *approval})
+		if r.Summary.JobID != "" {
+			if e := enc.Encode(r.Summary); e != nil {
+				return errors.Join(err, e)
+			}
+		}
+		return err
+	case "query", "explain":
+		work := fs.String("work", "", "job root from plan")
+		id := fs.String("job", "", "job ID from run")
+		if command == "query" {
+			summary := fs.Bool("summary", false, "only return counters")
+			if err := parse(); err != nil {
+				return err
+			}
+			r, e := dre.Query(*work, *id)
+			if e != nil {
+				return e
+			}
+			if *summary {
+				return enc.Encode(r.Summary)
+			}
+			return enc.Encode(r)
+		}
+		name := fs.String("candidate", "", "candidate ID from query")
+		if err := parse(); err != nil {
+			return err
+		}
+		x, e := dre.Explain(*work, *id, *name)
+		if e != nil {
+			return e
+		}
+		return enc.Encode(x)
+	default:
+		return fmt.Errorf("unknown command %q", command)
+	}
+}

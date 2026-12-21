@@ -1,0 +1,55 @@
+// Package catalog separates content evidence from path and delivery authority.
+package catalog
+
+import (
+	"context"
+	"fmt"
+	"github.com/zorrozou/dre/internal/content"
+	c "github.com/zorrozou/dre/internal/contracts"
+	"github.com/zorrozou/dre/internal/validate/lucene"
+)
+
+// Build records file-relative offsets, preserving absolute source locations.
+func Build(ctx context.Context, view content.View, q c.Request, start int64, m lucene.Match, alternative bool) (c.Candidate, error) {
+	x := c.Candidate{
+		ID: fmt.Sprintf("lucene-%016x-%016x", start, m.End), ViewID: view.Descriptor().ID,
+		Region: c.Span{Offset: start, Length: m.End - start}, Codec: m.Codec,
+		Provenance: "unknown", Version: "unknown", Disposition: "withheld",
+		Evidence: []c.Finding{{Check: "codec-header", Result: "passed", Reason: "big-endian codec header with printable ASCII name"}, {Check: "codec-footer", Result: m.Result, Reason: m.Reason}},
+	}
+	err := view.Read(ctx, x.Region, func(p content.Piece) error {
+		e := p.Extent
+		e.Offset -= start
+		x.Content = content.AppendExtent(x.Content, e)
+		x.Readable += int64(len(p.Bytes))
+		if len(x.Content) > 32768 {
+			return c.ErrBudget
+		}
+		return nil
+	})
+	if err != nil {
+		return c.Candidate{}, err
+	}
+	switch {
+	case alternative:
+		x.Grade = "ambiguous"
+		x.Evidence = append(x.Evidence, c.Finding{Check: "boundary", Result: "unknown", Reason: "multiple possible endings"})
+	case m.Result == "passed" && x.Readable == x.Region.Length:
+		x.Grade = "verified"
+		x.Disposition = "complete"
+	case m.Result == "failed":
+		x.Grade = "invalid"
+	case m.Result == "unknown" && x.Readable > 0 && x.Readable < x.Region.Length:
+		x.Grade = "partial"
+		if q.AllowPartial {
+			x.Disposition = "fragments"
+		}
+	default:
+		x.Grade = "unverified"
+	}
+	if q.Directory != "" {
+		x.Disposition = "withheld"
+		x.Evidence = append(x.Evidence, c.Finding{Check: "directory", Result: "unknown", Reason: "carved bytes lack directory attribution"})
+	}
+	return x, nil
+}

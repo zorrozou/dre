@@ -1,0 +1,450 @@
+// Package engine coordinates read-only discovery, validation and receipt-backed publication.
+package engine
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"math"
+	"os"
+	"strings"
+
+	"github.com/zorrozou/dre/internal/carve"
+	"github.com/zorrozou/dre/internal/catalog"
+	"github.com/zorrozou/dre/internal/content"
+	c "github.com/zorrozou/dre/internal/contracts"
+	"github.com/zorrozou/dre/internal/export"
+	"github.com/zorrozou/dre/internal/job"
+	"github.com/zorrozou/dre/internal/policy"
+	"github.com/zorrozou/dre/internal/safefs"
+	"github.com/zorrozou/dre/internal/source"
+	"github.com/zorrozou/dre/internal/validate/lucene"
+)
+
+// Hook is called synchronously at durable transitions, never with source bytes.
+type Hook func(event string) error
+type run struct {
+	ctx   context.Context
+	hook  Hook
+	store *job.Store
+	state *job.State
+	file  *source.File
+	view  *content.Source
+	prior int64
+}
+
+// fingerprint is a bounded-memory comparison of the authorized bytes and their
+// separate loss map. Chunk boundaries do not enter either digest.
+func fingerprint(ctx context.Context, v content.View) (string, error) {
+	body := sha256.New()
+	gaps := sha256.New()
+	var current c.Span
+	flush := func() {
+		if current.Length > 0 {
+			var b [16]byte
+			binary.BigEndian.PutUint64(b[:8], uint64(current.Offset))
+			binary.BigEndian.PutUint64(b[8:], uint64(current.Length))
+			gaps.Write(b[:])
+			current = c.Span{}
+		}
+	}
+	e := v.Read(ctx, v.Descriptor().Read, func(p content.Piece) error {
+		if len(p.Bytes) == 0 {
+			if current.Length == 0 {
+				current = p.Span
+			} else {
+				current.Length += p.Length
+			}
+		} else {
+			flush()
+			body.Write(p.Bytes)
+		}
+		return nil
+	})
+	if e != nil {
+		return "", e
+	}
+	flush()
+	sum := sha256.Sum256(append(body.Sum(nil), gaps.Sum(nil)...))
+	return hex.EncodeToString(sum[:]), nil
+}
+
+func Run(ctx context.Context, p c.PlanSpec, g c.Grant, resume bool, h Hook) (c.Report, error) {
+	var empty c.Report
+	if err := policy.Validate(p, g); err != nil {
+		return empty, err
+	}
+	if err := ctx.Err(); err != nil {
+		return empty, err
+	}
+	// Rebuild the canonical plan; do not keep mutable caller-owned slices.
+	p, err := policy.Plan(p.Request)
+	if err != nil {
+		return empty, err
+	}
+	if p.ID != g.PlanID {
+		return empty, c.ErrIdentity
+	}
+	f, err := source.Open(p.Origin)
+	if err != nil {
+		return empty, err
+	}
+	defer f.Close()
+	s, err := job.Open(p.Request.Work, p.WorkObject, p.ID, true, !resume)
+	if err != nil {
+		return empty, err
+	}
+	defer s.Close()
+	var st *job.State
+	var prior int64
+	if resume {
+		st, err = s.Load(p.ID)
+		if err != nil {
+			return empty, err
+		}
+		if err = policy.Validate(st.Plan, g); err != nil {
+			return empty, err
+		}
+		prior = st.Report.Summary.ReadBytes
+	} else {
+		st = &job.State{Plan: p, Phase: "scan", Cursor: p.Request.Read.Offset}
+		st.Report.Summary = c.Summary{JobID: p.ID, Status: "scanning", Unscanned: p.Request.Read.Length}
+	}
+	limit := p.Request.Budget.ReadBytes
+	if limit == 0 {
+		limit = math.MaxInt64
+	}
+	if limit > 0 {
+		if prior >= limit {
+			return empty, c.ErrBudget
+		}
+		limit -= prior
+	}
+	v, err := content.NewSource(f, p.Origin.ID, p.View, p.Request.Gaps, int64(p.Request.Window), limit)
+	if err != nil {
+		return empty, err
+	}
+	digest, err := fingerprint(ctx, v)
+	if err != nil {
+		return empty, err
+	}
+	if err = f.Check(); err != nil {
+		return empty, err
+	}
+	if resume && st.Digest != digest {
+		return empty, c.ErrIdentity
+	}
+	st.Digest = digest
+	x := run{ctx: ctx, hook: h, store: s, state: st, file: f, view: v, prior: prior}
+	if !resume {
+		if err = x.save("created"); err != nil {
+			return st.Report, err
+		}
+	}
+	if err = x.process(); err != nil {
+		// Never advance an interrupted cursor. The last committed checkpoint
+		// remains authoritative if its own storage became unavailable.
+		snap, loadErr := s.Load(p.ID)
+		if loadErr == nil {
+			snap.Report.Summary.Status = "interrupted"
+			if errors.Is(err, c.ErrBudget) {
+				snap.Report.Summary.Status = "budget_exhausted"
+			}
+			if errors.Is(err, c.ErrConflict) || errors.Is(err, c.ErrUnsafe) || errors.Is(err, c.ErrIdentity) {
+				snap.Report.Summary.Status = "blocked"
+			}
+			snap.Report.Summary.ReadBytes = prior + v.ReadBytes()
+			if e := s.Save(snap); e != nil {
+				err = errors.Join(err, e)
+			}
+			return snap.Report, err
+		}
+		return empty, errors.Join(err, loadErr)
+	}
+	return st.Report, nil
+}
+
+func (x *run) event(kind string) error {
+	if x.hook != nil {
+		return x.hook(kind)
+	}
+	return nil
+}
+
+func (x *run) save(kind string) error {
+	st := x.state
+	s := &st.Report.Summary
+	s.ReadBytes = x.prior + x.view.ReadBytes()
+	s.Scanned = st.Cursor - st.Plan.View.Read.Offset
+	s.Unscanned = st.Plan.View.Read.End() - st.Cursor
+	s.Gaps = st.Markers.Gaps
+	s.Candidates = len(st.Report.Candidates)
+	s.Delivered = len(st.Report.Receipts)
+	if err := x.store.Save(st); err != nil {
+		return err
+	}
+	return x.event(kind)
+}
+
+func (x *run) process() error {
+	st := x.state
+	q := st.Plan.Request
+	s := &st.Report.Summary
+	if st.Phase == "scan" {
+		s.Status = "scanning"
+		const batch = 4 << 20
+		for st.Cursor < q.Read.End() {
+			n := min(int64(batch), q.Read.End()-st.Cursor)
+			allowance := q.Budget.Candidates*4 - len(st.Markers.Headers) - len(st.Markers.Footers)
+			m, e := carve.Batch(x.ctx, x.view, c.Span{Offset: st.Cursor, Length: n}, allowance)
+			if e != nil {
+				return e
+			}
+			st.Markers.Headers = append(st.Markers.Headers, m.Headers...)
+			st.Markers.Footers = append(st.Markers.Footers, m.Footers...)
+			for _, g := range m.Gaps {
+				st.Markers.Gaps = carve.AddGap(st.Markers.Gaps, g)
+			}
+			st.Cursor += n
+			if e = x.file.Check(); e != nil {
+				return e
+			}
+			if e = x.save("batch"); e != nil {
+				return e
+			}
+		}
+		st.Phase = "validate"
+	}
+	if st.Phase == "validate" {
+		s.Status = "validating"
+		for st.Checked < len(st.Markers.Headers) {
+			start := st.Markers.Headers[st.Checked]
+			matches, e := lucene.Check(x.ctx, x.view, start, st.Markers.Footers, q.MaxRecord)
+			if e != nil {
+				return e
+			}
+			if len(matches) > q.Budget.Candidates-len(st.Report.Candidates) {
+				return c.ErrBudget
+			}
+			for _, m := range matches {
+				a, e := catalog.Build(x.ctx, x.view, q, start, m, len(matches) > 1)
+				if e != nil {
+					return e
+				}
+				if a.Disposition == "withheld" {
+					s.Withheld++
+				}
+				st.Report.Candidates = append(st.Report.Candidates, a)
+			}
+			st.Checked++
+			if st.Checked%32 == 0 {
+				if e = x.save("validation-batch"); e != nil {
+					return e
+				}
+			}
+		}
+		st.Phase = "export"
+		s.Status = "exporting"
+		if e := x.save("validated"); e != nil {
+			return e
+		}
+	}
+	if st.Phase != "export" && st.Phase != "done" {
+		return c.ErrCorrupt
+	}
+	if err := x.file.Check(); err != nil {
+		return err
+	}
+	if err := x.publish(); err != nil {
+		return err
+	}
+	if err := x.file.Check(); err != nil {
+		return err
+	}
+	if err := x.ctx.Err(); err != nil {
+		return err
+	}
+	st.Phase = "done"
+	s.Status = "completed"
+	if len(s.Gaps) > 0 {
+		s.Status = "partial"
+	}
+	return x.save("done")
+}
+
+func (x *run) publish() error {
+	st := x.state
+	p := st.Plan
+	var parts []export.Part
+	for _, candidate := range st.Report.Candidates {
+		more, err := export.Parts(p, candidate)
+		if err != nil {
+			return err
+		}
+		parts = append(parts, more...)
+	}
+	if len(parts) < len(st.Report.Receipts) {
+		return c.ErrCorrupt
+	}
+	if len(parts) == 0 {
+		if st.Pending != nil || st.Cleanup != "" || st.Staging != nil {
+			return c.ErrCorrupt
+		}
+		return nil
+	}
+	root, err := source.OpenRoot(p.Request.Output, p.OutputObject)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	folder := job.Folder(p.ID)
+	dir, err := source.Subdir(root, folder, st.Pending == nil && st.Staging == nil && len(st.Report.Receipts) == 0)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	if err = safefs.SyncDir(root); err != nil {
+		return err
+	}
+	for i, part := range parts {
+		if err = x.ctx.Err(); err != nil {
+			return err
+		}
+		if err = x.file.Check(); err != nil {
+			return err
+		}
+		if i < len(st.Report.Receipts) {
+			rec := st.Report.Receipts[i]
+			if !matches(part, rec) || !rec.Verified {
+				return c.ErrCorrupt
+			}
+			if err = export.Verify(x.ctx, dir, rec.File, rec); err != nil {
+				return fmt.Errorf("%w: receipt %s: %w", c.ErrConflict, rec.File, err)
+			}
+			if i == len(st.Report.Receipts)-1 && st.Cleanup != "" {
+				if err = x.cleanup(dir, rec); err != nil {
+					return err
+				}
+			}
+			continue
+		}
+		if st.Phase == "done" {
+			return c.ErrCorrupt
+		}
+		if cap := p.Request.Budget.WriteBytes; cap > 0 && part.Logical.Length > cap-st.Report.Summary.Written {
+			return c.ErrBudget
+		}
+		if st.Pending == nil {
+
+			if st.Staging != nil {
+				if e := export.Discard(dir, part, *st.Staging); e != nil {
+					return e
+				}
+				st.Staging = nil
+			}
+			pending, e := export.Stage(x.ctx, dir, x.view, part, func(stage job.Stage) error {
+				st.Staging = &stage
+				return x.save("reserved")
+			}, func() error { return x.event("writing") })
+			if e != nil {
+				return e
+			}
+			if err = x.file.Check(); err != nil {
+				return err
+			}
+			st.Staging = nil
+			st.Pending = pending
+			if err = x.save("intent"); err != nil {
+				return err
+			}
+		}
+		pending := st.Pending
+		if !matches(part, pending.Receipt) || pending.Receipt.Verified {
+			return c.ErrCorrupt
+		}
+		if err = x.ctx.Err(); err != nil {
+			return err
+		}
+		if err = export.Publish(x.ctx, dir, pending); err != nil {
+			return err
+		}
+		if err = x.event("published"); err != nil {
+			return err
+		}
+		r := pending.Receipt
+		if err = export.Verify(x.ctx, dir, r.File, r); err != nil {
+			return err
+		}
+		if err = x.file.Check(); err != nil {
+			return err
+		}
+		r.Verified = true
+		st.Report.Receipts = append(st.Report.Receipts, r)
+		st.Report.Summary.Written += r.Logical.Length
+		st.Cleanup = pending.Temp
+		st.Pending = nil
+		if err = x.save("receipt"); err != nil {
+			return err
+		}
+		if err = x.cleanup(dir, r); err != nil {
+			return err
+		}
+	}
+	if st.Pending != nil || st.Cleanup != "" || st.Staging != nil {
+		return c.ErrCorrupt
+	}
+	return nil
+}
+func matches(a export.Part, r c.Receipt) bool {
+	return r.CandidateID == a.ID && r.File == a.Name && r.Logical == a.Logical && job.ValidID(r.SHA256)
+}
+
+func (x *run) cleanup(dir *os.Root, r c.Receipt) error {
+	name := x.state.Cleanup
+	if !safefs.Name(name) || !strings.HasPrefix(name, ".dre-") || !strings.HasSuffix(name, ".tmp") {
+		return c.ErrUnsafe
+	}
+	tmp, e := dir.Lstat(name)
+	if e == nil {
+		dst, e := dir.Lstat(r.File)
+		if e != nil {
+			return e
+		}
+		if !os.SameFile(tmp, dst) || !tmp.Mode().IsRegular() {
+			return c.ErrConflict
+		}
+		if e = dir.Remove(name); e != nil {
+			return e
+		}
+		if e = safefs.SyncDir(dir); e != nil {
+			return e
+		}
+	} else if !errors.Is(e, os.ErrNotExist) {
+		return e
+	}
+	x.state.Cleanup = ""
+	return nil
+}
+
+func Query(work, id string) (c.Report, error) {
+	dir, object, err := source.Directory(work)
+	if err != nil {
+		return c.Report{}, err
+	}
+	s, err := job.Open(dir, object, id, false, false)
+	if err != nil {
+		return c.Report{}, err
+	}
+	defer s.Close()
+	st, err := s.Load(id)
+	if err != nil {
+		return c.Report{}, err
+	}
+	if st.Plan.Request.Work != dir || st.Plan.WorkObject != object {
+		return c.Report{}, c.ErrIdentity
+	}
+	return st.Report, nil
+}

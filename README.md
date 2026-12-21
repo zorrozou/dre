@@ -4,6 +4,27 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 **开发状态**　请从 [当前进展与下一步](STATUS.md) 开始。文档里的计划能力不等于已有功能。未经验收的程序请只用于隔离的合成样本。
 
+## 当前可运行的部分
+
+[首次验收](docs/verification/M1.md) 在普通文件中发现 Lucene 封装，校验边界与 CRC，按授权写出完整件或已知片段，复读并记录摘要。命令行调用 [Go 库](pkg/dre/dre.go) 的同一组接口。路径和版本没有证据时保持未知。该阶段尚不支持直接打开源设备。
+
+仅在远端隔离实验环境准备合成普通文件。使用独立的真实目录路径，源文件放在两个目录之外。检查计划里的读取范围、目标与预算，批准该计划的 ID 一次即可。计划 ID 用于绑定参数，调用方仍须负责身份和权限控制。
+
+```sh
+DRE_REMOTE_LAB=1 scripts/verify.sh
+CGO_ENABLED=0 go build -trimpath -o "$LAB/dre" ./cmd/dre
+mkdir -m 700 "$LAB/work" "$LAB/output"
+"$LAB/dre" plan --source "$IMAGE" --work "$LAB/work" --output "$LAB/output" > "$LAB/plan.json"
+# 审阅计划后，用对应的 ID 设置 PLAN_ID
+"$LAB/dre" run --plan "$LAB/plan.json" --approve "$PLAN_ID"
+"$LAB/dre" query --work "$LAB/work" --job "$PLAN_ID"
+"$LAB/dre" explain --work "$LAB/work" --job "$PLAN_ID" --candidate "$CANDIDATE_ID"
+# 中断后沿用相同授权
+"$LAB/dre" resume --plan "$LAB/plan.json" --approve "$PLAN_ID"
+```
+
+`--read START:LENGTH` 和 `--gap START:LENGTH` 使用镜像绝对字节偏移。`--allow-partial` 允许对边界清楚的缺段件分片交付。`--directory` 限定交付目录，匿名雕刻结果会被保留为线索。`query` 返回最后提交的记录，`resume` 会复核已交付实物。`summary.delivered` 按回执计数，一个原件可能有多个片段。工作目录和输出目录需要可信且独占，输出需支持硬链接。`plan -h` 可查看读取和写入上限。
+
 ## 从哪里开始
 
 - [研发路线](docs/ROADMAP.md) 列出 7 个里程碑、87 项任务的依赖、产物与通过条件。
