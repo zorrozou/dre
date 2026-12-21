@@ -29,7 +29,7 @@ func checkDigests(q c.Request, r *c.Report, verify bool) error {
 				return c.ErrCorrupt
 			}
 			want = "mapped"
-		} else if a.Grade != "verified" {
+		} else if !a.CarvedWhole() {
 			return c.ErrCorrupt
 		}
 		checked++

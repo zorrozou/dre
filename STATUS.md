@@ -133,3 +133,4 @@
 - [FS04d / NT04a / NT05a / S26](docs/verification/M3-ntlist.md) `ntfs/5` 已验证 45、92、142 条流、五段记录、四条记录的稀疏文件删除前后各 3403776 字节，以及 RAID6 只剩 P 与 Q。第 23 个[公开方法](docs/PARTS.md)与第 20 个[仓库外示例](examples/parts/parts_test.go)。下一步补系统表引导、组合压缩损坏和跨格式的后续记录。
 - [FS05a 双向叶链与根索引](docs/DRIVER_GUIDE.md) 已实现[结构遍历](pkg/btree/linked.go)。23 种结构和预算异常、50 万次随机输入、32 轮竞态检测及第 21 个[仓库外示例](examples/linked/linked_test.go)。公开方法增加到 24 个，格式本身仍需独立的目录和名字规则验证。
 - [HF01 / FS05b / FS05c](docs/verification/HF-hfsplus.md) 已接入 `hfsplus/1`。HFS+ 两种块大小和 HFSX 各两组，共六组镜像。双叉各 37 段、两种 Unicode 表示、大小写、缺段原位交付和块归属已单独验收。只限无日志存活样本。当前共 55 项输入，11 项部分有样本，10 个文件系统或叠加驱动。原工具下一组对照从 #13 的文件雕刻入口推进。
+- [FC03a 按内部长度雕刻](docs/verification/M3-lengths.md) 已覆盖 BMP、静态 WebP、PCM WAV、SQLite 主库和 ISO 镜像。16 份原件 636883 字节，两种摆放分别对照旧工具六种配置，原有正确交付均保留。结构与校验和分级，默认授权不扩大。后续补头尾、压缩流和其他长度规则。

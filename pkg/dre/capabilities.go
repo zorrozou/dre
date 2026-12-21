@@ -28,7 +28,11 @@ func (e *Engine) Describe() ([]DriverInfo, error) {
 	}
 	out := make([]DriverInfo, 0, len(formats)+len(systems))
 	for _, carver := range formats {
-		out = append(out, DriverInfo{Name: carver.Name, Version: Algorithm, Kind: "carver"})
+		version := carver.Revision
+		if version == "" {
+			version = Algorithm
+		}
+		out = append(out, DriverInfo{Name: carver.Name, Version: version, Kind: "carver"})
 	}
 	for _, entry := range systems {
 		info := DriverInfo{Name: entry.Spec.Name, Version: entry.Spec.Version, Kind: "filesystem"}

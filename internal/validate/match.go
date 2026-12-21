@@ -2,6 +2,7 @@
 package validate
 
 type Match struct {
+	Anchor int64
 	End    int64
 	Codec  string
 	Result string

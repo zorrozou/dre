@@ -72,7 +72,7 @@ func recoverTiny(ctx context.Context, q dre.Request,
 
 **声明适用范围。** 可选实现 [Describer](../pkg/fsdriver/features.go) 的 `Features() fsdriver.Features`。保留入口 `Spec / Probe / Open`，未声明时返回的 `DriverInfo.Features` 为 nil。调用方通过 `eng.Describe()` 查询该实例，不能用内建列表代替外部注册结果。`Locate` 和 `MultiDevice` 由接口实现决定，无需重复填写。只有能读取留存快照时才填 `RetainedSnapshots`。能显示旧版不代表有直接删除恢复能力。`Codecs` 填入驱动实际识别和验证过的名称，不扫描机器上的软件。声明不扩大授权，也不会让未选择的驱动自动执行。
 
-**内建注册。** 将真实驱动放在 `internal/fs/<name>`，在 [builtins()](../pkg/dre/engine.go) 列出其构造值，编译并确认 `dre capabilities` 包含新名字。同时维护[接入矩阵](FILESYSTEMS.md)的版本与证据，远端 `scripts/verify.sh` 会用 [test/capabilities.py](../test/capabilities.py) 对照可执行文件。如果新增一种尚未归类的输入，补充可复用方法、实际缺口和至少一个失败场景。用 `dre plan --driver <name> --source "$IMAGE" --work "$WORK" --output "$OUT"` 单开文件系统。组合时显式重复 `--driver lucene` 或 `--driver gzip`。默认选择雕刻格式，外部注册只对该 Engine 生效。当前使用静态链接。第三方驱动是进程内可信代码，不能从待恢复镜像自动加载。
+**内建注册。** 将真实驱动放在 `internal/fs/<name>`，在 [builtins()](../pkg/dre/engine.go) 列出其构造值，编译并确认 `dre capabilities` 包含新名字。同时维护[接入矩阵](FILESYSTEMS.md)的版本与证据，远端 `scripts/verify.sh` 会用 [test/capabilities.py](../test/capabilities.py) 对照可执行文件。如果新增一种尚未归类的输入，补充可复用方法、实际缺口和至少一个失败场景。用 `dre plan --driver <name> --source "$IMAGE" --work "$WORK" --output "$OUT"` 单开文件系统。组合时显式重复 `--driver lucene` 或 `--driver gzip`。默认仅选择 `lucene` 和 `gzip`，其他格式均需显式选择，外部注册只对该 Engine 生效。当前使用静态链接。第三方驱动是进程内可信代码，不能从待恢复镜像自动加载。
 
 ## 3. 实现驱动和可重放游标
 

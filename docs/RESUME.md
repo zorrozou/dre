@@ -11,6 +11,8 @@
 
 有新驱动时，按[一致性检查](DRIVER_CHECKS.md)增加独立原件与负例，包括 `test/driverfixtures.py` 的卷样本。默认回归不做私有挂载，完整环境另外设置 `DRE_PRIVATE_MOUNT=1`。
 
+继续 [#13](https://github.com/zorrozou/dre/issues/13) 的文件雕刻时，按[内部长度复测](verification/M3-lengths.md)保留六组旧配置的正确并集。先核对普通验证，再在同一远端准备 Pillow、genisoimage 和 isoinfo，显式启用 `DRE_MEDIA=1`。每组旧工具与 DRE 的组合必须使用同一镜像，按独立原件判分。
+
 ## 执行环境
 
 - 只在授权的远端隔离目录构建和测试。不要在开发者机器运行项目、测试、性能或造盘命令。

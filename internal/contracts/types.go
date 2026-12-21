@@ -167,6 +167,13 @@ type Candidate struct {
 	Version          string       `json:"version"`
 	Disposition      string       `json:"disposition"`
 }
+
+// CarvedWhole means the entire proposed interval was readable and the
+// boundary rule passed. Only verified carries a matching format checksum.
+func (x Candidate) CarvedWhole() bool {
+	return x.File == nil && (x.Grade == "verified" || x.Grade == "structured") && x.Region.Valid() && x.Readable == x.Region.Length
+}
+
 type Receipt struct {
 	CandidateID string `json:"candidate_id"`
 	File        string `json:"file"`
@@ -187,6 +194,8 @@ type Summary struct {
 	MDArrays         int      `json:"md_arrays,omitempty"`
 	Outer            int      `json:"outer_verified_ranges,omitempty"`
 	Nested           int      `json:"nested_verified_ranges,omitempty"`
+	OuterStructured  int      `json:"outer_structured_ranges,omitempty"`
+	NestedStructured int      `json:"nested_structured_ranges,omitempty"`
 	SuppressedNested int      `json:"nested_report_only,omitempty"`
 	SuppressedBytes  int64    `json:"nested_bytes_not_written,omitempty"`
 	Conflicts        int      `json:"format_conflicts,omitempty"`

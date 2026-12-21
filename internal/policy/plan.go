@@ -268,6 +268,11 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	p.Request = q
 	p.Schema = c.Schema
 	p.Algorithm = c.Algorithm
+	for _, d := range drivers {
+		if d.Revision != "" {
+			p.Algorithm += "+" + d.Revision
+		}
+	}
 	if len(q.MemberSHA256) > 0 {
 		p.Algorithm += "+member-sha256/1"
 	}

@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"github.com/zorrozou/dre/internal/content"
 	c "github.com/zorrozou/dre/internal/contracts"
+	"github.com/zorrozou/dre/internal/media/iso9660"
 	"github.com/zorrozou/dre/internal/validate"
+	bin "github.com/zorrozou/dre/internal/validate/binary"
 	"github.com/zorrozou/dre/internal/validate/gzip"
 	"github.com/zorrozou/dre/internal/validate/lucene"
 	"slices"
@@ -15,10 +17,16 @@ import (
 
 type Checker func(context.Context, content.View, int64, []int64, c.Request) ([]validate.Match, error)
 type Driver struct {
-	Name   string
-	Header string
-	Footer string
-	Check  Checker
+	Name string
+	// Legacy defaults have an empty revision. Every additional rule is opt-in
+	// and records its own version in the approved plan.
+	Revision  string
+	Header    string
+	Offset    int64             // file-relative location of Header
+	ProbeSize int               // includes the literal bytes
+	Accept    func([]byte) bool // optional, pure prefilter before charging a marker
+	Footer    string
+	Check     Checker
 }
 
 var all = []Driver{
@@ -28,6 +36,21 @@ var all = []Driver{
 	{Name: "gzip", Header: "\x1f\x8b\x08", Check: func(ctx context.Context, v content.View, off int64, _ []int64, q c.Request) ([]validate.Match, error) {
 		return gzip.Check(ctx, v, off, q.MaxRecord, q.MaxExpanded)
 	}},
+	{Name: "bmp", Revision: "bmp/1", Header: "BM", ProbeSize: 18, Accept: bin.BMPHeader, Check: bin.BMP},
+	{Name: "webp", Revision: "webp/1", Header: "RIFF", ProbeSize: 12, Accept: bin.WebPHeader, Check: bin.WebP},
+	{Name: "wav", Revision: "wav/1", Header: "RIFF", ProbeSize: 12, Accept: bin.WaveHeader, Check: bin.Wave},
+	{Name: "sqlite", Revision: "sqlite/1", Header: "SQLite format 3\x00", Check: bin.SQLite},
+	{Name: "iso", Revision: "iso/1", Header: iso9660.Signature, Offset: iso9660.Primary, Check: bin.ISO},
+}
+
+func defaults() []Driver {
+	var out []Driver
+	for _, d := range all {
+		if d.Name == "lucene" || d.Name == "gzip" {
+			out = append(out, d)
+		}
+	}
+	return out
 }
 
 func Names() []string {
@@ -39,7 +62,7 @@ func Names() []string {
 }
 func Select(names []string) ([]Driver, error) {
 	if len(names) == 0 {
-		return slices.Clone(all), nil
+		return defaults(), nil
 	}
 	var selected []Driver
 	for _, d := range all {

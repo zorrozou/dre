@@ -45,7 +45,7 @@ func (r Registry) Names() []string {
 }
 func (r Registry) Resolve(names []string) ([]Driver, []Filesystem, error) {
 	if len(names) == 0 {
-		return slices.Clone(all), nil, nil
+		return defaults(), nil, nil
 	}
 	var formats []Driver
 	var filesystems []Filesystem

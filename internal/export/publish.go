@@ -88,7 +88,7 @@ func Parts(p c.PlanSpec, x c.Candidate, v content.View) ([]Part, error) {
 	} else if p.Request.Directory != "" || !p.View.Read.Contains(x.Region) {
 		return nil, c.ErrGrant
 	}
-	if x.File == nil && x.Disposition == "complete" && x.Grade == "verified" && x.Readable == x.Region.Length {
+	if x.Disposition == "complete" && x.CarvedWhole() {
 		return []Part{{v, x.ID, x.ID + ".bin", x.Region, c.Span{Length: x.Region.Length}, x.CheckedSHA256}}, nil
 	}
 	if x.Disposition != "fragments" || !p.Request.AllowPartial || x.Grade != "partial" {
