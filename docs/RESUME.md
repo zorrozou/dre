@@ -25,7 +25,7 @@
 
 ## 存储层验证补充
 
-- `DRE_REMOTE_LAB=1 scripts/verify-filesystems.sh` 需要 pvck、mdadm、thin_restore、thin_check、thin_dump、btrfs-progs 和各文件系统造样工具。启用私有挂载时还会生成临时 Btrfs 双成员与 OverlayFS 目录样本。只用普通文件，不激活卷或阵列。内核删除实验的启用条件见上文。
+- `DRE_REMOTE_LAB=1 scripts/verify-filesystems.sh` 需要 dosfstools、内核 vfat、pvck、mdadm、thin_restore、thin_check、thin_dump、btrfs-progs 和各文件系统造样工具。启用私有挂载时还会生成临时 Btrfs 双成员与 OverlayFS 目录样本。只用普通文件，不激活卷或阵列。内核删除实验的启用条件见上文。
 - 由 `recovery/4` 切换至 `recovery/5` 后，应重新生成计划和作业。之前的报告保留供查阅。复核[精简池与文件历史](verification/M4-lvm.md)时，分别核对当前卷可读字节、历史可交付字节、快照版本和逐段缺口。
 - [压缩单元](UNITS.md)需分别核对输入分片、展开字节和文件切片。引擎反例用 `go test -count=1 -run TestDecodeAndResume ./internal/engine`，真实镜像与变更后的驱动版本另记。
 
