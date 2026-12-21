@@ -186,7 +186,7 @@ func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, 
 		if st.Report.Allocation != nil {
 			return empty, c.ErrCorrupt
 		}
-		if p.Request.ListOnly {
+		if p.Request.FastListing() {
 			h := sha256.Sum256([]byte("listing/1:" + p.ID + ":" + digest))
 			digest = hex.EncodeToString(h[:])
 		}
@@ -390,7 +390,7 @@ func (x *run) process() error {
 		st.Phase = "filesystem"
 	}
 	if st.Phase == "filesystem" {
-		if q.Selecting() {
+		if q.Selecting() || q.FromIndex != "" {
 			err = x.selectObjects(filesystems)
 		} else {
 			err = x.filesystems(filesystems)
@@ -444,6 +444,11 @@ func (x *run) process() error {
 	}
 	if len(s.AmbiguousObjects) > 0 || len(s.Unmatched) != 0 || s.Conflicts > 0 || len(s.Gaps) > 0 || st.Report.Layout != nil && st.Report.Layout.Status != "consistent" {
 		s.Status = "partial"
+	}
+	if q.SaveIndex {
+		if e := x.finishIndex(); e != nil {
+			return e
+		}
 	}
 	return x.save("done")
 }

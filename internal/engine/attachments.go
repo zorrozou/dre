@@ -32,7 +32,7 @@ func bindAttachments(ctx context.Context, st *job.State, v content.View, primary
 		}
 		d := m.Input.Descriptor()
 		r := c.AttachmentStatus{Binding: m.Binding, Version: d.Version, Size: d.Read.Length, Missing: d.Kind == "missing"}
-		if st.Plan.Request.ListOnly {
+		if st.Plan.Request.FastListing() {
 			r.MetadataOnly = true
 			records = append(records, r)
 			continue

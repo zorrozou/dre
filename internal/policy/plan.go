@@ -263,6 +263,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if q.ListOnly {
 		p.Algorithm += "+listing/1"
 	}
+	if q.SaveIndex || q.FromIndex != "" {
+		p.Algorithm += "+fileindex/1"
+	}
 	if q.Selecting() {
 		p.Algorithm += "+selection/1"
 	}

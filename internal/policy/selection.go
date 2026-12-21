@@ -14,7 +14,22 @@ import (
 // Bind all selectors to the plan before reading a byte. Never interpret
 // filesystem IDs as paths, glob patterns or arbitrary-precision numbers.
 func normalizeSelection(q *c.Request, carvers int, filesystems []driver.Filesystem) error {
-	if !q.ListOnly && !q.Selecting() {
+	if q.SaveIndex && (q.Selecting() || q.Directory != "") {
+		return fmt.Errorf("%w: an index covers the unfiltered enumeration", c.ErrGrant)
+	}
+	if q.FromIndex != "" {
+		if q.ListOnly || q.SaveIndex {
+			return fmt.Errorf("%w: cannot build or list from another index", c.ErrGrant)
+		}
+		id, seal, ok := strings.Cut(q.FromIndex, ".")
+		if !ok || len(id) != 64 || len(seal) != 64 || q.FromIndex != strings.ToLower(q.FromIndex) {
+			return c.ErrRange
+		}
+		if _, e := hex.DecodeString(id + seal); e != nil {
+			return c.ErrRange
+		}
+	}
+	if !q.ListOnly && !q.SaveIndex && !q.Selecting() && q.FromIndex == "" {
 		return nil
 	}
 	if carvers != 0 || len(filesystems) == 0 || q.LayoutOnly || q.InspectMD || q.InspectLVM || q.InspectAllocation.Valid() || q.FindVolumes || q.OuterOnly {
