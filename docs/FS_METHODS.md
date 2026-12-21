@@ -5,11 +5,11 @@
 | 当前判断 | 输入数 | 落地动作 |
 | --- | ---: | --- |
 | 样本 | 14 | 确认已有驱动的具体版本、限制和对应试验。合并目录和 OCI 两项共用 `overlay` |
-| 驱动可接 | 20 | 可以着手写专有模块、注册和样本，实际接入中仍可能暴露缺口 |
+| 驱动可接 | 28 | 可以着手写专有模块、注册和样本，实际接入中仍可能暴露缺口 |
 | 补共用层 | 0 | 先为缺少的通用方法准备跨格式反例，避免将某一种磁盘格式写进公共层 |
-| 需输入 | 21 | 先明确可得的元数据、数据、时点或格式证据，再决定能恢复什么 |
+| 需输入 | 33 | 先明确可得的元数据、数据、时点或格式证据，再决定能恢复什么 |
 
-55 项里有 13 个注册的文件系统或目录层驱动覆盖了部分样本。文件雕刻驱动另外计数。主机平台、存储组合、快照和删除恢复能力仍须分别验收。表中的方法是可复用入口，有些驱动尚未改用这些方法。补共用层为零仅表示本轮已辨明的共用缺口都有可运行的接口示例，不能推断所有专有行为都能实现。
+75 项里有 13 个注册的文件系统或目录层驱动覆盖了部分样本。文件雕刻驱动另外计数。主机平台、存储组合、快照和删除恢复能力仍须分别验收。表中的方法是可复用入口，有些驱动尚未改用这些方法。补共用层为零仅表示本轮已辨明的共用缺口都有可运行的接口示例，不能推断所有专有行为都能实现。
 
 写好模块后可用 [fsdrivertest.Check](DRIVER_CHECKS.md) 复核接口。这个工具也用于内置驱动的验收，不计入下列磁盘方法。
 
@@ -127,6 +127,26 @@
 | OMFS | `WalkGuard` `MapSections` | 表尾、续表偏移、目录链和一致性验证 | — |
 | virtio-fs | `Key` `Path` | 有明确版本的主机端导出或后端卷 | — |
 | DAX | `MemberDigest` `OpenGraph` | 具有持久性证据的一致镜像，再选择盘面驱动 | — |
+| HPFS | `Tree` `WalkGuard` `NewOrder` `MapSections` | 目录和分配树需验证自己的键界限和节点身份 | — |
+| QNX4 | `WalkGuard` `MapSections` `JoinParts` | 扩展块签名、链接身份和字段界限。不能套用 QNX6 的根选择 | — |
+| System V / Xenix | `ExtractBits` `WalkGuard` `MapSections` | 每种卷头、地址表示和目录规则分别确认 | — |
+| SCO BFS | `Table` `MapSections` `FindOverlaps` | 连续区间和目录边界。不可与 BeFS 混用 | — |
+| Acorn ADFS | `ExtractBits` `MapSections` `WalkGuard` `Path` | 盘面变体、分配图、碎片号和目录校验 | — |
+| Amiga OFS / FFS | `WalkGuard` `MapSections` `NewOrder` `Path` | 数据块有效范围、块校验和旧式名字。与 BSD FFS 区分 | — |
+| littlefs | `Select` `history.Index` `WalkGuard` `ExtractBits` `ResolveRanges` | 专有提交链、目录搬移与从尾部回查的 CTZ 寻址 | — |
+| SPIFFS | `NewPages` `NewBlocks` `ExtractBits` `Path` | 页和块几何、对象索引、失效标记。不能假设有真实目录 | — |
+| NetWare 传统卷 / NWFS | `MultiDevice` `MapSections` `Table` `Path` | 需要一致的卷段顺序、对应版本的盘面规则和目录证据 | — |
+| Novell NSS | `MultiDevice` `OpenGraph` `Select` `Key` | 需明确池和卷的元数据、成员、版本和专有结构，不与 NWFS 混用 | — |
+| IBM Storage Scale / GPFS | `MultiDevice` `NewCut` `Manifest` `ReadReplicas` | 需一致集群配置、描述符和匹配的元数据及数据视图，节点数不能作为独立副本数 | — |
+| ONTAP / WAFL | `Select` `NewLineage` `Inherit` `Key` | 需已授权的快照导出或明确的专有布局和成员证据 | — |
+| JuiceFS | `Manifest` `ResolveRanges` `Key` `SliceRun` | 需同一时点元数据、分段关联和对象清单。压缩或其他变换另验 | — |
+| OrangeFS | `Manifest` `Stripe` `Key` | 需目录、句柄、分布函数与服务器对象的离线导出 | — |
+| AFS | `Key` `MemberDigest` `Manifest` | 需卷导出或有版本和覆盖范围的缓存清单 | — |
+| Coda | `Manifest` `Key` `history.Index` | 需相同时间范围的缓存证据和文件身份，分支待人工核实 | — |
+| LTFS | `Select` `JoinParts` `MapSections` `Key` | 需保留磁带分区、块号和记录边界的离线采集及有效索引 | — |
+| AUFS | `Bind` `Path` `Key` | 需要分支清单和本格式标记，不能直接套用 OverlayFS 或 OCI 的解码器 | — |
+| Android sdcardfs 与共享存储 | `Bind` `Path` `Key` | 需已授权的用户、视图与后端对应关系。底层可见时另走实际文件系统 | — |
+| MinIO 对象存储 | `Manifest` `Key` `ReadPointer` | 需各版对象的布局、足量同代分片和完整性依据。仍需专有纠删码实现 | — |
 
 ## 如何维护
 
