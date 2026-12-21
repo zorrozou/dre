@@ -1,11 +1,14 @@
 // Package validate describes a proposed exclusive end with its supporting evidence.
 package validate
 
+import c "github.com/zorrozou/dre/internal/contracts"
+
 // Back allows a trailing record to identify an earlier start. It is
 // relative to the scanner's candidate origin, not to the source volume.
 // Anchor is relative to the resulting file and remains valid for both
 // embedded and fixed-offset signatures.
 type Match struct {
+	Header c.FormatHeader
 	// Revision is nonzero only for explicitly linked, complete prefixes in
 	// a single chronological chain, starting at one. Ambiguous matches use zero.
 	Revision int

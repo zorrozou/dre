@@ -93,6 +93,7 @@ type (
 	Origin            = c.Origin
 	ViewDescriptor    = c.ViewDescriptor
 	Finding           = c.Finding
+	FormatHeader      = c.FormatHeader
 	Candidate         = c.Candidate
 	Receipt           = c.Receipt
 	Summary           = c.Summary

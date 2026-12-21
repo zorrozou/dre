@@ -147,7 +147,19 @@ type Correlation struct {
 	Check      string `json:"check"`
 	DeliverVia string `json:"deliver_via,omitempty"`
 }
+
+// FormatHeader is evidence from a recognized format envelope. Version
+// belongs to the on-disk codec, not to an object or a snapshot. A hint
+// does not establish a path, a complete record or application readability.
+type FormatHeader struct {
+	Version        int32  `json:"version"`
+	NameHex        string `json:"name_hex"`
+	Classification string `json:"classification"`
+	ExtensionHint  string `json:"extension_hint"`
+}
+
 type Candidate struct {
+	Header           FormatHeader `json:"format_header,omitzero"`
 	CheckedSHA256    string       `json:"checked_sha256,omitempty"`
 	StorageVersion   string       `json:"storage_version,omitempty"`
 	ContainedBy      string       `json:"contained_by,omitempty"`

@@ -19,8 +19,8 @@ import (
 type Checker func(context.Context, content.View, int64, []int64, c.Request) ([]validate.Match, error)
 type Driver struct {
 	Name string
-	// Legacy defaults have an empty revision. Every additional rule is opt-in
-	// and records its own version in the approved plan.
+	// An empty revision inherits the engine algorithm. Upgraded defaults
+	// and opt-in rules bind their own versions to the approved plan.
 	Revision string
 	Header   string
 	// Alternatives use distinct literals of the same width and share
@@ -34,7 +34,7 @@ type Driver struct {
 }
 
 var all = []Driver{
-	{Name: "lucene", Header: "\x3f\xd7\x6c\x17", Footer: "\xc0\x28\x93\xe8", Check: func(ctx context.Context, v content.View, off int64, feet []int64, q c.Request) ([]validate.Match, error) {
+	{Name: "lucene", Revision: "lucene/2", Header: "\x3f\xd7\x6c\x17", Footer: "\xc0\x28\x93\xe8", Check: func(ctx context.Context, v content.View, off int64, feet []int64, q c.Request) ([]validate.Match, error) {
 		return lucene.Check(ctx, v, off, feet, q.MaxRecord)
 	}},
 	{Name: "gzip", Header: "\x1f\x8b\x08", Check: func(ctx context.Context, v content.View, off int64, _ []int64, q c.Request) ([]validate.Match, error) {

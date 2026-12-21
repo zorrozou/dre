@@ -28,7 +28,7 @@ func Build(ctx context.Context, view content.View, q c.Request, format string, s
 	bounded := m.Result == "passed" || m.Result == "structured"
 	x := c.Candidate{
 		Driver: format, ID: fmt.Sprintf("%s-%016x-%016x", format, start, m.End), ViewID: view.Descriptor().ID,
-		Region: c.Span{Offset: start, Length: m.End - start}, Codec: m.Codec,
+		Region: c.Span{Offset: start, Length: m.End - start}, Codec: m.Codec, Header: m.Header,
 		Provenance: "unknown", Version: "unknown", Disposition: "withheld",
 		Evidence: []c.Finding{{Check: "signature", Result: "passed", Reason: signature}, {Check: "boundary-check", Result: m.Result, Reason: m.Reason}},
 	}
