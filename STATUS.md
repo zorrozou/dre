@@ -182,3 +182,4 @@
 - [BT06 Btrfs Zstandard](docs/verification/BT-btrfs.md) 五种扇区每卷 2 增至 5 件，独立库对照 26 帧。双盘快照 6 增至 18 件，损坏后保留中间改写区。公共 `Unit.MaxWindow` 限制窗口并区分元数据缓存。`btrfs/9` 须重建旧计划和索引。下一步验证 SquashFS 的独立块和共享尾片。
 - [SQ04 SquashFS Zstandard](docs/verification/SQ-squashfs.md) 31 组小镜像、实际展开 1 MiB 的单帧、522 个对象和跨页索引。共享尾片逐文件隔离、无内容校验时以原件摘要区分、5 处退出重启。`squashfs/4` 需重建旧计划与索引。下一步核对 EROFS 的压缩配置、前置填充和物理簇。
 - [ER03 EROFS 多块簇](docs/verification/ER-erofs.md) 两种索引、三种压缩设置、六种物理簇上限，36 份镜像共 134112204 字节。另测双算法合成镜像。24 段条带、错误计数、逐字节缺口、两组各 50 万次模糊测试。`erofs/3` 需重建旧计划和索引。下一步复核裸 DEFLATE。
+- [ER04 EROFS DEFLATE](docs/verification/ER-erofs.md) 1048 份独立裸流和 25 万次随机输入，36 组多块簇 1588 个压缩流。位数字段原样报告，解码窗口为 32 KiB，不证明更小的回指上限。`erofs/4` 需重建索引及计划。下一步按实际副本和条带位置复查 Btrfs RAID10 与多副本。

@@ -213,6 +213,12 @@ func (d *disk) chunks(ctx context.Context, n *inode) error {
 func (d *disk) object(n *inode) f.Object {
 	o := f.Object{Key: f.Key{Volume: d.id, Object: id(n.nid)}, Links: n.refs, Runs: n.runs, Status: f.Live, Size: n.size}
 	o.Evidence = []f.Finding{{Check: "EROFS inode", Result: "mapped", Reason: fmt.Sprintf("inode byte %d, serial %d, layout %d, %d named links; file data has no independent checksum", n.at, n.number, n.layout, n.links)}}
+	for _, r := range n.runs {
+		if r.Unit != nil && r.Unit.Codec == "deflate" {
+			o.Evidence = append(o.Evidence, f.Finding{Check: "EROFS DEFLATE window", Result: "observed", Reason: fmt.Sprintf("window bits field %d, raw decoder limit 32768 bytes, smaller distances not independently enforced", d.compression.deflateBits)})
+			break
+		}
+	}
 	if n.external {
 		o.Evidence = append(o.Evidence, f.Finding{Check: "EROFS auxiliary device", Result: "observed", Reason: "explicit slot binding and device length only; compare independently recorded member digest before trusting identity"})
 	}

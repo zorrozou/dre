@@ -29,7 +29,7 @@ r := f.Run{
 - `DecodedSize` 默认要求完整解码长度精确相等。`Skip` 在解码后应用。相邻单元即使算法相同也要分别提交。`Run.Member`、`Run.Physical` 与 `Run.Unit` 不混用。
 - 若格式明确记录了对齐后的最大长度，`MinDecoded` 可指定最小实际长度，必须覆盖 `Skip + Span.Length`。无论查询多小的片段都不能越过实际解码末端。`ZeroTail` 再把合法结果限制为恰好到达最小长度，或完整解出最大长度且尾部全零。`Decoding.ActualSize` 给出实测长度，预算始终按最大值计。参见 [Btrfs 的两种尾段](verification/BT-btrfs.md)。
 - `Align` 默认禁止流后附加数据。有确切格式依据时，设置为 2 至 65536 之间的二次幂。此时总输入长度必须对齐，尾部仅允许小于一个对齐单位的零填充。它不允许补写缺少的文件正文。
-- `PrefixAlign` 只用于带前置零填充的 LZ4 块和 [Zstandard 帧](../examples/units/zstd_test.go)，与 `Align` 互斥。它要求输入长度为相应对齐单位的整倍数。第一个单位必须出现非零字节，实际前缀小于一个单位。前缀缺字节时不跳过它。`Decoding.PrefixPadding` 记录被跳过的字节数，完整输入仍参与摘要。详见[两成员和元数据缓存示例](../examples/units/lz4_test.go)。
+- `PrefixAlign` 只用于带前置零填充的 LZ4 块、[Zstandard 帧](../examples/units/zstd_test.go)和 [DEFLATE 裸流](../examples/units/deflate_test.go)，与 `Align` 互斥。它要求输入长度为相应对齐单位的整倍数。第一个单位必须出现非零字节，实际前缀小于一个单位。前缀缺字节时不跳过它。`Decoding.PrefixPadding` 记录被跳过的字节数，完整输入仍参与摘要。详见[两成员和元数据缓存示例](../examples/units/lz4_test.go)。
 - 驱动核实格式自己的分配、校验域、成员选择和文件长度。通用层负责映射、限额、完整性复读和交付。未知算法先用 `Missing` 标注对应范围，保留原因。不要把编码数据作为正文输出。
 
 ## 引擎如何验证
@@ -69,7 +69,7 @@ actual := page.Descriptor().Read.Length
 
 - 传入卷内已经核对过的完整压缩单元。`Skip` 必须为零。要求精确长度时不填 `MinDecoded`。允许短末页时声明下界，视图终点止于解码器实际输出。结构解析器负责自身魔数、指针、范围、校验算法及跨页记录边界。
 - 一个读取器只绑定一个版本固定的卷。`scope` 传对应根、表或事务标识。不同历史约束、成员、偏移、编码、填充、大小限制或范围列表不能共享成功结果。`historical=true` 会把历史读取限制传到底层。一个卷的页不能跨作业当作来源证明。
-- 缺段返回 `ErrGap`，无效流或超出解压长度返回 `ErrCorrupt`，超出页数或累计解码预算返回 `ErrBudget`。错误不写入缓存，失败的实际尝试仍按解压上界占用预算。解码器与[正文](../internal/content/units.go)共用，支持 zlib、LZNT1、RTIME、LZ4 裸块、LZJB、LZO1X 和 Zstandard。
+- 缺段返回 `ErrGap`，无效流或超出解压长度返回 `ErrCorrupt`，超出页数或累计解码预算返回 `ErrBudget`。错误不写入缓存，失败的实际尝试仍按解压上界占用预算。解码器与[正文](../internal/content/units.go)共用，支持 zlib、LZNT1、RTIME、LZ4 裸块、LZJB、LZO1X、Zstandard 和 DEFLATE。
 - `Retain` 按解码字节、序列化的证据和标识开销计量，超限时淘汰最近最少使用的记录。0 关闭留存。调用方仍持有的视图、并发解码临时空间和 Go 对象开销另外计算。`Stats()` 可查解码次数、命中、预留量和淘汰。给定足够留存预算，并发请求同一页时等待同一次解码，可以单独取消等待。
 
 [远端验证 612c7a7](https://github.com/zorrozou/dre/commit/612c7a7) 覆盖 50 轮专项竞态、32 个请求只解码一次、30 万次随机输入、双来源 16 字节短页、尾部超界、损坏、输入缺失、调用方修改回调缓冲区、版本隔离与淘汰后仍持有视图。Linux amd64 CLI SHA-256 为 `e73d03ba9c3682d912ccba97c93c8e366fa1df03da715c3be44d5c6409f3d771`。实际卷格式的支持范围另见[矩阵](FILESYSTEMS.md)。
@@ -94,3 +94,9 @@ actual := page.Descriptor().Read.Length
 - 对 128 个帧各作 128 次单比特扰动。16384 次中 6620 次被本解码器完整接受，输出全部与独立库相同。其中 6559 次已改变正文，都来自无内容校验的帧。另有 333 次独立库有输出而本实现拒绝。检查发现 326 次未通过字面量解析且独立库输出已偏离原件，7 次在头部超过窗口限制。该试验用于验证边界，不能据此推断实际损坏率或未检测概率。
 
 复核命令为 `DRE_REMOTE_LAB=1 python3 test/zstd.py` 和 `go test ./internal/zstd -run '^$' -fuzz '^FuzzFrame$' -fuzztime=1000000x -parallel=6`。`DRE_FLASH=1` 组包含独立库验证。运行 DRE 不需要 libzstd。各文件系统的封装支持仍以[能力声明](FILESYSTEMS.md)和专门样本为准。
+
+## DEFLATE 裸流
+
+`Codec: "deflate"` 表示一个独立的 [RFC 1951](https://www.rfc-editor.org/rfc/rfc1951.html) 数据流。`zlib` 仍用于带 zlib 包装的内容。驱动显式选择算法，不能在校验失败后去掉外层重新尝试。[Go 标准库](https://pkg.go.dev/compress/flate#NewReader)负责解码，公共单元验证全部输出长度、尾部和预算。没有外部字典和内容校验。以第一个非零字节定位的 `PrefixAlign` 只适用于能证明有这种封装的盘面，例如 [EROFS](verification/ER-erofs.md)。普通裸流首字节本身可以为零，见[独立示例](../examples/units/deflate_test.go)。
+
+[独立压缩器](../test/deflate.py)生成 1048 份裸流，10353083 字节还原 17815040 字节，首块分别为 236 个原样块、259 个固定码块、553 个动态码块。每条都复核输入缺末字节和输出预算少一字节。另验包装不符、串接流、填充、取消及 25 万次随机输入。指定服务器运行 `DRE_REMOTE_LAB=1 python3 test/deflate.py` 及 `go test ./internal/content -run '^$' -fuzz '^FuzzDeflateUnit$' -fuzztime=250000x -parallel=4`。

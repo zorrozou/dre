@@ -303,7 +303,10 @@ func (d *disk) compressed(ctx context.Context, n *inode) error {
 			}
 			r.State = f.Decoded
 			u := &f.Unit{Codec: "lz4", Inputs: []f.EncodedRange{{Member: d.m.ID, Physical: physical, Length: stored}}, DecodedSize: r.Length, PrefixAlign: d.unit}
-			if algorithm == algZstd {
+			switch algorithm {
+			case algDeflate:
+				u.Codec = "deflate"
+			case algZstd:
 				u.Codec = "zstd"
 				u.MaxWindow = d.compression.zstdWindow
 			}
