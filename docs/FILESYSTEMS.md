@@ -44,6 +44,7 @@
 | `png` | `png/1` | carver | — | [逐块 CRC 和连续 IDAT](verification/M3-images.md) |
 | `gif` | `gif/1` | carver | — | [多帧与扩展数据块](verification/M3-images.md) |
 | `zip` | `zip/1` | carver | — | [单卷 ZIP、ZIP64、成员大小和 CRC](verification/M3-zip.md) |
+| `pdf` | `pdf/1` | carver | — | [交叉引用、线性化和增量版本](verification/M3-pdf.md) |
 | `btrfs` | `6` | filesystem | live multi_device retained_snapshots zlib | [已提交树、子卷和可达快照](verification/BT-btrfs.md)，未检索释放的旧根 |
 | `erofs` | `2` | filesystem | live multi_device lz4 | [常规文件、内联尾部、分块、LZ4 与外部数据源](verification/ER-erofs.md) |
 | `exfat` | `3` | filesystem | allocation allocation_history live deleted | [exFAT 引导区、连续和链式分配](verification/FS-fat.md)。不回放事务 |

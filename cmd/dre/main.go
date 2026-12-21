@@ -182,7 +182,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		fs.Func("candidate", "exact filesystem candidate ID including volume, version and stream (repeatable)", func(id string) error { q.CandidateIDs = append(q.CandidateIDs, id); return nil })
 		fs.Func("method", "filesystem method (repeatable, driver.method or just method with a single filesystem)", func(s string) error { q.Methods = append(q.Methods, s); return nil })
 		fs.Func("driver", "enable a recovery driver (repeatable, defaults to lucene and gzip)", func(s string) error { q.Drivers = append(q.Drivers, s); return nil })
-		fs.Int64Var(&q.MaxExpanded, "max-expanded", 0, "maximum expanded bytes per gzip member, ZIP archive or sum of compression units per file (default 256 MiB)")
+		fs.Int64Var(&q.MaxExpanded, "max-expanded", 0, "maximum expanded bytes per gzip member, ZIP archive, PDF cross-reference chain or sum of compression units per file (default 256 MiB)")
 		fs.StringVar(&q.Source, "source", "", "read-only regular image")
 		fs.StringVar(&q.Work, "work", "", "private existing job root")
 		fs.StringVar(&q.Output, "output", "", "separate existing output root (optional with --list-only)")

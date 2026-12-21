@@ -12,6 +12,7 @@ import (
 	bin "github.com/zorrozou/dre/internal/validate/binary"
 	"github.com/zorrozou/dre/internal/validate/gzip"
 	"github.com/zorrozou/dre/internal/validate/lucene"
+	"github.com/zorrozou/dre/internal/validate/pdf"
 	"slices"
 )
 
@@ -45,6 +46,7 @@ var all = []Driver{
 	{Name: "png", Revision: "png/1", Header: bin.PNGMagic, Check: bin.PNG},
 	{Name: "gif", Revision: "gif/1", Header: "GIF8", ProbeSize: 6, Accept: bin.GIFHeader, Check: bin.GIF},
 	{Name: "zip", Revision: "zip/1", Header: bin.ZIPEnd, ProbeSize: 22, Accept: bin.ZIPEndHeader, Check: bin.ZIP},
+	{Name: "pdf", Revision: "pdf/1", Header: "%PDF-", ProbeSize: 9, Accept: pdf.Header, Footer: "%%EOF", Check: pdf.Check},
 }
 
 func defaults() []Driver {

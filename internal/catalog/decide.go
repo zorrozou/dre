@@ -32,6 +32,9 @@ func Build(ctx context.Context, view content.View, q c.Request, format string, s
 		Provenance: "unknown", Version: "unknown", Disposition: "withheld",
 		Evidence: []c.Finding{{Check: "signature", Result: "passed", Reason: signature}, {Check: "boundary-check", Result: m.Result, Reason: m.Reason}},
 	}
+	if m.Revision > 0 && !alternative && bounded {
+		x.Version = fmt.Sprintf("revision-%d", m.Revision)
+	}
 	compare := startComparison(q, q.Directory == "" && !alternative && bounded, start)
 	err := view.Read(ctx, x.Region, func(p content.Piece) error {
 		compare.add(p)
