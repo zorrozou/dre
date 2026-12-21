@@ -33,7 +33,7 @@
 
 | 驱动 | 版本 | 类别 | 声明与接口 | 已验边界 |
 | --- | --- | --- | --- | --- |
-| `lucene` | `lucene/2` | carver | — | [123 项分类、后缀提示和索引复核](verification/M3-lucene.md)，不证明原路径 |
+| `lucene` | `lucene/3` | carver | — | [123 项分类、后缀提示和索引复核](verification/M3-lucene.md)与[多尾校验](CRC.md)，不证明原路径 |
 | `gzip` | `recovery/5` | carver | — | [流和预算](verification/M2-carving.md)，不等于文件系统压缩 |
 | `bmp` | `bmp/1` | carver | — | [非压缩 DIB 的行宽和长度](verification/M3-lengths.md) |
 | `webp` | `webp/1` | carver | — | [RIFF 与静态 VP8、VP8L](verification/M3-lengths.md) |

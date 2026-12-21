@@ -31,10 +31,11 @@ type Driver struct {
 	Accept       func([]byte) bool // optional, pure prefilter before charging a marker
 	Footer       string
 	Check        Checker
+	Prepare      func(context.Context, content.View, []int64, []int64, c.Request) (validate.Prepared, error)
 }
 
 var all = []Driver{
-	{Name: "lucene", Revision: "lucene/2", Header: "\x3f\xd7\x6c\x17", Footer: "\xc0\x28\x93\xe8", Check: func(ctx context.Context, v content.View, off int64, feet []int64, q c.Request) ([]validate.Match, error) {
+	{Name: "lucene", Revision: "lucene/3", Prepare: lucene.Prepare, Header: "\x3f\xd7\x6c\x17", Footer: "\xc0\x28\x93\xe8", Check: func(ctx context.Context, v content.View, off int64, feet []int64, q c.Request) ([]validate.Match, error) {
 		return lucene.Check(ctx, v, off, feet, q.MaxRecord)
 	}},
 	{Name: "gzip", Header: "\x1f\x8b\x08", Check: func(ctx context.Context, v content.View, off int64, _ []int64, q c.Request) ([]validate.Match, error) {

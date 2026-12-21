@@ -1,7 +1,14 @@
 // Package validate describes a proposed exclusive end with its supporting evidence.
 package validate
 
-import c "github.com/zorrozou/dre/internal/contracts"
+import (
+	"context"
+	c "github.com/zorrozou/dre/internal/contracts"
+)
+
+// Prepared evaluates one start using an index built for a single view,
+// grant and validation pass. The index never crosses process restarts.
+type Prepared func(context.Context, int64) ([]Match, error)
 
 // Back allows a trailing record to identify an earlier start. It is
 // relative to the scanner's candidate origin, not to the source volume.
