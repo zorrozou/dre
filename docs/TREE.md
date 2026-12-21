@@ -11,7 +11,7 @@ dre query --work "$WORK" --job "$JOB" --tree --driver xfs --object "$INODE"
 dre explain --work "$WORK" --job "$JOB" --candidate "$CANDIDATE"
 ```
 
-查询只打开作业状态，移走源盘和输出盘仍可读。只反映上次提交的记录。需要复核交付实物时，使用原计划的 `resume`。工作目录包含其他线索，应由有权读取本次作业的人或进程持有。查询筛选不赋予任何读取源盘或交付正文的权限。
+[清单作业](SELECTION.md) 也可按目录查询。`list_only` 表示未逐件复核正文，`ambiguous_objects` 指出跨代次或树号冲突。查询只打开作业状态，移走源盘和输出盘仍可读。只反映上次提交的记录。需要复核交付实物时，使用原计划的 `resume`。工作目录包含其他线索，应由有权读取本次作业的人或进程持有。查询筛选不赋予任何读取源盘或交付正文的权限。
 
 ## 结果如何解释
 
