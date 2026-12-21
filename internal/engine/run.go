@@ -19,6 +19,7 @@ import (
 	"github.com/zorrozou/dre/internal/driver"
 	"github.com/zorrozou/dre/internal/export"
 	"github.com/zorrozou/dre/internal/job"
+	"github.com/zorrozou/dre/internal/layout/graph"
 	"github.com/zorrozou/dre/internal/policy"
 	"github.com/zorrozou/dre/internal/safefs"
 	"github.com/zorrozou/dre/internal/source"
@@ -32,15 +33,16 @@ type run struct {
 	hook     Hook
 	store    *job.Store
 	state    *job.State
-	file     *source.File
+	file     *source.Set
 	view     content.View
-	meter    *content.Source
+	meter    *content.Meter
+	losses   []c.Span
 	prior    int64
 }
 
 // fingerprint is a bounded-memory comparison of the authorized bytes and their
 // separate loss map. Chunk boundaries do not enter either digest.
-func fingerprint(ctx context.Context, v content.View) (string, error) {
+func fingerprint(ctx context.Context, v content.View, losses *[]c.Span) (string, error) {
 	body := sha256.New()
 	gaps := sha256.New()
 	var current c.Span
@@ -50,10 +52,14 @@ func fingerprint(ctx context.Context, v content.View) (string, error) {
 			binary.BigEndian.PutUint64(b[:8], uint64(current.Offset))
 			binary.BigEndian.PutUint64(b[8:], uint64(current.Length))
 			gaps.Write(b[:])
+			*losses = append(*losses, current)
 			current = c.Span{}
 		}
 	}
 	e := v.Read(ctx, v.Descriptor().Read, func(p content.Piece) error {
+		if len(*losses) > 65536 {
+			return c.ErrBudget
+		}
 		if len(p.Bytes) == 0 {
 			if current.Length == 0 {
 				current = p.Span
@@ -93,7 +99,11 @@ func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, 
 	if p.ID != g.PlanID {
 		return empty, c.ErrIdentity
 	}
-	f, err := source.Open(p.Origin)
+	origins := p.Origins
+	if p.Request.Storage == nil {
+		origins = []c.Origin{p.Origin}
+	}
+	f, err := source.OpenSet(origins)
 	if err != nil {
 		return empty, err
 	}
@@ -128,11 +138,13 @@ func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, 
 		}
 		limit -= prior
 	}
-	v, err := content.NewSource(f, p.Origin.ID, p.View, p.Request.Gaps, int64(p.Request.Window), limit)
+	meter := content.NewMeter(limit)
+	v, err := graph.Open(p, f, meter)
 	if err != nil {
 		return empty, err
 	}
-	scoped, layout, digest, err := resolveView(ctx, v, p.Request)
+	var losses []c.Span
+	scoped, layout, digest, err := resolveView(ctx, v, p.Request, &losses)
 	if err != nil {
 		return empty, err
 	}
@@ -146,7 +158,7 @@ func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, 
 		return empty, err
 	}
 	st.Digest = digest
-	x := run{registry: reg, ctx: ctx, hook: h, store: s, state: st, file: f, view: scoped, meter: v, prior: prior}
+	x := run{registry: reg, ctx: ctx, hook: h, store: s, state: st, file: f, view: scoped, meter: meter, prior: prior, losses: losses}
 	if !resume {
 		if err = x.save("created"); err != nil {
 			return st.Report, err
@@ -164,7 +176,7 @@ func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, 
 			if errors.Is(err, c.ErrConflict) || errors.Is(err, c.ErrUnsafe) || errors.Is(err, c.ErrIdentity) {
 				snap.Report.Summary.Status = "blocked"
 			}
-			snap.Report.Summary.ReadBytes = prior + v.ReadBytes()
+			snap.Report.Summary.ReadBytes = prior + meter.ReadBytes()
 			if e := s.Save(snap); e != nil {
 				err = errors.Join(err, e)
 			}
@@ -193,7 +205,7 @@ func (x *run) save(kind string) error {
 	if !st.Plan.Request.FindVolumes && len(st.Plan.Filesystems) == len(st.Plan.Request.Drivers) {
 		s.Scanned = 0
 		s.Unscanned = 0
-		s.Gaps = intersectGaps(bound, st.Plan.Request.Gaps)
+		s.Gaps = x.losses
 	}
 	if layoutReportOnly(st) && !st.Plan.Request.FindVolumes {
 		s.Scanned = 0

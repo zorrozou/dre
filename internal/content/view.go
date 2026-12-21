@@ -23,13 +23,12 @@ type View interface {
 }
 
 type Source struct {
-	src    io.ReaderAt
-	id     string
-	desc   c.ViewDescriptor
-	gaps   []c.Span
-	budget int64
-	read   int64
-	chunk  int64
+	src   io.ReaderAt
+	id    string
+	desc  c.ViewDescriptor
+	gaps  []c.Span
+	meter *Meter
+	chunk int64
 }
 
 // Normalize merges adjacent loss ranges and rejects overlaps or out-of-grant ranges.
@@ -58,7 +57,10 @@ func Normalize(bound c.Span, spans []c.Span) ([]c.Span, error) {
 
 // NewSource takes a private ReaderAt. A Source belongs to one job coordinator.
 func NewSource(r io.ReaderAt, id string, d c.ViewDescriptor, gaps []c.Span, chunk, limit int64) (*Source, error) {
-	if r == nil || id == "" || d.ID == "" || !d.Read.Valid() || chunk < 1 || chunk > 16<<20 || limit < 0 {
+	return NewMeteredSource(r, id, d, gaps, chunk, NewMeter(limit))
+}
+func NewMeteredSource(r io.ReaderAt, id string, d c.ViewDescriptor, gaps []c.Span, chunk int64, meter *Meter) (*Source, error) {
+	if r == nil || id == "" || d.ID == "" || !d.Read.Valid() || chunk < 1 || chunk > 16<<20 || meter == nil || meter.limit < 0 {
 		return nil, c.ErrRange
 	}
 	normalized, err := Normalize(d.Read, gaps)
@@ -66,14 +68,14 @@ func NewSource(r io.ReaderAt, id string, d c.ViewDescriptor, gaps []c.Span, chun
 		return nil, err
 	}
 	d.Parents = append([]string(nil), d.Parents...)
-	return &Source{src: r, id: id, desc: d, gaps: normalized, chunk: chunk, budget: limit}, nil
+	return &Source{src: r, id: id, desc: d, gaps: normalized, chunk: chunk, meter: meter}, nil
 }
 func (s *Source) Descriptor() c.ViewDescriptor {
 	v := s.desc
 	v.Parents = append([]string(nil), v.Parents...)
 	return v
 }
-func (s *Source) ReadBytes() int64 { return s.read }
+func (s *Source) ReadBytes() int64 { return s.meter.ReadBytes() }
 
 // Read emits contiguous spans in order. The callback must copy bytes it retains.
 func (s *Source) Read(ctx context.Context, w c.Span, emit func(Piece) error) error {
@@ -103,21 +105,15 @@ func (s *Source) Read(ctx context.Context, w c.Span, emit func(Piece) error) err
 			}
 			stop = min(stop, g.Offset)
 		}
-		want := min(s.chunk, stop-p)
-		if s.budget > 0 {
-			want = min(want, s.budget-s.read)
-			if want <= 0 {
-				return c.ErrBudget
-			}
-		}
-		if s.read > int64(^uint64(0)>>1)-want {
-			return c.ErrBudget
+		want, err := s.meter.reserve(min(s.chunk, stop-p))
+		if err != nil {
+			return err
 		}
 		n, err := s.src.ReadAt(buf[:want], p)
 		if n < 0 || int64(n) > want {
 			return fmt.Errorf("invalid read count: %d", n)
 		}
-		s.read += int64(n)
+		s.meter.refund(want - int64(n))
 		if n > 0 {
 			ext.Length = int64(n)
 			if e := emit(Piece{Extent: ext, Bytes: buf[:n:n]}); e != nil {

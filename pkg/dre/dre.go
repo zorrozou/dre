@@ -16,6 +16,9 @@ type (
 	LocatedVolume  = c.LocatedVolume
 	Anchor         = c.Anchor
 	Request        = c.Request
+	Storage        = c.Storage
+	LayerSpec      = c.LayerSpec
+	MemberSpec     = c.MemberSpec
 	Layout         = c.Layout
 	Partition      = c.Partition
 	PartitionTable = c.PartitionTable

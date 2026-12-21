@@ -75,6 +75,7 @@ type Budget struct {
 	Candidates int   `json:"candidates,omitempty"`
 }
 type Request struct {
+	Storage      *Storage `json:"storage,omitempty"`
 	OuterOnly    bool     `json:"outer_only,omitempty"`
 	FindVolumes  bool     `json:"find_volumes,omitempty"`
 	LayoutOnly   bool     `json:"layout_only,omitempty"`
@@ -95,16 +96,18 @@ type Request struct {
 	Budget       Budget   `json:"budget"`
 }
 type PlanSpec struct {
-	Anchors      []Anchor       `json:"anchors,omitempty"`
-	Filesystems  []DriverSpec   `json:"filesystems,omitempty"`
-	ID           string         `json:"id"`
-	Schema       int            `json:"schema"`
-	Algorithm    string         `json:"algorithm"`
-	Request      Request        `json:"request"`
-	Origin       Origin         `json:"origin"`
-	View         ViewDescriptor `json:"view"`
-	WorkObject   string         `json:"work_object"`
-	OutputObject string         `json:"output_object"`
+	Anchors      []Anchor         `json:"anchors,omitempty"`
+	Filesystems  []DriverSpec     `json:"filesystems,omitempty"`
+	ID           string           `json:"id"`
+	Schema       int              `json:"schema"`
+	Algorithm    string           `json:"algorithm"`
+	Request      Request          `json:"request"`
+	Origin       Origin           `json:"origin,omitzero"`
+	Origins      []Origin         `json:"origins,omitempty"`
+	Views        []ViewDescriptor `json:"views,omitempty"`
+	View         ViewDescriptor   `json:"view"`
+	WorkObject   string           `json:"work_object"`
+	OutputObject string           `json:"output_object"`
 }
 type Grant struct {
 	PlanID string `json:"plan_id"`

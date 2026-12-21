@@ -43,6 +43,31 @@ func TestIndependentAuthority(t *testing.T) {
 		}
 	}
 }
+func TestSegmentedOrigin(t *testing.T) {
+	for _, mode := range []string{"same", "order", "late-mismatch", "hole", "overlap", "gap"} {
+		r := pair()
+		for i := range r.Candidates {
+			r.Candidates[i].Content = []c.Extent{{Span: c.Span{Length: 1500}, SourceID: "a", Physical: 1000, State: c.Data}, {Span: c.Span{Offset: 1500, Length: 548}, SourceID: "b", Physical: 3, State: c.Data}}
+		}
+		y := r.Candidates[0].Content
+		switch mode {
+		case "order":
+			y[0].SourceID, y[1].SourceID = "b", "a"
+		case "late-mismatch":
+			y[1].Physical++
+		case "hole":
+			y[1].State = c.Missing
+		case "overlap":
+			y[1].Offset--
+		case "gap":
+			y[0].Length--
+		}
+		if err := Correlate(&r, false); err != nil || (r.Summary.Coalesced == 1) != (mode == "same") {
+			t.Fatal(mode, r.Summary, err)
+		}
+	}
+}
+
 func TestDistinctEvidence(t *testing.T) {
 	cases := map[string]func(*c.Report){
 		"disk":       func(r *c.Report) { r.Candidates[0].Content[0].SourceID = "other" },

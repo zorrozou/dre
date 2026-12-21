@@ -20,11 +20,12 @@ import (
 const usage = `dre · Data Recovery Engine (experimental)
   dre capabilities
   dre plan --source IMAGE --work DIR --output DIR [--read START:LENGTH] [--gap START:LENGTH] [--allow-partial] [--layout | --find-volumes | --partition N]
+  dre plan --storage GRAPH.json --work DIR --output DIR [--read START:LENGTH] [--driver NAME]
   dre run --plan FILE --approve PLAN_ID
   dre resume --plan FILE --approve PLAN_ID
   dre query --work DIR --job PLAN_ID [--summary]
   dre explain --work DIR --job PLAN_ID --candidate ID
-Input: a regular image. Work and output: separate, existing directories.
+Input: a regular image or explicit storage mapping. Work and output: separate, existing directories.
 Plans and reports are JSON. Use 'dre plan -h' for budgets and other options.`
 
 func main() {
@@ -48,8 +49,8 @@ func parseSpan(s string) (dre.Span, error) {
 	}
 	return w, nil
 }
-func readPlan(path string) (dre.PlanSpec, error) {
-	var p dre.PlanSpec
+func readSpec[T any](path string) (T, error) {
+	var p T
 	before, err := os.Lstat(path)
 	if err != nil {
 		return p, err
@@ -67,7 +68,7 @@ func readPlan(path string) (dre.PlanSpec, error) {
 		return p, err
 	}
 	if !os.SameFile(before, fi) || !fi.Mode().IsRegular() || fi.Size() > 2<<20 {
-		return p, errors.New("expected a regular plan file up to 2 MiB")
+		return p, errors.New("expected a regular JSON file up to 2 MiB")
 	}
 	b, err := io.ReadAll(io.LimitReader(file, (2<<20)+1))
 	if err != nil {
@@ -76,13 +77,16 @@ func readPlan(path string) (dre.PlanSpec, error) {
 	if int64(len(b)) != fi.Size() {
 		return p, dre.ErrIdentity
 	}
+	if e := uniqueFields(b); e != nil {
+		return p, e
+	}
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.DisallowUnknownFields()
 	if err = d.Decode(&p); err != nil {
 		return p, err
 	}
 	if err = d.Decode(new(any)); err != io.EOF {
-		return p, errors.New("trailing data after plan")
+		return p, errors.New("trailing data after JSON object")
 	}
 	return p, nil
 }
@@ -119,9 +123,10 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			Sources   []string `json:"sources"`
 			Drivers   []string `json:"drivers"`
 			Commands  []string `json:"commands"`
-		}{dre.Schema, dre.Algorithm, []string{"regular-file"}, dre.Drivers(), []string{"plan", "run", "resume", "query", "explain"}})
+		}{dre.Schema, dre.Algorithm, []string{"regular-file", "storage-graph"}, dre.Drivers(), []string{"plan", "run", "resume", "query", "explain"}})
 	case "plan":
 		var q dre.Request
+		storage := fs.String("storage", "", "JSON graph of member images and read-only views (instead of --source)")
 		fs.BoolVar(&q.FindVolumes, "find-volumes", false, "inspect tables and search for volume starts, no recovery (optionally select a filesystem driver)")
 		fs.BoolVar(&q.LayoutOnly, "layout", false, "inspect partition tables only, without scanning or exporting files")
 		fs.Func("partition", "select an unambiguous one-based partition number (logical MBR starts at 5)", func(arg string) error {
@@ -158,6 +163,16 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		if err := parse(); err != nil {
 			return err
 		}
+		if *storage != "" {
+			if q.Source != "" {
+				return dre.ErrGrant
+			}
+			spec, e := readSpec[dre.Storage](*storage)
+			if e != nil {
+				return e
+			}
+			q.Storage = &spec
+		}
 		p, err := dre.Plan(q)
 		if err != nil {
 			return err
@@ -172,7 +187,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		if *approval == "" {
 			return dre.ErrGrant
 		}
-		p, err := readPlan(*plan)
+		p, err := readSpec[dre.PlanSpec](*plan)
 		if err != nil {
 			return err
 		}
