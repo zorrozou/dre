@@ -57,7 +57,7 @@
 | 磁盘树、对象图或历史索引 | [复合键树](../pkg/btree/tree.go)、[按提交查页](verification/M3-history.md)、`WalkGuard`、`FileKey` | 核实键序、节点所有者、事务根。只有键区间规则一致时才套用现有树遍历 |
 | 位表与簇链 | [cluster.Table、Grid.Walk、Grid.Map](CLUSTER.md) | 给出表宽、位序、终止条件、多个副本裁决和有效长度 |
 | 位图、重新分配和历史写入 | [usage.Index](../pkg/usage/index.go)，[分段限制](../pkg/usage/restrict.go) | 按版本给出当前占用和过去写入。缺证据时禁用历史填补 |
-| 碎片、空洞、尾片段、压缩单元 | [文件映射](../pkg/fsdriver/driver.go)、[原长未知的窗口](../pkg/fsdriver/fragment.go)、[解码预算和来源](UNITS.md) | 区分分配量、实际写入量、解码量和可交付量 |
+| 碎片、空洞、尾片段、压缩单元 | [文件映射](../pkg/fsdriver/driver.go)、[原长未知的窗口](../pkg/fsdriver/fragment.go)、[解码预算、元数据和来源](UNITS.md) | 区分分配量、实际写入量、解码量和可交付量 |
 | 名字、别名、合并层和授权根 | [原始分量与标签](NAMES.md)、[目录与线索查询](TREE.md)、[组合与绑定](../pkg/namespace/layers.go)，[Linux 与 OCI 适配](../pkg/namespace/adapters.go) | 驱动解出相应编码和父代次，合并层独立核实可见性，交付层单独检查权限 |
 
 **调用顺序**　接入程序询问可用能力，选择驱动，创建只含授权边界的计划。确认后引擎只打开批准的来源，按需重组卷并切分分区，再执行 `Probe → Open → Next`。每批对象交给目录与证据模块。`MapObjectLimit` 将文件范围转为只读视图。写出前再次检查来源与依据，[可复用索引](INDEX.md)、交付和断点由引擎掌管。驱动不得另开路径或自定权限。
@@ -101,7 +101,7 @@
 | [F2FS](https://docs.kernel.org/filesystems/f2fs.html) | 检查点、节点地址表、段有效性、日志演进和内联 | 回收后同一节点移位，不跨检查点套用当前表 | 补共用层 · 可复用树、紧凑区间和对象代次。需固定检查点的表选择和日志增量 |
 | [UBIFS / UBI](https://docs.kernel.org/filesystems/ubifs.html) | 物理擦除块到逻辑擦除块的独立来源层，再读索引、日志和压缩节点 | 多份逻辑擦除块版本冲突、坏块和缺卷 | 补共用层 · 需擦除块版本裁决与损伤标签。压缩节点须可作为下一级元数据视图 |
 | [JFFS2](https://www.sourceware.org/jffs2/jffs2-html/)、[YAFFS2](https://yaffs.net/sites/yaffs.net/files/HowYaffsWorks.pdf) | 变长日志节点或 NAND 页、标签区、对象版本和覆盖关系 | 缺少页标签或校正状态时限制确定性，旧块不重复认领 | 补共用层 · 需按版本、范围和截断点合并。YAFFS 另需标签与主区的证据关联 |
-| [EROFS](https://docs.kernel.org/filesystems/erofs.html)、[SquashFS](https://docs.kernel.org/filesystems/squashfs.html)、[CramFS](https://www.kernel.org/doc/html/latest/filesystems/cramfs.html) | 压缩簇、元数据块、共享尾片段、外部数据源，解码单元和文件范围分离 | 两个文件共享一个压缩单元。缺少压缩输入只影响依赖该单元的范围 | 补共用层 · 已有正文切片。仍需公共元数据解码视图、共享缓存和对应编解码器 |
+| [EROFS](https://docs.kernel.org/filesystems/erofs.html)、[SquashFS](https://docs.kernel.org/filesystems/squashfs.html)、[CramFS](https://www.kernel.org/doc/html/latest/filesystems/cramfs.html) | 压缩簇、元数据块、共享尾片段、外部数据源，解码单元和文件范围分离 | 两个文件共享一个压缩单元。缺少压缩输入只影响依赖该单元的范围 | 补共用层 · 已有正文切片和[逐页解码缓存](UNITS.md)。仍需逐格式实现块头、记录和特定编解码器 |
 | [ISO 9660](https://ecma-international.org/publications-and-standards/standards/ecma-119/)、[UDF](https://ecma-international.org/publications-and-standards/standards/ecma-167/) | 描述符、逻辑扇区、名称扩展与分区映射、跨 extent 内容 | 光盘会话和视图分开，错误描述符、异名与不连续范围保留依据 | 驱动可接 · 会话用版本标识，文件用多段映射。UDF 的虚拟分区和备用表由专有视图解析 |
 | [ZoneFS](https://docs.kernel.org/filesystems/zonefs.html) | 来源必须保留分区几何和可读边界，识别对设备状态的依赖 | 仅有线性转储时无法凭空确定写指针 | 需输入 · 需来源声明 zone 类型、长度、容量和写指针。仅凭普通镜像不宣布完整恢复 |
 
