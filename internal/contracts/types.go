@@ -79,6 +79,9 @@ type Budget struct {
 	Candidates int   `json:"candidates,omitempty"`
 }
 type Request struct {
+	ListOnly          bool       `json:"list_only,omitempty"`
+	ObjectIDs         []string   `json:"object_ids,omitempty"`
+	CandidateIDs      []string   `json:"candidate_ids,omitempty"`
 	PriorFile         *PriorFile `json:"prior_file,omitempty"`
 	InspectAllocation Span       `json:"inspect_allocation,omitzero"`
 	AllocationMember  string     `json:"allocation_member,omitempty"`
@@ -167,27 +170,30 @@ type Receipt struct {
 	Verified    bool   `json:"verified"`
 }
 type Summary struct {
-	LVMVersions      int    `json:"lvm_versions,omitempty"`
-	MDArrays         int    `json:"md_arrays,omitempty"`
-	Outer            int    `json:"outer_verified_ranges,omitempty"`
-	Nested           int    `json:"nested_verified_ranges,omitempty"`
-	SuppressedNested int    `json:"nested_report_only,omitempty"`
-	SuppressedBytes  int64  `json:"nested_bytes_not_written,omitempty"`
-	Conflicts        int    `json:"format_conflicts,omitempty"`
-	Correlated       int    `json:"correlated_pairs,omitempty"`
-	Coalesced        int    `json:"coalesced_deliveries,omitempty"`
-	AvoidedBytes     int64  `json:"avoided_duplicate_bytes,omitempty"`
-	Volumes          int    `json:"volumes,omitempty"`
-	JobID            string `json:"job_id"`
-	Status           string `json:"status"`
-	Scanned          int64  `json:"scanned"`
-	Unscanned        int64  `json:"unscanned"`
-	Gaps             []Span `json:"gaps,omitempty"`
-	ReadBytes        int64  `json:"read_bytes"`
-	Candidates       int    `json:"candidates"`
-	Delivered        int    `json:"delivered"`
-	Written          int64  `json:"written"`
-	Withheld         int    `json:"withheld"`
+	ListOnly         bool     `json:"list_only,omitempty"`
+	AmbiguousObjects []string `json:"ambiguous_objects,omitempty"`
+	Unmatched        []string `json:"unmatched,omitempty"`
+	LVMVersions      int      `json:"lvm_versions,omitempty"`
+	MDArrays         int      `json:"md_arrays,omitempty"`
+	Outer            int      `json:"outer_verified_ranges,omitempty"`
+	Nested           int      `json:"nested_verified_ranges,omitempty"`
+	SuppressedNested int      `json:"nested_report_only,omitempty"`
+	SuppressedBytes  int64    `json:"nested_bytes_not_written,omitempty"`
+	Conflicts        int      `json:"format_conflicts,omitempty"`
+	Correlated       int      `json:"correlated_pairs,omitempty"`
+	Coalesced        int      `json:"coalesced_deliveries,omitempty"`
+	AvoidedBytes     int64    `json:"avoided_duplicate_bytes,omitempty"`
+	Volumes          int      `json:"volumes,omitempty"`
+	JobID            string   `json:"job_id"`
+	Status           string   `json:"status"`
+	Scanned          int64    `json:"scanned"`
+	Unscanned        int64    `json:"unscanned"`
+	Gaps             []Span   `json:"gaps,omitempty"`
+	ReadBytes        int64    `json:"read_bytes"`
+	Candidates       int      `json:"candidates"`
+	Delivered        int      `json:"delivered"`
+	Written          int64    `json:"written"`
+	Withheld         int      `json:"withheld"`
 }
 type Report struct {
 	Allocation    *AllocationReport  `json:"allocation,omitempty"`

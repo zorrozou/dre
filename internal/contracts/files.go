@@ -18,6 +18,7 @@ type Probe struct {
 }
 
 type Progress struct {
+	Filtered            int        `json:"filtered,omitempty"`
 	SuppressedFragments int        `json:"suppressed_fragments,omitempty"`
 	SuppressedBytes     int64      `json:"suppressed_bytes,omitempty"`
 	Driver              DriverSpec `json:"driver"`

@@ -8,6 +8,7 @@ type Binding struct {
 }
 
 type AttachmentStatus struct {
+	MetadataOnly bool `json:"metadata_only,omitempty"`
 	Binding
 	Version string `json:"version"`
 	Size    int64  `json:"size"`

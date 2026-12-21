@@ -1,0 +1,63 @@
+package policy
+
+import (
+	"encoding/hex"
+	"fmt"
+	"slices"
+	"strings"
+
+	c "github.com/zorrozou/dre/internal/contracts"
+	"github.com/zorrozou/dre/internal/driver"
+	f "github.com/zorrozou/dre/pkg/fsdriver"
+)
+
+// Bind all selectors to the plan before reading a byte. Never interpret
+// filesystem IDs as paths, glob patterns or arbitrary-precision numbers.
+func normalizeSelection(q *c.Request, carvers int, filesystems []driver.Filesystem) error {
+	if !q.ListOnly && !q.Selecting() {
+		return nil
+	}
+	if carvers != 0 || len(filesystems) == 0 || q.LayoutOnly || q.InspectMD || q.InspectLVM || q.InspectAllocation.Valid() || q.FindVolumes || q.OuterOnly {
+		return fmt.Errorf("%w: listing and object selection require filesystem drivers only", c.ErrGrant)
+	}
+	if !q.Selecting() {
+		return nil
+	}
+	if len(filesystems) != 1 || len(q.ObjectIDs) > 0 && len(q.CandidateIDs) > 0 {
+		return fmt.Errorf("%w: choose one filesystem and one kind of selector", c.ErrGrant)
+	}
+	if len(q.ObjectIDs)+len(q.CandidateIDs) > 4096 {
+		return c.ErrBudget
+	}
+	total := 0
+	normalize := func(values []string, exact bool) ([]string, error) {
+		values = slices.Clone(values)
+		slices.Sort(values)
+		for i, id := range values {
+			total += len(id)
+			if total > 256<<10 {
+				return nil, c.ErrBudget
+			}
+			if id == "" || !f.ValidText(id, 1024) || i > 0 && id == values[i-1] {
+				return nil, c.ErrRange
+			}
+			if exact {
+				suffix, ok := strings.CutPrefix(id, filesystems[0].Spec.Name+"-")
+				if !ok || len(suffix) != 64 || suffix != strings.ToLower(suffix) {
+					return nil, c.ErrRange
+				}
+				if _, e := hex.DecodeString(suffix); e != nil {
+					return nil, c.ErrRange
+				}
+			}
+		}
+		return values, nil
+	}
+	var e error
+	q.ObjectIDs, e = normalize(q.ObjectIDs, false)
+	if e != nil {
+		return e
+	}
+	q.CandidateIDs, e = normalize(q.CandidateIDs, true)
+	return e
+}

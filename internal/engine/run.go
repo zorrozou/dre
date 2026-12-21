@@ -186,6 +186,10 @@ func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, 
 		if st.Report.Allocation != nil {
 			return empty, c.ErrCorrupt
 		}
+		if p.Request.ListOnly {
+			h := sha256.Sum256([]byte("listing/1:" + p.ID + ":" + digest))
+			digest = hex.EncodeToString(h[:])
+		}
 		digest, err = bindAttachments(ctx, st, scoped, digest, resume)
 	}
 	if err != nil {
@@ -240,6 +244,7 @@ func (x *run) event(kind string) error {
 func (x *run) save(kind string) error {
 	st := x.state
 	s := &st.Report.Summary
+	s.ListOnly = st.Plan.Request.ListOnly
 	s.ReadBytes = x.prior + x.meter.ReadBytes()
 	bound := x.view.Descriptor().Read
 	s.Scanned = st.Cursor - bound.Offset
@@ -306,6 +311,9 @@ func (x *run) process() error {
 	}
 	if _, err = driver.SelectMethods(filesystems, q.Methods); err != nil {
 		return err
+	}
+	if q.ListOnly {
+		return x.selectObjects(filesystems)
 	}
 	if len(st.Markers.Groups) > 0 {
 		if len(st.Markers.Groups) != len(drivers) {
@@ -382,7 +390,12 @@ func (x *run) process() error {
 		st.Phase = "filesystem"
 	}
 	if st.Phase == "filesystem" {
-		if err = x.filesystems(filesystems); err != nil {
+		if q.Selecting() {
+			err = x.selectObjects(filesystems)
+		} else {
+			err = x.filesystems(filesystems)
+		}
+		if err != nil {
 			return err
 		}
 		if err = catalog.Correlate(&st.Report, false); err != nil {
@@ -429,7 +442,7 @@ func (x *run) process() error {
 			s.Status = "partial"
 		}
 	}
-	if s.Conflicts > 0 || len(s.Gaps) > 0 || st.Report.Layout != nil && st.Report.Layout.Status != "consistent" {
+	if len(s.AmbiguousObjects) > 0 || len(s.Unmatched) != 0 || s.Conflicts > 0 || len(s.Gaps) > 0 || st.Report.Layout != nil && st.Report.Layout.Status != "consistent" {
 		s.Status = "partial"
 	}
 	return x.save("done")
@@ -439,6 +452,9 @@ func (x *run) publish() error {
 	st := x.state
 	p := st.Plan
 	p.View = x.view.Descriptor()
+	if err := verifySelection(p.Request, &st.Report); err != nil {
+		return err
+	}
 	if err := catalog.Correlate(&st.Report, true); err != nil {
 		return err
 	}

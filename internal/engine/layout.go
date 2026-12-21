@@ -20,7 +20,7 @@ func resolveView(ctx context.Context, v content.View, q c.Request, losses *[]c.S
 		return v, nil, "", nil
 	}
 	if !q.LayoutOnly && q.Partition == 0 {
-		if q.InspectAllocation.Valid() {
+		if q.InspectAllocation.Valid() || q.ListOnly {
 			return v, nil, "", nil
 		}
 		id, e := fingerprint(ctx, v, losses, obs)
@@ -42,7 +42,7 @@ func resolveView(ctx context.Context, v content.View, q c.Request, losses *[]c.S
 			return nil, nil, "", e
 		}
 	}
-	if layout.Selected != nil && !q.InspectAllocation.Valid() || q.FindVolumes {
+	if layout.Selected != nil && !q.InspectAllocation.Valid() && !q.ListOnly || q.FindVolumes {
 		id, e := fingerprint(ctx, v, losses, obs)
 		if e != nil {
 			return nil, nil, "", e
