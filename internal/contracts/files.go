@@ -16,13 +16,15 @@ type Probe struct {
 }
 
 type Progress struct {
-	Driver  DriverSpec `json:"driver"`
-	Probe   Probe      `json:"probe"`
-	Status  string     `json:"status"`
-	Cursor  uint64     `json:"cursor"`
-	Batches int        `json:"batches"`
-	Objects int        `json:"objects"`
-	Issues  []Finding  `json:"issues,omitempty"`
+	SuppressedFragments int        `json:"suppressed_fragments,omitempty"`
+	SuppressedBytes     int64      `json:"suppressed_bytes,omitempty"`
+	Driver              DriverSpec `json:"driver"`
+	Probe               Probe      `json:"probe"`
+	Status              string     `json:"status"`
+	Cursor              uint64     `json:"cursor"`
+	Batches             int        `json:"batches"`
+	Objects             int        `json:"objects"`
+	Issues              []Finding  `json:"issues,omitempty"`
 }
 
 // FileKey names one stream in one object incarnation. Tree and snapshot are
@@ -57,6 +59,9 @@ type Run struct {
 }
 
 type Object struct {
+	// Fragment gives the observed window in original file offsets. Size
+	// is then the window length, not the original file length.
+	Fragment      *Span     `json:"fragment,omitempty"`
 	Unresolved    string    `json:"unresolved,omitempty"`
 	Key           FileKey   `json:"key"`
 	Status        string    `json:"status"`

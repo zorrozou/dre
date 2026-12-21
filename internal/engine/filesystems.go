@@ -3,6 +3,7 @@ package engine
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"slices"
 
 	"github.com/zorrozou/dre/internal/catalog"
@@ -71,6 +72,7 @@ func (x *run) filesystems(selected []driver.Filesystem) error {
 		if scanner == nil {
 			return c.ErrCorrupt
 		}
+		var covered catalog.FragmentCoverage
 		for {
 			if e = x.ctx.Err(); e != nil {
 				return e
@@ -111,10 +113,22 @@ func (x *run) filesystems(selected []driver.Filesystem) error {
 				if obj.Status == fs.Live && !q.IncludeLive {
 					continue
 				}
+				obj.Key.StorageVersion = x.storageVersion
+				removed, duplicate, e := covered.Restrict(x.ctx, entry.Spec.Name, p.Probe, report.Candidates, &obj)
+				if e != nil {
+					return e
+				}
+				if removed > math.MaxInt64-p.SuppressedBytes {
+					return c.ErrBudget
+				}
+				p.SuppressedBytes += removed
+				if duplicate {
+					p.SuppressedFragments++
+					continue
+				}
 				if len(report.Candidates) >= q.Budget.Candidates {
 					return c.ErrBudget
 				}
-				obj.Key.StorageVersion = x.storageVersion
 				a, e := catalog.File(x.ctx, vol, q, entry.Spec.Name, p.Probe, obj)
 				if e != nil {
 					return fmt.Errorf("%s object: %w", entry.Spec.Name, e)

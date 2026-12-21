@@ -11,6 +11,8 @@ root=$(pwd -P)
 dir=$(mktemp -d)
 trap 'rm -rf -- "$dir"' EXIT
 trap 'exit 1' INT TERM
+mkdir "$dir/fragments"
+cp examples/fragments/fragments_test.go "$dir/fragments/"
 mkdir "$dir/history"
 cp examples/history/history_test.go "$dir/history/"
 mkdir "$dir/methods"

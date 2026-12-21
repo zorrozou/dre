@@ -41,6 +41,9 @@ func SafePath(path string) bool {
 // Allowed evaluates links only in the selected object version. An unknown
 // ancestor or a hidden lower-layer name has no directory delivery authority.
 func Allowed(q c.Request, obj c.Object) bool {
+	if obj.Fragment != nil && (!q.AllowPartial || q.Directory != "") {
+		return false
+	}
 	if obj.Unresolved != "" {
 		return false
 	}
@@ -66,6 +69,9 @@ func FileID(driver string, key c.FileKey) string {
 	return driver + "-" + hex.EncodeToString(id[:])
 }
 func validateObject(obj c.Object, probe c.Probe) error {
+	if e := f.ValidateFragment(obj); e != nil {
+		return e
+	}
 	if obj.Key.Volume == "" || obj.Key.Volume != probe.VolumeID || obj.Key.Object == "" || obj.Size < 0 || len(obj.Runs) > 32768 || len(obj.Links) > 1024 || len(obj.Evidence) > 256 {
 		return c.ErrCorrupt
 	}
@@ -163,7 +169,7 @@ func File(ctx context.Context, vol f.Volume, q c.Request, driver string, probe c
 			x.Evidence = append(x.Evidence, c.Finding{Check: "allocation-history", Result: "unknown", Reason: content.HistoricalGap})
 		}
 	}
-	if x.Readable == obj.Size {
+	if obj.Fragment == nil && x.Readable == obj.Size {
 		x.Grade = "mapped"
 		x.Evidence = append(x.Evidence, c.Finding{Check: "mapping", Result: "passed", Reason: "all logical spans accounted for, content not independently authenticated"})
 		if Allowed(q, obj) {
@@ -171,7 +177,11 @@ func File(ctx context.Context, vol f.Volume, q c.Request, driver string, probe c
 		}
 	} else {
 		x.Grade = "partial"
-		x.Evidence = append(x.Evidence, c.Finding{Check: "mapping", Result: "unknown", Reason: "one or more spans unavailable or inferred"})
+		why := "one or more spans unavailable or inferred"
+		if obj.Fragment != nil {
+			why = "fragment at " + obj.Fragment.String() + " has no authenticated original length"
+		}
+		x.Evidence = append(x.Evidence, c.Finding{Check: "mapping", Result: "unknown", Reason: why})
 		if x.Readable > 0 && q.AllowPartial && Allowed(q, obj) {
 			x.Disposition = "fragments"
 		}
