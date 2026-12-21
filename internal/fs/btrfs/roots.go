@@ -3,8 +3,8 @@ package btrfs
 import (
 	"context"
 	"fmt"
+	"github.com/zorrozou/dre/pkg/names"
 	"math"
-	"strings"
 
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
@@ -22,7 +22,8 @@ type rootRef struct {
 
 func fsTree(id uint64) bool { return id == 5 || id >= 256 && id <= math.MaxUint64-255 }
 func nameOK(s string) bool {
-	return f.ValidText(s, 255) && s != "" && s != "." && s != ".." && !strings.ContainsAny(s, "/\\:")
+	_, ok := (names.Path{}).Child(s)
+	return ok
 }
 func (d *disk) rootRecord(v []byte) (root, error) {
 	if len(v) < 239 {

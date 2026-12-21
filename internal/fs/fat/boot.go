@@ -15,7 +15,7 @@ import (
 
 type Driver struct{}
 
-func (Driver) Spec() f.Spec         { return f.Spec{Name: "fat", Version: "1"} }
+func (Driver) Spec() f.Spec         { return f.Spec{Name: "fat", Version: "2"} }
 func (Driver) Features() f.Features { return f.Features{Live: true, Deleted: true} }
 
 var le = binary.LittleEndian

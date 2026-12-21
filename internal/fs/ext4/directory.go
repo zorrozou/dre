@@ -7,11 +7,12 @@ import (
 	"strings"
 
 	f "github.com/zorrozou/dre/pkg/fsdriver"
+	"github.com/zorrozou/dre/pkg/names"
 )
 
 type directory struct {
 	num   uint32
-	path  string
+	path  names.Path
 	depth int
 }
 
@@ -27,6 +28,7 @@ type scanner struct {
 	links       map[uint32][]f.Link
 	issues      []f.Finding
 	entries     int
+	nameBytes   int
 }
 
 func note(id uint32, why string) f.Finding {
@@ -61,14 +63,14 @@ func (d *disk) entry(b []byte) (uint32, int, string, bool) {
 // has no target generation and is never sufficient for directory authority.
 func (s *scanner) collect(parent directory, b []byte, queue *[]directory) error {
 	add := func(ino uint32, name string, stale bool, fileType byte) error {
-		if ino == 0 || int64(ino) > s.d.inodes || name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\:\x00") || !f.ValidText(name, 255) {
+		if ino == 0 || int64(ino) > s.d.inodes {
 			return nil
 		}
-		full := name
-		if parent.path != "" {
-			full = parent.path + "/" + name
+		full, ok := parent.path.Child(name)
+		if !ok {
+			return nil
 		}
-		if len(full) > 4096 || parent.depth >= 128 {
+		if parent.depth >= 128 {
 			return f.ErrBudget
 		}
 		if !stale && (fileType == 2 || fileType == 0) {
@@ -77,7 +79,8 @@ func (s *scanner) collect(parent directory, b []byte, queue *[]directory) error 
 			}
 			*queue = append(*queue, directory{ino, full, parent.depth + 1})
 		}
-		if len(s.links[ino]) >= 1024 || s.entries >= 1<<19 {
+		s.nameBytes += full.Cost() + 128
+		if s.nameBytes > 128<<20 || len(s.links[ino]) >= 1024 || s.entries >= 1<<19 {
 			return f.ErrBudget
 		}
 		status, reason := f.Visible, "linked through the active directory tree"
@@ -85,7 +88,7 @@ func (s *scanner) collect(parent directory, b []byte, queue *[]directory) error 
 			status = f.Deleted
 			reason = "directory slack, child generation not stored"
 		}
-		s.links[ino] = append(s.links[ino], f.Link{Path: full, Parent: strconv.FormatUint(uint64(parent.num), 10), Proven: !stale, Visibility: status, Reason: reason})
+		s.links[ino] = append(s.links[ino], f.Named(f.Link{Parent: strconv.FormatUint(uint64(parent.num), 10), Proven: !stale, Visibility: status, Reason: reason}, full))
 		s.entries++
 		return nil
 	}

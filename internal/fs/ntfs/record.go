@@ -5,16 +5,16 @@ import (
 	"context"
 	"encoding/binary"
 	"fmt"
+	dn "github.com/zorrozou/dre/pkg/names"
 	"math"
 	"strings"
-	"unicode/utf16"
 
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
 
 type Driver struct{}
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "ntfs", Version: "3"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "ntfs", Version: "4"} }
 
 var le = binary.LittleEndian
 
@@ -168,15 +168,11 @@ func fixup(raw []byte, magic string, sector int64) ([]byte, int, int, error) {
 	return b, usa, stride, nil
 }
 func text(b []byte) (string, bool) {
-	if len(b)%2 != 0 || len(b) > 510 {
+	if len(b) > 510 {
 		return "", false
 	}
-	units := make([]uint16, len(b)/2)
-	for i := range units {
-		units[i] = u16(b, i*2)
-	}
-	name := string(utf16.Decode(units))
-	return name, !strings.ContainsAny(name, "\x00\ufffd/\\:")
+	name, ok := dn.Decode(string(b), dn.UTF16LE)
+	return name, ok && !strings.ContainsAny(name, "\x00/\\:")
 }
 func parseAttribute(b []byte, pos int) (attribute, error) {
 	var a attribute

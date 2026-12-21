@@ -2,8 +2,8 @@ package fat
 
 import (
 	"fmt"
+	"github.com/zorrozou/dre/pkg/names"
 	"strings"
-	"unicode/utf16"
 
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
@@ -14,7 +14,7 @@ type slot struct {
 }
 
 func fatName(name string) bool {
-	if name == "" || name == "." || name == ".." || !f.ValidText(name, 1020) || strings.ContainsAny(name, "\"*/:<>?\\|\x00\ufffd\uffff") || strings.HasSuffix(name, " ") || strings.HasSuffix(name, ".") {
+	if name == "" || name == "." || name == ".." || !f.ValidText(name, 1020) || strings.ContainsAny(name, "\"*/:<>?\\|\x00\uffff") || strings.HasSuffix(name, " ") || strings.HasSuffix(name, ".") {
 		return false
 	}
 	for _, r := range name {
@@ -28,8 +28,8 @@ func longText(units []uint16) string {
 	if len(units) == 0 || len(units) > 255 {
 		return ""
 	}
-	name := string(utf16.Decode(units))
-	if !fatName(name) {
+	name, ok := names.UTF16(units)
+	if !ok || !fatName(name) {
 		return ""
 	}
 	return name
