@@ -41,12 +41,14 @@ func (d comparison) finish(q c.Request, a *c.Candidate) {
 		return
 	}
 	note := c.Finding{Check: "original-sha256", Result: "unavailable", Reason: "a complete eligible object is required for comparison"}
-	if d.h != nil && d.next == a.Region.End() && a.Readable == a.Region.Length &&
-		(a.Disposition == "mapped" || a.Disposition == "complete") {
+	if d.h != nil && d.next == a.Region.End() && (a.Readable == a.Region.Length && (a.Disposition == "mapped" || a.Disposition == "complete") || a.Disposition == "hypothesis" && ValidHypothesis(q, *a)) {
 		a.CheckedSHA256 = hex.EncodeToString(d.h.Sum(nil))
 		if _, ok := slices.BinarySearch(q.MatchSHA256, a.CheckedSHA256); ok {
 			note.Result = "matched"
 			note.Reason = "all logical bytes match a requested digest, name and version remain independent"
+			if a.Disposition == "hypothesis" {
+				note.Reason = "rendered bytes match a requested digest, the gap layout remains hypothetical"
+			}
 		} else {
 			note.Result = "different"
 			note.Reason = "whole object differs from the requested digests"

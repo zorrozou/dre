@@ -54,7 +54,7 @@ func Tally(v *c.Coverage, p Piece) (bool, error) {
 			return false, c.ErrCorrupt
 		}
 		v.Decoded += p.Length
-	case c.Inferred:
+	case c.Inferred, c.AssumedZero:
 		v.Inferred += p.Length
 	case c.Unreadable, c.Missing:
 		v.Missing += p.Length

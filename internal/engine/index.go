@@ -109,6 +109,9 @@ func (x *run) fromIndex() (c.Report, error) {
 		r.Summary.ListOnly && (len(r.Receipts) != 0 || r.Summary.Written != 0) || before.Pending != nil || before.Staging != nil || before.Cleanup != "" || len(r.Filesystems) == 0 {
 		return c.Report{}, c.ErrCorrupt
 	}
+	if e = verifyHypotheses(before.Plan.Request, &r); e != nil {
+		return c.Report{}, e
+	}
 	if e = x.compatibleIndex(before.Plan); e != nil {
 		return c.Report{}, e
 	}

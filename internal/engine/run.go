@@ -469,7 +469,7 @@ func (x *run) process() error {
 		}
 	}
 	for _, item := range st.Report.Candidates {
-		if item.File != nil && (item.Grade == "partial" || item.Grade == "unverified") {
+		if item.File != nil && (item.Grade == "partial" || item.Grade == "unverified" || item.Grade == "hypothesis") {
 			s.Status = "partial"
 		}
 	}
@@ -488,6 +488,9 @@ func (x *run) publish() error {
 	st := x.state
 	p := st.Plan
 	p.View = x.view.Descriptor()
+	if err := verifyHypotheses(p.Request, &st.Report); err != nil {
+		return err
+	}
 	if err := verifySelection(p.Request, &st.Report); err != nil {
 		return err
 	}
@@ -623,6 +626,10 @@ func (x *run) publish() error {
 		r.Verified = true
 		st.Report.Receipts = append(st.Report.Receipts, r)
 		st.Report.Summary.Written += r.Logical.Length
+		if r.AssumedZero > 0 {
+			st.Report.Summary.Hypotheses++
+			st.Report.Summary.AssumedZero += r.AssumedZero
+		}
 		st.Cleanup = pending.Temp
 		st.Pending = nil
 		if err = x.save("receipt"); err != nil {
@@ -638,7 +645,7 @@ func (x *run) publish() error {
 	return nil
 }
 func matches(a export.Part, r c.Receipt) bool {
-	return r.CandidateID == a.ID && r.File == a.Name && r.Logical == a.Logical && job.ValidID(r.SHA256) && (a.Expected == "" || a.Expected == r.SHA256)
+	return r.AssumedZero == a.AssumedZero && r.CandidateID == a.ID && r.File == a.Name && r.Logical == a.Logical && job.ValidID(r.SHA256) && (a.Expected == "" || a.Expected == r.SHA256)
 }
 
 func (x *run) cleanup(dir *os.Root, r c.Receipt) error {

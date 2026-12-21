@@ -114,6 +114,7 @@ func collectLayouts(ctx context.Context, m f.Member, sizes []int64) ([]*rawLayou
 }
 
 type rawMapping struct {
+	assumed     []f.Span
 	chain       bool
 	previousEnd int64
 	pages       []*rawNode
@@ -229,13 +230,23 @@ func (m rawMapping) runs(block int64, member string, limit int64) ([]f.Run, erro
 		return nil
 	}
 	at := int64(0)
+	gap := 0
 	for _, x := range m.extents {
 		start := x.logical * block
 		if start < at {
 			return nil, f.ErrCorrupt
 		}
 		if start > at {
-			if e := appendRange(f.Run{Span: f.Span{Offset: at, Length: min(start, limit) - at}, State: f.Zero, Reason: "hole inside complete prior extent tree"}); e != nil {
+			hole := f.Run{Span: f.Span{Offset: at, Length: min(start, limit) - at}, State: f.Zero, Reason: "hole inside complete prior extent tree"}
+			if gap < len(m.assumed) && m.assumed[gap].Offset < start {
+				if m.assumed[gap].Offset != at || m.assumed[gap].End() != start {
+					return nil, f.ErrCorrupt
+				}
+				hole.State = f.AssumedZero
+				hole.Reason = "zero hypothesis between detached mapping pages"
+				gap++
+			}
+			if e := appendRange(hole); e != nil {
 				return nil, e
 			}
 		}
@@ -260,7 +271,7 @@ func (m rawMapping) runs(block int64, member string, limit int64) ([]f.Run, erro
 			break
 		}
 	}
-	if len(out) == 0 {
+	if len(out) == 0 || gap < len(m.assumed) && m.assumed[gap].Offset < limit {
 		return nil, f.ErrCorrupt
 	}
 	return out, nil

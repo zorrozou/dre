@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/zorrozou/dre/internal/content"
 	"github.com/zorrozou/dre/pkg/filecheck"
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
@@ -18,7 +19,9 @@ type rawDriver struct {
 	options f.PriorOptions
 }
 
-var _ f.PriorLayout = rawDriver{}
+var _ f.PriorChains = rawDriver{}
+
+func (r rawDriver) SupportsChains() bool { return r.leaves }
 
 func (rawDriver) Spec() f.Spec { return Driver{}.Spec() }
 func (r rawDriver) WithPriorLayout(opts f.PriorOptions) (f.Driver, error) {
@@ -189,6 +192,12 @@ func (s *rawSearch) evaluate(ctx context.Context, m rawMapping) (bool, error) {
 		return false, f.ErrBudget
 	}
 	s.remaining -= size
+	if len(m.assumed) > 0 {
+		if s.options.Chain.MaxGaps == 0 {
+			return false, f.ErrCorrupt
+		}
+		v = content.ZeroHypothesis{View: v}
+	}
 	report, e := filecheck.Scan(ctx, v, filecheck.Options{Formats: []string{"lucene"}, MaxBytes: s.options.MaxRecord, MaxRecords: 100000})
 	if e != nil {
 		return false, e
@@ -205,6 +214,11 @@ func (s *rawSearch) evaluate(ctx context.Context, m rawMapping) (bool, error) {
 	found, ambiguous := false, false
 	for _, hit := range report.Records {
 		if hit.Region.Offset != 0 || hit.Result != "passed" || hit.Readable != hit.Region.Length || (hit.Grade != "verified" && hit.Grade != "ambiguous") {
+			continue
+		}
+		// A zero hypothesis must never manufacture a footer, including
+		// the trailing checksum bytes. The header precedes the first gap.
+		if slices.ContainsFunc(m.assumed, func(g f.Span) bool { return g.Offset < hit.Region.Length && g.End() > hit.Region.Length-16 }) {
 			continue
 		}
 		consumed, e := m.runs(s.layout.block, s.member.ID, hit.Region.Length)
@@ -248,6 +262,13 @@ func (s *rawSearch) accept(m rawMapping, runs []f.Run, hit filecheck.Record, inc
 			{Check: "prior extent mapping", Result: "structural", Reason: fmt.Sprintf("prior block size %d, logical offset 0, mapping SHA-256 %x", s.layout.block, key)},
 			{Check: "Lucene envelope", Result: "passed", Reason: fmt.Sprintf("CRC32 through the footer header, checked prefix %d bytes, codec hex %s, version %d, extension hint %s", hit.Region.Length, hit.Header.NameHex, hit.Header.Version, hit.Header.ExtensionHint)},
 			{Check: "identity", Result: "unknown", Reason: "no authenticated inode, generation, original length, path, allocation history or inode-seeded metadata checksum"},
+		}
+		for _, r := range runs {
+			if r.State == f.AssumedZero {
+				obj.Evidence[1].Result = "conditional"
+				obj.Evidence[1].Reason += " under an explicit zero hypothesis only"
+				break
+			}
 		}
 		i = len(s.objects)
 		s.byMapping[key] = i

@@ -4,6 +4,7 @@ package fsdriver
 // Offset zero is the beginning of the authorized volume, including any
 // caller-selected slice. Never substitute current block size or ownership.
 type PriorOptions struct {
+	Chain         ChainLimits
 	BlockSize     int64
 	MaxRecord     int64
 	MaxCandidates int
@@ -15,4 +16,12 @@ type PriorOptions struct {
 type PriorLayout interface {
 	Driver
 	WithPriorLayout(PriorOptions) (Driver, error)
+}
+
+// PriorChains declares explicit support for bounded historical chain
+// options on this method. Drivers lacking this opt-in cannot request
+// delivery of any data derived from a gap hypothesis.
+type PriorChains interface {
+	PriorLayout
+	SupportsChains() bool
 }

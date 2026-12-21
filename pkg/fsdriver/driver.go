@@ -38,19 +38,20 @@ type (
 )
 
 const (
-	Data       = c.Data
-	Rebuilt    = c.Rebuilt
-	Decoded    = c.Decoded
-	Zero       = c.Zero
-	Missing    = c.Missing
-	Unreadable = c.Unreadable
-	Inferred   = c.Inferred
-	Deleted    = "deleted"
-	Live       = "live"
-	Historical = "historical"
-	Hidden     = "hidden"
-	Visible    = "visible"
-	Unknown    = "unknown"
+	Data        = c.Data
+	Rebuilt     = c.Rebuilt
+	Decoded     = c.Decoded
+	Zero        = c.Zero
+	Missing     = c.Missing
+	Unreadable  = c.Unreadable
+	Inferred    = c.Inferred
+	AssumedZero = c.AssumedZero
+	Deleted     = "deleted"
+	Live        = "live"
+	Historical  = "historical"
+	Hidden      = "hidden"
+	Visible     = "visible"
+	Unknown     = "unknown"
 )
 
 var (
@@ -263,7 +264,7 @@ func (v Volume) mapRuns(id string, size int64, runs []Run, historical bool, maxE
 				s.Parent = m.View
 				s.Historical = historical
 			}
-		case Zero, Missing, Unreadable:
+		case Zero, Missing, Unreadable, AssumedZero:
 			if r.Member != "" || r.Physical != 0 || r.Reason == "" {
 				return nil, ErrCorrupt
 			}

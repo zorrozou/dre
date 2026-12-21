@@ -94,7 +94,7 @@ func MappedRead(ctx context.Context, parent View, m c.Mapping, length int64, emi
 // MappedVirtual reports a range whose mapping establishes an explicit
 // logical zero or an isolated gap. No source bytes are fabricated for gaps.
 func MappedVirtual(ctx context.Context, m c.Mapping, n int64, state c.State, why string, emit func(Piece) error) error {
-	if emit == nil || m.Next != nil || why == "" || !ValidMapping(&m, n) || state != c.Missing && state != c.Unreadable && state != c.Zero || state == c.Zero && m.Parent != "" {
+	if emit == nil || m.Next != nil || why == "" || !ValidMapping(&m, n) || state != c.Missing && state != c.Unreadable && state != c.Zero && state != c.AssumedZero || (state == c.Zero || state == c.AssumedZero) && m.Parent != "" {
 		return c.ErrRange
 	}
 	return virtual(ctx, c.Span{Offset: m.Logical, Length: n}, state, why, func(p Piece) error {

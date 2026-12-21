@@ -154,7 +154,7 @@ func (s *Source) Read(ctx context.Context, w c.Span, emit func(Piece) error) err
 func AppendExtent(dst []c.Extent, x c.Extent) []c.Extent {
 	if len(dst) > 0 {
 		a := &dst[len(dst)-1]
-		logicalOnly := a.SourceID == "" && a.Physical == 0 && x.Physical == 0 && (a.State == c.Zero || a.State == c.Missing || a.State == c.Unreadable || a.State == c.Rebuilt && a.Derivation != nil)
+		logicalOnly := a.SourceID == "" && a.Physical == 0 && x.Physical == 0 && (a.State == c.Zero || a.State == c.AssumedZero || a.State == c.Missing || a.State == c.Unreadable || a.State == c.Rebuilt && a.Derivation != nil)
 		if a.Decoding == nil && x.Decoding == nil && sameMapping(a.Mapping, x.Mapping, a.Length) && sameDerivation(a.Derivation, x.Derivation, a.Length) && a.State == x.State && a.Reason == x.Reason && a.SourceID == x.SourceID && a.End() == x.Offset && (logicalOnly || a.Physical+a.Length == x.Physical) {
 			a.Length += x.Length
 			return dst
@@ -229,7 +229,7 @@ func NewMapped(d c.ViewDescriptor, ss []Segment) (*Mapped, error) {
 				return nil, c.ErrRange
 			}
 			d.Parents = append(d.Parents, s.Parent.Descriptor().ID)
-		case c.Zero, c.Missing, c.Unreadable:
+		case c.Zero, c.Missing, c.Unreadable, c.AssumedZero:
 			if s.Parent != nil {
 				return nil, c.ErrRange
 			}

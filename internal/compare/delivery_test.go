@@ -107,7 +107,7 @@ func TestInvalidEvidence(t *testing.T) {
 		return r
 	}
 	r := makeReport()
-	m, n, e := inventory(t.Context(), r)
+	m, n, e := inventory(t.Context(), r, c.Request{})
 	if e != nil || n.Written != 5 || n.Whole != 0 || m["one"].receipts[0].Logical.Offset != 1 || r.Receipts[0].Logical.Offset != 7 {
 		t.Fatal(m, n, e)
 	}
@@ -131,7 +131,7 @@ func TestInvalidEvidence(t *testing.T) {
 	} {
 		r := makeReport()
 		edit(&r)
-		if _, _, e := inventory(t.Context(), r); e != c.ErrCorrupt {
+		if _, _, e := inventory(t.Context(), r, c.Request{}); e != c.ErrCorrupt {
 			t.Fatal(i, e)
 		}
 	}

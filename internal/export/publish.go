@@ -25,6 +25,7 @@ type Part struct {
 	ID, Name        string
 	Source, Logical c.Span
 	Expected        string
+	AssumedZero     int64
 }
 
 func Parts(p c.PlanSpec, x c.Candidate, v content.View) ([]Part, error) {
@@ -82,14 +83,20 @@ func Parts(p c.PlanSpec, x c.Candidate, v content.View) ([]Part, error) {
 		if err != nil {
 			return nil, err
 		}
+		if catalog.HasAssumedZero(*obj) || x.Grade == "hypothesis" || x.AssumedZero != 0 || x.HypothesisSHA256 != "" {
+			if x.Disposition != "hypothesis" || !catalog.ValidHypothesis(p.Request, x) {
+				return nil, c.ErrGrant
+			}
+			return []Part{{View: content.ZeroHypothesis{View: v}, ID: x.ID, Name: x.ID + ".hypothesis.bin", Source: x.Region, Logical: x.Region, Expected: x.HypothesisSHA256, AssumedZero: x.AssumedZero}}, nil
+		}
 		if x.Disposition == "mapped" && x.Grade == "mapped" && x.Readable == obj.Size {
-			return []Part{{v, x.ID, x.ID + ".bin", x.Region, x.Region, x.CheckedSHA256}}, nil
+			return []Part{{v, x.ID, x.ID + ".bin", x.Region, x.Region, x.CheckedSHA256, 0}}, nil
 		}
 	} else if p.Request.Directory != "" || !p.View.Read.Contains(x.Region) {
 		return nil, c.ErrGrant
 	}
 	if x.Disposition == "complete" && x.CarvedWhole() {
-		return []Part{{v, x.ID, x.ID + ".bin", x.Region, c.Span{Length: x.Region.Length}, x.CheckedSHA256}}, nil
+		return []Part{{v, x.ID, x.ID + ".bin", x.Region, c.Span{Length: x.Region.Length}, x.CheckedSHA256, 0}}, nil
 	}
 	if x.Disposition != "fragments" || !p.Request.AllowPartial || x.Grade != "partial" {
 		return nil, c.ErrGrant
@@ -103,7 +110,7 @@ func Parts(p c.PlanSpec, x c.Candidate, v content.View) ([]Part, error) {
 			continue
 		}
 		logical := c.Span{Offset: base + e.Offset, Length: e.Length}
-		parts = append(parts, Part{v, x.ID, fmt.Sprintf("%s.at-%016x.part", x.ID, logical.Offset), c.Span{Offset: x.Region.Offset + e.Offset, Length: e.Length}, logical, ""})
+		parts = append(parts, Part{v, x.ID, fmt.Sprintf("%s.at-%016x.part", x.ID, logical.Offset), c.Span{Offset: x.Region.Offset + e.Offset, Length: e.Length}, logical, "", 0})
 	}
 	return parts, nil
 }
@@ -192,7 +199,7 @@ func Stage(ctx context.Context, dir *os.Root, v content.View, part Part, reserve
 	if err != nil || !os.SameFile(info, now) || !now.Mode().IsRegular() {
 		return nil, c.ErrConflict
 	}
-	r := c.Receipt{CandidateID: part.ID, File: part.Name, Logical: part.Logical, SHA256: hex.EncodeToString(h.Sum(nil))}
+	r := c.Receipt{AssumedZero: part.AssumedZero, CandidateID: part.ID, File: part.Name, Logical: part.Logical, SHA256: hex.EncodeToString(h.Sum(nil))}
 	if part.Expected != "" && part.Expected != r.SHA256 {
 		return nil, c.ErrIdentity
 	}

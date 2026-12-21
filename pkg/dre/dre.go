@@ -90,6 +90,7 @@ type (
 	PlanSpec          = c.PlanSpec
 	Grant             = c.Grant
 	Budget            = c.Budget
+	PriorChainOptions = c.PriorChainOptions
 	Origin            = c.Origin
 	ViewDescriptor    = c.ViewDescriptor
 	Finding           = c.Finding
@@ -103,15 +104,16 @@ type (
 )
 
 const (
-	Schema     = c.Schema
-	Algorithm  = c.Algorithm
-	Data       = c.Data
-	Zero       = c.Zero
-	Missing    = c.Missing
-	Unreadable = c.Unreadable
-	Rebuilt    = c.Rebuilt
-	Decoded    = c.Decoded
-	Inferred   = c.Inferred
+	Schema      = c.Schema
+	Algorithm   = c.Algorithm
+	Data        = c.Data
+	Zero        = c.Zero
+	Missing     = c.Missing
+	Unreadable  = c.Unreadable
+	Rebuilt     = c.Rebuilt
+	Decoded     = c.Decoded
+	Inferred    = c.Inferred
+	AssumedZero = c.AssumedZero
 )
 
 var (
