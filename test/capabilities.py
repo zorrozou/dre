@@ -41,6 +41,7 @@ def main(binary):
         if record["kind"] == "filesystem":
             features = record["features"]
             flags.extend(features.get("codecs", []))
+            flags.extend(record.get("methods", []))
             flags.extend(k for k, v in features.items() if v is True)
         actual = (record["version"], record["kind"], sorted(flags))
         assert actual == truth[record["name"]], (record, truth[record["name"]])

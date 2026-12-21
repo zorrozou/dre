@@ -1,0 +1,40 @@
+package ext4
+
+import f "github.com/zorrozou/dre/pkg/fsdriver"
+
+type methodSet uint8
+
+const (
+	currentMethod methodSet = 1 << iota
+	journalMethod
+	orphanMethod
+	defaultMethods = currentMethod | journalMethod | orphanMethod
+)
+
+var _ f.MethodSelector = Driver{}
+
+func (Driver) Methods() []string { return []string{"journal", "normal", "orphan"} }
+func (Driver) SelectMethods(names []string) (f.Driver, error) {
+	var methods methodSet
+	for _, n := range names {
+		var m methodSet
+		switch n {
+		case "normal":
+			m = currentMethod
+		case "journal":
+			m = journalMethod
+		case "orphan":
+			m = orphanMethod
+		default:
+			return nil, f.ErrRange
+		}
+		if methods&m != 0 {
+			return nil, f.ErrRange
+		}
+		methods |= m
+	}
+	if methods == 0 {
+		return nil, f.ErrRange
+	}
+	return Driver{methods: methods}, nil
+}

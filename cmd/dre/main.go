@@ -157,6 +157,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			return nil
 		})
 		fs.Int64Var(&q.SectorSize, "sector-size", 0, "logical sector bytes for partitioning (512 or 4096, default GPT auto / MBR 512)")
+		fs.Func("method", "filesystem method (repeatable, driver.method or just method with a single filesystem)", func(s string) error { q.Methods = append(q.Methods, s); return nil })
 		fs.Func("driver", "enable recovery driver (repeatable; default: all carving formats)", func(s string) error { q.Drivers = append(q.Drivers, s); return nil })
 		fs.Int64Var(&q.MaxExpanded, "max-expanded", 0, "maximum expanded bytes per gzip member or sum of compression units per file (default 256 MiB)")
 		fs.StringVar(&q.Source, "source", "", "read-only regular image")

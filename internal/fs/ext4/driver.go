@@ -11,7 +11,7 @@ import (
 
 var _ f.Driver = Driver{}
 
-func (Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error) {
+func (cfg Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error) {
 	m, e := v.Single()
 	if e != nil {
 		return nil, e
@@ -20,16 +20,30 @@ func (Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error
 	if e != nil {
 		return nil, e
 	}
-	s := &scanner{d: d, vol: v, directories: make(map[uint64]dirLocation), links: make(map[uint32][]f.Link)}
+	if cfg.methods == 0 {
+		cfg.methods = defaultMethods
+	}
+	s := &scanner{methods: cfg.methods, d: d, vol: v, directories: make(map[uint64]dirLocation), links: make(map[uint32][]f.Link)}
 	if e = s.names(ctx); e != nil {
 		return nil, e
+	}
+	if cfg.methods&orphanMethod != 0 {
+		if e = s.prepareOrphans(ctx); e != nil {
+			return nil, e
+		}
 	}
 	return s, nil
 }
 
 func (s *scanner) file(ctx context.Context, in inode, active bool) (f.Object, error) {
 	var o f.Object
-	if active {
+	origin, orphan := s.orphans[in.num]
+	if orphan {
+		if !active || in.links != 0 {
+			return o, f.ErrCorrupt
+		}
+		o.Status = f.Deleted
+	} else if active {
 		if in.links == 0 || in.dtime != 0 {
 			return o, f.ErrCorrupt
 		}
@@ -44,11 +58,14 @@ func (s *scanner) file(ctx context.Context, in inode, active bool) (f.Object, er
 	o.Size = in.size
 	o.Key = f.Key{Volume: s.d.id, Object: strconv.FormatUint(uint64(in.num), 10), Generation: strconv.FormatUint(uint64(in.gen), 10)}
 	for _, link := range s.links[in.num] {
-		if active && link.Visibility == f.Visible || !active && link.Visibility == f.Deleted {
+		if o.Status == f.Live && link.Visibility == f.Visible || o.Status == f.Deleted && link.Visibility == f.Deleted {
 			o.Links = append(o.Links, link)
 		}
 	}
 	reason := fmt.Sprintf("inode %d at member offset %d, links %d, deletion time %d", in.num, in.loc, in.links, in.dtime)
+	if orphan {
+		reason = fmt.Sprintf("inode %d at member offset %d, still allocated, zero links", in.num, in.loc)
+	}
 	o.Evidence = []f.Finding{{Check: "inode allocation", Result: o.Status, Reason: reason}}
 	if s.d.metadata {
 		o.Evidence = append(o.Evidence, f.Finding{Check: "metadata CRC32C", Result: "passed", Reason: "superblock, group descriptor, inode bitmap and inode"})
@@ -56,14 +73,33 @@ func (s *scanner) file(ctx context.Context, in inode, active bool) (f.Object, er
 	if in.deleted {
 		o.Evidence = append(o.Evidence, f.Finding{Check: "historical ownership", Result: "unknown", Reason: "free blocks can have been modified after deletion"})
 	}
-	if in.deleted && in.size == 0 {
+	if orphan {
+		o.Evidence = append(o.Evidence, f.Finding{Check: "orphan", Result: "listed", Reason: origin.reason})
+		if origin.conflict != "" {
+			o.Unresolved = origin.conflict
+			o.Evidence = append(o.Evidence, f.Finding{Check: "allocation ownership", Result: "conflict", Reason: origin.conflict})
+		}
+	}
+	if in.deleted && s.methods&journalMethod != 0 && (in.size == 0 || s.methods&currentMethod == 0) {
 		if restored, e := s.restore(ctx, in, &o); e != nil {
 			return o, e
 		} else if restored {
 			return o, nil
 		}
+	}
+	if in.deleted && s.methods&currentMethod == 0 {
+		o.Unresolved = "no matching committed inode version"
+		if in.size > 0 {
+			o.Runs = []f.Run{{Span: f.Span{Length: in.size}, State: f.Missing, Reason: o.Unresolved}}
+		}
+		return o, nil
+	}
+	if in.deleted && in.size == 0 {
 		o.Unresolved = "zero-length deletion record does not establish the original size"
 		o.Evidence = append(o.Evidence, f.Finding{Check: "original length", Result: "unknown", Reason: "deleted inode length is zero and may have been truncated"})
+	}
+	if in.deleted {
+		o.Evidence = append(o.Evidence, f.Finding{Check: "normal", Result: "examined", Reason: "current unallocated inode"})
 	}
 	runs, e := s.d.mapping(ctx, in)
 	if e != nil {
@@ -150,6 +186,17 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 				}
 				issue(n, "unknown inode allocation")
 				continue
+			}
+			if !used && s.methods&(currentMethod|journalMethod) == 0 {
+				continue
+			}
+			if used && in.links == 0 {
+				if _, ok := s.orphans[in.num]; !ok {
+					if s.methods&orphanMethod != 0 {
+						issue(n, "allocated unlinked file has no validated orphan entry")
+					}
+					continue
+				}
 			}
 			o, e := s.file(ctx, in, used)
 			if e != nil {

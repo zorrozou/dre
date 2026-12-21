@@ -9,6 +9,8 @@ import (
 )
 
 type mapper struct {
+	// Optional observer used to compare allocations while walking metadata.
+	watch  func(block, count int64) error
 	d      *disk
 	in     inode
 	ctx    context.Context
@@ -95,6 +97,11 @@ func (m *mapper) node(no int64) ([]byte, error) {
 	if !ok {
 		return nil, f.ErrGap
 	}
+	if m.watch != nil {
+		if e := m.watch(no, 1); e != nil {
+			return nil, e
+		}
+	}
 	return m.d.read(m.ctx, no*m.d.block, m.d.block)
 }
 func (m *mapper) lost(first, last int64, why string) error {
@@ -134,13 +141,16 @@ func (m *mapper) extents(b []byte, level int, lo, hi int64, external bool) error
 			return f.ErrCorrupt
 		}
 		previous = first
-		if first*m.d.block >= m.in.size {
+		if m.watch == nil && first*m.d.block >= m.in.size {
 			continue
 		}
 		if level > 0 {
 			block := int64(u32(b, pos+4)) | int64(u16(b, pos+8))<<32
 			child, e := m.node(block)
 			if e != nil {
+				if m.watch != nil {
+					return e
+				}
 				if isolated(e) {
 					if e = m.lost(first, until, "unavailable extent index"); e != nil {
 						return e
@@ -165,6 +175,17 @@ func (m *mapper) extents(b []byte, level int, lo, hi int64, external bool) error
 		}
 		if e := m.hole(first * m.d.block); e != nil {
 			return e
+		}
+		if m.watch != nil {
+			if e := m.watch(physical, count); e != nil {
+				return e
+			}
+			// Ownership traversal needs the physical reservation, even for
+			// unwritten ranges, but does not read payload or build a delivery.
+			if e := m.hole((first + count) * m.d.block); e != nil {
+				return e
+			}
+			continue
 		}
 		if unwritten {
 			if e := m.push((first+count)*m.d.block, 0, f.Zero, "unwritten extent"); e != nil {
@@ -204,6 +225,12 @@ func (m *mapper) pointer(no int64, level int) error {
 		return m.hole(m.cursor + coverage)
 	}
 	if level == 0 {
+		if m.watch != nil {
+			if e := m.watch(no, 1); e != nil {
+				return e
+			}
+			return m.hole(m.cursor + m.d.block)
+		}
 		return m.block(no)
 	}
 	b, e := m.node(no)
@@ -256,7 +283,11 @@ func inline(in inode) (int64, int64, error) {
 	return 0, 0, f.ErrCorrupt
 }
 func (d *disk) mapping(ctx context.Context, in inode) ([]f.Run, error) {
-	if in.size == 0 {
+	return d.walkMapping(ctx, in, nil)
+}
+
+func (d *disk) walkMapping(ctx context.Context, in inode, watch func(int64, int64) error) ([]f.Run, error) {
+	if in.size == 0 && (watch == nil || in.flags&extentFlag == 0) {
 		return nil, nil
 	}
 	if in.size > 1<<50 {
@@ -265,7 +296,7 @@ func (d *disk) mapping(ctx context.Context, in inode) ([]f.Run, error) {
 	if in.flags&(encryptedFlag|eaInodeFlag|0x4) != 0 {
 		return nil, fmt.Errorf("%w: transformed inode", f.ErrCorrupt)
 	}
-	m := mapper{d: d, in: in, ctx: ctx, seen: f.NewWalkGuard(65536)}
+	m := mapper{d: d, in: in, ctx: ctx, watch: watch, seen: f.NewWalkGuard(65536)}
 	area := in.bytes[40:100]
 	switch {
 	case in.flags&inlineFlag != 0:
