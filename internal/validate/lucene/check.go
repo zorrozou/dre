@@ -24,7 +24,7 @@ type Match = validate.Match
 // uses the IEEE polynomial. A missing body is not a checksum mismatch.
 func Check(ctx context.Context, v content.View, off int64, footers []int64, maxSize int64) ([]Match, error) {
 	bounds := v.Descriptor().Read
-	if off < bounds.Offset || off >= bounds.End() || maxSize < 26 {
+	if off < bounds.Offset || off >= bounds.End() || maxSize < 25 {
 		return nil, c.ErrRange
 	}
 	end := off + min(maxSize, bounds.End()-off)
@@ -32,7 +32,7 @@ func Check(ctx context.Context, v content.View, off int64, footers []int64, maxS
 	if err != nil || !ok {
 		return nil, err
 	}
-	if binary.BigEndian.Uint32(prefix) != HeaderMagic || prefix[4] == 0 || prefix[4] >= 128 {
+	if binary.BigEndian.Uint32(prefix) != HeaderMagic || prefix[4] >= 128 {
 		return nil, nil
 	}
 	n := int64(prefix[4])
@@ -45,11 +45,12 @@ func Check(ctx context.Context, v content.View, off int64, footers []int64, maxS
 		return nil, err
 	}
 	for _, b := range h[:n] {
-		if b < 0x20 || b > 0x7e {
+		if b >= 128 {
 			return nil, nil
 		}
 	}
 	name := string(h[:n])
+	header := describe(name, int32(binary.BigEndian.Uint32(h[n:])))
 	first := sort.Search(len(footers), func(i int) bool { return footers[i] >= off+headerLen })
 	var valid, uncertain []Match
 	var failed *Match
@@ -74,7 +75,7 @@ func Check(ctx context.Context, v content.View, off int64, footers []int64, maxS
 		if binary.BigEndian.Uint32(f) != FooterMagic {
 			continue
 		}
-		bad := Match{End: pos + 16, Codec: name, Result: "failed", Reason: "unsupported footer algorithm"}
+		bad := Match{End: pos + 16, Codec: name, Header: header, Result: "failed", Reason: "unsupported footer algorithm"}
 		if binary.BigEndian.Uint32(f[4:]) != 0 {
 			if failed == nil {
 				failed = &bad
@@ -108,9 +109,9 @@ func Check(ctx context.Context, v content.View, off int64, footers []int64, maxS
 		at = pos + 8
 		switch {
 		case gap:
-			uncertain = append(uncertain, Match{End: pos + 16, Codec: name, Result: "unknown", Reason: "unreadable bytes prevent checksum verification"})
+			uncertain = append(uncertain, Match{End: pos + 16, Codec: name, Header: header, Result: "unknown", Reason: "unreadable bytes prevent checksum verification"})
 		case uint64(crc) == sum:
-			valid = append(valid, Match{End: pos + 16, Codec: name, Result: "passed", Reason: "CRC32 matches the codec envelope"})
+			valid = append(valid, Match{End: pos + 16, Codec: name, Header: header, Result: "passed", Reason: "CRC32 matches the codec envelope"})
 		default:
 			bad.Reason = "CRC32 mismatch"
 			if failed == nil {
@@ -134,5 +135,5 @@ func Check(ctx context.Context, v content.View, off int64, footers []int64, maxS
 	if end < bounds.End() {
 		reason = "record search limit reached"
 	}
-	return []Match{{End: off + headerLen, Codec: name, Result: "unbounded", Reason: reason}}, nil
+	return []Match{{End: off + headerLen, Codec: name, Header: header, Result: "unbounded", Reason: reason}}, nil
 }

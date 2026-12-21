@@ -56,6 +56,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [先列候选和按版本恢复](docs/SELECTION.md) 用 `plan --list-only` 生成文件系统清单，无需输出目录。恢复时用 `--object` 选没有歧义的对象，用 `--candidate` 明确指定一个或多个版本及数据流。已有原件摘要时可用 `--match-sha256` 将交付限制为内容匹配的完整文件或流。
 
+[Lucene 编码与索引](docs/verification/M3-lucene.md) 给出 123 项精确名称、35 种后缀及 88 和 91 份原件对照。格式版本、名称证据和文件校验分别报告。
+
 [交付对比](docs/COMPARE.md) 用 `dre query --work DIR --job NEW_ID --compare OLD_ID` 核对补盘后新增的文件范围、整件和仍无法判断的重叠内容。只读取已保存记录。
 
 [目录查询](docs/TREE.md) 用 `dre query --work DIR --job PLAN_ID --tree` 只看一层。`--directory 相对路径` 进入目录，`--unplaced` 单独列出无法确认的名字、无名对象和雕刻结果。可分页，复用已保存作业。
