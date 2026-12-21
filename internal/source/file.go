@@ -108,12 +108,17 @@ type File struct {
 	id c.Origin
 }
 
+func sameOrigin(path string, st fs.FileInfo, want c.Origin) bool {
+	got := describe(path, st)
+	got.ID, got.Role = want.ID, want.Role
+	return got == want
+}
 func Open(want c.Origin) (*File, error) {
 	p, st, err := Clean(want.Path)
 	if err != nil {
 		return nil, err
 	}
-	if !st.Mode().IsRegular() || describe(p, st) != want {
+	if !st.Mode().IsRegular() || !sameOrigin(p, st, want) {
 		return nil, c.ErrIdentity
 	}
 	f, err := os.Open(p)
@@ -121,7 +126,7 @@ func Open(want c.Origin) (*File, error) {
 		return nil, err
 	}
 	got, err := f.Stat()
-	if err != nil || !os.SameFile(st, got) || describe(p, got) != want {
+	if err != nil || !os.SameFile(st, got) || !sameOrigin(p, got, want) {
 		f.Close()
 		return nil, c.ErrIdentity
 	}
@@ -133,7 +138,7 @@ func (f *File) Check() error {
 		return err
 	}
 	p, v, err := Clean(f.id.Path)
-	if err != nil || !os.SameFile(st, v) || describe(p, st) != f.id {
+	if err != nil || !os.SameFile(st, v) || !sameOrigin(p, st, f.id) {
 		return c.ErrIdentity
 	}
 	return nil

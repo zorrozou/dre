@@ -1,14 +1,14 @@
 package catalog
 
 import (
+	"encoding/json"
 	"math"
 
 	c "github.com/zorrozou/dre/internal/contracts"
 )
 
 type origin struct {
-	view, source  string
-	first, length int64
+	view, sequence string
 }
 type group struct {
 	file, format   int // index+1
@@ -19,21 +19,34 @@ type group struct {
 // Encoded spans, mirror alternatives and shared versions need independent
 // provenance and are intentionally outside this rule.
 func exactOrigin(x *c.Candidate) (origin, bool) {
-	if x.ID == "" || x.ViewID == "" || x.Readable <= 0 || x.Readable != x.Region.Length || len(x.Content) != 1 {
-		return origin{}, false
-	}
-	e := x.Content[0]
-	if e.State != c.Data || e.SourceID == "" || e.Offset != 0 || e.Length != x.Readable || !(c.Span{Offset: e.Physical, Length: e.Length}).Valid() {
+	if x.ID == "" || x.ViewID == "" || !x.Region.Valid() || x.Readable != x.Region.Length || len(x.Content) == 0 || len(x.Content) > 32768 {
 		return origin{}, false
 	}
 	if x.File != nil {
 		if x.File.Size != x.Readable || x.Grade != "mapped" || x.File.Unresolved != "" || x.Region.Offset != 0 {
 			return origin{}, false
 		}
-	} else if (x.Grade != "verified" && x.Grade != "invalid") || x.Region.Offset != e.Physical {
+	} else if x.Grade != "verified" && x.Grade != "invalid" {
 		return origin{}, false
 	}
-	return origin{x.ViewID, e.SourceID, e.Physical, e.Length}, true
+	// File offsets and logical offsets on a sliced/striped target are not
+	// physical offsets. Require an exact ordered list, with no holes or
+	// transformed segments. Never correlate on a content hash.
+	cursor := int64(0)
+	for _, part := range x.Content {
+		if part.Offset != cursor || !part.Span.Valid() || part.End() > x.Readable || part.SourceID == "" || part.State != c.Data || !(c.Span{Offset: part.Physical, Length: part.Length}).Valid() {
+			return origin{}, false
+		}
+		cursor = part.End()
+	}
+	if cursor != x.Readable {
+		return origin{}, false
+	}
+	sequence, err := json.Marshal(x.Content)
+	if err != nil {
+		return origin{}, false
+	}
+	return origin{x.ViewID, string(sequence)}, true
 }
 
 // Correlate links one conclusive format result to one mapped object only when

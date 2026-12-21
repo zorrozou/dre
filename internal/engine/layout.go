@@ -15,9 +15,9 @@ import (
 
 // resolveView runs only after authorization. Read the table first. Do not
 // fingerprint, scan or export neighbouring partitions as part of a job.
-func resolveView(ctx context.Context, v content.View, q c.Request) (content.View, *c.Layout, string, error) {
+func resolveView(ctx context.Context, v content.View, q c.Request, losses *[]c.Span) (content.View, *c.Layout, string, error) {
 	if !q.LayoutOnly && q.Partition == 0 {
-		id, e := fingerprint(ctx, v)
+		id, e := fingerprint(ctx, v, losses)
 		return v, nil, id, e
 	}
 	layout, e := partition.Inspect(ctx, v, q.SectorSize, q.Partition)
@@ -37,7 +37,7 @@ func resolveView(ctx context.Context, v content.View, q c.Request) (content.View
 		}
 	}
 	if layout.Selected != nil || q.FindVolumes {
-		id, e := fingerprint(ctx, v)
+		id, e := fingerprint(ctx, v, losses)
 		if e != nil {
 			return nil, nil, "", e
 		}
@@ -72,15 +72,4 @@ func bindLayout(st *job.State, v content.View, l *c.Layout, resume bool) error {
 }
 func layoutReportOnly(st *job.State) bool {
 	return st.Report.Layout != nil && st.Report.Layout.Selected == nil
-}
-
-func intersectGaps(bound c.Span, gaps []c.Span) []c.Span {
-	var inside []c.Span
-	for _, g := range gaps {
-		a, b := max(bound.Offset, g.Offset), min(bound.End(), g.End())
-		if b > a {
-			inside = append(inside, c.Span{Offset: a, Length: b - a})
-		}
-	}
-	return inside
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/zorrozou/dre/internal/content"
 	c "github.com/zorrozou/dre/internal/contracts"
 	"github.com/zorrozou/dre/internal/driver"
+	"github.com/zorrozou/dre/internal/layout/graph"
 	"github.com/zorrozou/dre/internal/source"
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 	"io/fs"
@@ -21,11 +22,12 @@ const DefaultCandidates = 4096
 func Plan(q c.Request) (c.PlanSpec, error) { return PlanWith(driver.Registry{}, q) }
 func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	var p c.PlanSpec
-	origin, err := source.Metadata(q.Source)
-	if err != nil {
-		return p, err
+	var err error
+	var root content.View
+	var length int64
+	if q.Storage != nil && q.Source != "" {
+		return p, fmt.Errorf("%w: choose one source or a storage graph", c.ErrGrant)
 	}
-	q.Source = origin.Path
 	q.Work, p.WorkObject, err = source.Directory(q.Work)
 	if err != nil {
 		return c.PlanSpec{}, err
@@ -34,16 +36,36 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if err != nil {
 		return c.PlanSpec{}, err
 	}
-	if source.Inside(q.Work, q.Output) || source.Inside(q.Output, q.Work) || source.Inside(q.Work, q.Source) || source.Inside(q.Output, q.Source) || p.WorkObject == p.OutputObject {
+	if source.Inside(q.Work, q.Output) || source.Inside(q.Output, q.Work) || p.WorkObject == p.OutputObject {
 		return c.PlanSpec{}, fmt.Errorf("%w: separate image, job root and output root required", c.ErrUnsafe)
 	}
 	if q.Directory != "" && (!fs.ValidPath(q.Directory) || q.Directory == "." || strings.ContainsAny(q.Directory, "\\:\x00")) {
 		return c.PlanSpec{}, c.ErrUnsafe
 	}
-	if q.Read.Length == 0 && q.Read.Offset >= 0 && q.Read.Offset < origin.Size {
-		q.Read.Length = origin.Size - q.Read.Offset
+	if q.Storage == nil {
+		p.Origin, err = source.Metadata(q.Source)
+		if err != nil {
+			return c.PlanSpec{}, err
+		}
+		q.Source = p.Origin.Path
+		if source.Inside(q.Work, q.Source) || source.Inside(q.Output, q.Source) {
+			return c.PlanSpec{}, c.ErrUnsafe
+		}
+		length = p.Origin.Size
+	} else {
+		var result graph.Result
+		q.Storage, p.Origins, result, err = graph.Prepare(q.Storage, q.Work, q.Output)
+		if err != nil {
+			return c.PlanSpec{}, err
+		}
+		p.Views = result.Descriptors
+		root = result.Target
+		length = root.Descriptor().Read.Length
 	}
-	if !(c.Span{Length: origin.Size}).Contains(q.Read) {
+	if q.Read.Length == 0 && q.Read.Offset >= 0 && q.Read.Offset < length {
+		q.Read.Length = length - q.Read.Offset
+	}
+	if !(c.Span{Length: length}).Contains(q.Read) {
 		return c.PlanSpec{}, c.ErrRange
 	}
 	q.Gaps, err = content.Normalize(q.Read, q.Gaps)
@@ -122,7 +144,6 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		return c.PlanSpec{}, c.ErrRange
 	}
 	p.Request = q
-	p.Origin = origin
 	p.Schema = c.Schema
 	p.Algorithm = c.Algorithm
 	if q.LayoutOnly || q.Partition > 0 {
@@ -135,9 +156,16 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		p.Algorithm += "+outer-only/1"
 	}
 	p.View = c.ViewDescriptor{ID: "raw-0", Version: "raw/1", Kind: "file", Read: q.Read}
+	if root != nil {
+		p.Algorithm += "+" + graph.Version
+		p.View = graph.Grant(root, q.Read, q.Gaps)
+	}
 	b, err := json.Marshal(p)
 	if err != nil {
 		return c.PlanSpec{}, err
+	}
+	if len(b) > 1<<20 {
+		return c.PlanSpec{}, c.ErrBudget
 	}
 	h := sha256.Sum256(b)
 	p.ID = hex.EncodeToString(h[:])
