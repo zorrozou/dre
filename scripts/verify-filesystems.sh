@@ -61,6 +61,7 @@ if [ "${DRE_FLASH:-}" = 1 ]; then
     python3 test/lzo1x.py
     python3 test/xxh64.py
     python3 test/zstd.py
+    python3 test/deflate.py
 fi
 python3 test/nand.py "$temp/dre"
 python3 test/ubi.py "$temp/dre"

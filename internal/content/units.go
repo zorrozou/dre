@@ -2,6 +2,7 @@ package content
 
 import (
 	"bytes"
+	"compress/flate"
 	"compress/zlib"
 	"context"
 	"crypto/sha256"
@@ -30,7 +31,11 @@ type unitView struct {
 }
 
 func supported(codec string) bool {
-	return codec == "zlib" || codec == "lznt1" || codec == "rtime" || codec == "lz4" || codec == "lzjb" || codec == "lzo1x" || codec == "zstd"
+	return codec == "zlib" || codec == "deflate" || codec == "lznt1" || codec == "rtime" || codec == "lz4" || codec == "lzjb" || codec == "lzo1x" || codec == "zstd"
+}
+
+func leadingFill(codec string) bool {
+	return codec == "lz4" || codec == "zstd" || codec == "deflate"
 }
 
 // UnitAlignment validates declared placement independently of the bytes.
@@ -40,7 +45,7 @@ func UnitAlignment(u c.Unit, n int64) bool {
 	}
 	a := u.Align
 	if u.PrefixAlign != 0 {
-		if a != 0 || u.Codec != "lz4" && u.Codec != "zstd" {
+		if a != 0 || !leadingFill(u.Codec) {
 			return false
 		}
 		a = u.PrefixAlign
@@ -96,11 +101,19 @@ func (r stoppedReader) Read(p []byte) (int, error) {
 	return r.r.Read(p)
 }
 
-func inflate(ctx context.Context, encoded []byte, size int64) ([]byte, int64, error) {
+// bytes.Reader supports ReadByte. Both wrappers leave any following
+// bytes in the buffer for the container's independent padding check.
+func inflate(ctx context.Context, encoded []byte, size int64, raw bool) ([]byte, int64, error) {
 	buf := bytes.NewReader(encoded)
-	r, err := zlib.NewReader(buf)
-	if err != nil {
-		return nil, 0, c.ErrCorrupt
+	var r io.ReadCloser
+	if raw {
+		r = flate.NewReader(buf)
+	} else {
+		var err error
+		r, err = zlib.NewReader(buf)
+		if err != nil {
+			return nil, 0, c.ErrCorrupt
+		}
 	}
 	out, err := io.ReadAll(io.LimitReader(stoppedReader{ctx, r}, size+1))
 	closed := r.Close()
@@ -140,8 +153,8 @@ func (u *unitView) decode(ctx context.Context, encoded []byte) ([]byte, int64, e
 		out, err = decodeRTime(ctx, encoded, u.d.Read.Length)
 	case "lznt1":
 		out, pad, err = lznt1(ctx, encoded, u.d.Read.Length)
-	case "zlib":
-		out, pad, err = inflate(ctx, encoded, u.d.Read.Length)
+	case "zlib", "deflate":
+		out, pad, err = inflate(ctx, encoded, u.d.Read.Length, u.codec == "deflate")
 	default:
 		return nil, 0, c.ErrCorrupt
 	}
@@ -295,7 +308,7 @@ func Decoded(e c.Extent) bool {
 	if d.EncodedSize <= 0 || d.EncodedSize > MaxUnit || d.DecodedSize <= 0 || d.DecodedSize > MaxUnit || d.OutputOffset < 0 || d.ActualSize < 1 || d.ActualSize > d.DecodedSize || d.OutputOffset > d.ActualSize-e.Length || d.Padding < 0 || d.Padding >= 65536 || d.Padding >= d.EncodedSize || !digest(d.InputSHA256) || !digest(d.OutputSHA256) {
 		return false
 	}
-	if d.PrefixPadding < 0 || d.PrefixPadding >= d.EncodedSize || d.PrefixPadding >= 65536 || d.PrefixPadding > 0 && (d.Codec != "lz4" && d.Codec != "zstd" || d.Padding != 0) || (d.Codec == "lz4" || d.Codec == "lzo1x") && d.Padding != 0 {
+	if d.PrefixPadding < 0 || d.PrefixPadding >= d.EncodedSize || d.PrefixPadding >= 65536 || d.PrefixPadding > 0 && (!leadingFill(d.Codec) || d.Padding != 0) || (d.Codec == "lz4" || d.Codec == "lzo1x") && d.Padding != 0 {
 		return false
 	}
 	if len(d.Inputs) == 0 || len(d.Inputs) > maxUnitProof {

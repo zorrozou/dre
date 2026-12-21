@@ -73,3 +73,15 @@ ER01 不认定已恢复删除文件、属性、未知扩展位、压缩布局、
 - 首选生成工具使用逐路径压缩提示时异常退出。混合实验改用两份同时声明 LZ4 和 Zstandard 的镜像，在相同分配长度下替换一个文件的存储内容和算法号，保留地址与硬链接并重算超级块校验。fsck.erofs 和 DRE 分别读取这份合成镜像，20 件均与原件一致。未以此证明逐路径提示工具可用。
 - 12 KiB 的存储单元经过 512 字节条带分布于两成员的 24 段，交付 41288 字节。对另一单元分别在首、中、尾缺读或清空首块。Zstandard 只缺 73567 字节，LZ4 只缺 73291 字节。完整和紧凑索引各自的结果一致。另测配置错误、压缩窗口过小、块数矛盾、算法声明和配置缺口、五处中断及按摘要定向交付。
 - `DRE_REMOTE_LAB=1 DRE_FLASH=1 scripts/verify-filesystems.sh` 包含新旧验证。另设 `DRE_BEFORE_EROFS_CFG=/path/to/8f5532e/dre` 可重跑同镜像基线。原索引和带计数的索引各 50 万次随机核对，另有 16 轮竞态。仍只接收连续分配、4 KiB 块和可达的常规文件。未支持簇内部分引用、共享碎片、压缩目录及旧版本搜索。
+
+## ER04 · DEFLATE 与版本 4 驱动
+
+`erofs/4` 对算法 2 采用[裸 DEFLATE](../UNITS.md)，没有 zlib 外层。压缩配置记录长 6 字节，窗口位数为 8 至 15，保留位须全零。erofs-utils 1.9 的 libdeflate 样本将位数字段写为 0，本实现也接受这一组。1 至 7 和大于 15 的值不接受。解析顺序与[工具配置定义](https://github.com/erofs/erofs-utils/blob/master/include/erofs_fs.h)一致。
+
+**校验边界。** [Linux 读取器](https://github.com/torvalds/linux/blob/v6.13/fs/erofs/decompressor_deflate.c)和[参考程序](https://github.com/erofs/erofs-utils/blob/master/lib/decompress.c)都使用完整的 32 KiB 解码窗口。DRE 同样使用这个上限，保留原字段并在 `EROFS DEFLATE window` 中报告。即使字段声明较小值，当前解码器也不逐条证明回指小于该声明。盘面没有独立内容校验时，需要另外取得原件摘要才能证实原件一致。
+
+[测试脚本](../../test/erofsconfig.py)的 36 份新镜像由 deflate、libdeflate、窗口为 16 KiB 的 deflate 三种配置生成，另分两种索引和六种物理簇上限。每份 20 件 21 路径，合计 134112204 字节。逐件比对制作前原件、fsck.erofs 提取和 DRE，独立 zlib 验证 1588 个裸流的结束、输入输出和摘要。16 KiB 物理簇的 6 组还对照[上一版](https://github.com/zorrozou/dre/commit/dc3cd3c)，从不支持到每组 20 件均交付。
+
+- 在首字节、第二块内或末尾制造缺读或清空首块，分别只缺 70550 或 73310 字节。两种索引结果吻合。12 KiB 物理簇经 512 字节条带映射到 24 段后交付 41288 字节。
+- 检查所有 256 个窗口字段值和保留位。6 组各测 6 种配置损坏和 7 种索引改写。另在 libdeflate 完整索引镜像上核对五处退出、恢复、重开索引和定向交付。
+- 按[接手说明](../RESUME.md)使用 `DRE_FLASH=1`，同镜像基线另设 `DRE_BEFORE_DEFLATE=/path/to/dc3cd3c/dre`。旧计划和索引需重建。此阶段没有放开需要部分解压的共享范围、LZMA 或目录压缩。

@@ -11,19 +11,22 @@ import (
 // https://github.com/erofs/erofs-utils/blob/master/include/erofs_fs.h
 const (
 	algLZ4     = 0
+	algDeflate = 2
 	algZstd    = 3
+	knownMask  = 1<<algLZ4 | 1<<algDeflate | 1<<algZstd
 	recordBase = 1152
 )
 
 type compression struct {
-	algorithms uint16
-	lz4Blocks  uint16
-	zstdWindow int64
+	algorithms  uint16
+	lz4Blocks   uint16
+	zstdWindow  int64
+	deflateBits byte
 }
 
 func (c *compression) parse(mask uint16, raw []byte) bool {
 	var next compression
-	if mask == 0 || mask&^uint16(1<<algLZ4|1<<algZstd) != 0 {
+	if mask == 0 || mask&^uint16(knownMask) != 0 {
 		return false
 	}
 	next.algorithms = mask
@@ -36,6 +39,15 @@ func (c *compression) parse(mask uint16, raw []byte) bool {
 			return false
 		}
 		raw = raw[16:]
+	}
+	if mask&(1<<algDeflate) != 0 {
+		// erofs-utils 1.9 emits 0 for libdeflate. Retain this field as
+		// evidence. Linux and the Go library both use a 32 KiB decoder.
+		if len(raw) < 8 || u16(raw) != 6 || raw[2] > 15 || raw[2] != 0 && raw[2] < 8 || !allZero(raw[3:8]) {
+			return false
+		}
+		next.deflateBits = raw[2]
+		raw = raw[8:]
 	}
 	if mask&(1<<algZstd) != 0 {
 		if len(raw) < 8 || u16(raw) != 6 || raw[2] != 0 || raw[3] > 10 || !allZero(raw[4:8]) {
@@ -60,10 +72,13 @@ func (d *disk) readCompression(ctx context.Context, mask uint16) ([]byte, error)
 	if mask&1 != 0 {
 		n += 16
 	}
+	if mask&(1<<algDeflate) != 0 {
+		n += 8
+	}
 	if mask&(1<<algZstd) != 0 {
 		n += 8
 	}
-	if d.unit != 4096 || d.flags&1 == 0 || n == 0 || mask&^uint16(9) != 0 {
+	if d.unit != 4096 || d.flags&1 == 0 || n == 0 || mask&^uint16(knownMask) != 0 {
 		return nil, f.ErrCorrupt
 	}
 	raw, err := d.exact(ctx, recordBase, n)

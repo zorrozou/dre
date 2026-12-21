@@ -37,6 +37,25 @@ func TestCompressionConfig(t *testing.T) {
 	}
 }
 
+func TestDeflateConfig(t *testing.T) {
+	var c compression
+	for i := range 256 {
+		raw := []byte{6, 0, byte(i), 0, 0, 0, 0, 0}
+		ok := i == 0 || i >= 8 && i <= 15
+		if c.parse(4, raw) != ok || ok && int(c.deflateBits) != i {
+			t.Fatal(i, c)
+		}
+		raw[7] = 1
+		if c.parse(4, raw) {
+			t.Fatal(i)
+		}
+	}
+	all := []byte{14, 0, 255, 255, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 15, 0, 0, 0, 0, 0, 6, 0, 0, 5, 0, 0, 0, 0}
+	if !c.parse(13, all) || c.algorithms != 13 || c.deflateBits != 15 || c.zstdWindow != 32768 || c.lz4Blocks != 4 {
+		t.Fatal(c)
+	}
+}
+
 func FuzzClusterCounts(fz *testing.F) {
 	fz.Add(uint16(0x0011), uint32(0xace), []byte{0, 16, 3, 40, 1, 0, 0, 0})
 	fz.Add(uint16(0xf0ef), uint32(0xabcdef12), []byte{1})
