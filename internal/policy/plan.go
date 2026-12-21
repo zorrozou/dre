@@ -17,7 +17,8 @@ import (
 const MaxCandidates = 100000
 const DefaultCandidates = 4096
 
-func Plan(q c.Request) (c.PlanSpec, error) {
+func Plan(q c.Request) (c.PlanSpec, error) { return PlanWith(driver.Registry{}, q) }
+func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	var p c.PlanSpec
 	origin, err := source.Metadata(q.Source)
 	if err != nil {
@@ -51,13 +52,17 @@ func Plan(q c.Request) (c.PlanSpec, error) {
 	if len(q.Gaps) > 4096 {
 		return c.PlanSpec{}, c.ErrRange
 	}
-	drivers, err := driver.Select(q.Drivers)
+	drivers, filesystems, err := reg.Resolve(q.Drivers)
 	if err != nil {
 		return c.PlanSpec{}, err
 	}
 	q.Drivers = nil
 	for _, d := range drivers {
 		q.Drivers = append(q.Drivers, d.Name)
+	}
+	for _, entry := range filesystems {
+		p.Filesystems = append(p.Filesystems, entry.Spec)
+		q.Drivers = append(q.Drivers, entry.Spec.Name)
 	}
 	if q.MaxExpanded == 0 {
 		q.MaxExpanded = 256 << 20
@@ -91,11 +96,12 @@ func Plan(q c.Request) (c.PlanSpec, error) {
 	return p, nil
 }
 
-func Validate(p c.PlanSpec, g c.Grant) error {
+func Validate(p c.PlanSpec, g c.Grant) error { return ValidateWith(driver.Registry{}, p, g) }
+func ValidateWith(reg driver.Registry, p c.PlanSpec, g c.Grant) error {
 	if g.PlanID == "" || g.PlanID != p.ID {
 		return c.ErrGrant
 	}
-	latest, err := Plan(p.Request)
+	latest, err := PlanWith(reg, p.Request)
 	if err != nil {
 		return err
 	}

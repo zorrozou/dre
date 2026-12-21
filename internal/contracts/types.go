@@ -7,8 +7,8 @@ import (
 	"math"
 )
 
-const Schema = 1
-const Algorithm = "carve/3"
+const Schema = 2
+const Algorithm = "recovery/4"
 
 var (
 	ErrRange    = errors.New("outside authorized extent")
@@ -75,6 +75,7 @@ type Budget struct {
 	Candidates int   `json:"candidates,omitempty"`
 }
 type Request struct {
+	IncludeLive  bool     `json:"include_live,omitempty"`
 	Drivers      []string `json:"drivers"`
 	MaxExpanded  int64    `json:"max_expanded"`
 	Source       string   `json:"source"`
@@ -89,6 +90,7 @@ type Request struct {
 	Budget       Budget   `json:"budget"`
 }
 type PlanSpec struct {
+	Filesystems  []DriverSpec   `json:"filesystems,omitempty"`
 	ID           string         `json:"id"`
 	Schema       int            `json:"schema"`
 	Algorithm    string         `json:"algorithm"`
@@ -107,6 +109,7 @@ type Finding struct {
 	Reason string `json:"reason"`
 }
 type Candidate struct {
+	File        *Object   `json:"file,omitempty"`
 	Driver      string    `json:"driver"`
 	ID          string    `json:"id"`
 	ViewID      string    `json:"view_id"`
@@ -140,7 +143,8 @@ type Summary struct {
 	Withheld   int    `json:"withheld"`
 }
 type Report struct {
-	Summary    Summary     `json:"summary"`
-	Candidates []Candidate `json:"candidates"`
-	Receipts   []Receipt   `json:"receipts"`
+	Filesystems []Progress  `json:"filesystems,omitempty"`
+	Summary     Summary     `json:"summary"`
+	Candidates  []Candidate `json:"candidates"`
+	Receipts    []Receipt   `json:"receipts"`
 }

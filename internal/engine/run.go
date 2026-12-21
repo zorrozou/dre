@@ -27,13 +27,14 @@ import (
 // Hook is called synchronously at durable transitions, never with source bytes.
 type Hook func(event string) error
 type run struct {
-	ctx   context.Context
-	hook  Hook
-	store *job.Store
-	state *job.State
-	file  *source.File
-	view  *content.Source
-	prior int64
+	registry driver.Registry
+	ctx      context.Context
+	hook     Hook
+	store    *job.Store
+	state    *job.State
+	file     *source.File
+	view     *content.Source
+	prior    int64
 }
 
 // fingerprint is a bounded-memory comparison of the authorized bytes and their
@@ -73,15 +74,18 @@ func fingerprint(ctx context.Context, v content.View) (string, error) {
 }
 
 func Run(ctx context.Context, p c.PlanSpec, g c.Grant, resume bool, h Hook) (c.Report, error) {
+	return RunWith(driver.Registry{}, ctx, p, g, resume, h)
+}
+func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, resume bool, h Hook) (c.Report, error) {
 	var empty c.Report
-	if err := policy.Validate(p, g); err != nil {
+	if err := policy.ValidateWith(reg, p, g); err != nil {
 		return empty, err
 	}
 	if err := ctx.Err(); err != nil {
 		return empty, err
 	}
 	// Rebuild the canonical plan; do not keep mutable caller-owned slices.
-	p, err := policy.Plan(p.Request)
+	p, err := policy.PlanWith(reg, p.Request)
 	if err != nil {
 		return empty, err
 	}
@@ -105,7 +109,7 @@ func Run(ctx context.Context, p c.PlanSpec, g c.Grant, resume bool, h Hook) (c.R
 		if err != nil {
 			return empty, err
 		}
-		if err = policy.Validate(st.Plan, g); err != nil {
+		if err = policy.ValidateWith(reg, st.Plan, g); err != nil {
 			return empty, err
 		}
 		prior = st.Report.Summary.ReadBytes
@@ -138,7 +142,7 @@ func Run(ctx context.Context, p c.PlanSpec, g c.Grant, resume bool, h Hook) (c.R
 		return empty, c.ErrIdentity
 	}
 	st.Digest = digest
-	x := run{ctx: ctx, hook: h, store: s, state: st, file: f, view: v, prior: prior}
+	x := run{registry: reg, ctx: ctx, hook: h, store: s, state: st, file: f, view: v, prior: prior}
 	if !resume {
 		if err = x.save("created"); err != nil {
 			return st.Report, err
@@ -181,6 +185,11 @@ func (x *run) save(kind string) error {
 	s.Scanned = st.Cursor - st.Plan.View.Read.Offset
 	s.Unscanned = st.Plan.View.Read.End() - st.Cursor
 	s.Gaps = st.Markers.Gaps
+	if len(st.Plan.Filesystems) == len(st.Plan.Request.Drivers) {
+		s.Scanned = 0
+		s.Unscanned = 0
+		s.Gaps = st.Plan.Request.Gaps
+	}
 	s.Candidates = len(st.Report.Candidates)
 	s.Delivered = len(st.Report.Receipts)
 	if err := x.store.Save(st); err != nil {
@@ -193,7 +202,7 @@ func (x *run) process() error {
 	st := x.state
 	q := st.Plan.Request
 	s := &st.Report.Summary
-	drivers, err := driver.Select(q.Drivers)
+	drivers, filesystems, err := x.registry.Resolve(q.Drivers)
 	if err != nil {
 		return err
 	}
@@ -206,6 +215,9 @@ func (x *run) process() error {
 				return c.ErrCorrupt
 			}
 		}
+	}
+	if st.Phase == "scan" && len(drivers) == 0 {
+		st.Phase = "filesystem"
 	}
 	if st.Phase == "scan" {
 		s.Status = "scanning"
@@ -262,6 +274,12 @@ func (x *run) process() error {
 				}
 			}
 		}
+		st.Phase = "filesystem"
+	}
+	if st.Phase == "filesystem" {
+		if err = x.filesystems(filesystems); err != nil {
+			return err
+		}
 		st.Phase = "export"
 		s.Status = "exporting"
 		if e := x.save("validated"); e != nil {
@@ -285,6 +303,16 @@ func (x *run) process() error {
 	}
 	st.Phase = "done"
 	s.Status = "completed"
+	for _, progress := range st.Report.Filesystems {
+		if progress.Status == "unsupported" || progress.Status == "partial" {
+			s.Status = "partial"
+		}
+	}
+	for _, item := range st.Report.Candidates {
+		if item.File != nil && item.Grade == "partial" {
+			s.Status = "partial"
+		}
+	}
 	if len(s.Gaps) > 0 {
 		s.Status = "partial"
 	}
@@ -296,7 +324,7 @@ func (x *run) publish() error {
 	p := st.Plan
 	var parts []export.Part
 	for _, candidate := range st.Report.Candidates {
-		more, err := export.Parts(p, candidate)
+		more, err := export.Parts(p, candidate, x.view)
 		if err != nil {
 			return err
 		}
@@ -361,7 +389,7 @@ func (x *run) publish() error {
 				}
 				st.Staging = nil
 			}
-			pending, e := export.Stage(x.ctx, dir, x.view, part, func(stage job.Stage) error {
+			pending, e := export.Stage(x.ctx, dir, part.View, part, func(stage job.Stage) error {
 				st.Staging = &stage
 				return x.save("reserved")
 			}, func() error { return x.event("writing") })
