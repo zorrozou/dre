@@ -25,6 +25,11 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	var err error
 	var root content.View
 	var length int64
+	if q.InspectMD {
+		if e := inventoryRequest(&q); e != nil {
+			return p, e
+		}
+	}
 	if q.Storage != nil && q.Source != "" {
 		return p, fmt.Errorf("%w: choose one source or a storage graph", c.ErrGrant)
 	}
@@ -97,7 +102,7 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if err != nil {
 		return c.PlanSpec{}, err
 	}
-	if ports := graph.Companions(root); len(ports) > 0 || len(filesystems) > 0 && !q.LayoutOnly && q.Partition == 0 {
+	if ports := graph.Companions(root); !q.InspectMD && (len(ports) > 0 || len(filesystems) > 0 && !q.LayoutOnly && q.Partition == 0) {
 		if len(ports) > 0 && (q.LayoutOnly || q.Partition != 0 || len(drivers) > 0 || len(filesystems) == 0) {
 			return p, fmt.Errorf("%w: independent members require filesystem drivers only", c.ErrGrant)
 		}
@@ -125,7 +130,7 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if q.FindVolumes && len(drivers) > 0 {
 		return p, fmt.Errorf("%w: volume search requires filesystem drivers", c.ErrGrant)
 	}
-	if q.LayoutOnly {
+	if q.LayoutOnly || q.InspectMD {
 		drivers = nil
 	}
 	q.Drivers = nil
@@ -168,6 +173,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	p.Request = q
 	p.Schema = c.Schema
 	p.Algorithm = c.Algorithm
+	if q.InspectMD {
+		p.Algorithm += "+md-inspect/1"
+	}
 	if q.LayoutOnly || q.Partition > 0 {
 		p.Algorithm += "+partitions/1"
 	}

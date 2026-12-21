@@ -75,6 +75,7 @@ type Budget struct {
 	Candidates int   `json:"candidates,omitempty"`
 }
 type Request struct {
+	InspectMD    bool     `json:"inspect_md,omitempty"`
 	Storage      *Storage `json:"storage,omitempty"`
 	OuterOnly    bool     `json:"outer_only,omitempty"`
 	FindVolumes  bool     `json:"find_volumes,omitempty"`
@@ -153,6 +154,7 @@ type Receipt struct {
 	Verified    bool   `json:"verified"`
 }
 type Summary struct {
+	MDArrays         int    `json:"md_arrays,omitempty"`
 	Outer            int    `json:"outer_verified_ranges,omitempty"`
 	Nested           int    `json:"nested_verified_ranges,omitempty"`
 	SuppressedNested int    `json:"nested_report_only,omitempty"`
@@ -174,6 +176,7 @@ type Summary struct {
 	Withheld         int    `json:"withheld"`
 }
 type Report struct {
+	MD          *MDInventory       `json:"md,omitempty"`
 	Attachments []AttachmentStatus `json:"attachments,omitempty"`
 	Volumes     []LocatedVolume    `json:"volumes,omitempty"`
 	Layout      *Layout            `json:"layout,omitempty"`

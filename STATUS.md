@@ -39,6 +39,8 @@
 
 - [MP01 多来源作业](docs/verification/M4-graph.md) 支持按已知参数组合切片、顺序分片、等宽条带。成员与逻辑范围的缺口分别验证，两成员条带经 GPT 选区后 ext4 和 Lucene 共享交付通过。见 [配置](docs/STORAGE.md)。[双盘驱动示例](examples/pairfs/pairfs.go) 已从独立模块验证多成员角色、卷和代次、错盘、缺口、授权及续跑。
 
+- [MD01 成员检查](docs/verification/M4-md.md) 已核对四种版本、三盘乱序和 14 个异常情形。识别不代表能读取阵列正文。见 [Linux MD 操作](docs/MD.md)。
+
 ## 下一批可独立推进
 
 1. CP02、XF07 继续补可浏览的目录导出和别名。尚未证明与旧工具及商业产品功能等价。
