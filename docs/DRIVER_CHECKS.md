@@ -29,17 +29,20 @@ FS04c · [公开包](../pkg/fsdrivertest/check.go) · [可运行示例](../examp
 
 ## 实测和界限
 
-通过[独立造样](../test/driverfixtures.py)和[内置驱动入口](../pkg/dre/conformance_test.go)，在远端以每批 8 个再每批 1 个进行对照。加入 ISO 9660 后第一遍 255 个对象，39 次按游标重开，全部逐批一致。对象包含有证据的各层条目，可能存在隐藏版本。这里的数字只说明扫描接口的表现，不能当作找回率。
+通过[独立造样](../test/driverfixtures.py)和[内置驱动入口](../pkg/dre/conformance_test.go)，在远端以每批 8 个再每批 1 个进行对照。加入 CramFS 后 14 个已登记驱动第一遍 291 个对象，45 次按游标重开，全部逐批一致。对象包含有证据的各层条目，可能存在隐藏版本。这里的数字只说明扫描接口的表现，不能当作找回率。
 
 | 样本 | 对象 | 按游标重开 |
 | --- | ---: | ---: |
 | Btrfs RAID1 与只读快照 | 18 | 3 |
+| [CramFS 大端、移位根和空洞](verification/CR-cramfs.md) | 7 | 1 |
+| [EROFS 多种映射](verification/ER-erofs.md) | 12 | 2 |
 | ext4 | 4 | 3 |
 | F2FS 带校验 | 36 | 5 |
 | exFAT 4096 字节扇区 | 30 | 4 |
 | FAT12 | 30 | 4 |
 | [HFSX 双叉](verification/HF-hfsplus.md) | 90 | 12 |
 | [ISO 9660 多段文件](verification/FS-iso9660.md) | 13 | 2 |
+| [JFFS2 节点重放](verification/FS-jffs2.md) | 17 | 3 |
 | NTFS | 4 | 1 |
 | OverlayFS 叠加 ext4 | 13 | 2 |
 | SquashFS 压缩卷 | 11 | 2 |

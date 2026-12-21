@@ -46,6 +46,10 @@ func TestDeclaredScope(t *testing.T) {
 			if !v.MultiDevice || v.Features.Deleted || !v.Features.RetainedSnapshots || !slices.Equal(v.Features.Codecs, []string{"lzo1x", "zlib", "zstd"}) {
 				t.Fatal(v)
 			}
+		case "cramfs":
+			if v.MultiDevice || !v.Features.Live || v.Features.Deleted || !slices.Equal(v.Features.Codecs, []string{"zlib"}) {
+				t.Fatal(v)
+			}
 		case "erofs":
 			if !v.MultiDevice || !v.Features.Live || v.Features.Deleted || !slices.Equal(v.Features.Codecs, []string{"deflate", "lz4", "zstd"}) {
 				t.Fatal(v)

@@ -49,6 +49,7 @@
 | `pe` | `pe/1` | carver | — | [PE32 和 PE32+](verification/M3-pe.md) |
 | `macho` | `macho/1` | carver | — | [Mach-O 和多架构容器](verification/M3-macho.md) |
 | `btrfs` | `10` | filesystem | live lzo1x multi_device retained_snapshots zlib zstd | [已提交树、子卷和可达快照](verification/BT-btrfs.md)，未检索释放的旧根 |
+| `cramfs` | `1` | filesystem | live zlib | [FSID v2、两种字节序、空洞与数据共享](verification/CR-cramfs.md) |
 | `erofs` | `4` | filesystem | live multi_device deflate lz4 zstd | [常规文件、内联尾部、分块、LZ4、Zstandard、DEFLATE 与外部数据源](verification/ER-erofs.md) |
 | `exfat` | `3` | filesystem | allocation allocation_history live deleted | [exFAT 引导区、连续和链式分配](verification/FS-fat.md)。不回放事务 |
 | `ext4` | `11` | filesystem | multi_device allocation allocation_history live deleted locate aggressive backup journal normal orphan raw-leaves raw-tree block_probe | [inode、目录、小样本内部日志](verification/M2-ext4.md)、[孤儿名单](verification/M3-orphan.md)和[历史索引页](verification/M3-history.md)、[孤立叶](verification/M3-fragments.md)和[外部日志及小目录历史名](verification/M3-extjournal.md)、[旧布局的外部树](PRIOR_TREE.md)及[无父叶组合](CHAINS.md)、[显式零假设](HYPOTHESES.md)及[块长探测](BLOCK_PROBE.md)、[备份超级块](verification/M3-ext-backup.md) |
@@ -128,7 +129,7 @@
 | [YAFFS2](https://yaffs.net/sites/yaffs.net/files/HowYaffsWorks.pdf) | 对象、页标签和主数据区域分别取证，再按序号关联 | 缺少标签、校正情况不明、旧块与新块有同号页 | 驱动可接 · [分页、带外区与代次裁决](NAND.md)已验。标签编码、序号回卷、对象头、截断和删除仍由专有驱动核实 |
 | [EROFS](https://docs.kernel.org/filesystems/erofs.html) | 压缩物理簇、尾部合并、块内起点和外部数据源 | 同一簇内的不同逻辑范围，缺外部 blob 时禁止补零 | 样本 · [平坦布局、内联、分块与独立数据源](verification/ER-erofs.md)。[完整与紧凑索引下的 LZ4、Zstandard 和 DEFLATE 多块簇](verification/ER-erofs.md)另验，未覆盖共享碎片和历史记录 |
 | [SquashFS](https://docs.kernel.org/filesystems/squashfs.html) | 目录页、块长表、共享尾片、独立压缩与明文块 | 两个文件共享一个压缩单元，缺失只影响依赖该单元的文件范围 | 样本 · [元数据页](UNITS.md)和 [4.0](verification/SQ-squashfs.md) 的 gzip、LZ4、LZO、Zstandard、明文、空洞、硬链接与跨页索引已联调。其他编码与已删除对象未支持 |
-| [CramFS](https://www.kernel.org/doc/html/latest/filesystems/cramfs.html) | 每页末端指针、明文或压缩数据、零长度空洞及字节序 | 验证尾指针倒退、未对齐直接块和末页短读 | 驱动可接 · 基础切片、按页解码和字节读取已可用，需专门验证变体和真实样本 |
+| [CramFS](https://www.kernel.org/doc/html/latest/filesystems/cramfs.html) | 每页末端指针、明文或压缩数据、零长度空洞及字节序 | 验证尾指针倒退、直接块和末页短读 | 样本 · [FSID v2、启动区、移位根目录、两种字节序和逐页映射](verification/CR-cramfs.md)。仅普通文件，部分扩展指针依赖合成样本 |
 | [ISO 9660](https://ecma-international.org/publications-and-standards/standards/ecma-119/) 和 [Linux 名称扩展](https://docs.kernel.org/filesystems/isofs.html) | 卷描述符、扇区、会话、目录与多段文件，保留 Joliet、Rock Ridge 等来源 | 同一正文多套名字，错误续段或会话互相污染 | 样本 · [三套目录按方法选择](verification/FS-iso9660.md)，支持单会话的 2048 字节块与连续目录记录表示的多段文件 |
 | [UDF](https://ecma-international.org/publications-and-standards/standards/ecma-167/) 和 [Linux UDF](https://docs.kernel.org/filesystems/udf.html) | 先固定会话与逻辑分区，再解析文件项、虚拟映射和备用表 | 备用表或虚拟地址表缺失不可回退到同号物理块 | 驱动可接 · 通用分段和历史映射可承接结果，具体分区与描述符校验留给驱动 |
 | [ROMFS](https://docs.kernel.org/filesystems/romfs.html) | 头部、对齐、目录链、硬链接和正文分别校验 | 条目回环、名字跨界、硬链接指向错误类型 | 驱动可接 · 位移、精确切片、目录别名与循环保护可复用 |

@@ -6,6 +6,8 @@
 
 TinyFS 是教学格式，盘面由测试代码独立写入。它没有注册到发行 CLI。以下接口仍在首版开发期，集成时请固定 Git 提交。
 
+想看真实格式的完整例子，请按[卷头和只读校验](../internal/fs/cramfs/disk.go)、[目录和共享](../internal/fs/cramfs/tree.go)、[块映射](../internal/fs/cramfs/pages.go)、[登记驱动](../pkg/dre/engine.go)、[独立造样](../test/cramfs.py)和[验收结果](verification/CR-cramfs.md)阅读。CramFS 只需普通的单成员驱动。即使只有一个输入，页长也可能要从文件记录的组合推断，因此探测阶段允许保留未知的 `Probe.BlockSize`。
+
 ## 1. 先选扩展位置
 
 先看[来源、层次与调用方向](SOURCES.md)，再用[方法与样本索引](FS_METHODS.md)查目标格式，再读[盘面要求与反例](FILESYSTEMS.md)。立项时写清哪一层提供合法输入、哪一层决定地址、谁判断对象版本、谁证明路径，以及某一份证据缺失时还允许交付哪些内容。对新驱动，请保留一个可独立生成、能用已知原件判分的测试入口。
