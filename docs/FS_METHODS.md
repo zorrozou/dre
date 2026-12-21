@@ -41,6 +41,7 @@
 | `history.Index` | [`history.Index`](../pkg/history/index.go) | 固定时点按键取值，区分撤销、缺失和冲突 | [仓库外示例](../examples/history/history_test.go) |
 | `NewRing` | [`history.NewRing`](../pkg/history/ring.go) | 连续日志窗口、物理位置和回卷。跨节点顺序须另证 | [远端用例](../test/journalring.py) |
 | `Buffer` | [`history.Buffer`](../pkg/history/buffer.go) | 一笔提交内的部分元数据页，未记录区域保持未知 | [仓库外示例](../examples/buffer/buffer_test.go) |
+| `FindOverlaps` | [`usage.FindOverlaps`](../pkg/usage/overlap.go) | 同一时点分成员检查物理区间是否互相占用。精确共享要有独立依据，每个冲突至少给出一处见证 | [仓库外示例](../examples/claims/claims_test.go) |
 | `usage.Index` | [`usage.Index`](../pkg/usage/index.go) | 当前分配、共同拥有、后来认领或写入按成员和时间线隔离 | [仓库外示例](../examples/allocation/allocation_test.go) |
 | `Unit` | [`fsdriver.Unit`](../pkg/fsdriver/driver.go) | 变换输入、逻辑切片、缺口传播和解码上限。只支持已实现的算法 | [仓库外示例](../examples/units/units_test.go) |
 | `PageReader` | [`fsdriver.PageReader`](../pkg/fsdriver/metadata.go) | 核实压缩后的元数据页，再按范围访问和缓存 | [仓库外示例](../examples/metadata/metadata_test.go) |
@@ -61,7 +62,7 @@
 | FAT12 / FAT16 / FAT32、VFAT | `Grid` `Table` `Path` `usage.Index` | FAT12 跨字节、长短名字、链终止和副本裁决 | [`fat`](../test/fat.py) |
 | exFAT | `Grid` `Table` `Path` `usage.Index` | 校验目录项组、连续分配和有效长度 | [`exfat`](../test/fat.py) |
 | ReFS | `OpenGraph` `ReadReplicas` `Key` | 版本化页规格及可靠样本 | — |
-| HFS+ / HFSX | `Linked` `JoinParts` `Path` `Tree` `Key` `Table` | 卷内比较规则、溢出树、数据叉和资源叉 | [`hfsplus`](../test/hfsplus.py) |
+| HFS+ / HFSX | `FindOverlaps` `Linked` `JoinParts` `Path` `Tree` `Key` `Table` | 卷内比较规则、溢出树、数据叉和资源叉 | [`hfsplus`](../test/hfsplus.py) |
 | UFS1 / UFS2、FFS | `WalkGuard` `Bitmap` `Key` | 按版本和字节序读取块组及多级间接地址 | — |
 | JFS | `Tree` `WalkGuard` `MapSections` | 判别键方向后解析目录和范围树 | — |
 | ReiserFS | `Tree` `WalkGuard` `Key` | 树项、外部块与尾部重叠处理 | — |
@@ -79,8 +80,8 @@
 | EROFS | `MultiDevice` `Unit` `PageReader` | 外部 blob 与物理簇、格式需要的解码器 | — |
 | SquashFS | `Unit` `PageReader` `WalkGuard` | 压缩元数据、内嵌目录与共享尾片 | [`squashfs`](../test/squashfs.py) |
 | CramFS | `Unit` `PageReader` | 逐页终点、空洞、原始页和压缩页 | — |
-| ISO 9660 | `JoinParts` `MapSections` `Key` `Path` | 多段文件、会话、目录扩展与别名 | — |
-| UDF | `JoinParts` `MapSections` `history.Index` `Key` | 分区描述符、虚拟表和备用块 | — |
+| ISO 9660 | `FindOverlaps` `JoinParts` `MapSections` `Key` `Path` | 多段文件、会话、目录扩展与别名 | — |
+| UDF | `FindOverlaps` `JoinParts` `MapSections` `history.Index` `Key` | 分区描述符、虚拟表和备用块 | — |
 | ROMFS | `WalkGuard` `Path` `Key` | 对齐、条目和硬链接解析 | — |
 | QNX6 | `Select` `Table` `WalkGuard` `Path` | 两个根各自的地址树和长名字表 | — |
 | ZoneFS | `MapSections` `Key` | 区域类型、可用容量与固定写指针 | — |
