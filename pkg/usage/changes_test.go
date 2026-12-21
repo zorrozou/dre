@@ -77,3 +77,54 @@ func FuzzFreeTransitions(t *testing.F) {
 		}
 	})
 }
+
+func TestEnumerateSpaceTransitions(t *testing.T) {
+	// All 256 x 256 pairs, coalesced ranges ending exactly at MaxInt64.
+	const end int64 = 1<<63 - 1
+	q := f.Span{Offset: end - 8, Length: 8}
+	var maps [256][]f.Span
+	for x := range maps {
+		for i := 0; i < 8; {
+			if x&(1<<i) == 0 {
+				i++
+				continue
+			}
+			j := i + 1
+			for j < 8 && x&(1<<j) != 0 {
+				j++
+			}
+			maps[x] = append(maps[x], f.Span{Offset: q.Offset + int64(i), Length: int64(j - i)})
+			i = j
+		}
+	}
+	for a, before := range maps {
+		for b, after := range maps {
+			touched := 0
+			err := u.DiffFree(context.Background(), q, before, after, func(w f.Span, k u.Kind) error {
+				if !q.Contains(w) {
+					t.Fatal(w)
+				}
+				for at := w.Offset; at < w.End(); at++ {
+					bit := 1 << uint(at-q.Offset)
+					if touched&bit != 0 || (a^b)&bit == 0 || a&bit != 0 && k != u.Claimed || b&bit != 0 && k != u.Released {
+						t.Fatal(a, b, w, k)
+					}
+					touched |= bit
+				}
+				return nil
+			})
+			if err != nil || touched != a^b {
+				t.Fatal(a, b, touched, err)
+			}
+		}
+	}
+	cancelCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+	stop := func(f.Span, u.Kind) error { return f.ErrBudget }
+	if e := u.DiffFree(cancelCtx, q, maps[3], nil, stop); !errors.Is(e, context.Canceled) {
+		t.Fatal(e)
+	}
+	if e := u.DiffFree(context.Background(), q, maps[3], nil, stop); !errors.Is(e, f.ErrBudget) {
+		t.Fatal(e)
+	}
+}
