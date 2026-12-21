@@ -3,10 +3,13 @@ package namespace
 import (
 	"cmp"
 	"context"
+	"encoding/binary"
+	"encoding/hex"
 	"fmt"
 	"io/fs"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	f "github.com/zorrozou/dre/pkg/fsdriver"
@@ -78,6 +81,24 @@ func finish(l Layer) (Layer, error) {
 	return l, nil
 }
 
+// Check an existing origin handle against the same-path provider. This
+// adapter accepts Linux FILEID_INO32_GEN with a lower filesystem UUID.
+func origin(a []byte) (f.Key, error) {
+	if len(a) != 29 || a[0] != 0 || a[1] != 0xfb || a[2] != 29 || a[3]&^byte(1) != 0 || a[4] != 1 {
+		return f.Key{}, fmt.Errorf("%w: unsupported overlay origin", f.ErrCorrupt)
+	}
+	var order binary.ByteOrder = binary.LittleEndian
+	if a[3]&1 != 0 {
+		order = binary.BigEndian
+	}
+	vol := hex.EncodeToString(a[5:21])
+	ino := order.Uint32(a[21:25])
+	if ino == 0 || vol == strings.Repeat("0", 32) {
+		return f.Key{}, f.ErrCorrupt
+	}
+	return f.Key{Volume: vol, Object: strconv.FormatUint(uint64(ino), 10), Generation: strconv.FormatUint(uint64(order.Uint32(a[25:])), 10)}, nil
+}
+
 // Overlay interprets an offline Linux OverlayFS layer. Set userXattr only
 // for a known userxattr mount. OCI dot-prefixed file names have no magic here.
 // Data redirects, verity digests and unknown overlay semantics fail closed.
@@ -104,6 +125,9 @@ func Overlay(ctx context.Context, id string, nodes []Node, userXattr bool) (Laye
 		}
 		for key, v := range n.Xattrs {
 			if !strings.HasPrefix(key, prefix) {
+				if strings.HasPrefix(key, "trusted.overlay.") || strings.HasPrefix(key, "user.overlay.") {
+					return Layer{}, fmt.Errorf("%w: inconsistent overlay xattr namespace", f.ErrCorrupt)
+				}
 				continue
 			}
 			switch strings.TrimPrefix(key, prefix) {
@@ -124,10 +148,23 @@ func Overlay(ctx context.Context, id string, nodes []Node, userXattr bool) (Laye
 					return Layer{}, fmt.Errorf("%w: unsupported metacopy descriptor", f.ErrCorrupt)
 				}
 				entry.MetadataOnly = true
+			case "uuid":
+				if n.Kind != Directory || n.Path != "." || len(v) != 16 {
+					return Layer{}, f.ErrCorrupt
+				}
 			case "origin", "impure", "nlink", "protattr":
 				// Never resolve an origin handle or treat it as stronger path proof.
 			default:
 				return Layer{}, fmt.Errorf("%w: unsupported overlay attribute", f.ErrCorrupt)
+			}
+		}
+		if entry.MetadataOnly {
+			if a, present := n.Xattrs[prefix+"origin"]; present {
+				expected, e := origin(a)
+				if e != nil {
+					return Layer{}, e
+				}
+				entry.Origin = expected
 			}
 		}
 		if entry.Path == "." {

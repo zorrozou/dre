@@ -29,6 +29,7 @@ python3 test/btrfs.py "$temp/dre"
 python3 test/ext4.py "$temp/dre"
 python3 test/ntfs.py "$temp/dre"
 if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
+    python3 test/overlay.py "$temp/dre"
     python3 test/btrfsset.py "$temp/dre"
     python3 test/reuse.py "$temp/dre"
     python3 test/xfs.py "$temp/dre"

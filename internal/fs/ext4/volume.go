@@ -307,6 +307,12 @@ func (d *disk) decodeInode(n, off int64, b []byte) (inode, error) {
 	if in.size < 0 {
 		return inode{}, f.ErrCorrupt
 	}
+	return d.checkedInode(in)
+}
+
+// Layer readers also have to check non-regular masking objects.
+func (d *disk) checkedInode(in inode) (inode, error) {
+	b := in.bytes
 	if d.metadata {
 		in.seed = numbered(numbered(d.seed, in.num), in.gen)
 		want := uint32(u16(b, 124))

@@ -175,3 +175,43 @@ func TestBindMissingAndAliases(t *testing.T) {
 		t.Fatal(out, e)
 	}
 }
+
+func TestOriginUsesUUIDObjectGenerationAndByteOrder(t *testing.T) {
+	ctx := t.Context()
+	h := make([]byte, 29)
+	h[1], h[2], h[4], h[5], h[21], h[25] = 251, 29, 1, 2, 15, 37
+	upper := node("q", n.File)
+	upper.Xattrs = map[string][]byte{"trusted.overlay.metacopy": nil, "trusted.overlay.origin": h}
+	lo := node("q", n.File)
+	lo.Key = f.Key{Volume: "02000000000000000000000000000000", Object: "15", Generation: "37"}
+	lower, e := n.Overlay(ctx, "low", []n.Node{lo}, false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	check := func(want bool) {
+		t.Helper()
+		hi, e := n.Overlay(ctx, "hi", []n.Node{upper}, false)
+		if e != nil {
+			t.Fatal(e)
+		}
+		rows, e := n.Compose([]n.Layer{hi, lower})
+		if e != nil || (rows[0].Data != nil) != want || want != (rows[0].Visibility == f.Visible) {
+			t.Fatal(rows, e)
+		}
+	}
+	check(true)
+	for _, i := range []int{8, 21, 25} {
+		h[i] ^= 1
+		check(false)
+		h[i] ^= 1
+	}
+	h[3], h[21], h[24], h[25], h[28] = 1, 0, 15, 0, 37
+	check(true)
+	if _, e := n.Overlay(ctx, "hi", []n.Node{upper}, true); e == nil {
+		t.Fatal("wrong namespace silently ignored")
+	}
+	h[3] = 4
+	if _, e := n.Overlay(ctx, "hi", []n.Node{upper}, false); e == nil {
+		t.Fatal("upper handle accepted")
+	}
+}

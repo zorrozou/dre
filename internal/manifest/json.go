@@ -1,9 +1,11 @@
-package main
+// Package manifest decodes closed, lower-case JSON descriptions.
+package manifest
 
 import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"strings"
 	"unicode/utf8"
 )
@@ -58,4 +60,20 @@ func uniqueFields(b []byte) error {
 		}
 	}
 	return visit(0)
+}
+
+// Decode rejects duplicate or unknown fields and trailing input.
+func Decode(b []byte, target any) error {
+	if e := uniqueFields(b); e != nil {
+		return e
+	}
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	if err := d.Decode(target); err != nil {
+		return err
+	}
+	if err := d.Decode(new(any)); err != io.EOF {
+		return errors.New("trailing data after JSON object")
+	}
+	return nil
 }

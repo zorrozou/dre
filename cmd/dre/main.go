@@ -2,12 +2,12 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/zorrozou/dre/internal/manifest"
 	"io"
 	"os"
 	"os/signal"
@@ -79,16 +79,8 @@ func readSpec[T any](path string) (T, error) {
 	if int64(len(b)) != fi.Size() {
 		return p, dre.ErrIdentity
 	}
-	if e := uniqueFields(b); e != nil {
-		return p, e
-	}
-	d := json.NewDecoder(bytes.NewReader(b))
-	d.DisallowUnknownFields()
-	if err = d.Decode(&p); err != nil {
+	if err := manifest.Decode(b, &p); err != nil {
 		return p, err
-	}
-	if err = d.Decode(new(any)); err != io.EOF {
-		return p, errors.New("trailing data after JSON object")
 	}
 	return p, nil
 }
