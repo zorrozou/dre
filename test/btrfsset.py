@@ -26,7 +26,9 @@ def pair(root, profile):
 def original(compressed=False):
     expected = {"raw": hashlib.shake_256(b"no-sum").digest(16384)}
     old = hashlib.shake_256(b"first").digest(292011)
-    if compressed:
+    if compressed == "lzo":
+        old = (old[:384]*800)[:292011]
+    elif compressed:
         old = (old[:4096] * 72)[:292011]
     current = old[:65536] + hashlib.shake_256(b"new").digest(12288) + old[77824:]
     for prefix in ("home/", "before/"):
@@ -206,11 +208,60 @@ def compressed(exe, a, b):
           "131072 snapshot loss and 118784 live loss", flush=True)
 
 
+def lzo(exe, a, b):
+    both = complete(exe, a, b, compressed="lzo")
+    complete(exe, b, a, compressed="lzo")
+    complete(exe, a, b, "--directory", "before", prefix="before/", compressed="lzo")
+    if before:=os.getenv("DRE_BEFORE_LZO"):
+        from btrfslzo import baseline
+        baseline(*run(Path(before).resolve(),a,b),original("lzo"),"RAID1")
+    home = both["home/report"]["content"]
+    old = both["before/report"]["content"]
+    assert len(old) == 72 and all(p["state"] == "decoded" and
+            p["decoding"]["codec"] == "lzo1x" for p in old)
+    for part in home:
+        i = part["offset"]//4096
+        if 16 <= i < 19:
+            assert part["state"] == "data" and part["offset"]+part["length"] <= 77824
+        else:
+            assert part["decoding"] == old[i]["decoding"]
+    for name in ("home/short", "before/short"):
+        short, = both[name]["content"]
+        assert short["decoding"]["codec"] == "lzo1x" and short["decoding"]["actual_size"] == 4096
+    def location(image):
+        single = complete(exe, image, None, compressed="lzo")
+        inputs = single["before/report"]["content"][0]["decoding"]["inputs"]
+        assert len(inputs)==1 and inputs[0]["physical"]%4096 == 8
+        return inputs[0]["physical"]-8
+    left,right = location(a),location(b)
+    # Lose opposite sides of an independent stream spanning two sectors.
+    split = complete(exe,flip(a,left+1),flip(b,right+4096+1),compressed="lzo")
+    parts = [p["decoding"]["inputs"] for p in split["before/report"]["content"][:32]]
+    assert any(len(x)==2 and len({s["source_id"] for s in x})==2 for x in parts)
+    initial = old[0]["decoding"]["inputs"][0]["physical"]-8
+    for sec in (0,1):
+        result = run(exe,flip(a,left+sec*4096+11),b,"--allow-partial",
+                     missing={1:right+sec*4096+15})
+        idx = partial(*result,compressed="lzo")
+        # Once a header is missing, require the already authenticated prefix
+        # to survive, independent replacement and next extent included.
+        good = sum(1 for p in old[:32] if all(s["physical"]+s["length"]<=initial+4096*sec
+                   for s in p["decoding"]["inputs"]))
+        assert (0<good<16) if sec else (good==0)
+        for name,lost in (("before/report",131072),("home/report",118784)):
+            current = idx[name]
+            assert current["readable"] == 292011-lost+good*4096,(name,current["readable"],good)
+        print("BT LZO first frame, lost sector",sec,"verified prefix",good*4096,
+              "live and snapshot bytes",idx["home/report"]["readable"],
+              idx["before/report"]["readable"],flush=True)
+    print("BT LZO 18 files, two orders, both degraded views, inline, mixed-member segment and directory passed",flush=True)
+
+
 def main(exe):
     if (os.getuid() == 0 or os.environ.get("DRE_REMOTE_LAB") != "1" or
             os.environ.get("DRE_PRIVATE_MOUNT") != "1"):
         raise SystemExit("Requires non-root remote private mount lab")
-    for profile, check in (("raid1", mirrors), ("raid0", stripes), ("zlib", compressed)):
+    for profile, check in (("raid1", mirrors), ("raid0", stripes), ("zlib", compressed), ("lzo", lzo)):
         with tempfile.TemporaryDirectory() as tmp:
             check(exe, *pair(Path(tmp).resolve(), profile))
 

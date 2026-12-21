@@ -98,6 +98,10 @@ func (m *mapper) reject(at int64, r f.Run, why string) {
 }
 
 func (m *mapper) sector(ctx context.Context, at int64) (f.Run, error) {
+	return m.readSector(ctx, at, nil)
+}
+
+func (m *mapper) readSector(ctx context.Context, at int64, dst []byte) (f.Run, error) {
 	d := m.d
 	if m.invalid+m.checked+m.unchecked >= 1<<20 {
 		return f.Run{}, f.ErrBudget
@@ -151,6 +155,12 @@ func (m *mapper) sector(ctx context.Context, at int64) (f.Run, error) {
 	} else {
 		m.checked++
 	}
+	if dst != nil {
+		if int64(len(dst)) != d.sector || len(pick.Bytes) != len(dst) {
+			return f.Run{}, bad
+		}
+		copy(dst, pick.Bytes)
+	}
 	return pick.Source, nil
 }
 
@@ -167,11 +177,15 @@ func (m *mapper) mapExtent(ctx context.Context, x extent) (int64, error) {
 	}
 	encoded := v[16] != 0 || v[17] != 0 || u16(v, 18) != 0
 	zlib := v[16] == 1 && v[17] == 0 && u16(v, 18) == 0
+	lzo := v[16] == 2 && v[17] == 0 && u16(v, 18) == 0 && d.features&lzoFeature != 0
 	if v[20] == 0 {
 		if x.at != 0 || len(m.n.extents) != 1 || size <= 0 || size != ram || len(v) <= 21 {
 			return 0, bad
 		}
 		w := f.Span{Length: size}
+		if lzo {
+			return size, m.lzoInline(w, x)
+		}
 		if zlib && size <= 128<<10 {
 			// Kernel inline extents may contain a complete compressed
 			// sector. mkfs may encode only the visible prefix.
@@ -209,6 +223,9 @@ func (m *mapper) mapExtent(ctx context.Context, x extent) (int64, error) {
 		return logical.End(), nil
 	}
 	w := f.Span{Offset: x.at, Length: min(size-x.at, n)}
+	if lzo && v[20] == 1 {
+		return logical.End(), m.lzoExtent(ctx, w, disk, length, ram, shift)
+	}
 	if zlib && v[20] == 1 {
 		return logical.End(), m.compressed(ctx, w, disk, length, ram, shift)
 	}

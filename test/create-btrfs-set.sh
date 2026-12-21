@@ -11,7 +11,7 @@ profile="$1"
 options=""
 case "$1" in
     raid1|raid0) ;;
-    zlib) profile=raid1; options=",compress-force=zlib" ;;
+    zlib|lzo) profile=raid1; options=",compress-force=$1" ;;
     *) exit 2 ;;
 esac
 lab=$(mktemp -d /tmp/dre-btrfs.XXXXXXXXXX)
@@ -47,6 +47,11 @@ for i in 0 1; do
 done
 mount -t btrfs -o "nosuid,nodev,noexec,noatime,nodiscard,device=${loops[1]}${options}" "${loops[0]}" "$mp"
 mountpoint -q "$mp"
+for i in 0 1; do owned "${loops[i]}" "$lab/img-$i"; done
+awk -v mp="$mp" -v a="${loops[0]}" -v b="${loops[1]}" '
+  $5 == mp {for (i=7;i<=NF;i++) if ($i=="-" && $(i+1)=="btrfs" && ($(i+2)==a || $(i+2)==b)) seen++}
+  END {exit seen!=1}
+' /proc/self/mountinfo
 btrfs subvolume create "$mp/home" >&2
 touch "$mp/raw"
 chattr +C "$mp/raw"
@@ -62,6 +67,8 @@ p = root / "home"
 data = hashlib.shake_256(b"first").digest(292011)
 if sys.argv[2] == "zlib":
     data = (data[:4096] * 72)[:292011]
+elif sys.argv[2] == "lzo":
+    data = (data[:384] * 800)[:292011]
 (p / "report").write_bytes(data)
 os.link(p / "report", p / "other")
 (p / "deleted").write_bytes(hashlib.shake_256(b"previous").digest(9123))
