@@ -1,0 +1,71 @@
+// Package dre provides the public recovery interface. Plans are immutable
+// descriptions of regular-file jobs. Only Run and Resume access image content.
+package dre
+
+import (
+	"context"
+	c "github.com/zorrozou/dre/internal/contracts"
+	"github.com/zorrozou/dre/internal/engine"
+	"github.com/zorrozou/dre/internal/policy"
+	"os"
+)
+
+type (
+	Request        = c.Request
+	Span           = c.Span
+	Extent         = c.Extent
+	State          = c.State
+	PlanSpec       = c.PlanSpec
+	Grant          = c.Grant
+	Budget         = c.Budget
+	Origin         = c.Origin
+	ViewDescriptor = c.ViewDescriptor
+	Finding        = c.Finding
+	Candidate      = c.Candidate
+	Receipt        = c.Receipt
+	Summary        = c.Summary
+	Report         = c.Report
+)
+
+const (
+	Schema     = c.Schema
+	Algorithm  = c.Algorithm
+	Data       = c.Data
+	Zero       = c.Zero
+	Missing    = c.Missing
+	Unreadable = c.Unreadable
+	Rebuilt    = c.Rebuilt
+	Inferred   = c.Inferred
+)
+
+var (
+	ErrRange    = c.ErrRange
+	ErrIdentity = c.ErrIdentity
+	ErrGrant    = c.ErrGrant
+	ErrUnsafe   = c.ErrUnsafe
+	ErrConflict = c.ErrConflict
+	ErrBusy     = c.ErrBusy
+	ErrBudget   = c.ErrBudget
+	ErrCorrupt  = c.ErrCorrupt
+)
+
+func Plan(q Request) (PlanSpec, error) { return policy.Plan(q) }
+func Run(ctx context.Context, p PlanSpec, g Grant) (Report, error) {
+	return engine.Run(ctx, p, g, false, nil)
+}
+func Resume(ctx context.Context, p PlanSpec, g Grant) (Report, error) {
+	return engine.Run(ctx, p, g, true, nil)
+}
+func Query(work, id string) (Report, error) { return engine.Query(work, id) }
+func Explain(work, jobID, candidateID string) (Candidate, error) {
+	r, err := Query(work, jobID)
+	if err != nil {
+		return Candidate{}, err
+	}
+	for _, x := range r.Candidates {
+		if x.ID == candidateID {
+			return x, nil
+		}
+	}
+	return Candidate{}, os.ErrNotExist
+}

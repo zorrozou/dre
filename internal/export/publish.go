@@ -1,0 +1,159 @@
+// Package export is the only package that writes user deliverables.
+package export
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"github.com/zorrozou/dre/internal/content"
+	c "github.com/zorrozou/dre/internal/contracts"
+	"github.com/zorrozou/dre/internal/job"
+	"github.com/zorrozou/dre/internal/safefs"
+	"io"
+	"os"
+	"strings"
+)
+
+type Part struct {
+	ID, Name        string
+	Source, Logical c.Span
+}
+
+func Parts(p c.PlanSpec, x c.Candidate) ([]Part, error) {
+	if x.Disposition == "withheld" {
+		return nil, nil
+	}
+	if p.Request.Directory != "" || x.ViewID != p.View.ID || !p.View.Read.Contains(x.Region) || !safefs.Name(x.ID) {
+		return nil, c.ErrGrant
+	}
+	if x.Disposition == "complete" && x.Grade == "verified" && x.Readable == x.Region.Length {
+		return []Part{{x.ID, x.ID + ".bin", x.Region, c.Span{Length: x.Region.Length}}}, nil
+	}
+	if x.Disposition != "fragments" || !p.Request.AllowPartial || x.Grade != "partial" {
+		return nil, c.ErrGrant
+	}
+	var parts []Part
+	for _, e := range x.Content {
+		if !(c.Span{Length: x.Region.Length}).Contains(e.Span) {
+			return nil, c.ErrRange
+		}
+		if e.State != c.Data {
+			continue
+		}
+		parts = append(parts, Part{x.ID, fmt.Sprintf("%s.at-%016x.part", x.ID, e.Offset), c.Span{Offset: x.Region.Offset + e.Offset, Length: e.Length}, e.Span})
+	}
+	return parts, nil
+}
+func Stage(ctx context.Context, dir *os.Root, v content.View, part Part) (*job.Pending, error) {
+	if err := safefs.Absent(dir, part.Name); err != nil {
+		return nil, err
+	}
+	f, tmp, err := safefs.Temp(dir)
+	if err != nil {
+		return nil, err
+	}
+	keep := false
+	defer func() {
+		if !keep {
+			f.Close()
+			dir.Remove(tmp)
+		}
+	}()
+	h := sha256.New()
+	out := io.MultiWriter(f, h)
+	var written int64
+	err = v.Read(ctx, part.Source, func(p content.Piece) error {
+		if p.State != c.Data || int64(len(p.Bytes)) != p.Length {
+			return c.ErrIdentity
+		}
+		n, e := out.Write(p.Bytes)
+		written += int64(n)
+		return e
+	})
+	if err != nil {
+		return nil, err
+	}
+	if written != part.Logical.Length {
+		return nil, io.ErrShortWrite
+	}
+	if err = f.Sync(); err != nil {
+		return nil, err
+	}
+	if err = f.Close(); err != nil {
+		return nil, err
+	}
+	if err = safefs.SyncDir(dir); err != nil {
+		return nil, err
+	}
+	r := c.Receipt{CandidateID: part.ID, File: part.Name, Logical: part.Logical, SHA256: hex.EncodeToString(h.Sum(nil))}
+	keep = true
+	return &job.Pending{Temp: tmp, Receipt: r}, nil
+}
+
+func Verify(ctx context.Context, dir *os.Root, name string, r c.Receipt) error {
+	f, err := safefs.OpenRegular(dir, name)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if !r.Logical.Valid() || info.Size() != r.Logical.Length {
+		return c.ErrConflict
+	}
+	h := sha256.New()
+	buf := make([]byte, 128<<10)
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		n, err := f.Read(buf)
+		if n > 0 {
+			h.Write(buf[:n])
+		}
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if hex.EncodeToString(h.Sum(nil)) != r.SHA256 {
+		return c.ErrConflict
+	}
+	check, err := dir.Lstat(name)
+	if err != nil || !os.SameFile(info, check) || !info.Mode().IsRegular() {
+		return c.ErrConflict
+	}
+	return nil
+}
+
+// Publish is recoverable only when a durable intent already exists. An existing
+// destination is considered ours only if it is the same regular file as the stage.
+func Publish(ctx context.Context, dir *os.Root, p *job.Pending) error {
+	if !safefs.Name(p.Temp) || !strings.HasPrefix(p.Temp, ".dre-") || !strings.HasSuffix(p.Temp, ".tmp") || !safefs.Name(p.Receipt.File) {
+		return c.ErrUnsafe
+	}
+	if err := Verify(ctx, dir, p.Temp, p.Receipt); err != nil {
+		return err
+	}
+	if err := dir.Link(p.Temp, p.Receipt.File); err != nil && !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	a, e := dir.Lstat(p.Temp)
+	if e != nil {
+		return e
+	}
+	b, e := dir.Lstat(p.Receipt.File)
+	if e != nil {
+		return e
+	}
+	if !a.Mode().IsRegular() || !b.Mode().IsRegular() || !os.SameFile(a, b) {
+		return c.ErrConflict
+	}
+	return safefs.SyncDir(dir)
+}
