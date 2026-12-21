@@ -22,10 +22,16 @@ type unitView struct {
 	stored    View
 	codec     string
 	alignment int64
+	minimum   int64
+	zeroTail  bool
 }
 
 func supported(codec string) bool { return codec == "zlib" }
-func NewUnit(d c.ViewDescriptor, stored View, codec string, align int64) (View, error) {
+func NewUnit(d c.ViewDescriptor, stored View, options c.Unit) (View, error) {
+	codec, align, minimum := options.Codec, options.Align, options.MinDecoded
+	if d.Read.Length != options.DecodedSize || (options.ZeroTail && minimum == 0) {
+		return nil, c.ErrRange
+	}
 	if stored == nil || !supported(codec) || d.ID == "" || d.Version == "" || !d.Read.Valid() || d.Read.Offset != 0 || d.Read.Length > MaxUnit {
 		return nil, c.ErrRange
 	}
@@ -36,9 +42,15 @@ func NewUnit(d c.ViewDescriptor, stored View, codec string, align int64) (View, 
 	if align != 0 && (align < 2 || align > 65536 || align&(align-1) != 0 || in.Read.Length%align != 0) {
 		return nil, c.ErrRange
 	}
+	if minimum == 0 {
+		minimum = d.Read.Length
+	}
+	if minimum < 1 || minimum > d.Read.Length {
+		return nil, c.ErrRange
+	}
 	d.Kind = "decode-" + codec
 	d.Parents = []string{in.ID}
-	return &unitView{d: d, stored: stored, codec: codec, alignment: align}, nil
+	return &unitView{d: d, stored: stored, codec: codec, alignment: align, minimum: minimum, zeroTail: options.ZeroTail}, nil
 }
 func (u *unitView) Descriptor() c.ViewDescriptor {
 	d := u.d
@@ -73,7 +85,7 @@ func inflate(ctx context.Context, encoded []byte, size int64) ([]byte, int64, er
 	if e := ctx.Err(); e != nil {
 		return nil, 0, e
 	}
-	if err != nil || closed != nil || int64(len(out)) != size {
+	if err != nil || closed != nil || int64(len(out)) > size {
 		return nil, 0, c.ErrCorrupt
 	}
 	return out, int64(buf.Len()), nil
@@ -93,6 +105,19 @@ func (u *unitView) decode(ctx context.Context, encoded []byte) ([]byte, int64, e
 	}
 	if err != nil {
 		return nil, 0, err
+	}
+	if int64(len(out)) < u.minimum || int64(len(out)) > u.d.Read.Length {
+		return nil, 0, c.ErrCorrupt
+	}
+	if u.zeroTail && int64(len(out)) != u.minimum {
+		if int64(len(out)) != u.d.Read.Length {
+			return nil, 0, c.ErrCorrupt
+		}
+		for _, b := range out[u.minimum:] {
+			if b != 0 {
+				return nil, 0, c.ErrCorrupt
+			}
+		}
 	}
 	if pad < 0 || pad >= int64(len(encoded)) || pad != 0 && (u.alignment == 0 || pad >= u.alignment) {
 		return nil, 0, c.ErrCorrupt
@@ -172,6 +197,11 @@ func (u *unitView) Read(ctx context.Context, w c.Span, emit func(Piece) error) e
 		x.Reason = fmt.Sprintf("invalid %s stream, output length or padding", u.codec)
 		return emit(Piece{Extent: x})
 	}
+	d.ActualSize = int64(len(out))
+	if w.End() > d.ActualSize {
+		x.Reason = "requested bytes exceed actual decoder output"
+		return emit(Piece{Extent: x})
+	}
 	d.Padding = pad
 	d.OutputSHA256 = hashBytes(out)
 	x.State = c.Decoded
@@ -197,7 +227,7 @@ func Decoded(e c.Extent) bool {
 	if e.State != c.Decoded || !e.Span.Valid() || e.SourceID != "" || e.Physical != 0 || e.Derivation != nil || d == nil || !supported(d.Codec) {
 		return false
 	}
-	if d.EncodedSize <= 0 || d.EncodedSize > MaxUnit || d.DecodedSize <= 0 || d.DecodedSize > MaxUnit || d.OutputOffset < 0 || d.OutputOffset > d.DecodedSize-e.Length || d.Padding < 0 || d.Padding >= d.EncodedSize || !digest(d.InputSHA256) || !digest(d.OutputSHA256) {
+	if d.EncodedSize <= 0 || d.EncodedSize > MaxUnit || d.DecodedSize <= 0 || d.DecodedSize > MaxUnit || d.OutputOffset < 0 || d.ActualSize < 1 || d.ActualSize > d.DecodedSize || d.OutputOffset > d.ActualSize-e.Length || d.Padding < 0 || d.Padding >= d.EncodedSize || !digest(d.InputSHA256) || !digest(d.OutputSHA256) {
 		return false
 	}
 	if len(d.Inputs) == 0 || len(d.Inputs) > maxUnitProof {

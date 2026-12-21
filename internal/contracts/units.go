@@ -11,10 +11,16 @@ type EncodedRange struct {
 // Unit describes an independently decoded stream. A Run selects Length bytes
 // at Skip in its output. Align gives the stored sector alignment, including
 // zero fill after the stream. Zero means no padding is permitted.
+// MinDecoded is optional. Set it only when the on-disk size is rounded
+// up. It must cover the complete referenced slice. No bytes are fabricated.
+// ZeroTail permits only exactly MinDecoded bytes or the full DecodedSize
+// with all bytes following MinDecoded already zero in decoder output.
 type Unit struct {
 	Codec       string         `json:"codec"`
 	Inputs      []EncodedRange `json:"inputs"`
 	DecodedSize int64          `json:"decoded_size"`
+	MinDecoded  int64          `json:"min_decoded,omitempty"`
+	ZeroTail    bool           `json:"zero_tail,omitempty"`
 	Skip        int64          `json:"skip,omitempty"`
 	Align       int64          `json:"align,omitempty"`
 }
@@ -26,6 +32,7 @@ type Decoding struct {
 	Codec        string   `json:"codec"`
 	EncodedSize  int64    `json:"encoded_size"`
 	DecodedSize  int64    `json:"decoded_size"`
+	ActualSize   int64    `json:"actual_size,omitempty"`
 	OutputOffset int64    `json:"output_offset"`
 	Padding      int64    `json:"padding,omitempty"`
 	InputSHA256  string   `json:"input_sha256,omitempty"`

@@ -23,9 +23,11 @@ def pair(root, profile):
         return stream.read(SIZE), stream.read(SIZE)
 
 
-def original():
+def original(compressed=False):
     expected = {"raw": hashlib.shake_256(b"no-sum").digest(16384)}
     old = hashlib.shake_256(b"first").digest(292011)
+    if compressed:
+        old = (old[:4096] * 72)[:292011]
     current = old[:65536] + hashlib.shake_256(b"new").digest(12288) + old[77824:]
     for prefix in ("home/", "before/"):
         expected[prefix + "report"] = old if prefix == "before/" else current
@@ -66,9 +68,9 @@ def index(report):
             for link in item["file"]["links"]}
 
 
-def complete(exe, a, b, *extra, prefix="", missing=None):
+def complete(exe, a, b, *extra, prefix="", missing=None, compressed=False):
     r, bodies = run(exe, a, b, *extra, missing=missing)
-    expect = original()
+    expect = original(compressed)
     verify(r, bodies, expect, prefix)
     paths = index(r)
     assert len(paths) == 20
@@ -99,9 +101,9 @@ def provenance(candidate, logical):
     return x.get("source_id"), x.get("physical", 0)+logical-x["offset"]
 
 
-def partial(r, bodies):
+def partial(r, bodies, compressed=False):
     idx = index(r)
-    expect = original()
+    expect = original(compressed)
     by_id = {idx[path]["id"]: data for path, data in expect.items()}
     assert len(by_id) == len(expect)
     for receipt, body in zip(r["receipts"], bodies, strict=True):
@@ -161,11 +163,51 @@ def stripes(exe, a, b):
     print("Btrfs RAID0 passed both orders and complementary partial bytes", losses, flush=True)
 
 
+def compressed(exe, a, b):
+    both = complete(exe, a, b, compressed=True)
+    current = both["home/report"]["content"]
+    snapshot = both["before/report"]["content"]
+    assert [(p["state"], p["length"]) for p in current[:3]] == [
+        ("decoded", 65536), ("data", 12288), ("decoded", 53248)]
+    assert snapshot[0]["length"] == 131072
+    shared = snapshot[0]["decoding"]
+    for n in (0, 2):
+        d = current[n]["decoding"]
+        assert d["inputs"] == shared["inputs"] and d["output_sha256"] == shared["output_sha256"]
+        assert d["output_offset"] == (77824 if n else 0)
+    short = both["home/short"]["content"][0]
+    assert short["length"] == 7 and short["decoding"]["actual_size"] == 4096
+
+    def location(data):
+        single = complete(exe, data, None, compressed=True)
+        inputs = single["before/report"]["content"][0]["decoding"]["inputs"]
+        assert len(inputs) == 1 and inputs[0]["length"] == 8192
+        return inputs[0]["physical"]
+
+    left, right = location(a), location(b)
+    # Keep a different sector in each replica. Assembly must precede inflate.
+    split = complete(exe, flip(a, left+17), flip(b, right+4096+17), compressed=True)
+    parts = split["before/report"]["content"][0]["decoding"]["inputs"]
+    assert len(parts) == 2 and len({p["source_id"] for p in parts}) == 2
+    # Losing the same input sector in both copies removes only the original
+    # slices. The newer uncompressed replacement in the middle remains usable.
+    result = run(exe, flip(a, left+17), b, "--allow-partial", missing={1: right+21})
+    broken = partial(*result, compressed=True)
+    for name, gaps in (("before/report", [(0, 131072)]),
+                       ("home/report", [(0, 65536), (77824, 53248)])):
+        obj = broken[name]
+        assert [(p["offset"], p["length"]) for p in obj["content"]
+                if p["state"] == "missing"] == gaps
+        assert obj["readable"] == 292011 - sum(n for _, n in gaps)
+    print("Btrfs RAID1 zlib passed 18 files, split replica decode, shared slices, "
+          "131072 snapshot loss and 118784 live loss", flush=True)
+
+
 def main(exe):
     if (os.getuid() == 0 or os.environ.get("DRE_REMOTE_LAB") != "1" or
             os.environ.get("DRE_PRIVATE_MOUNT") != "1"):
         raise SystemExit("Requires non-root remote private mount lab")
-    for profile, check in (("raid1", mirrors), ("raid0", stripes)):
+    for profile, check in (("raid1", mirrors), ("raid0", stripes), ("zlib", compressed)):
         with tempfile.TemporaryDirectory() as tmp:
             check(exe, *pair(Path(tmp).resolve(), profile))
 

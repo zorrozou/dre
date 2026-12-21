@@ -59,7 +59,11 @@ func checkUnits(v content.View, x c.Candidate) (content.View, error) {
 		if e.State == c.Missing && x.Disposition == "fragments" {
 			continue
 		}
-		if !content.Decoded(e) {
+		minimum := u.MinDecoded
+		if minimum == 0 {
+			minimum = u.DecodedSize
+		}
+		if !content.Decoded(e) || d.ActualSize < minimum {
 			return nil, c.ErrCorrupt
 		}
 		checked.proofs[e.Span] = d

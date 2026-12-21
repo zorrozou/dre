@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import zlib
 
 from acceptance import run_job, cli
 from ext4 import tool
@@ -130,6 +131,67 @@ def files(exe, image, expected, *, deep):
     print("Btrfs CRC32C passed 8 files 10 paths 967616 bytes, rebasing, 4096-byte isolated loss")
 
 
+def compressed(exe, root):
+    base = root / "zlib"
+    src = base / "src"
+    src.mkdir(parents=True)
+    expected = {"inline": b"hi"*450, "tiny": b"hi", "small": b"h"*13000,
+                "two": (b"records"*18000 + hashlib.shake_256(b"q").digest(5072))*3 + b"last"*2000,
+                "random": hashlib.shake_256(b"q").digest(90000)}
+    for name, body in expected.items():
+        (src / name).write_bytes(body)
+    image = base / "compressed.img"
+    blank(image)
+    tool("mkfs.btrfs", "-q", "-f", "-s", 4096, "-n", 16384, "-m", "dup", "-d", "single",
+         "--compress", "zlib", "-r", src, image)
+    tool("btrfs", "check", "--readonly", "--check-data-csum", image)
+    image.chmod(0o400)
+    data = image.read_bytes()
+    report, bodies = job(exe, data, "--include-live")
+    idx = verify(report, bodies, expected)
+    obj = {x["file"]["links"][0]["path"]: x for x in idx.values()}
+    for name in ("inline", "small", "two"):
+        for piece in obj[name]["content"]:
+            dec = piece["decoding"]
+            assert dec["codec"] == "zlib" and piece["state"] == "decoded"
+            # Recheck both complete input and output independently.
+            packed = b"".join(data[s["physical"]:s["physical"]+s["length"]] for s in dec["inputs"])
+            plain = zlib.decompress(packed)
+            assert len(plain) == dec["actual_size"] <= dec["decoded_size"]
+            assert hashlib.sha256(packed).hexdigest() == dec["input_sha256"]
+            assert hashlib.sha256(plain).hexdigest() == dec["output_sha256"]
+            pos = piece["offset"]
+            assert plain[:piece["length"]] == expected[name][pos:pos+piece["length"]]
+    pieces = obj["two"]["content"]
+    assert [p["length"] for p in pieces] == [131072]*3 + [8000]
+    assert pieces[-1]["decoding"]["decoded_size"] == 8192
+    assert obj["small"]["content"][0]["decoding"]["decoded_size"] == 16384
+    assert all(obj[k]["content"][0]["state"] == "data" for k in ("tiny", "random"))
+    other = [v for k, v in expected.items() if k != "two"]
+    where = pieces[1]["decoding"]["inputs"][0]["physical"]+17
+    corrupt = data[:where] + bytes([data[where] ^ 1]) + data[where+1:]
+    r, b = job(exe, corrupt, "--include-live")
+    assert sorted(b) == sorted(other)
+    part, = [x for x in r["candidates"] if x["grade"] == "partial"]
+    assert part["readable"] == len(expected["two"])-131072
+    assert [(p["offset"], p["length"]) for p in part["content"]
+            if p["state"] == "missing"] == [(131072, 131072)]
+    r, b = job(exe, data, "--gap", f"{where}:1", "--include-live", "--allow-partial")
+    part, = [x for x in r["candidates"] if x["grade"] == "partial"]
+    fragments = [(k["logical"]["offset"], v) for k, v in zip(r["receipts"], b, strict=True)
+                 if k["candidate_id"] == part["id"]]
+    assert min(i for i, _ in fragments if i) == 262144
+    assert sum(len(v) for _, v in fragments) == len(expected["two"])-131072
+    for i, body in fragments:
+        assert body == expected["two"][i:i+len(body)]
+    r, b = job(exe, data, "--include-live", "--max-expanded", "401216")
+    assert sorted(b) == sorted(other)
+    item, = [x for x in r["candidates"] if x["disposition"] == "withheld"]
+    assert any(f["check"] == "expanded-size" for f in item["evidence"])
+    print("Btrfs zlib passed 5 files", sum(map(len, bodies)),
+          "bytes, corrupt unit [131072,262144), partial and expansion budget", flush=True)
+
+
 def main(exe):
     if os.environ.get("DRE_REMOTE_LAB") != "1" or os.getuid() == 0:
         raise SystemExit("Requires non-root isolated remote lab")
@@ -137,6 +199,7 @@ def main(exe):
         root = Path(tmp).resolve()
         src, expected = source_tree(root)
         image = format_single(root, src)
+        compressed(exe, root)
         layout(root)
         files(exe, image, expected, deep=True)
         sub = root / "sha256"
