@@ -76,7 +76,7 @@ dre resume --plan plan.json --approve "$REVIEWED_PLAN_ID"
 2. `fsdriver.MultiDevice` 的 `ValidateMembers` 在计划阶段接收角色、长度和缺失标记，无读取能力。主目标的 `--read` 与 `--gap` 只作用于主目标。附加视图的范围由各自的物理授权与映射决定。默认要求各目标没有共同输入。基础逻辑卷通过下述两步核对后，可以共用一组物理卷。
 3. `Probe` 和 `Open` 获取受限的 `fsdriver.Volume`。用 `Member(id)` 或 `Members()` 查设备，不凭列表顺序认定槽位。直接声明缺失的附加成员保留长度且 `View == nil`。局部缺口仍由该成员的 View 返回。驱动在每个文件区间注明成员与该成员内的偏移。
 4. 主视图和附加视图分别计入内容摘要，共用作业物理读取上限。报告的 `attachments[].gaps` 以附加视图起点为基准，不合入主视图的 `summary.gaps`。缺失或发生读错可使整份作业为 `partial`，已核实的其他段仍可交付。
-5. 目前仅显式支持这一接口的驱动可以接受独立成员。与雕刻、分区选择和找卷混用会在计划时拒绝。[ext4 外部日志](verification/M3-extjournal.md) 额外接受一个角色为 `ext4-journal` 的成员，内联正文和数据区位置按实际来源分别记录。[XFS 外部日志](verification/M3-xfs-devices.md) 使用 `xfs-log`，要求由文件系统驱动核实日志身份和链的连续性。请查 `dre capabilities --details` 的 `multi_device` 及相应驱动说明。
+5. 目前仅显式支持这一接口的驱动可以接受独立成员。与雕刻、分区选择和找卷混用会在计划时拒绝。[ext4 外部日志](verification/M3-extjournal.md) 额外接受一个角色为 `ext4-journal` 的成员，内联正文和数据区位置按实际来源分别记录。[XFS 外部日志](verification/M3-xfs-devices.md) 使用 `xfs-log`，要求由文件系统驱动核实日志身份和链的连续性。传统 XFS 实时区使用 `xfs-rt`，可另加一个 `xfs-log`。实时区配对由调用方指定，等大错误成员不能仅靠块数排除。请查 `dre capabilities --details` 的 `multi_device` 及相应驱动说明。
 
 ### 数据卷与附加卷使用同一组 PV
 

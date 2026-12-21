@@ -43,7 +43,7 @@
 | `ntfs` | `4` | filesystem | allocation allocation_history live deleted locate lznt1 | [单记录与数据流](verification/M2-ntfs.md)，尚未拼接属性列表 |
 | `overlay` | `2` | filesystem | live multi_device merged_namespace | [授权目录层](OVERLAY.md)，不单独恢复下层被删除的文件 |
 | `squashfs` | `1` | filesystem | live zlib | [4.0 的目录、块表与共享尾片](verification/SQ-squashfs.md)，限 gzip 和明文块 |
-| `xfs` | `6` | filesystem | allocation allocation_history live deleted locate multi_device residue residue-trim standard | [V5、内部日志和共享段](verification/M2-xfs.md)及[外部日志和目录](verification/M3-xfs-devices.md) |
+| `xfs` | `6` | filesystem | allocation allocation_history live deleted locate multi_device residue residue-trim standard | [V5、内部日志和共享段](verification/M2-xfs.md)及[外部日志、传统实时区、目录与分片](verification/M3-xfs-devices.md) |
 
 - `allocation` 由 [usage.Provider](ALLOCATION.md) 接口声明，用 `--driver 名称 --inspect-allocation 起点:长度` 查询当前成员内的字节范围。`allocation_history` 需另外实现 `usage.Historian`。两者均不交付文件。
 - `locate` 和 `multi_device` 分别从 `Locator`、`MultiDevice` 接口判断。前者允许在无分区表时查找卷起点，后者允许驱动声明独立成员需求。任一驱动仍可在允许的已重组逻辑卷上工作。
@@ -57,7 +57,7 @@
 | 普通镜像、逻辑卷或带缺口的成员 | [Volume、Member、Exact、Block](../pkg/fsdriver/driver.go)，[存储图与来源](verification/M4-graph.md) | 几何边界和来源版本，明确盘面相对地址属于哪个成员 |
 | 多设备、自举块组或分段映射 | [独立成员](../examples/pairfs/pairfs.go)，[地址表](../examples/sections/sections_test.go)、[逐单元选择副本](REPLICAS.md) | 成员 UUID、角色、代次和副本选择，不能把 Btrfs/ZFS 的冗余一律当作 MD |
 | 磁盘树、对象图或历史索引 | [复合键树](../pkg/btree/tree.go)、[按提交查页](verification/M3-history.md)、[读取页内片段](../examples/buffer/buffer_test.go)、[选择检查点](CHECKPOINTS.md)、[日志环](../pkg/history/ring.go)、`WalkGuard`、`FileKey` | 核实键序、节点所有者、事务根。只有键区间规则一致时才套用现有树遍历 |
-| 位表与簇链 | [cluster.Table、PairTable、Grid.Walk、Grid.Map](CLUSTER.md) | 给出表宽、位序、终止条件、多个副本裁决和有效长度 |
+| 位表与簇链 | [cluster.Table、PairTable、Bitmap.Walk、Grid.Walk、Grid.Map](CLUSTER.md) | 给出表宽、位序、终止条件、多个副本裁决和有效长度 |
 | 位图、重新分配和历史写入 | [usage.Index](../pkg/usage/index.go)，[分段限制](../pkg/usage/restrict.go) | 按版本给出当前占用和过去写入。缺证据时禁用历史填补 |
 | 碎片、空洞、尾片段、压缩单元 | [文件映射](../pkg/fsdriver/driver.go)、[原长未知的窗口](../pkg/fsdriver/fragment.go)、[解码预算、元数据和来源](UNITS.md) | 区分分配量、实际写入量、解码量和可交付量 |
 | 名字、别名、合并层和授权根 | [原始分量与标签](NAMES.md)、[目录与线索查询](TREE.md)、[组合与绑定](../pkg/namespace/layers.go)，[Linux 与 OCI 适配](../pkg/namespace/adapters.go) | 驱动解出相应编码和父代次，合并层独立核实可见性，交付层单独检查权限 |
@@ -77,7 +77,7 @@
 | 文件系统与依据 | 基础方法及专有解析 | 必测反例 | 接入判断与缺口 |
 | --- | --- | --- | --- |
 | [ext2、ext3、ext4](https://docs.kernel.org/filesystems/ext4/index.html) | 块组、位图、目录松弛区、[间接指针和 extent、内联](https://docs.kernel.org/filesystems/ext4/ifork.html)、[JBD2](https://docs.kernel.org/filesystems/ext4/journal.html) 版本 | inode 复用、未写入 extent、撤销事务、外置日志缺失 | 样本 · [ext4](verification/M2-ext4.md) 覆盖部分家族布局及[独立外置日志](verification/M3-extjournal.md)。完整回放、旧卷和其他变体待补 |
-| [XFS](https://kernel.googlesource.com/pub/scm/fs/xfs/xfs-documentation/+/master/design/XFS_Filesystem_Structure/) | 大端字段、分配组、复合块号、短目录、数据叉、BMBT、反向归属及共享、独立日志或实时设备 | 共享中段无法认领时只输出两端。外部成员缺失不能退回数据设备同一偏移 | 样本 · [XFS v5](verification/M2-xfs.md)。[外部日志](verification/M3-xfs-devices.md)和部分目录页已验证。实时设备待接入 |
+| [XFS](https://kernel.googlesource.com/pub/scm/fs/xfs/xfs-documentation/+/master/design/XFS_Filesystem_Structure/) | 大端字段、分配组、复合块号、短目录、数据叉、BMBT、反向归属及共享、独立日志或实时设备 | 共享中段无法认领时只输出两端。外部成员缺失不能退回数据设备同一偏移 | 样本 · [XFS v5](verification/M2-xfs.md)。[外部日志、部分目录页和传统实时区](verification/M3-xfs-devices.md) 已验证，分组实时区未接入 |
 | [NTFS](https://learn.microsoft.com/en-us/windows/win32/devnotes/master-file-table) | MFT、扇区修正、序列号、[驻留与非驻留属性](https://learn.microsoft.com/en-us/windows/win32/devnotes/attribute-record-header)、runlist、名字、命名流、稀疏和压缩单元 | 父记录已复用、扩展记录断链、负增量、坏扇区、同名不同流 | 样本 · [单记录、命名流、LZNT1](verification/M2-ntfs.md)。需补按引用序列拼接扩展记录 |
 | [FAT12 / FAT16 / FAT32、VFAT](https://academy.cba.mit.edu/classes/networking_communications/SD/FAT.pdf) | 变宽表项、簇链、短名与长名拼接、目录项删除和多个分配表 | 跨扇区 FAT12 表项、链成环、长名校验不符。链被清除后连续性只能推测 | 样本 · [双表、簇链和长短名字](verification/FS-fat.md)。仍需更广泛的代码页、已删目录和重建验证 |
 | [exFAT](https://learn.microsoft.com/en-us/windows/win32/fileio/exfat-specification) | 目录项组、校验、簇位图、NoFatChain、有效长度和文件长度分离 | 连续文件无需 FAT 链，已分配但未初始化的尾部不能泄露旧字节 | 样本 · [主备区、连续及链式分配、位图、有效长度](verification/FS-fat.md)。事务回放与厂商扩展仍需独立验证 |
