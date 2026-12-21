@@ -20,6 +20,10 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [Windows PE](docs/verification/M3-pe.md) 用 `--driver pe`，保留文件内可核对的调试数据、符号表、字符串表和属性证书表。
 
+[八组文件雕刻对照](docs/verification/M3-boundaries.md) 给出同镜像原件、共用扫描、内嵌和未交付的证据。可用 `dre capabilities --details` 查询可选驱动。
+
+[Mach-O](docs/verification/M3-macho.md) 用 `--driver macho`。单架构与通用文件一同保留，只想交付完整外层可加 `--outer-only`。
+
 [PDF 版本恢复](docs/verification/M3-pdf.md) 用 `--driver pdf`。默认保留有引用关系的历史版本，`--outer-only` 只交付最外层的完整范围。正文和页面完整性需另验。
 
 [ZIP 与 ZIP64](docs/verification/M3-zip.md) 用 `--driver zip`，按目录反推整个包的范围。STORE 和 DEFLATE 在预算内复核每个成员的 CRC。只交付原始归档。

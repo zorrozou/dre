@@ -24,6 +24,7 @@ func TestInvalidProbes(t *testing.T) {
 		{Header: "X", Offset: -1}, {Header: "X", Offset: 1 << 30},
 		{Header: "X", ProbeSize: 257, Accept: fn}, {Header: "XX", ProbeSize: 1, Accept: fn},
 		{Header: "X", Accept: fn}, {Header: "X", ProbeSize: 3},
+		{Header: "X", Alternatives: []string{"Y", "X"}}, {Header: "X", Alternatives: []string{"Y", "Y"}}, {Header: "X", Alternatives: []string{"YZ"}}, {Header: "X", Alternatives: make([]string, 32)},
 	} {
 		if _, err := carve.Batch(t.Context(), v, span, 1, d); !errors.Is(err, c.ErrCorrupt) {
 			t.Fatal(d, err)
@@ -53,13 +54,13 @@ func FuzzProbeWindow(f *testing.F) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		d := driver.Driver{Name: "probe", Header: "AB", ProbeSize: 4, Offset: int64(delta), Accept: func(h []byte) bool { return len(h) == 4 && h[3] == '!' }}
+		d := driver.Driver{Name: "probe", Header: "AB", Alternatives: []string{"BA", "AA"}, ProbeSize: 4, Offset: int64(delta), Accept: func(h []byte) bool { return len(h) == 4 && h[3] == '!' }}
 		var expected []int64
 		for i := span.Offset + d.Offset; i <= span.End()-4; i++ {
 			if len(gaps) != 0 && gap >= i && gap < i+4 {
 				continue
 			}
-			if data[i] == 'A' && data[i+1] == 'B' && data[i+3] == '!' {
+			if (data[i] == 'A' && (data[i+1] == 'B' || data[i+1] == 'A') || data[i] == 'B' && data[i+1] == 'A') && data[i+3] == '!' {
 				expected = append(expected, i-d.Offset)
 			}
 		}

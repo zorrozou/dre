@@ -47,6 +47,7 @@
 | `pdf` | `pdf/1` | carver | — | [交叉引用、线性化和增量版本](verification/M3-pdf.md) |
 | `elf` | `elf/1` | carver | — | [ELF 32 和 64 位](verification/M3-elf.md) |
 | `pe` | `pe/1` | carver | — | [PE32 和 PE32+](verification/M3-pe.md) |
+| `macho` | `macho/1` | carver | — | [Mach-O 和多架构容器](verification/M3-macho.md) |
 | `btrfs` | `6` | filesystem | live multi_device retained_snapshots zlib | [已提交树、子卷和可达快照](verification/BT-btrfs.md)，未检索释放的旧根 |
 | `erofs` | `2` | filesystem | live multi_device lz4 | [常规文件、内联尾部、分块、LZ4 与外部数据源](verification/ER-erofs.md) |
 | `exfat` | `3` | filesystem | allocation allocation_history live deleted | [exFAT 引导区、连续和链式分配](verification/FS-fat.md)。不回放事务 |
