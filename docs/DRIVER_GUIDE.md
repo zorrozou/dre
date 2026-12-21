@@ -17,7 +17,7 @@ TinyFS 是教学格式，盘面由测试代码独立写入。它没有注册到�
 | 按检查点固定对象表 | [选择根和固定视图](CHECKPOINTS.md)、[外部示例](../examples/checkpoints/checkpoints_test.go) | 不同代次和来源不能互相填洞 |
 | 压缩的 inode、目录或索引 | [PageReader](UNITS.md) 和[跨成员读取示例](../examples/metadata/metadata_test.go) | 缺少编解码器、特定页校验或分段条件时 |
 | 从一个有界卷恢复文件 | 新包实现 [fsdriver.Driver](../pkg/fsdriver/driver.go) | 现有运行区间不能表达内容或版本时 |
-| 卷头和正文、数据和日志分布在不同设备 | 实现 `fsdriver.MultiDevice`，参考[双盘示例](../examples/pairfs/pairfs.go)及[独立日志](verification/M3-extjournal.md) | 需要区间冗余或特定格式的设备映射时 |
+| 卷头和正文、数据和日志分布在不同设备 | 实现 `fsdriver.MultiDevice`，参考[双盘示例](../examples/pairfs/pairfs.go)、[独立日志](verification/M3-extjournal.md)及[数据和日志分属同一 VG](STORAGE.md) | 需要区间冗余或特定格式的设备映射时 |
 | 用下界划分子树的索引 | [btree.Tree](../pkg/btree/tree.go) 和[复合键示例](../examples/trees/trees_test.go) | 分隔规则或值存放位置不同时 |
 | 多段地址、镜像内分片、不同宽度的条带 | [`Volume.MapSections`](../pkg/fsdriver/sections.go) 和[可运行示例](../examples/sections/sections_test.go) | 需要校验或编码变换才能得到字节时 |
 | 增加一种可雕刻格式 | [格式注册表](../internal/driver/registry.go) 和对应校验包 | 标记不足以发现、需要新的流式变换时 |

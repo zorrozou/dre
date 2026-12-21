@@ -201,7 +201,7 @@ func Open(p c.PlanSpec, files *source.Set, meter *content.Meter, resolver *Resol
 	}
 	var scoped content.View = &View{d, v}
 	if ports := Companions(r.Target); len(ports) > 0 {
-		scoped = &bundle{scoped, ports}
+		scoped = &bundle{View: scoped, companions: ports, siblings: SharedLVM(r.Target)}
 	}
 	return scoped, nil
 }
