@@ -12,6 +12,7 @@ import (
 	"sort"
 
 	f "github.com/zorrozou/dre/pkg/fsdriver"
+	"github.com/zorrozou/dre/pkg/history"
 )
 
 const magic = 0xc03b3998
@@ -36,13 +37,16 @@ type Reference struct {
 	Escaped  bool
 }
 type Transaction struct {
-	Sequence uint32
-	Blocks   []Reference
-	Revoked  []uint64
+	Sequence                 uint32
+	Start, Commit, LogBlocks uint32
+	Blocks                   []Reference
+	Revoked                  []uint64
 }
 type Index struct {
 	Transactions []Transaction // newest to oldest
 	Rejected     int
+	Barrier      string
+	Head         uint32
 }
 type record struct {
 	pos, end, kind uint32
@@ -60,6 +64,7 @@ type log struct {
 	first, last, seed, sequence uint32
 	wide                        bool
 	size                        uint64
+	uuid                        []byte
 }
 
 func (l *log) next(i uint32) uint32 {
@@ -101,6 +106,11 @@ func (l *log) record(b []byte, pos uint32) (record, error) {
 			want := get(b, i+12)
 			i += 16
 			if flags&2 == 0 {
+				// Linux internal logs can emit an all-zero optional UUID.
+				// An explicit foreign identity must not become an owned block.
+				if i > len(b)-20 || !bytes.Equal(b[i:i+16], l.uuid) && !bytes.Equal(b[i:i+16], make([]byte, 16)) {
+					return r, f.ErrCorrupt
+				}
 				i += 16
 			}
 			if i > len(b)-4 || r.end == pos {
@@ -110,7 +120,7 @@ func (l *log) record(b []byte, pos uint32) (record, error) {
 			if e != nil {
 				return r, e
 			}
-			if sum(tagSeed, data) != want {
+			if sum(tagSeed, data) != want || flags&1 != 0 && get(data, 0) != 0 || flags&1 == 0 && get(data, 0) == magic {
 				return r, f.ErrCorrupt
 			}
 			r.blocks = append(r.blocks, Reference{Target: block, LogBlock: r.end, Escaped: flags&1 != 0})
@@ -147,7 +157,7 @@ func (l *log) record(b []byte, pos uint32) (record, error) {
 // duplicate tags and incomplete reused portions of the ring are not trusted.
 func assemble(id uint32, g *group) (Transaction, bool) {
 	tx := Transaction{Sequence: id}
-	if g.bad || len(g.records) < 2 {
+	if g.bad || len(g.records) == 0 {
 		return tx, false
 	}
 	var commit *record
@@ -168,6 +178,8 @@ func assemble(id uint32, g *group) (Transaction, bool) {
 	if commit == nil {
 		return tx, false
 	}
+	tx.Commit = commit.pos
+	tx.LogBlocks = uint32(len(g.records))
 	at := commit.pos
 	seen := map[uint64]bool{}
 	for len(before) > 0 {
@@ -182,10 +194,18 @@ func assemble(id uint32, g *group) (Transaction, bool) {
 			}
 			seen[ref.Target] = true
 			tx.Blocks = append(tx.Blocks, ref)
+			tx.LogBlocks++
 		}
 		tx.Revoked = append(tx.Revoked, r.revoked...)
 		at = r.pos
 	}
+	for _, b := range tx.Revoked {
+		if seen[b] {
+			return tx, false
+		}
+		seen[b] = true
+	}
+	tx.Start = at
 	return tx, true
 }
 
@@ -193,10 +213,10 @@ func assemble(id uint32, g *group) (Transaction, bool) {
 // uses modular subtraction bounded by the ring, including sequence wrap.
 func Scan(ctx context.Context, v f.View, uuid []byte, blockSize int64, deviceBlocks uint64) (Index, error) {
 	var idx Index
-	if len(uuid) != 16 || blockSize < 1024 || blockSize > 65536 || deviceBlocks == 0 {
+	if v == nil || len(uuid) != 16 || blockSize < 1024 || blockSize > 65536 || deviceBlocks == 0 {
 		return idx, f.ErrRange
 	}
-	l := log{ctx: ctx, view: v, block: blockSize, size: deviceBlocks}
+	l := log{ctx: ctx, view: v, block: blockSize, size: deviceBlocks, uuid: uuid}
 	s, e := l.read(0)
 	if e != nil {
 		return idx, e
@@ -223,6 +243,10 @@ func Scan(ctx context.Context, v f.View, uuid []byte, blockSize int64, deviceBlo
 	}
 	l.seed = sum(math.MaxUint32, uuid)
 	l.wide = flags&2 != 0
+	idx.Head = get(s, 88)
+	if idx.Head != 0 && (idx.Head < l.first || idx.Head >= l.last) {
+		return idx, f.ErrCorrupt
+	}
 	groups := map[uint32]*group{}
 	var order []uint32
 	// Limit amplified reads on corrupt rings. Each valid data block is tagged once.
@@ -260,18 +284,66 @@ func Scan(ctx context.Context, v f.View, uuid []byte, blockSize int64, deviceBlo
 		g.records = append(g.records, r)
 	}
 	sort.Slice(order, func(i, j int) bool { return l.sequence-order[i] < l.sequence-order[j] })
-	// A broken or missing transaction is a barrier. Never speculate across it.
+	// Check sequence and physical placement independently. With an older
+	// superblock lacking s_head, only a near-current commit can seed this
+	// search. An intact later prefix survives a break further back.
+	var ring history.Ring
+	var pending []Transaction
 	for i, id := range order {
+		if e := ctx.Err(); e != nil {
+			return Index{}, e
+		}
 		if i > 0 && order[i-1]-id != 1 {
-			idx.Rejected++
+			idx.Barrier = "missing transaction sequence"
 			break
 		}
 		tx, ok := assemble(id, groups[id])
 		if !ok {
-			idx.Rejected++
+			idx.Barrier = "invalid or incomplete transaction"
 			break
 		}
+		if i == 0 {
+			next := idx.Head
+			if next == 0 {
+				if l.sequence-id > 2 {
+					idx.Barrier = "unanchored journal tail"
+					break
+				}
+				next = l.next(tx.Commit)
+			}
+			ring, e = history.NewRing(uint64(l.first), uint64(l.last), uint64(next))
+			if e != nil {
+				return Index{}, e
+			}
+		}
+		if uint64(l.next(tx.Commit)) != ring.Head() {
+			idx.Barrier = "commit does not meet the next record or journal head"
+			break
+		}
+		ring, e = ring.Prepend(uint64(tx.Start), uint64(tx.LogBlocks))
+		if e != nil {
+			idx.Barrier = "journal record gap or overlap"
+			break
+		}
+		// A lone commit could belong to a lost descriptor. Admit it as empty
+		// only when an intact older transaction proves physical adjacency too.
+		if tx.LogBlocks == 1 {
+			if i == 0 && idx.Head == 0 {
+				idx.Barrier = "unanchored standalone commit"
+				break
+			}
+			pending = append(pending, tx)
+			continue
+		}
+		idx.Transactions = append(idx.Transactions, pending...)
+		pending = nil
 		idx.Transactions = append(idx.Transactions, tx)
+	}
+	if len(pending) > 0 && idx.Barrier == "" {
+		idx.Barrier = "unconfirmed standalone commit"
+	}
+	if idx.Barrier != "" {
+		idx.Rejected++
 	}
 	return idx, nil
 }

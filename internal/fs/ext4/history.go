@@ -87,7 +87,7 @@ func (s *scanner) journal(ctx context.Context) (*history, error) {
 		return nil, e
 	}
 	if h.index.Rejected != 0 {
-		h.problem = "journal transaction chain has a gap or invalid checksum"
+		h.problem = "journal transaction chain stopped: " + h.index.Barrier
 	}
 	s.history = h
 	return h, nil
@@ -235,7 +235,7 @@ func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, 
 		obj.Size = old.size
 		obj.Runs = runs
 		obj.Key.Snapshot = fmt.Sprintf("jbd2-%08x", tx.Sequence)
-		obj.Evidence = append(obj.Evidence, f.Finding{Check: "journal", Result: "passed", Reason: fmt.Sprintf("committed transaction %d, journal block %d, inode %d generation %d and deletion matched", tx.Sequence, ch.ref.LogBlock, now.num, now.gen)})
+		obj.Evidence = append(obj.Evidence, f.Finding{Check: "journal", Result: "passed", Reason: fmt.Sprintf("committed transaction %d, journal block %d, inode %d generation %d and deletion matched, transaction starts at %d, commits at %d, occupies %d ring blocks, recorded head %d", tx.Sequence, ch.ref.LogBlock, now.num, now.gen, tx.Start, tx.Commit, tx.LogBlocks, h.index.Head)})
 		return true, nil
 	}
 	return false, nil

@@ -110,3 +110,118 @@ func TestJournal(t *testing.T) {
 		})
 	}
 }
+
+func resign(b []byte, off int) {
+	order.PutUint32(b[off:], 0)
+	order.PutUint32(b[off:], crc(uuid, b))
+}
+func pin(r []byte, head uint32) {
+	order.PutUint32(r[88:], head)
+	order.PutUint32(r[252:], 0)
+	order.PutUint32(r[252:], crc(r[:bs]))
+}
+func scan(t *testing.T, r []byte) jbd2.Index {
+	t.Helper()
+	v, e := f.ReaderView("ring", "v1", bytes.NewReader(r), int64(len(r)), nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	idx, e := jbd2.Scan(t.Context(), v, uuid, bs, 100)
+	if e != nil {
+		t.Fatal(e)
+	}
+	return idx
+}
+
+func TestPhysicalContinuity(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		kept    int
+		barrier bool
+	}{
+		{"head", 2, false}, {"standalone", 3, false}, {"two", 4, false}, {"missing-start", 0, true}, {"lost-latest", 0, true}, {"wrong-head", 0, true},
+		{"detached", 1, true}, {"reused", 0, true}, {"age", 0, true}, {"orphan", 0, true}, {"moved", 2, false},
+		{"foreign", 1, true}, {"explicit", 2, false}, {"escape", 2, false}, {"fake-escape", 1, true}, {"override", 1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := fixture()
+			head := uint32(5)
+			desc := r[7*bs:]
+			put := func(i int, b []byte) { copy(r[i*bs:], b) }
+			addCommit := func(i int, id uint32) {
+				c := block(2, id)
+				resign(c, 16)
+				put(i, c)
+			}
+			switch tc.name {
+			case "standalone", "two":
+				addCommit(5, 1)
+				head = 6
+				if tc.name == "two" {
+					addCommit(6, 2)
+					head = 7
+				}
+				order.PutUint32(r[24:], head-3)
+			case "missing-start":
+				clear(r[3*bs : 4*bs])
+			case "lost-latest":
+				clear(r[3*bs : 5*bs])
+			case "wrong-head":
+				head = 6
+			case "detached":
+				put(4, bytes.Clone(r[3*bs:5*bs]))
+				clear(r[3*bs : 4*bs])
+				head = 6
+			case "reused":
+				order.PutUint32(r[2*bs+8:], 0)
+				resign(r[2*bs:3*bs], 16)
+
+			case "age":
+				head = 0
+				order.PutUint32(r[24:], 5)
+			case "orphan":
+				clear(r[bs:])
+				addCommit(4, 1)
+			case "moved":
+				// Shift all records together two slots in the seven-slot ring.
+				before := bytes.Clone(r)
+				for i := 1; i < 8; i++ {
+					put(1+(i+1)%7, before[i*bs:(i+1)*bs])
+				}
+				head = 7
+			case "foreign", "explicit":
+				order.PutUint32(desc[16:], 8)
+				copy(desc[28:], uuid)
+				if tc.name == "foreign" {
+					desc[32] ^= 1
+				}
+				resign(desc, bs-4)
+			case "escape", "fake-escape":
+				order.PutUint32(desc[16:], 11)
+				if tc.name == "escape" {
+					clear(r[bs : bs+4])
+				}
+				order.PutUint32(desc[24:], crc(uuid, desc[8:12], r[bs:2*bs]))
+				resign(desc, bs-4)
+			case "override":
+				order.PutUint32(desc[16:], 2)
+				copy(desc[28:44], desc[12:28])
+				order.PutUint32(desc[32:], 10)
+				resign(desc, bs-4)
+				put(6, desc)
+				put(7, r[bs:2*bs])
+			}
+			pin(r, head)
+			idx := scan(t, r)
+			if len(idx.Transactions) != tc.kept || (idx.Barrier != "") != tc.barrier || (idx.Rejected > 0) != tc.barrier {
+				t.Fatal(idx)
+			}
+			if tc.name == "escape" && !idx.Transactions[1].Blocks[0].Escaped {
+				t.Fatal(idx)
+			}
+			if tc.name == "standalone" && (idx.Transactions[0].LogBlocks != 1 || idx.Transactions[0].Commit != 5) {
+				t.Fatal(idx)
+			}
+		})
+	}
+}
