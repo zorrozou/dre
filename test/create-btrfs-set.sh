@@ -13,7 +13,7 @@ mkfsopts=()
 case "$1" in
     raid1|raid0) ;;
     xxhash) profile=raid1; mkfsopts=(--csum xxhash) ;;
-    zlib|lzo) profile=raid1; options=",compress-force=$1" ;;
+    zlib|zstd|lzo) profile=raid1; options=",compress-force=$1" ;;
     *) exit 2 ;;
 esac
 lab=$(mktemp -d /tmp/dre-btrfs.XXXXXXXXXX)
@@ -67,7 +67,7 @@ root = Path(sys.argv[1])
 p = root / "home"
 (root / "raw").write_bytes(hashlib.shake_256(b"no-sum").digest(16384))
 data = hashlib.shake_256(b"first").digest(292011)
-if sys.argv[2] == "zlib":
+if sys.argv[2] in ("zlib","zstd"):
     data = (data[:4096] * 72)[:292011]
 elif sys.argv[2] == "lzo":
     data = (data[:384] * 800)[:292011]

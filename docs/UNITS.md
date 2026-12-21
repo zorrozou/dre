@@ -86,7 +86,7 @@ actual := page.Descriptor().Read.Length
 
 ## Zstandard 的单帧边界
 
-`Codec: "zstd"` 使用[纯 Go 解码器](../internal/zstd/frame.go)。格式依据为 [RFC 8878](https://www.rfc-editor.org/rfc/rfc8878.html) 和 [Zstandard 格式说明](https://github.com/facebook/zstd/blob/dev/doc/zstd_compression_format.md)。驱动只提交一个独立、非空、无需字典的标准帧。输入和展开各限 1 MiB，声明窗口最多 8 MiB，每帧最多 4096 个块，单块不超过窗口和 128 KiB 中的较小值。禁止非零字典编号、跳过帧和串接帧。若容器明确允许末尾零填充，用 `Align` 提交。没有外部字典时不能借用另一个文件或上一帧的状态。
+`Codec: "zstd"` 使用[纯 Go 解码器](../internal/zstd/frame.go)。格式依据为 [RFC 8878](https://www.rfc-editor.org/rfc/rfc8878.html) 和 [Zstandard 格式说明](https://github.com/facebook/zstd/blob/dev/doc/zstd_compression_format.md)。驱动只提交一个独立、非空、无需字典的标准帧。输入和展开各限 1 MiB，声明窗口最多 8 MiB，每帧最多 4096 个块，单块不超过窗口和 128 KiB 中的较小值。禁止非零字典编号、跳过帧和串接帧。若容器明确允许末尾零填充，用 `Align` 提交。若格式限制历史窗口，用 `MaxWindow` 收紧上限，单位为字节。该字段为 0 时使用默认 8 MiB。窗口、展开尺寸和存储对齐各自核验，调整窗口后不能复用旧元数据页。[窗口限制示例](../examples/units/zstd_test.go)对同一帧验证 131072 与 131071 字节两种策略。其他编码不允许设置这一字段。没有外部字典时不能借用另一个文件或上一帧的状态。
 
 - 检查内容长度、块边界、字面量、Huffman 权重、熵编码表、回指距离、重叠复制和每条反向位流的结束位置。若帧声明内容校验则核对 XXH64 低 32 位。未声明内容校验的帧仍可解码。驱动须单列盘面校验范围、缺失和冲突情况。重新计算输出摘要可以检查重放，不能证明原始版本正确。
 - [仓库外示例](../examples/units/zstd_test.go)将 23 字节帧按 16 字节对齐到 32 字节，遍历 31 个成员分界。分别检查从偏移 17 取 7 字节、元数据页读取、成功缓存、任意单字节缺失、尾部校验损坏和非零填充。即使只有填充处缺读，也不交付受影响单元。

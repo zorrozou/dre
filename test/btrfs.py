@@ -131,8 +131,8 @@ def files(exe, image, expected, *, deep, label="CRC32C"):
     print("Btrfs", label, "passed 8 files 10 paths 967616 bytes, rebasing, 4096-byte isolated loss")
 
 
-def compressed(exe, root):
-    base = root / "zlib"
+def compressed(exe, root, codec="zlib", sector=4096, level=None):
+    base = root / (codec+str(sector))
     src = base / "src"
     src.mkdir(parents=True)
     expected = {"inline": b"hi"*450, "tiny": b"hi", "small": b"h"*13000,
@@ -142,21 +142,40 @@ def compressed(exe, root):
         (src / name).write_bytes(body)
     image = base / "compressed.img"
     blank(image)
-    tool("mkfs.btrfs", "-q", "-f", "-s", 4096, "-n", 16384, "-m", "dup", "-d", "single",
-         "--compress", "zlib", "-r", src, image)
+    options = ["--csum", "xxhash"] if sector > 4096 else []
+    algorithm = codec if level is None else f"{codec}:{level}"
+    tool("mkfs.btrfs", "-q", "-f", "-s", sector, "-n", max(sector,16384), "-m", "dup", "-d", "single",
+         *options, "--compress", algorithm, "-r", src, image)
     tool("btrfs", "check", "--readonly", "--check-data-csum", image)
     image.chmod(0o400)
     data = image.read_bytes()
     report, bodies = job(exe, data, "--include-live")
     idx = verify(report, bodies, expected)
+    if codec == "zstd":
+        from zstd import Reference
+        lib=Reference()
+        if before:=os.getenv("DRE_BEFORE_ZSTD"):
+            from btrfslzo import baseline
+            baseline(*job(Path(before).resolve(),data,"--include-live"),expected,sector,codec)
     obj = {x["file"]["links"][0]["path"]: x for x in idx.values()}
+    checked = 0
     for name in ("inline", "small", "two"):
         for piece in obj[name]["content"]:
+            if piece["state"] == "data":
+                assert sector > 4096 and name == "two" and piece["offset"] == 3*131072
+                continue
             dec = piece["decoding"]
-            assert dec["codec"] == "zlib" and piece["state"] == "decoded"
+            checked += 1
+            assert dec["codec"] == codec and piece["state"] == "decoded"
             # Recheck both complete input and output independently.
             packed = b"".join(data[s["physical"]:s["physical"]+s["length"]] for s in dec["inputs"])
-            plain = zlib.decompress(packed)
+            if codec == "zstd":
+                frame=packed[:len(packed)-dec.get("padding",0)]
+                assert not any(packed[len(frame):])
+                plain=lib.decode(frame,dec["decoded_size"])
+                assert plain is not None
+            else:
+                plain = zlib.decompress(packed)
             assert len(plain) == dec["actual_size"] <= dec["decoded_size"]
             assert hashlib.sha256(packed).hexdigest() == dec["input_sha256"]
             assert hashlib.sha256(plain).hexdigest() == dec["output_sha256"]
@@ -164,8 +183,12 @@ def compressed(exe, root):
             assert plain[:piece["length"]] == expected[name][pos:pos+piece["length"]]
     pieces = obj["two"]["content"]
     assert [p["length"] for p in pieces] == [131072]*3 + [8000]
-    assert pieces[-1]["decoding"]["decoded_size"] == 8192
-    assert obj["small"]["content"][0]["decoding"]["decoded_size"] == 16384
+    if sector == 4096:
+        assert pieces[-1]["decoding"]["decoded_size"] == 8192
+    else:
+        assert pieces[-1]["state"] == "data"
+    assert checked == (6 if sector == 4096 else 5)
+    assert obj["small"]["content"][0]["decoding"]["decoded_size"] == max(16384,sector)
     assert all(obj[k]["content"][0]["state"] == "data" for k in ("tiny", "random"))
     other = [v for k, v in expected.items() if k != "two"]
     where = pieces[1]["decoding"]["inputs"][0]["physical"]+17
@@ -184,11 +207,15 @@ def compressed(exe, root):
     assert sum(len(v) for _, v in fragments) == len(expected["two"])-131072
     for i, body in fragments:
         assert body == expected["two"][i:i+len(body)]
-    r, b = job(exe, data, "--include-live", "--max-expanded", "401216")
+    expansion = sum(p["decoding"]["decoded_size"] for p in pieces if "decoding" in p)
+    r, b = job(exe, data, "--include-live", "--max-expanded", str(expansion-1) if codec == "zstd" else "401216")
     assert sorted(b) == sorted(other)
     item, = [x for x in r["candidates"] if x["disposition"] == "withheld"]
     assert any(f["check"] == "expanded-size" for f in item["evidence"])
-    print("Btrfs zlib passed 5 files", sum(map(len, bodies)),
+    if codec == "zstd" and sector == 4096:
+        from restart import verify_indexed_files
+        verify_indexed_files(exe,image,"btrfs",expected,"two")
+    print("Btrfs",algorithm,sector,checked,"streams, passed 5 files", sum(map(len, bodies)),
           "bytes, corrupt unit [131072,262144), partial and expansion budget", flush=True)
 
 
@@ -200,6 +227,9 @@ def main(exe):
         src, expected = source_tree(root)
         image = format_single(root, src)
         compressed(exe, root)
+        compressed(exe, root, "zstd")
+        for sector, level in [(8192,1), (16384,5), (32768,8), (65536,15)]:
+            compressed(exe, root, "zstd", sector, level)
         layout(root)
         files(exe, image, expected, deep=True)
         sub = root / "sha256"

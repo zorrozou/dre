@@ -13,6 +13,8 @@ type EncodedRange struct {
 // zero fill after the stream. Zero means no padding is permitted.
 // PrefixAlign permits leading zero padding only for LZ4 blocks. Inputs
 // include this prefix for digest and physical evidence purposes.
+// MaxWindow optionally tightens the window allowed by a Zstandard
+// container. It is independent of file length and output size.
 // MinDecoded is optional. Set it only when the on-disk size is rounded
 // up. It must cover the complete referenced slice. No bytes are fabricated.
 // ZeroTail permits only exactly MinDecoded bytes or the full DecodedSize
@@ -21,6 +23,7 @@ type Unit struct {
 	Codec       string         `json:"codec"`
 	Inputs      []EncodedRange `json:"inputs"`
 	DecodedSize int64          `json:"decoded_size"`
+	MaxWindow   int64          `json:"max_window,omitempty"`
 	MinDecoded  int64          `json:"min_decoded,omitempty"`
 	ZeroTail    bool           `json:"zero_tail,omitempty"`
 	Skip        int64          `json:"skip,omitempty"`

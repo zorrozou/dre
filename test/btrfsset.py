@@ -168,7 +168,7 @@ def stripes(exe, a, b):
     print("Btrfs RAID0 passed both orders and complementary partial bytes", losses, flush=True)
 
 
-def compressed(exe, a, b):
+def compressed(exe, a, b, codec="zlib"):
     both = complete(exe, a, b, compressed=True)
     current = both["home/report"]["content"]
     snapshot = both["before/report"]["content"]
@@ -176,6 +176,13 @@ def compressed(exe, a, b):
         ("decoded", 65536), ("data", 12288), ("decoded", 53248)]
     assert snapshot[0]["length"] == 131072
     shared = snapshot[0]["decoding"]
+    assert shared["codec"] == codec
+    if codec == "zstd":
+        complete(exe, b, a, compressed=True)
+        complete(exe, a, b, "--directory", "before", prefix="before/", compressed=True)
+        if before:=os.getenv("DRE_BEFORE_ZSTD"):
+            from btrfslzo import baseline
+            baseline(*run(Path(before).resolve(),a,b),original(True),"RAID1",codec)
     for n in (0, 2):
         d = current[n]["decoding"]
         assert d["inputs"] == shared["inputs"] and d["output_sha256"] == shared["output_sha256"]
@@ -204,7 +211,7 @@ def compressed(exe, a, b):
         assert [(p["offset"], p["length"]) for p in obj["content"]
                 if p["state"] == "missing"] == gaps
         assert obj["readable"] == 292011 - sum(n for _, n in gaps)
-    print("Btrfs RAID1 zlib passed 18 files, split replica decode, shared slices, "
+    print("Btrfs RAID1",codec,"passed 18 files, split replica decode, shared slices, "
           "131072 snapshot loss and 118784 live loss", flush=True)
 
 
@@ -261,7 +268,7 @@ def main(exe):
     if (os.getuid() == 0 or os.environ.get("DRE_REMOTE_LAB") != "1" or
             os.environ.get("DRE_PRIVATE_MOUNT") != "1"):
         raise SystemExit("Requires non-root remote private mount lab")
-    for profile, check in (("raid1", mirrors), ("xxhash", mirrors), ("raid0", stripes), ("zlib", compressed), ("lzo", lzo)):
+    for profile, check in (("raid1", mirrors), ("xxhash", mirrors), ("raid0", stripes), ("zlib", compressed), ("zstd", compressed), ("lzo", lzo)):
         with tempfile.TemporaryDirectory() as tmp:
             members = pair(Path(tmp).resolve(), profile)
             if profile == "xxhash":
@@ -269,7 +276,10 @@ def main(exe):
                     for at in (65536, 64 << 20):
                         assert int.from_bytes(member[at+196:at+198], "little") == 1
                 print("Checking XXH64", flush=True)
-            check(exe, *members)
+            if check is compressed:
+                check(exe,*members,codec=profile)
+            else:
+                check(exe, *members)
 
 
 if __name__ == "__main__":

@@ -21,7 +21,7 @@ def decode(src, cap):
     return out.raw[:size.value]
 
 
-def baseline(report,bodies,expected,label):
+def baseline(report,bodies,expected,label,codec="LZO"):
     # Count fully delivered originals by path, including identical content
     # retained under separate snapshot identities.
     assert any(k["driver"]=="btrfs" for k in report["candidates"])
@@ -33,7 +33,7 @@ def baseline(report,bodies,expected,label):
         assert key not in matched and body==expected[key]
         matched.add(key)
     assert 0<len(matched)<len(expected)
-    print("BT LZO before and after",label,len(matched),len(expected),"originals",
+    print("BT",codec,"before and after",label,len(matched),len(expected),"originals",
           sum(len(expected[k]) for k in matched),sum(map(len,expected.values())),"bytes",flush=True)
 
 
