@@ -206,7 +206,7 @@ func (d *disk) children(t *folder) (map[uint64][]child, error) {
 				}
 			case 132:
 				ref, found := d.refs[[2]uint64{t.id, loc.object}]
-				ok = found && ref == (rootRef{dir: k.parent, sequence: i.index, name: k.name}) && i.kind == 2 && (loc.offset == 0 || loc.offset == ^uint64(0))
+				ok = found && ref == (rootRef{dir: k.parent, sequence: i.index, name: k.name}) && i.kind == 2 && (loc.offset == d.roots[loc.object].rootKey || loc.offset == ^uint64(0))
 			default:
 				ok = false
 			}

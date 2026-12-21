@@ -11,9 +11,9 @@ import (
 
 type root struct {
 	edge
-	dir        uint64
-	id, parent uuid
-	readonly   bool
+	dir, rootKey uint64
+	id, parent   uuid
+	readonly     bool
 }
 type rootRef struct {
 	dir, sequence uint64
@@ -38,6 +38,15 @@ func (d *disk) rootRecord(v []byte) (root, error) {
 	}
 	return x, nil
 }
+func (r root) validRootKey(id uint64, v []byte) bool {
+	if r.rootKey == 0 {
+		return true
+	}
+	// Snapshot creation sets the root item key offset to the transaction
+	// id. A later writable snapshot may have a higher generation.
+	return id >= 256 && r.rootKey <= r.gen && len(v) >= 311 && u64(v, 239) == r.gen && u64(v, 303) == r.rootKey
+}
+
 func (d *disk) loadRoots(ctx context.Context) error {
 	roots := map[uint64]root{}
 	forward := map[[2]uint64]rootRef{}
@@ -46,14 +55,19 @@ func (d *disk) loadRoots(ctx context.Context) error {
 		v := x.raw
 		switch k.typ {
 		case 132:
-			if k.offset != 0 || k.object != 7 && !fsTree(k.object) {
+			if k.object != 7 && !fsTree(k.object) {
 				return nil
 			}
 			if len(roots) >= 4096 {
 				return f.ErrBudget
 			}
+			// Keys are ordered by object, type and offset. The last root
+			// item wins even when it cannot be used. Never promote an older
+			// record after a corrupt or inactive replacement.
+			delete(roots, k.object)
 			r, e := d.rootRecord(v)
-			if e != nil || k.object != 7 && r.dir != 256 {
+			r.rootKey = k.offset
+			if e != nil || k.object != 7 && r.dir != 256 || !r.validRootKey(k.object, v) {
 				d.note("root-item", "withheld", fmt.Sprintf("invalid or inactive tree %d", k.object))
 				return nil
 			}

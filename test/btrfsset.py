@@ -1,0 +1,174 @@
+"""Compares kernel-created multi-device files and retained snapshot versions."""
+from pathlib import Path
+import hashlib
+import os
+import subprocess
+import sys
+import tempfile
+
+from btrfs import verify
+from storage import storage_job
+
+SIZE = 192 << 20
+
+
+def pair(root, profile):
+    recipe = Path(__file__).with_name("create-btrfs-set.sh")
+    with (root / "images").open("xb") as stream:
+        subprocess.run(["sudo", "-n", "unshare", "--mount", "--propagation", "private",
+                        "/bin/bash", "-s", "--", profile],
+                       input=recipe.read_bytes(), stdout=stream, check=True, timeout=180)
+    assert (root / "images").stat().st_size == 2 * SIZE
+    with (root / "images").open("rb") as stream:
+        return stream.read(SIZE), stream.read(SIZE)
+
+
+def original():
+    expected = {"raw": hashlib.shake_256(b"no-sum").digest(16384)}
+    old = hashlib.shake_256(b"first").digest(292011)
+    current = old[:65536] + hashlib.shake_256(b"new").digest(12288) + old[77824:]
+    for prefix in ("home/", "before/"):
+        expected[prefix + "report"] = old if prefix == "before/" else current
+        expected[prefix + "sparse"] = b"A"*4096 + bytes(63*4096) + b"last"
+        expected[prefix + "reserved"] = bytes(192*1024)
+        expected[prefix + "short"] = b"changed" if prefix == "home/" else b"inline"*9
+        for n in (0, 50, 100, 150):
+            expected[prefix + ("dir%03d/value" % n)] = bytes([n+1])*23
+    expected["before/deleted"] = hashlib.shake_256(b"previous").digest(9123)
+    return expected
+
+
+def run(exe, left, right, *more, missing=None):
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp).resolve()
+        inputs = []
+        for i, data in enumerate([left, right]):
+            spec = dict(id=("east", "west")[i])
+            if data is None:
+                spec["missing_bytes"] = SIZE
+            else:
+                p = root / spec["id"]
+                p.write_bytes(data)
+                p.chmod(0o400)
+                spec["path"] = str(p)
+            if i:
+                spec["role"] = "btrfs"
+            if missing and i in missing:
+                spec["gaps"] = [dict(offset=missing[i], length=1)]
+            inputs.append(spec)
+        manifest = dict(members=inputs, views=[], target="east",
+                        attachments=[dict(id="second", role="btrfs", view="west")])
+        return storage_job(exe, root, manifest, ["--driver", "btrfs", "--include-live", *more])
+
+
+def index(report):
+    return {link["path"]: item for item in report.get("candidates") or []
+            for link in item["file"]["links"]}
+
+
+def complete(exe, a, b, *extra, prefix="", missing=None):
+    r, bodies = run(exe, a, b, *extra, missing=missing)
+    expect = original()
+    verify(r, bodies, expect, prefix)
+    paths = index(r)
+    assert len(paths) == 20
+    before, home = paths["before/report"], paths["home/report"]
+    old, now = before["file"]["key"], home["file"]["key"]
+    assert old["object"] == now["object"] and old["generation"] == now["generation"]
+    assert old["snapshot"] != now["snapshot"] and old["tree"] != now["tree"]
+    assert before["id"] != home["id"]
+    assert "before/deleted" in paths and "home/deleted" not in paths
+    assert any(k["result"] == "no-data-checksum" for k in paths["raw"]["evidence"])
+    for sub in ["before/", "home/"]:
+        s = paths[sub+"sparse"]
+        assert [r["length"] for r in s["file"]["runs"]] == [4096, 63*4096, 4]
+        assert s["file"]["runs"][1]["state"] == "known_zero"
+        assert paths[sub+"reserved"]["file"]["runs"][0]["state"] == "known_zero"
+    if b is None:
+        assert r["filesystems"][0]["status"] == "partial"
+    return paths
+
+
+def flip(data, position):
+    return data[:position] + bytes([data[position] ^ 255]) + data[position+1:]
+
+
+def provenance(candidate, logical):
+    x, = [piece for piece in candidate["content"]
+          if piece["offset"] <= logical < piece["offset"] + piece["length"]]
+    return x.get("source_id"), x.get("physical", 0)+logical-x["offset"]
+
+
+def partial(r, bodies):
+    idx = index(r)
+    expect = original()
+    by_id = {idx[path]["id"]: data for path, data in expect.items()}
+    assert len(by_id) == len(expect)
+    for receipt, body in zip(r["receipts"], bodies, strict=True):
+        a = receipt["logical"]["offset"]
+        assert body == by_id[receipt["candidate_id"]][a:a+len(body)]
+    assert sum(map(len, bodies)) == sum(idx[k]["readable"] for k in expect)
+    return idx
+
+
+def mirrors(exe, a, b):
+    base = complete(exe, a, b)
+    complete(exe, b, a)
+    complete(exe, a, None)
+    complete(exe, b, None)
+    complete(exe, a, b, "--directory", "before", prefix="before/")
+    current, snapshot = base["home/report"], base["before/report"]
+    for at in (0, 65535, 77824, 292010):
+        assert provenance(current, at) == provenance(snapshot, at)
+    assert provenance(current, 65536) != provenance(snapshot, 65536)
+    source = original()
+    needle = source["home/report"][65536:65536+4096]
+    assert a.count(needle) == b.count(needle) == 1
+    x, y = a.index(needle), b.index(needle)
+    for left, right, healthy in [(flip(a, x+9), b, y), (a, flip(b, y+9), x)]:
+        paths = complete(exe, left, right)
+        assert provenance(paths["home/report"], 65536)[1] == healthy
+        assert any("rejected 1," in e["reason"] for e in paths["home/report"]["evidence"])
+        assert any(e["check"] == "Btrfs replica" and "checksum mismatch" in e["reason"]
+                   for e in paths["home/report"]["evidence"])
+    # Different physical causes, same logical sector. No cross-version patching.
+    r, bodies = run(exe, flip(a, x+11), b, "--allow-partial", missing={1: y+101})
+    idx = partial(r, bodies)
+    assert idx["home/report"]["readable"] == 292011-4096
+    assert idx["before/report"]["readable"] == 292011
+    assert [(p["offset"], p["length"]) for p in idx["home/report"]["content"]
+            if p["state"] == "missing"] == [(65536, 4096)]
+    # No checksum exists to choose a winner. Reject only the divergent sector.
+    z = a.index(source["raw"][:4096])
+    idx = partial(*run(exe, flip(a, z+17), b, "--allow-partial"))
+    assert idx["raw"]["readable"] == 12288
+    assert idx["raw"]["file"]["runs"][0]["state"] == "missing"
+    print("Btrfs RAID1 passed 18 files, 20 paths, 1527286 bytes, snapshot unlink, "
+          "shared extents, mirror recovery, NODATASUM disagreement", flush=True)
+
+
+def stripes(exe, a, b):
+    paths = complete(exe, a, b)
+    complete(exe, b, a)
+    assert len({p["source_id"] for p in paths["before/report"]["content"]}) == 2
+    losses = []
+    for survivor in (a, b):
+        idx = partial(*run(exe, survivor, None, "--allow-partial"))
+        x = idx["before/report"]
+        assert 0 < x["readable"] < 292011
+        losses.append(x["readable"])
+    assert sum(losses) == 292011
+    print("Btrfs RAID0 passed both orders and complementary partial bytes", losses, flush=True)
+
+
+def main(exe):
+    if (os.getuid() == 0 or os.environ.get("DRE_REMOTE_LAB") != "1" or
+            os.environ.get("DRE_PRIVATE_MOUNT") != "1"):
+        raise SystemExit("Requires non-root remote private mount lab")
+    for profile, check in (("raid1", mirrors), ("raid0", stripes)):
+        with tempfile.TemporaryDirectory() as tmp:
+            check(exe, *pair(Path(tmp).resolve(), profile))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

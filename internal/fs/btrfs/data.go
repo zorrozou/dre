@@ -57,6 +57,7 @@ type mapper struct {
 	file
 	runs                                  []f.Run
 	checked, unchecked, degraded, invalid int
+	replicas                              []f.Finding
 }
 
 func (m *mapper) add(r f.Run) error {
@@ -86,6 +87,17 @@ func (m *mapper) put(w f.Span, state f.State, reason string) error {
 	return m.add(f.Run{Span: w, State: state, Reason: reason})
 }
 
+func (m *mapper) reject(at int64, r f.Run, why string) {
+	if len(m.replicas) >= 8 {
+		return
+	}
+	pos := r.Reason
+	if r.Member != "" {
+		pos = fmt.Sprintf("%s at byte %d", r.Member, r.Physical)
+	}
+	m.replicas = append(m.replicas, f.Finding{Check: "Btrfs replica", Result: "rejected", Reason: fmt.Sprintf("logical sector at %d, %s, %s", at, pos, why)})
+}
+
 func (m *mapper) sector(ctx context.Context, at int64) (f.Run, error) {
 	d := m.d
 	if m.invalid+m.checked+m.unchecked >= 1<<20 {
@@ -109,7 +121,12 @@ func (m *mapper) sector(ctx context.Context, at int64) (f.Run, error) {
 		if e != nil {
 			return f.Run{}, e
 		}
-		if !ok || !noSum && !matches(d.sum, want, raw) {
+		if !ok {
+			m.reject(at, r, "unavailable")
+			continue
+		}
+		if !noSum && !matches(d.sum, want, raw) {
+			m.reject(at, r, "checksum mismatch")
 			continue
 		}
 		count++
@@ -118,6 +135,8 @@ func (m *mapper) sector(ctx context.Context, at int64) (f.Run, error) {
 			continue
 		}
 		if !bytes.Equal(verified, raw) {
+			m.reject(at, chosen, "conflicting contents")
+			m.reject(at, r, "conflicting contents")
 			m.invalid++
 			return f.Run{State: f.Missing, Reason: "conflicting Btrfs data copies"}, nil
 		}
@@ -251,7 +270,7 @@ func (d *disk) object(ctx context.Context, x file) (f.Object, error) {
 		Tree: number(x.tree), Object: number(n.id), Generation: number(n.gen),
 		Snapshot: fmt.Sprintf("tree-%d-transid-%d", x.tree, x.root.gen)}}
 	o.Evidence = []f.Finding{{Check: "Btrfs committed root", Result: "selected", Reason: fmt.Sprintf(
-		"super generation %d, tree %d generation %d, UUID %s, parent UUID %s, read-only %v", d.gen, x.tree, x.root.gen, x.root.id, x.root.parent, x.root.readonly)}}
+		"super generation %d, tree %d generation %d root key %d, UUID %s, parent UUID %s, read-only %v", d.gen, x.tree, x.root.gen, x.root.rootKey, x.root.id, x.root.parent, x.root.readonly)}}
 	m := mapper{d: d, file: x}
 	if e := m.mapFile(ctx); e != nil {
 		if !errors.Is(e, bad) {
@@ -264,6 +283,7 @@ func (d *disk) object(ctx context.Context, x file) (f.Object, error) {
 		return o, nil
 	}
 	o.Runs = m.runs
+	o.Evidence = append(o.Evidence, m.replicas...)
 	if m.checked+m.unchecked+m.invalid > 0 {
 		result := "passed"
 		if m.unchecked > 0 {
