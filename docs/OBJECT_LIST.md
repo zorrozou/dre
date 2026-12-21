@@ -43,4 +43,4 @@
 
 按驱动任务计数，混合光盘的两种目录各验一次。OCI 的两个失效名字保留为隐藏证据，未写出。其余五组任务完成。保持本次六个驱动的版本。以后改变对象次序、分批策略、诊断或键时，重新评估计划和索引版本。用例只证明这些输入的兼容性。
 
-在获准的远端环境中运行 `scripts/verify-filesystems.sh`。默认用同一版程序中断和重开，EROFS 走小镜像。指定 `DRE_FLASH=1` 使用 mkfs.erofs 和 fsck.erofs 的多批次样本。跨版本复测时，把旧树的 `go build ./cmd/dre` 产物和 `go test -c ./pkg/dre` 产物的绝对路径分别提供给 `DRE_BEFORE_LIST` 和 `DRE_BEFORE_LIST_WORKER`。两份文件应来自同一已确认的版本。独立编译见 [verify-driver.sh](../scripts/verify-driver.sh)，包括超额输入、别名和并发的边界测试见 [Go 单测](../pkg/fsdriver/objectlist_test.go)。
+在获准的远端环境中运行 `scripts/verify-filesystems.sh`。默认用同一版程序中断和重开，EROFS 走小镜像。指定 `DRE_FLASH=1` 使用 mkfs.erofs 和 fsck.erofs 的多批次样本。跨版本复测时，把旧树的 `go build ./cmd/dre` 产物和 `go test -c ./pkg/dre` 产物的绝对路径分别提供给 `DRE_BEFORE_LIST` 和 `DRE_BEFORE_LIST_WORKER`。两份文件应来自同一已确认的版本。比较前核对六个驱动的版本一致。上表跨版本试验针对 `overlay/3`。从 `overlay/4` 起，故意拒绝原有的合并目录作业，版本隔离另用 [OV03](OVERLAY.md) 验证。独立编译见 [verify-driver.sh](../scripts/verify-driver.sh)，包括超额输入、别名和并发的边界测试见 [Go 单测](../pkg/fsdriver/objectlist_test.go)。

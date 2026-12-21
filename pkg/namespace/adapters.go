@@ -117,6 +117,11 @@ func Overlay(ctx context.Context, id string, nodes []Node, userXattr bool) (Laye
 			return Layer{}, err
 		}
 		entry := Entry{Path: n.Path, Key: n.Key, Kind: n.Kind}
+		if _, white := n.Xattrs[prefix+"whiteout"]; white {
+			if _, meta := n.Xattrs[prefix+"metacopy"]; meta {
+				return Layer{}, f.ErrCorrupt
+			}
+		}
 		if n.Kind == Character {
 			entry.Kind = Special
 			if n.Device == 0 {
@@ -147,7 +152,14 @@ func Overlay(ctx context.Context, id string, nodes []Node, userXattr bool) (Laye
 				if n.Kind != File || len(v) != 0 {
 					return Layer{}, fmt.Errorf("%w: unsupported metacopy descriptor", f.ErrCorrupt)
 				}
-				entry.MetadataOnly = true
+				// A normal Linux userxattr mount does not enable metacopy.
+				// A user-controlled xattr must never select the lower file.
+				// Keep the name occupied and continue with its siblings.
+				if userXattr {
+					entry.Kind = UnresolvedFile
+				} else {
+					entry.MetadataOnly = true
+				}
 			case "uuid":
 				if n.Kind != Directory || n.Path != "." || len(v) != 16 {
 					return Layer{}, f.ErrCorrupt

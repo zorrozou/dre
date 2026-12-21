@@ -17,7 +17,7 @@
 | Linux 字符设备 0:0，或零长文件带 overlay.whiteout | 标记自身及下层同名对象都不出现在合并目录 |
 | 目录 overlay.opaque 为 y | 屏蔽低优先级子项，当前层新孩子保留 |
 | 目录 overlay.opaque 为 x | 提示有扩展属性白化项，其余下层仍可见 |
-| 仅元数据复制 | 同路径向下寻找可证明的正文来源。遇缺层、遮蔽、大小不符或硬链接别名指向不同提供者，保留未决信息 |
+| 受信配置仅复制元数据 | 同路径向下寻找可证明的正文来源。遇缺层、遮蔽、大小不符或硬链接别名指向不同提供者，保留未决信息 |
 | OCI 的 `.wh.name` 和 `.wh..wh..opq` | 前者删除下层一项，后者遮住下层同目录内容。同一层重新创建的文件和目录不会被错误删除。两类名字在原生目录中按字面处理 |
 | 已知两个可信目录的改名 | 需显式启用并核对来源身份，详见 OV02 |
 | 文件数据重定向、数据专用层、带 verity 摘要的 metacopy | 暂未支持。禁止沿任意宿主路径取数或把无从核实的正文当作当前内容 |
@@ -80,7 +80,7 @@ dre plan --storage storage.json --work "$WORK" --output "$OUT" \
 - [驱动](../internal/fs/overlay/driver.go)将输入清单、层级和成员纳入同一作业。未知字段、重复键、超过 128 层、重复 ID、重叠根和未声明成员拒绝进入扫描。不按 JSON 所称路径访问宿主。
 - [ext4 目录读取](../internal/fs/ext4/layer.go)核实分配、inode 校验、目录块校验、父子关系和类型，包括字符设备。当前要求具有元数据校验和文件类型的普通目录块。尚不解析散列索引目录、内联目录、外置属性值 inode 和加密目录。没有完整目录的层保持缺失状态。
 - [扩展属性](../internal/fs/ext4/attributes.go)区分 inode 内属性与外置块的相对起点，校验外置块的分配、块号和 CRC32C。数据结构见 [ext4 扩展属性](https://docs.kernel.org/filesystems/ext4/attributes.html)及[内核校验过程](https://codebrowser.dev/linux/linux/fs/ext4/xattr.c.html#132)。
-- 若 metacopy 携带可解析的下层 [origin 记录](https://codebrowser.dev/linux/linux/fs/overlayfs/overlayfs.h.html#108)，先比较目标的卷 UUID、inode 和代次。已测 [FILEID_INO32_GEN](https://codebrowser.dev/linux/linux/include/linux/exportfs.h.html#36)。不会用句柄打开外部对象。没有来源句柄时，仅按已知层清单、同名可见性及长度约束处理，不能证明下层从未改变。上层根的 [overlay.uuid](https://codebrowser.dev/linux/linux/fs/overlayfs/util.c.html#794) 不充当下层卷号。
+- 仅在受信配置中，若 metacopy 携带可解析的下层 [origin 记录](https://codebrowser.dev/linux/linux/fs/overlayfs/overlayfs.h.html#108)，先比较目标的卷 UUID、inode 和代次。已测 [FILEID_INO32_GEN](https://codebrowser.dev/linux/linux/include/linux/exportfs.h.html#36)。不会用句柄打开外部对象。没有来源句柄时，仅按已知层清单、同名可见性及长度约束处理，不能证明下层从未改变。上层根的 [overlay.uuid](https://codebrowser.dev/linux/linux/fs/overlayfs/util.c.html#794) 不充当下层卷号。
 
 2026-12-21 在指定的非特权远端执行 `DRE_REMOTE_LAB=1 DRE_PRIVATE_MOUNT=1 python3 test/overlay.py ./dre`。造样阶段才在私有挂载命名空间内使用一个新建的 64 MiB 普通文件。先由 Linux 原生 OverlayFS 枚举合并视图并计算各文件 SHA-256，卸载后由 DRE 做盲读对照。见[造样](../test/create-overlay-image.sh)与[核对](../test/overlay.py)。
 
@@ -182,3 +182,23 @@ dre plan --storage storage.json --work "$WORK" --output "$OUT" \
 | [公共方法异常输入](../pkg/namespace/redirect_test.go) | 两种字节序、10000 组不同目录名与输入顺序、50 万次路径模糊测试。拒绝越界与循环，单独核对目标同名、错误身份和缺失下层 |
 
 指定远端执行 `DRE_REMOTE_LAB=1 DRE_PRIVATE_MOUNT=1 scripts/verify-filesystems.sh`。此前普通 OverlayFS 的 9 条路径及 OCI 的 USTAR、GNU、PAX 样本同时保留。实际跨盘生产容器与存在多个低层来源的改名尚无结论。
+
+## OV03　三层 userxattr 的数据来源
+
+`overlay/4` 仍使用 `dre-overlay/1` 清单。升级后重建 OverlayFS 和 OCI 的计划及索引。旧作业依赖的目录语义已变化。普通 ext4 和其他独立驱动的版本不受本项修改影响。
+
+[Linux OverlayFS 文档](https://docs.kernel.org/filesystems/overlayfs.html)说明了用户扩展属性与数据专用层的区别。[Linux 7.0 挂载参数](https://github.com/torvalds/linux/blob/v7.0/fs/overlayfs/params.c)在常规 userxattr 挂载中禁用 metacopy。DRE 当前没有数据专用层。对常规 `mode=user` 下遇到的空值 `user.overlay.metacopy`，不可依据这个属性将下层同名文件当成正文。仍按原边界拒绝未识别的描述符和未知重定向。
+
+**怎么接入其他分层格式。** 已确认某个名字由文件占用，但无法确定正文来自哪里时，可以返回 [`namespace.UnresolvedFile`](../pkg/namespace/layers.go)。上层同名对象的可见性为未知，保留原因，正文引用为空。下层同名对象仍然被遮住。更高层的仅元数据记录也不能跳过它向下借用正文。其他文件独立判定。若连目录清单都不完整，仍应将整层记为缺失。见[独立示例](../examples/overlay/overlay_test.go)。
+
+**验收方法。** 在指定 Linux 服务器的私有挂载命名空间中，用[临时镜像](../test/create-overlay-image.sh)组装 ext4 上的一个可写上层及两个下层。测试启用 userxattr，由具备挂载权限的隔离进程造样。没有验证普通用户自行挂载。记录内核实际读取的每个文件摘要，卸载后用普通用户执行 [DRE 离线读取](../test/overlay.py)。
+
+| 场景 | 预期和实测 |
+| --- | --- |
+| 目录合并与覆盖 | 上层 chmod 后完整复制文件。中间层 `opaque=x` 目录下有键值白化项及普通空文件，`opaque=y` 目录下挡住底层旧项。上层另有两个设备号 0:0 的删除标记 |
+| 正常三层 | 内核 15 个路径，DRE 交付 14 个文件、32868 字节，包含硬链接别名。12 个被遮挡的对象保留证据 |
+| 同名同长反例 | 上下层各 5 字节且内容不同。上层存在空值用户 metacopy 属性。内核读上层返回 EPERM。旧 `overlay/3` 导出下层内容。新版本记录未决和遮蔽两项，其他文件数量和摘要不变 |
+| 允许部分恢复、重开索引 | 批次写入后实际退出，再恢复。两个候选分别从索引点选都无输出。按目录选取其余可见文件成功 |
+| 版本和配置不匹配 | 新版拒绝继续旧计划和导入旧索引。两个样本误设 trusted 均无输出。源镜像摘要前后一致 |
+
+在指定远端使用 `DRE_PRIVATE_MOUNT=1` 运行 [文件系统验收脚本](../scripts/verify-filesystems.sh)。要复测上一个版本，另设 `DRE_BEFORE_USERXATTR` 为 [#128](https://github.com/zorrozou/dre/pull/128) 构建的命令绝对路径。该比较只读取新建的测试字符串和样本。

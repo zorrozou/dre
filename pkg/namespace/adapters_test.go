@@ -215,3 +215,66 @@ func TestOriginUsesUUIDObjectGenerationAndByteOrder(t *testing.T) {
 		t.Fatal("upper handle accepted")
 	}
 }
+
+// No lookup, alias or origin hint may turn a user-created marker into
+// permission to read a lower file. An unrelated sibling remains usable.
+func TestUserMetacopyDoesNotSelectLower(t *testing.T) {
+	ctx := t.Context()
+	unknown := attr(node("report", n.File), "user.overlay.metacopy", "")
+	unknown.Size = 5
+	unknown.Xattrs["user.overlay.origin"] = []byte("untrusted")
+	other := node("safe", n.File)
+	other.Size = 5
+	base := node("report", n.File)
+	base.Key.Volume = "other"
+	base.Size = 5
+	top, e := n.Overlay(ctx, "top", []n.Node{unknown, other}, true)
+	if e != nil {
+		t.Fatal(e)
+	}
+	low, e := n.Overlay(ctx, "base", []n.Node{base}, true)
+	if e != nil {
+		t.Fatal(e)
+	}
+	rows, e := n.ComposeContext(ctx, []n.Layer{top, low})
+	if e != nil || len(rows) != 3 || rows[0].Kind != n.File || rows[0].Visibility != f.Unknown || rows[0].Data != nil || rows[1].Visibility != f.Visible || rows[2].Visibility != f.Hidden {
+		t.Fatal(rows, e)
+	}
+	files := map[n.Reference]f.Object{}
+	for _, row := range rows {
+		files[row.Metadata] = f.Object{Key: row.Metadata.Key, Status: f.Live, Size: 5, Runs: []f.Run{{Span: f.Span{Length: 5}, Member: "v", State: f.Data}}}
+	}
+	out, e := n.Bind(ctx, "merged", []n.Layer{top, low}, files)
+	if e != nil || len(out) != 3 {
+		t.Fatal(out, e)
+	}
+	for i, o := range out {
+		if i == 1 {
+			if o.Unresolved != "" || o.DataLayer != "top" || o.Runs[0].State != f.Data {
+				t.Fatal(o)
+			}
+		} else if o.Unresolved == "" || o.DataLayer != "" || o.Runs[0].State != f.Missing || o.Links[0].Proven {
+			t.Fatal(o)
+		}
+	}
+	// A third layer must stop at this name, even if the bottom has data.
+	cap := n.Layer{ID: "third", Entries: []n.Entry{{Kind: n.File, Path: "report", Key: unknown.Key, MetadataOnly: true}}}
+	rows, e = n.ComposeContext(ctx, []n.Layer{cap, top, low})
+	if e != nil || rows[0].Data != nil || rows[0].Visibility != f.Unknown || rows[1].Visibility != f.Hidden || rows[1].Data != nil {
+		t.Fatal(rows, e)
+	}
+	for _, k := range []n.Entry{
+		{Path: "report", Kind: n.UnresolvedFile, Key: base.Key, MetadataOnly: true},
+		{Path: "report", Kind: n.UnresolvedFile, Key: base.Key, Opaque: true},
+		{Path: "report", Kind: n.UnresolvedFile},
+	} {
+		if _, e := n.Compose([]n.Layer{{ID: "bad", Entries: []n.Entry{k}}}); !errors.Is(e, f.ErrCorrupt) {
+			t.Fatal(k, e)
+		}
+	}
+	unknown.Size = 0
+	unknown.Xattrs["user.overlay.whiteout"] = nil
+	if _, e := n.Overlay(ctx, "bad", []n.Node{unknown}, true); !errors.Is(e, f.ErrCorrupt) {
+		t.Fatal(e)
+	}
+}

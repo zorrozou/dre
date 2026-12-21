@@ -38,7 +38,7 @@ type order struct {
 	Layers      []layer `json:"layers"`
 }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "overlay", Version: "3"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "overlay", Version: "4"} }
 func (Driver) ValidateMembers(slots []f.Slot) error {
 	if len(slots) < 2 || len(slots) > 129 {
 		return f.ErrRange
@@ -187,6 +187,24 @@ func (Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error
 			inv = n.Layer{ID: l.ID, Missing: true}
 			s.issues = append(s.issues, f.Finding{Check: "layer inventory", Result: "unknown", Reason: fmt.Sprintf("layer %s unavailable or unsupported: %v", l.ID, err)})
 		} else {
+			if o.Mode == "user" {
+				// One diagnostic per affected layer keeps the batch within
+				// the 128-issue limit even for large directories.
+				unknown := 0
+				for j, entry := range inv.Entries {
+					if j%256 == 0 {
+						if err := ctx.Err(); err != nil {
+							return nil, err
+						}
+					}
+					if entry.Kind == n.UnresolvedFile {
+						unknown++
+					}
+				}
+				if unknown != 0 {
+					s.issues = append(s.issues, f.Finding{Check: "user.overlay.metacopy", Result: "withheld", Reason: fmt.Sprintf("layer %s has %d file names with no supported data source under userxattr", l.ID, unknown)})
+				}
+			}
 			for key, body := range byKey {
 				runs += len(body.Runs)
 				if runs > 1<<19 {

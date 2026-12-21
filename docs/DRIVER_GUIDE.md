@@ -140,7 +140,7 @@ func recoverTiny(ctx context.Context, q dre.Request,
 
 **多设备写时复制。** 以 Btrfs 为例，卷内的逻辑地址须先通过该文件系统的映射树转换成成员位置。成员身份、树根和事务代次均需验证。同一数据区间可供当前树和历史快照引用。使用 [多成员测试](../pkg/fsdriver/driver_test.go) 检查盘序与缺失，用 [快照测试](../examples/tinyfs/tinyfs_test.go) 检查同号异版。[真实 Btrfs 接入实验](verification/BT-btrfs.md) 展示了系统块组引导、成员绑定与分代目录映射。见 [Btrfs 磁盘格式](https://btrfs.readthedocs.io/en/latest/dev/On-disk-format.html)。
 
-**分层目录。** 以 [OverlayFS](https://docs.kernel.org/filesystems/overlayfs.html) 为例，各层先独立解析。按优先级从上到下把规范化条目传入 `namespace.Compose`。提供每层完整祖先和可信的层顺序，缺层显式标记 Missing。输出保留被遮蔽项的证据，分开记录 Metadata 和 Data。whiteout 隐藏下层同名项，opaque 隐藏下层子项。仅有上层属性时依据下层同名文件取正文。确认启用目录重定向时，使用 [namespace.BindDirectoryMoves](OVERLAY.md) 验证受信上层与单个下层的目录身份，参见[独立示例](../examples/overlay/redirect_test.go)。其他未解析的 redirect 被拒绝。使用 [Overlay、OCI 与 Bind](OVERLAY.md) 适配两类目录清单，见[仓库外示例](../examples/overlay/overlay_test.go)。未支持数据专用层与跨路径 metacopy。见 [合并测试](../pkg/namespace/layers_test.go)。
+**分层目录。** 以 [OverlayFS](https://docs.kernel.org/filesystems/overlayfs.html) 为例，各层先独立解析。按优先级从上到下把规范化条目传入 `namespace.Compose`。提供每层完整祖先和可信的层顺序，缺层显式标记 Missing。输出保留被遮蔽项的证据，分开记录 Metadata 和 Data。whiteout 隐藏下层同名项，opaque 隐藏下层子项。只有受信配置允许并能核实下层内容时，才为仅复制元数据的文件绑定正文。若确定文件占用了名字却无法核实数据源，可交给 `namespace.UnresolvedFile`。它遮住下层同名文件，也不能为更高层提供内容。确认启用目录重定向时，使用 [namespace.BindDirectoryMoves](OVERLAY.md) 验证受信上层与单个下层的目录身份，参见[独立示例](../examples/overlay/redirect_test.go)。其他未解析的 redirect 被拒绝。使用 [Overlay、OCI 与 Bind](OVERLAY.md) 适配两类目录清单，见[仓库外示例](../examples/overlay/overlay_test.go)。未支持数据专用层与跨路径 metacopy。见 [合并测试](../pkg/namespace/layers_test.go)。
 
 **压缩和加密。** 使用 [Unit 接口及交付校验](UNITS.md) 和 [独立双成员例子](../examples/units/units_test.go) 接入已登记的解码器。 变换输入与解码后的文件偏移通常不等长。缺少一个压缩单元时，不能把可读的压缩前缀直接作为输出正文。先限定已授权输入，再核验变换后长度、校验和与读者身份。缺少合法解密视图时返回不支持或明确缺口。
 
