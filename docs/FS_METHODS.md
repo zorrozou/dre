@@ -5,8 +5,8 @@
 | 当前判断 | 输入数 | 落地动作 |
 | --- | ---: | --- |
 | 样本 | 14 | 确认已有驱动的具体版本、限制和对应试验。合并目录和 OCI 两项共用 `overlay` |
-| 驱动可接 | 18 | 可以着手写专有模块、注册和样本，实际接入中仍可能暴露缺口 |
-| 补共用层 | 2 | 先为缺少的通用方法准备跨格式反例，避免将某一种磁盘格式写进公共层 |
+| 驱动可接 | 19 | 可以着手写专有模块、注册和样本，实际接入中仍可能暴露缺口 |
+| 补共用层 | 1 | 先为缺少的通用方法准备跨格式反例，避免将某一种磁盘格式写进公共层 |
 | 需输入 | 21 | 先明确可得的元数据、数据、时点或格式证据，再决定能恢复什么 |
 
 55 项里有 13 个注册的文件系统或目录层驱动覆盖了部分样本。文件雕刻驱动另外计数。主机平台、存储组合、快照和删除恢复能力仍须分别验收。表中的方法是可复用入口，有些驱动尚未改用这些方法。
@@ -31,6 +31,7 @@
 | `SliceRun` | [`fsdriver.SliceRun`](../pkg/fsdriver/slice.go) | 按文件绝对区间裁切普通、压缩、空洞和未知段，保留完整压缩输入 | [仓库外示例](../examples/ranges/ranges_test.go) |
 | `ResolveRanges` | [`history.ResolveRanges`](../pkg/history/ranges.go) | 多代局部写入与截断。仅在同一对象、同一时间轴且已认证顺序内使用 | [仓库外示例](../examples/ranges/ranges_test.go) |
 | `JoinParts` | [`fsdriver.JoinParts`](../pkg/fsdriver/parts.go) | 按对象、版本、流、来源和位置拼接跨记录映射。段长与归属须有独立依据 | [仓库外示例](../examples/parts/parts_test.go) |
+| `ReadPointer` | [`history.ReadPointer`](../pkg/history/pointer.go) | 检查点约束的分层副本与多段区间。先验证完整读取方案，每段和整体各自校验 | [仓库外示例](../examples/pointers/pointers_test.go) |
 | `ReadReplicas` | [`fsdriver.Volume.ReadReplicas`](../pkg/fsdriver/replicas.go) | 逐份核对同一单元的副本，分歧没有通过多数表决解决 | [仓库外示例](../examples/replicas/replicas_test.go) |
 | `WalkGuard` | [`fsdriver.WalkGuard`](../pkg/fsdriver/driver.go) | 循环检测和节点预算。指针宽度及终止标记留给格式 | [远端用例](../test/historical.py) |
 | `Tree` | [`btree.Tree`](../pkg/btree/tree.go) | 按下界分隔的复合键树，可按键查找。上界或前缀压缩键需适配 | [仓库外示例](../examples/trees/trees_test.go) |
@@ -80,7 +81,7 @@
 | ReiserFS | `Tree` `WalkGuard` `Key` | 树项、外部块与尾部重叠处理 | — |
 | MINIX | `Table` `WalkGuard` | 区域号、间接地址和格式代别 | — |
 | Btrfs 磁盘格式 | `MultiDevice` `Select` `Tree` `Key` `ReadReplicas` `Unit` | 超级块与系统块组自举、子卷及 CRC 校验 | [`btrfs`](../test/btrfsset.py) |
-| OpenZFS | `MultiDevice` `Select` `Key` `ReadReplicas` `PageReader` | 可嵌套块指针副本、vdev、RAID-Z 与对象集 | — |
+| OpenZFS | `MultiDevice` `Select` `Key` `ReadPointer` `ReadReplicas` `PageReader` | 可嵌套块指针副本、vdev、RAID-Z 与对象集 | — |
 | APFS | `MultiDevice` `Select` `NewObjectMap` `history.Index` `Key` `Path` | 容器事务、对象映射、快照及卷内命名比较 | — |
 | NILFS2 | `Select` `NewObjectMap` `history.Index` `NewRing` | 固定段的虚实地址、提交和回放分支 | — |
 | VMFS | `MultiDevice` `MapSections` `OpenGraph` | 数据存储的受证实版本及来宾镜像清单 | — |

@@ -226,3 +226,7 @@ func recoverTiny(ctx context.Context, q dre.Request,
 ## 引用的是对象号还是块号
 
 先查看[对象映射和试验](OBJECTS.md)。`history.NewObjectMap` 可按选定检查点、作用域和地址种类解析对象。物理块直接按指定成员换算，虚拟块接受有界的历史地址，临时对象只在当前检查点有效。参考[独立示例](../examples/objects/objects_test.go)的同号、失效、缺盘和错误回调。两层解析过程见[空卷试验](../examples/objects/formatted_test.go)。驱动负责认证映射来源、版本与物理内容。
+
+## 副本本身还要分段或选择镜像
+
+先验证地址树和各层校验域，按[分层块指针说明](POINTERS.md)构造 `history.Pointer`。每条路径必须独立覆盖整个单元。可复用[多段嵌套示例](../examples/pointers/pointers_test.go)与[OpenZFS 旧卷实验](../examples/pointers/openzfs_test.go)。每一层可以指定自己的字节序和判据。真实盘面上父指针和目标块确实出现过不同字节序。

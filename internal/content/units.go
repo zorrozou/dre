@@ -28,7 +28,7 @@ type unitView struct {
 }
 
 func supported(codec string) bool {
-	return codec == "zlib" || codec == "lznt1" || codec == "rtime" || codec == "lz4"
+	return codec == "zlib" || codec == "lznt1" || codec == "rtime" || codec == "lz4" || codec == "lzjb"
 }
 
 // UnitAlignment validates declared placement independently of the bytes.
@@ -115,6 +115,8 @@ func (u *unitView) decode(ctx context.Context, encoded []byte) ([]byte, int64, e
 	var pad int64
 	var err error
 	switch u.codec {
+	case "lzjb":
+		out, pad, err = decodeLZJB(ctx, encoded, u.d.Read.Length)
 	case "lz4":
 		out, err = decodeLZ4(ctx, encoded, u.d.Read.Length)
 	case "rtime":

@@ -51,40 +51,9 @@ func (v Volume) ReadReplicas(ctx context.Context, logical Span, copies []Run, ch
 	if err := ctx.Err(); err != nil {
 		return out, err
 	}
-	if v.id == "" || !logical.Valid() || len(copies) == 0 {
-		return out, ErrRange
-	}
-	if len(copies) > 64 || logical.Length > 16<<20 || logical.Length > (64<<20)/int64(len(copies)) {
-		return out, ErrBudget
-	}
-	// Freeze the full recipe before reads or callbacks. Reject aliases on
-	// one member so that repeating an address never adds a second witness.
-	proofs := make([]ReplicaProof, len(copies))
-	for i, r := range copies {
-		if r.Span != logical || r.Unit != nil {
-			return out, ErrRange
-		}
-		proofs[i].Source = r
-		switch r.State {
-		case Data:
-			m, ok := v.Member(r.Member)
-			if !ok || r.Reason != "" || r.Physical < 0 || r.Physical > m.Size-r.Length {
-				return out, ErrRange
-			}
-			proofs[i].Version = m.Version
-			for _, old := range proofs[:i] {
-				p := old.Source
-				if p.State == Data && p.Member == r.Member && p.Physical < r.Physical+r.Length && r.Physical < p.Physical+p.Length {
-					return out, ErrCorrupt
-				}
-			}
-		case Missing, Unreadable:
-			if r.Physical != 0 || r.Member != "" || r.Reason == "" || !ValidText(r.Reason, 1024) {
-				return out, ErrCorrupt
-			}
-		default:
-			return out, ErrCorrupt
-		}
+	proofs, err := v.planReplicas(logical, copies)
+	if err != nil {
+		return out, err
 	}
 	out.Proofs = proofs
 	for i := range proofs {
@@ -138,4 +107,50 @@ func (v Volume) ReadReplicas(ctx context.Context, logical Span, copies []Run, ch
 		return ReplicaRead{}, err
 	}
 	return out, nil
+}
+
+// CheckReplicas checks a recipe before any I/O. Use it when several
+// replica sets have to be validated as one larger unit.
+func (v Volume) CheckReplicas(logical Span, copies []Run) error {
+	_, e := v.planReplicas(logical, copies)
+	return e
+}
+
+func (v Volume) planReplicas(logical Span, copies []Run) ([]ReplicaProof, error) {
+	if v.id == "" || !logical.Valid() || len(copies) == 0 {
+		return nil, ErrRange
+	}
+	if len(copies) > 64 || logical.Length > 16<<20 || logical.Length > (64<<20)/int64(len(copies)) {
+		return nil, ErrBudget
+	}
+	// Freeze the full recipe before reads or callbacks. Reject aliases on
+	// one member so that repeating an address never adds a second witness.
+	proofs := make([]ReplicaProof, len(copies))
+	for i, r := range copies {
+		if r.Span != logical || r.Unit != nil {
+			return nil, ErrRange
+		}
+		proofs[i].Source = r
+		switch r.State {
+		case Data:
+			m, ok := v.Member(r.Member)
+			if !ok || r.Reason != "" || r.Physical < 0 || r.Physical > m.Size-r.Length {
+				return nil, ErrRange
+			}
+			proofs[i].Version = m.Version
+			for _, old := range proofs[:i] {
+				p := old.Source
+				if p.State == Data && p.Member == r.Member && p.Physical < r.Physical+r.Length && r.Physical < p.Physical+p.Length {
+					return nil, ErrCorrupt
+				}
+			}
+		case Missing, Unreadable:
+			if r.Physical != 0 || r.Member != "" || r.Reason == "" || !ValidText(r.Reason, 1024) {
+				return nil, ErrCorrupt
+			}
+		default:
+			return nil, ErrCorrupt
+		}
+	}
+	return proofs, nil
 }
