@@ -60,6 +60,7 @@
 | `jffs2` | `2` | filesystem | live deleted lzo1x rtime zlib | [大小端主数据区、分段覆盖与末次删除](verification/FS-jffs2.md)，不接原始 NAND 带外区 |
 | `ntfs` | `5` | filesystem | allocation allocation_history live deleted locate lznt1 | [单记录](verification/M2-ntfs.md)、[多记录数据流和属性列表](verification/M3-ntlist.md)，系统表自身的多段引导未实现 |
 | `overlay` | `4` | filesystem | live multi_device merged_namespace | [授权目录层](OVERLAY.md)，不单独恢复下层被删除的文件 |
+| `romfs` | `1` | filesystem | live locate | [Linux ROMFS 卷定位、目录链和硬链接](verification/RO-romfs.md) |
 | `squashfs` | `4` | filesystem | live lz4 lzo1x zlib zstd | [4.0 的目录、块表与共享尾片](verification/SQ-squashfs.md)，支持 gzip、LZ4、LZO、Zstandard 和明文块 |
 | `udf` | `1` | filesystem | live | [单物理分区、主备描述符、短长分配表、内联和稀疏内容](verification/UD-udf.md) |
 | `xfs` | `7` | filesystem | allocation allocation_history live deleted locate multi_device backup residue residue-trim standard | [V5、内部日志和共享段](verification/M2-xfs.md)及[外部日志、传统实时区、目录与分片](verification/M3-xfs-devices.md)、[次级卷头](verification/M3-xfs-backup.md) |
@@ -133,7 +134,7 @@
 | [CramFS](https://www.kernel.org/doc/html/latest/filesystems/cramfs.html) | 每页末端指针、明文或压缩数据、零长度空洞及字节序 | 验证尾指针倒退、直接块和末页短读 | 样本 · [FSID v2、启动区、移位根目录、两种字节序和逐页映射](verification/CR-cramfs.md)。仅普通文件，部分扩展指针依赖合成样本 |
 | [ISO 9660](https://ecma-international.org/publications-and-standards/standards/ecma-119/) 和 [Linux 名称扩展](https://docs.kernel.org/filesystems/isofs.html) | 卷描述符、扇区、会话、目录与多段文件，保留 Joliet、Rock Ridge 等来源 | 同一正文多套名字，错误续段或会话互相污染 | 样本 · [三套目录按方法选择](verification/FS-iso9660.md)，支持单会话的 2048 字节块与连续目录记录表示的多段文件 |
 | [UDF](https://ecma-international.org/publications-and-standards/standards/ecma-167/) 和 [Linux UDF](https://docs.kernel.org/filesystems/udf.html) | 先固定会话与逻辑分区，再解析文件项、虚拟映射和备用表 | 备用表或虚拟地址表缺失不可回退到同号物理块 | 样本 · [只读物理映射、短长分配描述符和嵌入内容](verification/UD-udf.md)。未支持虚拟、备用与元数据分区 |
-| [ROMFS](https://docs.kernel.org/filesystems/romfs.html) | 头部、对齐、目录链、硬链接和正文分别校验 | 条目回环、名字跨界、硬链接指向错误类型 | 驱动可接 · 位移、精确切片、目录别名与循环保护可复用 |
+| [ROMFS](https://docs.kernel.org/filesystems/romfs.html) | 头部、对齐、目录链、硬链接。正文没有独立校验和 | 条目回环、名字跨界、硬链接指向错误类型 | 样本 · [五种对齐、卷定位、硬链接和部分恢复](verification/RO-romfs.md)。仅已验证目录树中的普通文件 |
 | [QNX6](https://docs.kernel.org/filesystems/qnx6.html) | 两份超级块按序号选定时点，分别读取 inode、位图和长文件名树 | 同号文件对应不同历史视图，旧名字与当前数据混用 | 驱动可接 · 固定检查点和分层指针，格式专用的未使用指针条件由驱动实现 |
 | [ZoneFS](https://docs.kernel.org/filesystems/zonefs.html) | 来源必须保留分区几何和可读边界，识别对设备状态的依赖 | 仅有线性转储时无法凭空确定写指针 | 需输入 · 需来源声明 zone 类型、长度、容量和写指针。仅凭普通镜像不宣布完整恢复 |
 

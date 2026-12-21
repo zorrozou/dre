@@ -29,7 +29,7 @@ FS04c · [公开包](../pkg/fsdrivertest/check.go) · [可运行示例](../examp
 
 ## 实测和界限
 
-通过[独立造样](../test/driverfixtures.py)和[内置驱动入口](../pkg/dre/conformance_test.go)，在远端以每批 8 个再每批 1 个进行对照。加入 UDF 后 15 个已登记驱动第一遍 296 个对象，46 次按游标重开，全部逐批一致。对象包含有证据的各层条目，可能存在隐藏版本。这里的数字只说明扫描接口的表现，不能当作找回率。
+通过[独立造样](../test/driverfixtures.py)和[内置驱动入口](../pkg/dre/conformance_test.go)，在远端以每批 8 个再每批 1 个进行对照。加入 ROMFS 后 16 个已登记驱动第一遍 309 个对象，48 次按游标重开，全部逐批一致。对象包含有证据的各层条目，可能存在隐藏版本。这里的数字只说明扫描接口的表现，不能当作找回率。
 
 | 样本 | 对象 | 按游标重开 |
 | --- | ---: | ---: |
@@ -46,6 +46,7 @@ FS04c · [公开包](../pkg/fsdrivertest/check.go) · [可运行示例](../examp
 | NTFS | 4 | 1 |
 | OverlayFS 叠加 ext4 | 13 | 2 |
 | SquashFS 压缩卷 | 11 | 2 |
+| [ROMFS 硬链接及多级目录](verification/RO-romfs.md) | 13 | 2 |
 | [UDF 光盘视图](verification/UD-udf.md) | 5 | 1 |
 | XFS | 6 | 1 |
 
