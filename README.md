@@ -12,6 +12,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [多来源视图](docs/STORAGE.md) 使用 `--storage graph.json` 一次绑定成员文件、范围与缺口。已支持已知参数的切片、顺序拼接和等宽条带，可继续读取分区、文件系统和格式。
 
+[闪存采集](docs/NAND.md)、[UBI 卷](docs/UBI.md)和[QCOW2 父子镜像](docs/QCOW2.md)分别在卷图构建读取视图。[JFFS2](docs/verification/FS-jffs2.md)、[EROFS](docs/verification/ER-erofs.md)、[SquashFS](docs/verification/SQ-squashfs.md) 的已支持变体和内容范围见各自验证记录。
+
 [ISO 9660](docs/verification/FS-iso9660.md) 用 `--driver iso9660 --include-live` 提取卷内文件。默认读主目录，可显式选择 `--method joliet` 或 `--method rock-ridge`。`--driver iso` 则交付整个镜像。
 
 [图片雕刻](docs/verification/M3-images.md) 用 `--driver jpeg --driver png --driver gif`。支持按完整结构判断结束位置，另外逐块校验 PNG。需要嵌入图片时保留默认交付方式。
@@ -84,7 +86,7 @@ mkdir -m 700 "$LAB/work" "$LAB/output"
 - [文件系统接入矩阵](docs/FILESYSTEMS.md) 逐项列出已有证据、可直接复用的接口和待补的底层方法。`dre capabilities --details` 查询当前构建实际注册的驱动、版本、恢复方式和解码器，不读取源盘。
 - [文件系统驱动开发指南](docs/DRIVER_GUIDE.md) 说明第三方注册、只读视图、批次、目录权限和分层目录，并附 [可运行示例](examples/tinyfs/tinyfs.go)。
 - [驱动一致性检查](docs/DRIVER_CHECKS.md) 说明怎样在自己的 Go 模块里验证读范围、断点续扫、批量变化和原件摘要。
-- [文件系统开发方法与样本索引](docs/FS_METHODS.md) 将 55 项输入对应到 24 个可以复用的公开入口，列出专有代码、前置资料与实测脚本。
+- [文件系统开发方法与样本索引](docs/FS_METHODS.md) 将 75 项输入对应到 41 个公开入口，提供 31 个仓库外示例。按[来源与架构](docs/SOURCES.md)判断是扩展驱动、存储图还是目录层。
 - [验收清单](docs/ACCEPTANCE.md) 区分 29 组行为、45 组存储用例和 246 个格式登记项。
 - [中断后继续开发](docs/RESUME.md) 说明从最新代码、未决事项和远端验证记录恢复工作的方法。
 - [决策记录](docs/DECISIONS.md) 保留选择技术方案的原因、限制和重新评估条件。

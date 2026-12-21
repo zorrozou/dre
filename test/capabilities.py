@@ -47,7 +47,7 @@ def review_matrix(root, docs, methods, info):
         state,why = cells[3].split(" · ",1)
         assert name and name not in matrix and state in levels and why,cells
         matrix[name] = state
-    assert len(matrix)>=55
+    assert len(matrix)>=75
     totals = {x:sum(one==x for one in matrix.values()) for x in levels}
     head = methods.split("## 先确定接入位置",1)[0]
     assert totals=={k:int(n) for k,n,_ in rows(head) if k in levels}
@@ -88,6 +88,35 @@ def review_matrix(root, docs, methods, info):
     assert seen==matrix.keys(),set(matrix)-seen
     assert backed==declared,(backed,declared)
     assert exposed==used,exposed-used
+    # Check the driver guide and the adjacent source layers separately.
+    # A virtual disk, a volume and its filesystem can refer to one image.
+    examples = set(re.findall(r"examples/([a-z0-9_-]+)/",ext))
+    dirs = {x.name for x in (root/"examples").iterdir() if x.is_dir() and list(x.glob("*.go"))}
+    assert examples==dirs and len(examples)>=31,(examples^dirs)
+    summary = (root/"README.md").read_text()
+    summary_line = next(x for x in summary.splitlines() if "(docs/FS_METHODS.md)" in x)
+    for number,unit in ((len(matrix),"项输入"),(len(exposed),"个公开入口"),(len(examples),"个仓库外示例")):
+        assert f"{number} {unit}" in summary_line,summary_line
+    assert f"{len(matrix)} 项输入" in docs
+    src = (root/"docs"/"SOURCES.md").read_text()
+    features,proofs = set(),set()
+    for cells in rows(between(src,"卷、容器与采集方式","先验证什么")):
+        if cells[0] in ("来源","---"):
+            continue
+        assert len(cells)==5 and all(cells),cells
+        label,reference,apis,_,proof = cells
+        assert label not in features and "](" in reference
+        features.add(label)
+        keys=[x.strip("`") for x in apis.split()]
+        assert keys and len(set(keys))==len(keys) and set(keys)<=exposed,cells
+        if proof=="待接入":
+            continue
+        evidence=re.fullmatch(r"\[局部实测\]\(\.\./(test/[a-z0-9_-]+\.py)\)",proof)
+        assert evidence and evidence[1] in integ and (root/evidence[1]).is_file(),proof
+        proofs.add(evidence[1])
+    assert len(features)>=25 and len(proofs)>=10
+    assert f"{len(features)} 项" in src.split("## 先验证什么")[0]
+    print("Source layers checked",len(features),"entries",len(proofs),"distinct test files",len(examples),"external examples")
     return len(matrix),len(used),totals,len(backed)
 
 

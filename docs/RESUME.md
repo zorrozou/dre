@@ -43,3 +43,18 @@
 对历史区间先查[截断与覆盖](RANGES.md)。后续按 #31 的 FS07 系列验收。每个新增公共入口同步 `FS_METHODS.md`、仓库外示例及远端检查。增加驱动时再登记专有造样、部分恢复边界和身份冲突行为。
 
 虚拟盘恢复先核对[父镜像授权和表摘要](QCOW2.md)。常规存储回归包含独立造样。临时测试目录可提供 `qemu-img`、`qemu-io` 及 `DRE_QEMU=1` 复现转换对照。额外设置 `DRE_FLASH=1` 并提供 `mkfs.jffs2`、`jffs2dump` 可复核闪存主区大小端镜像。
+
+## 文件系统扩展评审的验收入口
+
+[来源与调用方向](SOURCES.md)和[逐项方法](FS_METHODS.md)应与 [README](../README.md) 一起维护。远端 `test/capabilities.py` 以 Markdown 表、程序实际声明和被脚本调用的示例为依据，核对总数、入口和证据文件。新增条件从未命中时要注明本轮跳过，不能算作实测。
+
+| 可选实验 | 远端条件和复现入口 |
+| --- | --- |
+| `DRE_JOURNALS=1` | [GFS2 与 OCFS2](CUT.md) 用户态造样和只读核验 |
+| `DRE_FLASH=1` | [JFFS2](verification/FS-jffs2.md)、[NAND](NAND.md)、[UBI](UBI.md)、[EROFS](verification/ER-erofs.md) 与 LZ4 对照 |
+| `DRE_COW=1` | [APFS 和 NILFS2](OBJECTS.md) 两种映射方案的初始检查点 |
+| `DRE_ZPOOL=1` | [OpenZFS 升级样本](POINTERS.md)，需配置测试样本、头文件与参考工具目录 |
+| `DRE_CLASSIC=1` | [Classic HFS](ORDER.md) 比较与编码参考，hfsutils 的 HOME 隔离 |
+| `DRE_HADOOP=1` | [HDFS 校验单元](INVENTORY.md)，Java 21 和测试类路径 `DRE_HADOOP_CP` |
+
+以上可选项只依赖远端的测试工具。`DRE_MEDIA=1` 和 `DRE_QEMU=1` 的用途见上文。默认构建不依赖这些外部包。更新 exFAT 驱动时，`exfat/2` 的索引不能视作 `exfat/3` 的结果，须重新跑卷上大小写表两组反例。

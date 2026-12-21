@@ -82,7 +82,7 @@
 
 “样本”表示部分场景有端到端验证。“驱动可接”表示所列的基础读取可以用现有接口表达，仍要编写专有驱动。“补共用层”列出应优先补的可复用方法。“需输入”表示还缺专门来源或证据。后面三类都不能视为现有产品支持清单。
 
-[方法与样本索引](FS_METHODS.md) 把下面 55 项输入分别对应到现有公共接口、专有工作和已接入的测试。包含共享与叠加层、对象输入和访问方式，条目数不能当作磁盘驱动数。各行的反例是后续驱动进入验收前需要覆盖的最小问题。相同底层方法复用时，磁盘格式的校验条件仍由对应模块给出。
+[方法与样本索引](FS_METHODS.md) 把下面 75 项输入分别对应到现有公共接口、专有工作和已接入的测试。包含共享与叠加层、对象输入和访问方式，条目数不能当作磁盘驱动数。各行的反例是后续驱动进入验收前需要覆盖的最小问题。相同底层方法复用时，磁盘格式的校验条件仍由对应模块给出。
 
 ### 本地磁盘与移动存储
 
@@ -164,7 +164,36 @@
 | [virtio-fs](https://docs.kernel.org/filesystems/virtiofs.html) | 来宾端只持有授权的共享路径 | 来宾不能从共享目录枚举宿主未分配空间 | 需输入 · 服务端历史或后端只读副本。协议本身不提供完整盘面 |
 | [DAX](https://docs.kernel.org/filesystems/dax.html) | 先确定持久内存已取得一致副本，再按其文件系统解析 | 复制期间发生并发写入 | 需输入 · 访问方式与磁盘格式分开，需来源的持久性和一致性条件 |
 
+### 嵌入式、历史卷与专用系统的补查
+
+本轮以 [Linux 文件系统目录](https://docs.kernel.org/filesystems/index.html)、[UFS Explorer 的范围说明](https://www.ufsexplorer.com/ufs-explorer-professional-recovery/) 和 [R-Studio 的声明](https://r-studio.com/)筛选容易漏掉的输入，再回到格式文档确认。也包括旧设备迁移中仍可能遇到的格式。列出一种格式只表示审查了它对框架的要求。商业产品宣称支持与 DRE 实测是两种证据。
+
+| 输入 | 核心结构 | 必测反例 | 接入判断与缺口 |
+| --- | --- | --- | --- |
+| [HPFS](https://raw.githubusercontent.com/torvalds/linux/master/fs/hpfs/hpfs.h) | 按扇区定位文件节点、分配树、目录节点和代码页 | 分配树环、代码页不同导致显示同名 | 驱动可接 · 目录和分配树需验证自己的键界限和节点身份 |
+| [QNX4](https://raw.githubusercontent.com/torvalds/linux/v6.12/include/uapi/linux/qnx4_fs.h) | 区分 inode 的第一段、扩展块链和目录链接 | 正反链不一致、扩展块总长度溢出 | 驱动可接 · 扩展块签名、链接身份和字段界限。不能套用 QNX6 的根选择 |
+| [System V / Xenix](https://raw.githubusercontent.com/torvalds/linux/v6.12/include/linux/sysv_fs.h) | 区分超级块布局、数值字节序及旧式地址宽度 | 相同字节被解释为不同块号、间接块回环 | 驱动可接 · 每种卷头、地址表示和目录规则分别确认 |
+| [SCO BFS](https://raw.githubusercontent.com/torvalds/linux/v6.12/include/uapi/linux/bfs_fs.h) | 按起止块与末字节确定连续文件，先核对卷状态 | 将末字节当长度，截断末块或多交付整块 | 驱动可接 · 连续区间和目录边界。不可与 BeFS 混用 |
+| [Acorn ADFS](https://docs.kernel.org/filesystems/adfs.html) | 从磁盘记录和分配图恢复分段地址及目录 | 跨区域的同片号、缺图页和文件名变体 | 驱动可接 · 盘面变体、分配图、碎片号和目录校验 |
+| [Amiga OFS / FFS](https://docs.kernel.org/filesystems/affs.html) | 按变体解释分区、块头、目录散列表与文件段 | 把旧式数据头当正文，目录桶指针循环 | 驱动可接 · 数据块有效范围、块校验和旧式名字。与 BSD FFS 区分 |
+| [littlefs](https://github.com/littlefs-project/littlefs/blob/master/SPEC.md) | 元数据对、修订号、提交校验、内联文件与 CTZ 跳表 | 损坏的末次提交、计数器回卷、共享前缀 | 驱动可接 · 专有提交链、目录搬移与从尾部回查的 CTZ 寻址 |
+| [SPIFFS](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/storage/spiffs.html) | 按设备配置恢复逻辑页、对象索引、文件名和正文 | 扁平名字里的斜杠被误解为可授权父目录 | 驱动可接 · 页和块几何、对象索引、失效标记。不能假设有真实目录 |
+| [NetWare 传统卷 / NWFS](https://www.novell.com/documentation/nw65/stor_trad_fs_nw/data/h6k64k91.html) | 先按卷段和成员重建逻辑卷，再解释目录和数据 | 卷段缺失或同名目标顺序错误 | 需输入 · 需要一致的卷段顺序、对应版本的盘面规则和目录证据 |
+| [Novell NSS](https://www.novell.com/documentation/nw6p/nss_enu/data/hut0i3h5.html) | 区分存储池、逻辑卷、快照及命名空间 | 把相邻的池空间拼为同一个卷 | 需输入 · 需明确池和卷的元数据、成员、版本和专有结构，不与 NWFS 混用 |
+| [IBM Storage Scale / GPFS](https://www.ibm.com/docs/en/storage-scale/6.0.1?topic=clusters-create-storage-scale-network-shared-disks-nsd) | 按集群元数据识别 NSD 的角色、故障域和副本 | 只剩数据盘、同一存储被两个节点多次列出 | 需输入 · 需一致集群配置、描述符和匹配的元数据及数据视图，节点数不能作为独立副本数 |
+| [ONTAP / WAFL](https://docs.netapp.com/us-en/ontap/concepts/snapshot-copies-concept.html) | 从已导出的卷及快照按时点绑定共享内容 | 卷副本同名不同代、快照指向仍共享的范围 | 需输入 · 需已授权的快照导出或明确的专有布局和成员证据 |
+| [JuiceFS](https://juicefs.com/docs/community/architecture/) | 将元数据引擎导出的文件、分片与对象版本关联 | 合并后的 slice 与旧对象混用，覆盖边界有缺口 | 需输入 · 需同一时点元数据、分段关联和对象清单。压缩或其他变换另验 |
+| [OrangeFS](https://docs.kernel.org/filesystems/orangefs.html) | 以文件句柄关联元数据、数据对象和分布规则 | 只有某一节点数据时冒认整文件 | 需输入 · 需目录、句柄、分布函数与服务器对象的离线导出 |
+| [AFS](https://docs.kernel.org/filesystems/afs.html) | 按 cell、卷和文件身份区分只读副本与可变视图 | 缓存缺页或旧版本被当作整卷 | 需输入 · 需卷导出或有版本和覆盖范围的缓存清单 |
+| [Coda](https://docs.kernel.org/filesystems/coda.html) | 从离线客户端缓存、文件标识和版本证据组合候选 | 离线修改与服务端当前版本直接合并 | 需输入 · 需相同时间范围的缓存证据和文件身份，分支待人工核实 |
+| [LTFS](https://www.snia.org/tech_activities/standards/curr_standards/ltfs) | 把带分区、索引代次、记录位置和文件 extent 分开 | 索引落后于数据、文件标记间断或多次追加 | 需输入 · 需保留磁带分区、块号和记录边界的离线采集及有效索引 |
+| [AUFS](https://aufs.sourceforge.net/aufs.html) | 转成独立目录层后处理分支顺序、白化项和跨层硬链接 | 隐藏文件泄露为当前可见文件，伪链接指向错误分支 | 需输入 · 需要分支清单和本格式标记，不能直接套用 OverlayFS 或 OCI 的解码器 |
+| [Android sdcardfs 与共享存储](https://source.android.com/docs/core/storage/sdcardfs-deprecate) | 区分共享路径、用户视图与后端文件系统 | 将受限用户视图当成整卷，错配不同用户目录 | 需输入 · 需已授权的用户、视图与后端对应关系。底层可见时另走实际文件系统 |
+| [MinIO 对象存储](https://min.io/docs/minio/linux/operations/concepts/erasure-coding.html) | 按对象版本、纠删组、分片号及对应校验信息恢复 | 拿其他写入代次的分片凑数 | 需输入 · 需各版对象的布局、足量同代分片和完整性依据。仍需专有纠删码实现 |
+
 ## 与块设备层的边界
+
+[卷、镜像、归档与证据输入](SOURCES.md)单列于文件系统矩阵之外，覆盖商业工具另列的虚拟磁盘、取证输入和磁带归档。
 
 - [GPT 与 MBR](https://uefi.org/specs/UEFI/2.10/05_GUID_Partition_Table_Format.html)、[Linux MD](https://docs.kernel.org/admin-guide/md.html)、LVM2 [传统快照](https://docs.kernel.org/admin-guide/device-mapper/snapshot.html) 和 [精简池](https://docs.kernel.org/admin-guide/device-mapper/thin-provisioning.html) 在文件系统之前生成只读卷视图。[Btrfs 接入实验](verification/BT-btrfs.md)和 ZFS 自身的跨设备布局由专用模块解释，可复用范围和冗余读取。
 - [QCOW2](https://www.qemu.org/docs/master/interop/qcow2.html) 已提供[受限的只读虚拟盘视图](QCOW2.md)，处理父链、零区间和版本。父文件必须在来源白名单内。镜像内部的路径不能触发任意文件或网络访问。
