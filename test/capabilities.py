@@ -37,7 +37,7 @@ def main(binary):
     truth = table(docs)
     assert set(truth) == set(brief["drivers"]), (truth.keys(), brief["drivers"])
     for record in info:
-        flags = [key for key in ("multi_device", "locate") if record[key]]
+        flags = [key for key in ("multi_device", "locate", "allocation", "allocation_history") if record[key]]
         if record["kind"] == "filesystem":
             features = record["features"]
             flags.extend(features.get("codecs", []))

@@ -12,6 +12,14 @@ import (
 )
 
 type (
+	AllocationReport      = c.AllocationReport
+	AllocationSegment     = c.AllocationSegment
+	AllocationObservation = c.AllocationObservation
+	AllocationStamp       = c.AllocationStamp
+	AllocationKind        = c.AllocationKind
+)
+
+type (
 	Mapping           = c.Mapping
 	LVMSnapshot       = c.LVMSnapshot
 	LVMThin           = c.LVMThin

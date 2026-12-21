@@ -1,0 +1,76 @@
+package engine
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"reflect"
+
+	"github.com/zorrozou/dre/internal/catalog"
+	"github.com/zorrozou/dre/internal/content"
+	c "github.com/zorrozou/dre/internal/contracts"
+	"github.com/zorrozou/dre/internal/driver"
+	"github.com/zorrozou/dre/internal/job"
+	u "github.com/zorrozou/dre/pkg/usage"
+)
+
+// Inspect a bounded allocation question, not a full image fingerprint.
+// Resume repeats the query under the same source identities and budget.
+func inspectAllocation(ctx context.Context, reg driver.Registry, st *job.State, v content.View, resume bool, layoutID string) (string, error) {
+	q := st.Plan.Request
+	_, fs, e := reg.Resolve(q.Drivers)
+	if e != nil {
+		return "", e
+	}
+	if len(fs) != 1 || len(st.Plan.Filesystems) != 1 || fs[0].Spec != st.Plan.Filesystems[0] {
+		return "", c.ErrIdentity
+	}
+	provider, ok := fs[0].Driver.(u.Provider)
+	if !ok {
+		return "", c.ErrIdentity
+	}
+	vol, e := catalog.Volume(v)
+	if e != nil {
+		return "", e
+	}
+	report, e := u.Inspect(ctx, provider, vol, u.Query{Member: q.AllocationMember, Span: q.InspectAllocation}, q.AllocationHistory, min(q.Budget.Candidates, 8192))
+	if e != nil {
+		return "", e
+	}
+	if report.Driver != fs[0].Spec || resume && !reflect.DeepEqual(st.Report.Allocation, &report) {
+		return "", c.ErrIdentity
+	}
+	b, e := json.Marshal(report)
+	if e != nil {
+		return "", e
+	}
+	if len(b) > 10<<20 {
+		return "", c.ErrBudget
+	}
+	h := sha256.New()
+	h.Write([]byte(layoutID))
+	h.Write(b)
+	st.Report.Allocation = &report
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func (x *run) finishAllocation() error {
+	st := x.state
+	r := &st.Report
+	if (r.Allocation == nil) != layoutReportOnly(st) || r.MD != nil || r.LVM != nil || len(r.Filesystems) > 0 || len(r.Volumes) > 0 || len(r.Candidates) > 0 || len(r.Receipts) > 0 || st.Pending != nil || st.Staging != nil || st.Cleanup != "" || st.Phase != "scan" && st.Phase != "done" {
+		return c.ErrCorrupt
+	}
+	if e := x.ctx.Err(); e != nil {
+		return e
+	}
+	if e := x.file.Check(); e != nil {
+		return e
+	}
+	st.Phase = "done"
+	r.Summary.Status = "completed"
+	if r.Allocation == nil || r.Allocation.Status != "completed" || r.Layout != nil && r.Layout.Status != "consistent" {
+		r.Summary.Status = "partial"
+	}
+	return x.save("done")
+}

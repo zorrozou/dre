@@ -79,29 +79,32 @@ type Budget struct {
 	Candidates int   `json:"candidates,omitempty"`
 }
 type Request struct {
-	InspectLVM   bool     `json:"inspect_lvm,omitempty"`
-	LVMBackup    string   `json:"lvm_backup,omitempty"`
-	LVMHistory   bool     `json:"lvm_history,omitempty"`
-	InspectMD    bool     `json:"inspect_md,omitempty"`
-	Storage      *Storage `json:"storage,omitempty"`
-	OuterOnly    bool     `json:"outer_only,omitempty"`
-	FindVolumes  bool     `json:"find_volumes,omitempty"`
-	LayoutOnly   bool     `json:"layout_only,omitempty"`
-	Partition    int      `json:"partition,omitempty"`
-	SectorSize   int64    `json:"sector_size,omitempty"`
-	IncludeLive  bool     `json:"include_live,omitempty"`
-	Drivers      []string `json:"drivers"`
-	MaxExpanded  int64    `json:"max_expanded"`
-	Source       string   `json:"source"`
-	Work         string   `json:"work"`
-	Output       string   `json:"output"`
-	Directory    string   `json:"directory,omitempty"`
-	Read         Span     `json:"read"`
-	Gaps         []Span   `json:"gaps,omitempty"`
-	Window       int      `json:"window"`
-	MaxRecord    int64    `json:"max_record"`
-	AllowPartial bool     `json:"allow_partial"`
-	Budget       Budget   `json:"budget"`
+	InspectAllocation Span     `json:"inspect_allocation,omitzero"`
+	AllocationMember  string   `json:"allocation_member,omitempty"`
+	AllocationHistory bool     `json:"allocation_history,omitempty"`
+	InspectLVM        bool     `json:"inspect_lvm,omitempty"`
+	LVMBackup         string   `json:"lvm_backup,omitempty"`
+	LVMHistory        bool     `json:"lvm_history,omitempty"`
+	InspectMD         bool     `json:"inspect_md,omitempty"`
+	Storage           *Storage `json:"storage,omitempty"`
+	OuterOnly         bool     `json:"outer_only,omitempty"`
+	FindVolumes       bool     `json:"find_volumes,omitempty"`
+	LayoutOnly        bool     `json:"layout_only,omitempty"`
+	Partition         int      `json:"partition,omitempty"`
+	SectorSize        int64    `json:"sector_size,omitempty"`
+	IncludeLive       bool     `json:"include_live,omitempty"`
+	Drivers           []string `json:"drivers"`
+	MaxExpanded       int64    `json:"max_expanded"`
+	Source            string   `json:"source"`
+	Work              string   `json:"work"`
+	Output            string   `json:"output"`
+	Directory         string   `json:"directory,omitempty"`
+	Read              Span     `json:"read"`
+	Gaps              []Span   `json:"gaps,omitempty"`
+	Window            int      `json:"window"`
+	MaxRecord         int64    `json:"max_record"`
+	AllowPartial      bool     `json:"allow_partial"`
+	Budget            Budget   `json:"budget"`
 }
 type PlanSpec struct {
 	Anchors      []Anchor         `json:"anchors,omitempty"`
@@ -185,6 +188,7 @@ type Summary struct {
 	Withheld         int    `json:"withheld"`
 }
 type Report struct {
+	Allocation    *AllocationReport  `json:"allocation,omitempty"`
 	Coverage      *Coverage          `json:"coverage,omitempty"`
 	LVMAssemblies []LVMAssembly      `json:"lvm_assemblies,omitempty"`
 	Assemblies    []Assembly         `json:"assemblies,omitempty"`
