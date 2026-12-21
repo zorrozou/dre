@@ -13,12 +13,13 @@ import (
 func Containment(r *c.Report, outerOnly bool) error {
 	s := &r.Summary
 	s.Outer, s.Nested, s.SuppressedNested, s.SuppressedBytes = 0, 0, 0, 0
+	s.OuterStructured, s.NestedStructured = 0, 0
 	var spans []*c.Candidate
 	for i := range r.Candidates {
 		item := &r.Candidates[i]
 		item.ContainedBy = ""
 		item.NestedReportOnly = false
-		if item.File == nil && item.Grade == "verified" && item.Readable == item.Region.Length && item.Region.Valid() {
+		if item.CarvedWhole() {
 			spans = append(spans, item)
 		}
 	}
@@ -37,17 +38,21 @@ func Containment(r *c.Report, outerOnly bool) error {
 	})
 	var cover *c.Candidate
 	for _, hit := range spans {
+		outer, nested := &s.Outer, &s.Nested
+		if hit.Grade == "structured" {
+			outer, nested = &s.OuterStructured, &s.NestedStructured
+		}
 		if cover == nil || hit.ViewID != cover.ViewID || hit.Region.End() > cover.Region.End() {
 			cover = hit
-			s.Outer++
+			(*outer)++
 			continue
 		}
 		if cover.Region == hit.Region {
-			s.Outer++
+			(*outer)++
 			continue
 		}
 		hit.ContainedBy = cover.ID
-		s.Nested++
+		(*nested)++
 		if !outerOnly || cover.Disposition != "complete" || hit.Disposition != "complete" {
 			continue
 		}

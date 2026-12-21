@@ -35,6 +35,11 @@
 | --- | --- | --- | --- | --- |
 | `lucene` | `recovery/5` | carver | — | [按格式复核](verification/M1.md)，不证明原路径 |
 | `gzip` | `recovery/5` | carver | — | [流和预算](verification/M2-carving.md)，不等于文件系统压缩 |
+| `bmp` | `bmp/1` | carver | — | [非压缩 DIB 的行宽和长度](verification/M3-lengths.md) |
+| `webp` | `webp/1` | carver | — | [RIFF 与静态 VP8、VP8L](verification/M3-lengths.md) |
+| `wav` | `wav/1` | carver | — | [RIFF 与 PCM 帧](verification/M3-lengths.md) |
+| `sqlite` | `sqlite/1` | carver | — | [主库页数与第一页](verification/M3-lengths.md) |
+| `iso` | `iso/1` | carver | — | [按主卷描述符确定镜像边界](verification/M3-lengths.md) |
 | `btrfs` | `6` | filesystem | live multi_device retained_snapshots zlib | [已提交树、子卷和可达快照](verification/BT-btrfs.md)，未检索释放的旧根 |
 | `exfat` | `2` | filesystem | allocation allocation_history live deleted | [exFAT 引导区、连续和链式分配](verification/FS-fat.md)。不回放事务 |
 | `ext4` | `10` | filesystem | multi_device allocation allocation_history live deleted locate aggressive journal normal orphan | [inode、目录、小样本内部日志](verification/M2-ext4.md)、[孤儿名单](verification/M3-orphan.md)和[历史索引页](verification/M3-history.md)、[孤立叶](verification/M3-fragments.md)和[外部日志及小目录历史名](verification/M3-extjournal.md) |

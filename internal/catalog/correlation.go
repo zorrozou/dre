@@ -27,7 +27,7 @@ func exactOrigin(x *c.Candidate) (origin, bool) {
 		if x.File.Size != x.Readable || x.Grade != "mapped" || x.File.Unresolved != "" || x.Region.Offset != 0 {
 			return origin{}, false
 		}
-	} else if x.Grade != "verified" && x.Grade != "invalid" {
+	} else if !x.CarvedWhole() && x.Grade != "invalid" {
 		return origin{}, false
 	}
 	// File offsets and logical offsets on a sliced/striped target are not
@@ -83,6 +83,9 @@ func Correlate(r *c.Report, verify bool) error {
 				return c.ErrCorrupt
 			}
 			want = &c.Correlation{Check: "format validation of the same source bytes", Result: "passed", Format: format.Driver, OtherID: format.ID}
+			if format.Grade == "structured" {
+				want.Check = "structural boundary of the same source bytes"
+			}
 			if format.Grade == "invalid" {
 				want.Result = "failed"
 				if x.File != nil {

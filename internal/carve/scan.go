@@ -69,7 +69,8 @@ func (m *Markers) Merge(other Markers) error {
 	return nil
 }
 
-// Batch owns markers by first byte. Shared lookahead never crosses the grant.
+// Batch owns markers by the first literal byte, even for a signature
+// displaced from its file start. Shared lookahead never crosses the grant.
 // A driver with a shorter signature may match in both halves of a seam.
 // Record only true crossings there, then inspect the new piece separately.
 func Batch(ctx context.Context, v content.View, w c.Span, remaining int, selected ...driver.Driver) (Markers, error) {
@@ -83,6 +84,9 @@ func Batch(ctx context.Context, v content.View, w c.Span, remaining int, selecte
 	}
 	type needle struct {
 		pattern []byte
+		width   int
+		delta   int64
+		accept  func([]byte) bool
 		dst     *[]int64
 	}
 	var needles []needle
@@ -94,11 +98,18 @@ func Batch(ctx context.Context, v content.View, w c.Span, remaining int, selecte
 		if len(d.Header) == 0 || len(d.Header) > 256 || len(d.Footer) > 256 {
 			return m, c.ErrCorrupt
 		}
-		needles = append(needles, needle{[]byte(d.Header), &g.Headers})
-		if d.Footer != "" {
-			needles = append(needles, needle{[]byte(d.Footer), &g.Footers})
+		width := len(d.Header)
+		if d.Offset < 0 || d.Offset > 16<<20 || (d.ProbeSize != 0 || d.Accept != nil) && (d.Accept == nil || d.ProbeSize < width || d.ProbeSize > 256) {
+			return m, c.ErrCorrupt
 		}
-		halo = max(halo, len(d.Header)-1, len(d.Footer)-1)
+		if d.ProbeSize != 0 {
+			width = d.ProbeSize
+		}
+		needles = append(needles, needle{[]byte(d.Header), width, d.Offset, d.Accept, &g.Headers})
+		if d.Footer != "" {
+			needles = append(needles, needle{[]byte(d.Footer), len(d.Footer), 0, nil, &g.Footers})
+		}
+		halo = max(halo, width-1, len(d.Footer)-1)
 	}
 	scan := w
 	scan.Length += min(int64(halo), bound.End()-w.End())
@@ -117,21 +128,21 @@ func Batch(ctx context.Context, v content.View, w c.Span, remaining int, selecte
 		n += copy(seam[n:], p.Bytes[:min(halo, len(p.Bytes))])
 		for _, nd := range needles {
 			detect := func(b []byte, base int64, crossing bool) error {
-				for len(b) >= len(nd.pattern) {
+				for len(b) >= nd.width {
 					j := bytes.Index(b, nd.pattern)
-					if j < 0 {
+					if j < 0 || j > len(b)-nd.width {
 						break
 					}
 					pos := base + int64(j)
 					if pos >= w.End() || crossing && pos >= p.Offset {
 						break
 					}
-					if !crossing || pos+int64(len(nd.pattern)) > p.Offset {
+					if pos-bound.Offset >= nd.delta && (!crossing || pos+int64(nd.width) > p.Offset) && (nd.accept == nil || nd.accept(b[j:j+nd.width])) {
 						if remaining <= 0 {
 							return fmt.Errorf("%w: marker count", c.ErrBudget)
 						}
 						remaining--
-						*nd.dst = append(*nd.dst, pos)
+						*nd.dst = append(*nd.dst, pos-nd.delta)
 					}
 					b = b[j+1:]
 					base = pos + 1

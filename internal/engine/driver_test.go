@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/zorrozou/dre/internal/testkit"
@@ -75,5 +76,26 @@ func TestMixedBatchAndResume(t *testing.T) {
 		if e != nil || !reflect.DeepEqual(after.Receipts, r.Receipts) {
 			t.Fatal(e, after.Summary)
 		}
+	}
+}
+
+func TestCarverRevisions(t *testing.T) {
+	q := sample(t, testkit.Envelope(4272))
+	base, g := plan(t, q)
+	if !reflect.DeepEqual(base.Request.Drivers, []string{"lucene", "gzip"}) {
+		t.Fatal(base.Request.Drivers)
+	}
+	q.Drivers = []string{"iso", "bmp", "wav", "sqlite", "webp"}
+	a, _ := plan(t, q)
+	if !strings.HasSuffix(a.Algorithm, "+bmp/1+webp/1+wav/1+sqlite/1+iso/1") || a.ID == base.ID {
+		t.Fatal(a.Algorithm)
+	}
+	if _, err := d.Run(t.Context(), a, g); !errors.Is(err, d.ErrGrant) {
+		t.Fatal("old approval", err)
+	}
+	q.Drivers = []string{"webp", "bmp", "iso", "wav", "sqlite"}
+	b, _ := plan(t, q)
+	if a.ID != b.ID {
+		t.Fatal("driver order changed grant")
 	}
 }
