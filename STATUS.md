@@ -69,6 +69,8 @@
 
 - [OV01b 原生 OverlayFS](docs/OVERLAY.md) 以 Linux 实际挂载目录为对照，在卸载的 ext4 镜像中核对 9 名 8 件、5 个遮蔽项和同名异代拒绝。支持范围见对应章节。
 
+- [OV01c OCI 归档](docs/OVERLAY.md) 已在原成员位置读取 USTAR、PAX 和 GNU 长名。核对 8 名 7 件、DiffID、头损坏和局部缺区。`overlay/2` 需要为旧 overlay 作业重新计划。
+
 ## 下一批可独立推进
 
 1. CP02、XF07 继续补可浏览的目录导出和别名。尚未证明与旧工具及商业产品功能等价。

@@ -26,7 +26,7 @@ func orderView(t *testing.T, raw string) f.Volume {
 }
 func TestOrderClosedSchemaAndBinding(t *testing.T) {
 	ctx := t.Context()
-	o := order{Format: version, Mode: "trusted", Layers: []layer{{"rw", "back", "upper"}, {"ro", "back", "base"}}}
+	o := order{Format: version, Mode: "trusted", Layers: []layer{{"rw", "back", "upper", ""}, {"ro", "back", "base", ""}}}
 	data, _ := json.Marshal(o)
 	raw := string(data)
 	v := orderView(t, raw)
