@@ -43,7 +43,7 @@ func TestDeclaredScope(t *testing.T) {
 				t.Fatal(v)
 			}
 		case "btrfs":
-			if !v.MultiDevice || v.Features.Deleted || !v.Features.RetainedSnapshots || !slices.Equal(v.Features.Codecs, []string{"lzo1x", "zlib", "zstd"}) {
+			if !v.Locate || !v.MultiDevice || v.Features.Deleted || !v.Features.RetainedSnapshots || !slices.Equal(v.Features.Codecs, []string{"lzo1x", "zlib", "zstd"}) {
 				t.Fatal(v)
 			}
 		case "romfs":

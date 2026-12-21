@@ -48,7 +48,7 @@
 | `elf` | `elf/1` | carver | — | [ELF 32 和 64 位](verification/M3-elf.md) |
 | `pe` | `pe/1` | carver | — | [PE32 和 PE32+](verification/M3-pe.md) |
 | `macho` | `macho/1` | carver | — | [Mach-O 和多架构容器](verification/M3-macho.md) |
-| `btrfs` | `10` | filesystem | live lzo1x multi_device retained_snapshots zlib zstd | [已提交树、子卷和可达快照](verification/BT-btrfs.md)，未检索释放的旧根 |
+| `btrfs` | `11` | filesystem | live locate lzo1x multi_device retained_snapshots zlib zstd | [已提交树、子卷和可达快照](verification/BT-btrfs.md)，未检索释放的旧根 |
 | `cramfs` | `1` | filesystem | live zlib | [FSID v2、两种字节序、空洞与数据共享](verification/CR-cramfs.md) |
 | `erofs` | `4` | filesystem | live multi_device deflate lz4 zstd | [常规文件、内联尾部、分块、LZ4、Zstandard、DEFLATE 与外部数据源](verification/ER-erofs.md) |
 | `exfat` | `3` | filesystem | allocation allocation_history live deleted | [exFAT 引导区、连续和链式分配](verification/FS-fat.md)。不回放事务 |
