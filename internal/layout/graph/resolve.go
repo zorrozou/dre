@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"reflect"
 	"slices"
 
 	"github.com/zorrozou/dre/internal/content"
@@ -20,6 +21,7 @@ type Resolver struct {
 	Assemblies []c.Assembly
 	LVM        []c.LVMAssembly
 	proofBytes int
+	direct     bool
 }
 
 func (r *Resolver) mdLayer(d c.ViewDescriptor, s c.LayerSpec, parents []content.View) (content.View, error) {
@@ -83,6 +85,15 @@ func (r *Resolver) mdLayer(d c.ViewDescriptor, s c.LayerSpec, parents []content.
 		return nil, fmt.Errorf("%w: array exceeds planned ceiling, supply a checked logical length", c.ErrGrant)
 	}
 	r.Assemblies = append(r.Assemblies, proof)
+	if r.direct {
+		d.Kind = s.Kind
+		d.Read = c.Span{Length: proof.Length}
+		d.Version = version(struct {
+			Parent string
+			Proof  c.Assembly
+		}{d.Version, proof})
+		return &View{desc: d, reader: v}, nil
+	}
 	if s.Length == 0 {
 		return &View{desc: d, reader: v}, nil
 	}
@@ -164,5 +175,40 @@ func (r *Resolver) lvmLayer(d c.ViewDescriptor, s c.LayerSpec, parents []content
 		return nil, c.ErrBudget
 	}
 	r.LVM = append(r.LVM, proof)
+	if r.direct {
+		d.Kind = s.Kind
+		d.Read = c.Span{Length: proof.Length}
+		d.Version = version([]string{d.Version, proof.InventoryDigest, proof.Version})
+	}
 	return &View{desc: d, reader: v}, nil
+}
+
+// Resolve runs graph validation without content reads before resolving
+// MD and LVM metadata on caller-authorized, immutable views. The caller
+// sets all physical read limits on these views, never on metadata paths.
+func Resolve(ctx context.Context, inputs map[string]content.View, layers []c.LayerSpec, target string) (Result, []c.Assembly, []c.LVMAssembly, error) {
+	if ctx == nil {
+		return Result{}, nil, nil, c.ErrRange
+	}
+	if err := ctx.Err(); err != nil {
+		return Result{}, nil, nil, err
+	}
+	before, err := compose(inputs, layers, target, nil, &Resolver{})
+	if err != nil {
+		return Result{}, nil, nil, err
+	}
+	live := &Resolver{Context: ctx, direct: true}
+	out, err := compose(inputs, before.Ordered, target, nil, live)
+	if err != nil {
+		return Result{}, nil, nil, err
+	}
+	if err = ctx.Err(); err != nil {
+		return Result{}, nil, nil, err
+	}
+	// A driver must not silently change the identity or limits of an input
+	// during assembly. Only intermediate and target versions may differ.
+	if !reflect.DeepEqual(before.Descriptors[:len(inputs)], out.Descriptors[:len(inputs)]) {
+		return Result{}, nil, nil, c.ErrIdentity
+	}
+	return out, live.Assemblies, live.LVM, nil
 }

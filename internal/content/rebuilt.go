@@ -11,6 +11,11 @@ func Reconstructed(e c.Extent) bool {
 	if e.State != c.Rebuilt || !e.Span.Valid() || e.SourceID != "" || e.Physical != 0 || d == nil || d.View == "" || len(d.Inputs) < 2 || len(d.Inputs) > 256 {
 		return false
 	}
+	if s := d.Stripe; s != nil {
+		if s.Chunk <= 0 || s.Columns < 1 || s.Columns > len(d.Inputs) || !(c.Span{Offset: s.Logical, Length: e.Length}).Valid() || s.Number != s.Logical/s.Chunk/int64(s.Columns) || e.Length > s.Chunk-s.Logical%s.Chunk {
+			return false
+		}
+	}
 	var p, q, missing, target, ps, qs int
 	for i, x := range d.Inputs {
 		if x.Slot != i {
@@ -48,6 +53,9 @@ func Reconstructed(e c.Extent) bool {
 		default:
 			return false
 		}
+	}
+	if d.Stripe != nil && d.Stripe.Columns != len(d.Inputs)-ps-qs {
+		return false
 	}
 	if target != 1 || ps != 1 || qs > 1 || qs == 1 && len(d.Inputs) < 4 {
 		return false

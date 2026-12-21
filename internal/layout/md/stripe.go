@@ -101,6 +101,16 @@ func (a *array) striped(ctx context.Context, w c.Span, emit func(content.Piece) 
 			if !m.disk.Data.Contains(src) {
 				return c.ErrRange
 			}
+			if content.Tracing(ctx) {
+				if err := content.MappedRead(ctx, m.input, c.Mapping{View: a.desc.ID, Kind: "md-stripe", Logical: at, Parent: m.input.Descriptor().ID, Address: base}, n, emit); err != nil {
+					return err
+				}
+				at += n
+				if at == z.End() {
+					zi++
+				}
+				continue
+			}
 			next := base
 			err := m.input.Read(ctx, src, func(p content.Piece) error {
 				if p.Offset != next || !src.Contains(p.Span) {

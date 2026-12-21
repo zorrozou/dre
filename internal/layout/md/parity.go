@@ -52,7 +52,7 @@ func (a *array) recoverStripe(ctx context.Context, w c.Span, r row, target int, 
 	original := cells[target]
 	direct := original.data != nil
 	unavailable := func(reason string) error {
-		return emit(content.Piece{Extent: c.Extent{Span: w, State: c.Missing, Reason: reason, Derivation: a.proof("parity-unavailable", cells, 0)}})
+		return emit(content.Piece{Extent: c.Extent{Span: w, State: c.Missing, Reason: reason, Derivation: a.parityProof("parity-unavailable", cells, 0, w.Offset)}})
 	}
 	intact := func() error {
 		return emit(content.Piece{Extent: c.Extent{Span: w, State: c.Data, SourceID: original.source.SourceID, Physical: original.source.Physical, Mapping: original.source.Mapping}, Bytes: original.data})
@@ -212,7 +212,7 @@ func (a *array) recoverStripe(ctx context.Context, w c.Span, r row, target int, 
 		case conflict != nil && conflict[start] != 0:
 			item.State = c.Missing
 			item.Reason = "inconsistent stripe parity"
-			item.Derivation = a.proof("parity-conflict", cells, start)
+			item.Derivation = a.parityProof("parity-conflict", cells, start, w.Offset+start)
 		case direct:
 			item.State = c.Data
 			item.Mapping = content.ShiftMapping(original.source.Mapping, start)
@@ -221,7 +221,7 @@ func (a *array) recoverStripe(ctx context.Context, w c.Span, r row, target int, 
 			item.Bytes = original.data[start:end:end]
 		default:
 			item.State = c.Rebuilt
-			item.Derivation = a.proof(method, cells, start)
+			item.Derivation = a.parityProof(method, cells, start, w.Offset+start)
 			item.Bytes = result[start:end:end]
 		}
 		if e := emit(item); e != nil {

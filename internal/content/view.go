@@ -172,6 +172,16 @@ func sameDerivation(a, b *c.Derivation, n int64) bool {
 	if a.View != b.View || a.Method != b.Method || len(a.Inputs) != len(b.Inputs) {
 		return false
 	}
+	if (a.Stripe == nil) != (b.Stripe == nil) {
+		return false
+	}
+	if a.Stripe != nil {
+		pos := *a.Stripe
+		pos.Logical += n
+		if pos != *b.Stripe {
+			return false
+		}
+	}
 	for i, x := range a.Inputs {
 		if x.SourceID != "" {
 			x.Physical += n
@@ -251,6 +261,12 @@ func (m *Mapped) Read(ctx context.Context, w c.Span, emit func(Piece) error) err
 		first := max(w.Offset, s.Logical.Offset)
 		n := min(w.End(), s.Logical.End()) - first
 		if s.Parent == nil {
+			if Tracing(ctx) {
+				if err := MappedVirtual(ctx, c.Mapping{View: m.desc.ID, Kind: "virtual", Logical: first}, n, s.State, s.Reason, emit); err != nil {
+					return err
+				}
+				continue
+			}
 			if err := virtual(ctx, c.Span{Offset: first, Length: n}, s.State, s.Reason, emit); err != nil {
 				return err
 			}
@@ -258,6 +274,13 @@ func (m *Mapped) Read(ctx context.Context, w c.Span, emit func(Piece) error) err
 		}
 		base := s.Physical + (first - s.Logical.Offset)
 		err := forward(ctx, s.Parent, c.Span{Offset: base, Length: n}, first, func(p Piece) error {
+			if Tracing(ctx) {
+				kind := m.desc.Kind
+				if kind == "" {
+					kind = "segment"
+				}
+				p.Mapping = &c.Mapping{View: m.desc.ID, Kind: kind, Logical: p.Offset, Parent: s.Parent.Descriptor().ID, Address: base + (p.Offset - first), Next: p.Mapping}
+			}
 			if s.Historical && currentOnly(p.Extent) {
 				p.Bytes = nil
 				p.State = c.Missing

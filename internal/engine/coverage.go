@@ -3,7 +3,6 @@ package engine
 import (
 	"github.com/zorrozou/dre/internal/content"
 	c "github.com/zorrozou/dre/internal/contracts"
-	"strings"
 )
 
 // Record exceptional ranges once, independently of how often later drivers
@@ -19,37 +18,16 @@ func (o *observation) add(p content.Piece) error {
 		return nil
 	}
 	v := o.coverage
-	expected := v.Offset + v.Direct + v.Rebuilt + v.Missing + v.KnownZero
-	if expected != p.Offset || !v.Span.Contains(p.Span) {
+	if p.State == c.Inferred {
 		return c.ErrCorrupt
 	}
-	special := true
+	special, err := content.Tally(v, p)
+	if err != nil {
+		return err
+	}
 	refs := 0
-	method := ""
 	if p.Derivation != nil {
-		method = p.Derivation.Method
 		refs = len(p.Derivation.Inputs)
-	}
-	switch p.State {
-	case c.Data:
-		v.Direct += p.Length
-		if method == "mirror-fallback" {
-			v.Fallback += p.Length
-		} else {
-			special = false
-		}
-	case c.Zero:
-		v.KnownZero += p.Length
-		special = false
-	case c.Rebuilt:
-		v.Rebuilt += p.Length
-	case c.Unreadable, c.Missing:
-		v.Missing += p.Length
-		if strings.HasSuffix(method, "-conflict") {
-			v.Conflict += p.Length
-		}
-	default:
-		return c.ErrCorrupt
 	}
 	if !special || v.Truncated {
 		return nil
