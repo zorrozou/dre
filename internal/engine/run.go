@@ -172,6 +172,8 @@ func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, 
 	}
 	if p.Request.InspectMD {
 		digest, err = inspectMD(ctx, st, scoped, resume)
+	} else if p.Request.InspectLVM {
+		digest, err = inspectLVM(ctx, st, scoped, resume)
 	} else {
 		digest, err = bindAttachments(ctx, st, scoped, digest, resume)
 	}
@@ -257,6 +259,9 @@ func (x *run) process() error {
 	s := &st.Report.Summary
 	if q.InspectMD {
 		return x.finishMD()
+	}
+	if q.InspectLVM {
+		return x.finishLVM()
 	}
 	if layoutReportOnly(st) {
 		if len(st.Report.Candidates) != 0 || len(st.Report.Receipts) != 0 || st.Pending != nil || st.Staging != nil || st.Cleanup != "" {

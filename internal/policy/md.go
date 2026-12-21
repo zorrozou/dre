@@ -13,7 +13,7 @@ import (
 // when interpreting disk roles or event counters.
 func inventoryRequest(q *c.Request) error {
 	if q.LayoutOnly || q.FindVolumes || q.Partition != 0 || q.SectorSize != 0 || q.OuterOnly || q.Directory != "" || q.IncludeLive || q.AllowPartial || len(q.Drivers) > 0 {
-		return fmt.Errorf("%w: MD inspection does not recover or probe partitions", c.ErrGrant)
+		return fmt.Errorf("%w: metadata inspection does not recover or probe partitions", c.ErrGrant)
 	}
 	if q.Storage == nil || q.Storage.Target != "" {
 		return nil
