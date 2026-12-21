@@ -50,4 +50,28 @@ dre resume --plan plan.json --approve "$REVIEWED_PLAN_ID"
 - 自己已持有受限读取视图的开发者可以调用 [layout.Compose](../pkg/layout/graph.go)。传入成员名到 `fsdriver.View` 的映射、`[]layout.Layer` 和目标名，返回目标与按依赖排序的描述。此接口不执行授权、导出或日志解析。
 - 描述版本绑定上游版本、顺序和参数。实际内容沿只读接口向下请求，结果由下向上修正逻辑偏移，保留成员物理地址。每次请求仅展开相关条带。相同字节来自多个物理段时，只有**全部有序区间**一致才允许文件系统和格式报告共用交付。
 
+## 文件系统要直接管理多个成员时
+
+有些文件系统要自己读分配树，再决定从哪个设备读一段文件。还有些文件系统需要独立日志或元数据设备。此时用 `attachments` 单独传入视图。下例对应[双盘教学驱动](../examples/pairfs/pairfs.go)，只在通过 `dre.New` 注册该驱动的应用中使用。
+
+```json
+{
+  "members": [
+    {"id":"first-file","path":"a.img"},
+    {"id":"disk-b","role":"payload","path":"b.img"}
+  ],
+  "views": [
+    {"id":"secondary","kind":"slice","inputs":["disk-b"],"offset":5,"length":21}
+  ],
+  "target":"first-file",
+  "attachments":[{"id":"second","role":"payload","view":"secondary"}]
+}
+```
+
+1. 主目标作为 `data`，额外成员按 ID 排序。上例的 `second` 是驱动识别的成员名，`secondary` 是组合视图名，`disk-b` 是物理来源。角色声明表达用途，实际卷号、成员号和代次必须读盘核对。
+2. `fsdriver.MultiDevice` 的 `ValidateMembers` 在计划阶段接收角色、长度和缺失标记，无读取能力。主目标的 `--read` 与 `--gap` 只作用于主目标。附加视图的范围由各自的物理授权与映射决定。目前要求各目标没有共同输入，避免通过一个视图绕开另一个的范围。
+3. `Probe` 和 `Open` 获取受限的 `fsdriver.Volume`。用 `Member(id)` 或 `Members()` 查设备，不凭列表顺序认定槽位。直接声明缺失的附加成员保留长度且 `View == nil`。局部缺口仍由该成员的 View 返回。驱动在每个文件区间注明成员与该成员内的偏移。
+4. 主视图和附加视图分别计入内容摘要，共用作业物理读取上限。报告的 `attachments[].gaps` 以附加视图起点为基准，不合入主视图的 `summary.gaps`。缺失或发生读错可使整份作业为 `partial`，已核实的其他段仍可交付。
+5. 目前仅显式支持这一接口的驱动可以接受独立成员。与雕刻、分区选择和找卷混用会在计划时拒绝。内置的三个文件系统驱动继续接受已经组成的单一卷。独立成员的教学验证没有为它们增加外部日志解析能力。
+
 [实验、反例和未覆盖项](verification/M4-graph.md)
