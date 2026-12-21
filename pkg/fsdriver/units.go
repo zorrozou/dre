@@ -12,7 +12,7 @@ const DefaultExpansion int64 = 256 << 20
 const MaxUnitBytes = content.MaxUnit
 
 func (v Volume) unit(id string, u Unit, historical bool) (View, error) {
-	if len(u.Inputs) < 1 || len(u.Inputs) > 256 || u.DecodedSize > MaxUnitBytes {
+	if len(u.Codec) > 32 || len(u.Inputs) < 1 || len(u.Inputs) > 256 || u.DecodedSize > MaxUnitBytes {
 		return nil, ErrRange
 	}
 	parts := make([]content.Segment, 0, len(u.Inputs))
@@ -42,5 +42,5 @@ func (v Volume) unit(id string, u Unit, historical bool) (View, error) {
 	if err != nil {
 		return nil, err
 	}
-	return content.NewUnit(Descriptor{ID: id + "/unit", Version: version, Read: Span{Length: u.DecodedSize}}, stored, u.Codec, u.Align)
+	return content.NewUnit(Descriptor{ID: id + "/unit", Version: version, Read: Span{Length: u.DecodedSize}}, stored, u)
 }

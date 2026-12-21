@@ -7,8 +7,11 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
 test "$(id -u)" = 0
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 test "$#" = 1
+profile="$1"
+options=""
 case "$1" in
     raid1|raid0) ;;
+    zlib) profile=raid1; options=",compress-force=zlib" ;;
     *) exit 2 ;;
 esac
 lab=$(mktemp -d /tmp/dre-btrfs.XXXXXXXXXX)
@@ -37,17 +40,17 @@ for i in 0 1; do
     truncate -s 192M "$lab/img-$i"
     test -f "$lab/img-$i" && test ! -L "$lab/img-$i"
 done
-mkfs.btrfs -q -f -s 4096 -n 16384 -m raid1 -d "$1" "$lab/img-0" "$lab/img-1" >&2
+mkfs.btrfs -q -f -s 4096 -n 16384 -m raid1 -d "$profile" "$lab/img-0" "$lab/img-1" >&2
 for i in 0 1; do
     loops[i]=$(losetup --find --show --nooverlap "$lab/img-$i")
     owned "${loops[i]}" "$lab/img-$i"
 done
-mount -t btrfs -o "nosuid,nodev,noexec,noatime,nodiscard,device=${loops[1]}" "${loops[0]}" "$mp"
+mount -t btrfs -o "nosuid,nodev,noexec,noatime,nodiscard,device=${loops[1]}${options}" "${loops[0]}" "$mp"
 mountpoint -q "$mp"
 btrfs subvolume create "$mp/home" >&2
 touch "$mp/raw"
 chattr +C "$mp/raw"
-python3 -I - "$mp" >&2 <<'PY'
+python3 -I - "$mp" "$1" >&2 <<'PY'
 from pathlib import Path
 import hashlib
 import os
@@ -56,7 +59,10 @@ import sys
 root = Path(sys.argv[1])
 p = root / "home"
 (root / "raw").write_bytes(hashlib.shake_256(b"no-sum").digest(16384))
-(p / "report").write_bytes(hashlib.shake_256(b"first").digest(292011))
+data = hashlib.shake_256(b"first").digest(292011)
+if sys.argv[2] == "zlib":
+    data = (data[:4096] * 72)[:292011]
+(p / "report").write_bytes(data)
 os.link(p / "report", p / "other")
 (p / "deleted").write_bytes(hashlib.shake_256(b"previous").digest(9123))
 with (p / "sparse").open("wb") as out:

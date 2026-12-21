@@ -236,6 +236,9 @@ func (v Volume) mapRuns(id string, size int64, runs []Run, historical bool, maxE
 			if r.Unit == nil || r.Member != "" || r.Physical != 0 || r.Unit.DecodedSize < 1 || r.Unit.Skip < 0 || !r.Span.Valid() || r.Unit.Skip > r.Unit.DecodedSize-r.Length {
 				return nil, ErrCorrupt
 			}
+			if m := r.Unit.MinDecoded; m != 0 && (m < r.Unit.Skip+r.Length || m > r.Unit.DecodedSize) {
+				return nil, ErrCorrupt
+			}
 			if r.Unit.DecodedSize > maxExpanded {
 				return nil, ErrBudget
 			}
