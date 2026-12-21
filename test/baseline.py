@@ -67,7 +67,8 @@ def inspect(path, originals, count):
         if identity in seen:
             row["alias"] = True
         seen.add(identity)
-        if info.st_size > 64*MIB:
+        # Include the first triple-indirect 1 KiB page above 64 MiB.
+        if info.st_size > 80*MIB:
             row["unscored"] = "size limit"
             listing.append(row)
             continue

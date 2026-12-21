@@ -9,6 +9,7 @@ import (
 )
 
 type mapper struct {
+	prior *priorTree
 	// Optional observer used to compare allocations while walking metadata.
 	watch  func(block, count int64) error
 	d      *disk
@@ -90,6 +91,12 @@ func (m *mapper) node(no int64) ([]byte, error) {
 	if e := m.seen.Visit(uint64(no)); e != nil {
 		return nil, e
 	}
+	if m.prior != nil {
+		if no <= 0 || no >= m.d.blocks || m.d.metadataBlock(no) {
+			return nil, f.ErrCorrupt
+		}
+		return m.prior.lookup(m.ctx, no, m.d.block)
+	}
 	ok, e := m.available(no)
 	if e != nil {
 		return nil, e
@@ -118,6 +125,9 @@ func (m *mapper) extents(b []byte, level int, lo, hi int64, external bool) error
 	n, capacity := int(u16(b, 2)), int(u16(b, 4))
 	tail := 12 + capacity*12
 	if n > capacity || capacity == 0 || tail > len(b) || n == 0 && level != 0 {
+		return f.ErrCorrupt
+	}
+	if external && m.prior != nil && (n == 0 || capacity != (len(b)-12)/12 || int64(u32(b, 12)) != lo) {
 		return f.ErrCorrupt
 	}
 	if external && m.d.metadata && (tail+4 > len(b) || rawCRC(m.in.seed, b[:tail]) != u32(b, tail)) {
@@ -283,10 +293,10 @@ func inline(in inode) (int64, int64, error) {
 	return 0, 0, f.ErrCorrupt
 }
 func (d *disk) mapping(ctx context.Context, in inode) ([]f.Run, error) {
-	return d.walkMapping(ctx, in, nil)
+	return d.walkMapping(ctx, in, nil, nil)
 }
 
-func (d *disk) walkMapping(ctx context.Context, in inode, watch func(int64, int64) error) ([]f.Run, error) {
+func (d *disk) walkMapping(ctx context.Context, in inode, watch func(int64, int64) error, prior *priorTree) ([]f.Run, error) {
 	if in.size == 0 && (watch == nil || in.flags&extentFlag == 0) {
 		return nil, nil
 	}
@@ -296,7 +306,7 @@ func (d *disk) walkMapping(ctx context.Context, in inode, watch func(int64, int6
 	if in.flags&(encryptedFlag|eaInodeFlag|0x4) != 0 {
 		return nil, fmt.Errorf("%w: transformed inode", f.ErrCorrupt)
 	}
-	m := mapper{d: d, in: in, ctx: ctx, watch: watch, seen: f.NewWalkGuard(65536)}
+	m := mapper{d: d, in: in, ctx: ctx, watch: watch, prior: prior, seen: f.NewWalkGuard(65536)}
 	area := in.bytes[40:100]
 	switch {
 	case in.flags&inlineFlag != 0:

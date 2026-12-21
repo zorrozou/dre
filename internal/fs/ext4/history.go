@@ -22,13 +22,15 @@ type change struct {
 	order int
 }
 type history struct {
-	usage   *u.Index
-	view    f.View
-	mapping []f.Run
-	index   jbd2.Index
-	byBlock map[uint64][]change
-	revoked map[uint64]int
-	problem string
+	pages    *pageIndex
+	timeline string
+	usage    *u.Index
+	view     f.View
+	mapping  []f.Run
+	index    jbd2.Index
+	byBlock  map[uint64][]change
+	revoked  map[uint64]int
+	problem  string
 }
 
 func (s *scanner) journal(ctx context.Context) (*history, error) {
@@ -201,16 +203,8 @@ func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, 
 		if !deleted || old.links == 0 || old.dtime != 0 {
 			return false, nil
 		}
-		// This version supports inode-local index roots and inline bytes. Restoring
-		// external tree blocks requires a version-specific metadata view.
-		if old.flags&extentFlag != 0 && u16(old.bytes, 46) > 0 {
-			return false, nil
-		}
-		if old.flags&(inlineFlag|extentFlag) == 0 && old.size > 12*d.block {
-			return false, nil
-		}
 		old.deleted = true
-		runs, e := d.mapping(ctx, old)
+		runs, e := s.historicalRuns(ctx, h, old, ch.order, obj)
 		if e != nil {
 			return false, e
 		}
