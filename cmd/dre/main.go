@@ -20,6 +20,7 @@ import (
 const usage = `dre · Data Recovery Engine (experimental)
   dre capabilities [--details]
   dre plan --source IMAGE --work DIR --output DIR [--read START:LENGTH] [--gap START:LENGTH] [--allow-partial] [--layout | --find-volumes | --partition N]
+  dre plan --source IMAGE --work DIR --driver FS --probe-block-sizes BYTES,...
   dre plan --source IMAGE --work DIR --driver FS --list-only [--save-index] [--include-live]
   dre plan --source IMAGE --work DIR --output DIR --driver FS [--check-stream FORMAT] [--save-index | --from-index KEY] [--object ID | --candidate ID]
   dre plan --storage MEMBERS.json --work DIR --output DIR --inspect-md
@@ -40,6 +41,9 @@ func main() {
 	if err := execute(ctx, os.Args[1:], os.Stdout, os.Stderr); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return
+		}
+		if code, ok := err.(probeExit); ok {
+			os.Exit(int(code))
 		}
 		fmt.Fprintln(os.Stderr, "dre:", err)
 		os.Exit(1)
@@ -160,6 +164,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			q.Partition = n
 			return nil
 		})
+		fs.Func("probe-block-sizes", "comma-separated historical sizes to check without recovery", func(raw string) error { return parseBlockSizes(raw, &q.ProbeBlockSizes) })
 		chainFlags(fs, &q)
 		fs.Int64Var(&q.PriorBlockSize, "prior-block-size", 0, "historical block size in bytes, requires a prior-layout method")
 		fs.Int64Var(&q.SectorSize, "sector-size", 0, "logical sector bytes for partitioning (512 or 4096, default GPT auto / MBR 512)")
@@ -254,6 +259,9 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			if e := enc.Encode(r.Summary); e != nil {
 				return errors.Join(err, e)
 			}
+		}
+		if err == nil && len(p.Request.ProbeBlockSizes) > 0 {
+			return probeStatus(r.Summary)
 		}
 		return err
 	case "query", "explain":

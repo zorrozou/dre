@@ -36,6 +36,9 @@ func TestDeclaredScope(t *testing.T) {
 		}
 		switch v.Name {
 		case "ext4":
+			if !slices.Equal(v.ProbeBlockSizes, []int64{1024, 2048, 4096, 8192, 16384, 32768, 65536}) {
+				t.Fatal(v)
+			}
 			if !slices.Equal(v.Methods, []string{"aggressive", "journal", "normal", "orphan", "raw-leaves", "raw-tree"}) {
 				t.Fatal(v)
 			}

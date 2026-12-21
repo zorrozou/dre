@@ -145,6 +145,9 @@ func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, 
 	} else {
 		st = &job.State{Plan: p, Phase: "scan", Cursor: p.Request.Read.Offset}
 		st.Report.Summary = c.Summary{JobID: p.ID, Status: "scanning", Unscanned: p.Request.Read.Length}
+		if len(p.Request.ProbeBlockSizes) > 0 {
+			st.Report.Summary.BlockProbe = incompleteProbe("not all requested sizes have been checked")
+		}
 	}
 	limit := p.Request.Budget.ReadBytes
 	if limit == 0 {
@@ -239,6 +242,11 @@ func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, 
 		snap, loadErr := s.Load(p.ID)
 		if loadErr == nil {
 			snap.Report.Summary.Status = "interrupted"
+			if len(p.Request.ProbeBlockSizes) > 0 {
+				snap.Phase = "scan"
+				snap.Report.Summary.BlockProbe = incompleteProbe("the probe did not finish")
+				snap.Report.BlockSizes = nil
+			}
 			if errors.Is(err, c.ErrBudget) {
 				snap.Report.Summary.Status = "budget_exhausted"
 			}
@@ -295,6 +303,12 @@ func (x *run) process() error {
 	st := x.state
 	q := st.Plan.Request
 	s := &st.Report.Summary
+	if len(q.ProbeBlockSizes) > 0 {
+		return x.probeBlocks()
+	}
+	if st.Report.Summary.BlockProbe != nil || len(st.Report.BlockSizes) > 0 {
+		return c.ErrCorrupt
+	}
 	if q.InspectMD {
 		return x.finishMD()
 	}

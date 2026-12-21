@@ -24,6 +24,7 @@
 
 | 表中简称 | 公开符号 | 复用边界 | 示例或实测 |
 | --- | --- | --- | --- |
+| `BlockProber` | [`fsdriver.BlockProber`](../pkg/fsdriver/blockprobe.go) | 只读检查指定块长，驱动报告每一种尺寸的依据，引擎核对样页并限定结论范围 | [仓库外示例](../examples/blockprobe/blockprobe_test.go) |
 | `PriorChains` | [`fsdriver.PriorChains`](../pkg/fsdriver/prior.go) | 仅为支持历史区间组合的方法绑定搜索预算。未知间隔需要显式选择零假设，读到的范围与假设范围分开记录 | [仓库外示例](../examples/hypotheses/hypotheses_test.go) |
 | `WalkChains` | [`fsdriver.WalkChains`](../pkg/fsdriver/chains.go) | 在相同地址空间内，枚举没有可信父索引的区间页。按全段交集判断冲突，显式区分空洞、未写入与推测 | [仓库外示例](../examples/chains/chains_test.go) |
 | `PriorLayout` | [`fsdriver.PriorLayout`](../pkg/fsdriver/prior.go) | 仅为指定方法传入旧块长、单件上限和候选数。历史推断独立于当前参数 | [仓库外示例](../examples/prior/prior_test.go) |
@@ -78,7 +79,7 @@
 
 | 输入 | 优先复用 | 专有工作或前置资料 | 样本驱动 |
 | --- | --- | --- | --- |
-| ext2、ext3、ext4 | `PriorChains` `WalkChains` `PriorLayout` `WalkPages` `filecheck.Scan` `WalkGuard` `usage.Index` `NewRing` `history.Index` `FragmentObject` `MultiDevice` | 块组、extent 与间接页、JBD2 等 | [`ext4`](../test/ext4.py) |
+| ext2、ext3、ext4 | `BlockProber` `PriorChains` `WalkChains` `PriorLayout` `WalkPages` `filecheck.Scan` `WalkGuard` `usage.Index` `NewRing` `history.Index` `FragmentObject` `MultiDevice` | 块组、extent 与间接页、JBD2 等 | [`ext4`](../test/ext4.py) |
 | XFS | `WalkChains` `WalkPages` `filecheck.Scan` `MultiDevice` `MemberDigest` `Bitmap` `Buffer` `usage.Index` `FragmentObject` | 分配组、外置日志和传统实时区，按成员分开归属 | [`xfs`](../test/xfs.py) |
 | NTFS | `WalkPages` `filecheck.Scan` `JoinParts` `Key` `Path` `Table` `usage.Index` `Unit` | MFT、属性、流、更新序列和压缩单元 | [`ntfs`](../test/ntfs.py) |
 | FAT12 / FAT16 / FAT32、VFAT | `Grid` `Table` `Path` `usage.Index` | FAT12 跨字节、长短名字、链终止和副本裁决 | [`fat`](../test/fat.py) |

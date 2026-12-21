@@ -64,7 +64,7 @@ def review_matrix(root, docs, methods, info):
         proof = cells[-1].split("](../",1)[1].removesuffix(")")
         assert (root/proof).is_file() and proof in (ext if proof.startswith("examples/") else integ),proof
         exposed.add(label)
-    assert len(exposed)>=47
+    assert len(exposed)>=48
     declared = {row["name"] for row in info if row["kind"]=="filesystem"}
     backed,used,seen = set(),set(),set()
     for cells in rows(between(methods,"逐项对应","如何维护")):
@@ -92,7 +92,7 @@ def review_matrix(root, docs, methods, info):
     # A virtual disk, a volume and its filesystem can refer to one image.
     examples = set(re.findall(r"examples/([a-z0-9_-]+)/",ext))
     dirs = {x.name for x in (root/"examples").iterdir() if x.is_dir() and list(x.glob("*.go"))}
-    assert examples==dirs and len(examples)>=37,(examples^dirs)
+    assert examples==dirs and len(examples)>=38,(examples^dirs)
     summary = (root/"README.md").read_text()
     summary_line = next(x for x in summary.splitlines() if "(docs/FS_METHODS.md)" in x)
     for number,unit in ((len(matrix),"项输入"),(len(exposed),"个公开入口"),(len(examples),"个仓库外示例")):
@@ -137,6 +137,9 @@ def main(binary):
             flags.extend(features.get("codecs", []))
             flags.extend(record.get("methods", []))
             flags.extend(k for k, v in features.items() if v is True)
+        if record.get("probe_block_sizes"):
+            assert record["probe_block_sizes"]==sorted(set(record["probe_block_sizes"]))
+            flags.append("block_probe")
         actual = (record["version"], record["kind"], sorted(flags))
         assert actual == truth[record["name"]], (record, truth[record["name"]])
     root = Path(__file__).resolve().parents[1]

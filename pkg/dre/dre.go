@@ -88,6 +88,9 @@ type (
 	EncodedRange      = c.EncodedRange
 	State             = c.State
 	PlanSpec          = c.PlanSpec
+	BlockDecision     = c.BlockDecision
+	BlockEvidence     = c.BlockEvidence
+	BlockExample      = c.BlockExample
 	Grant             = c.Grant
 	Budget            = c.Budget
 	PriorChainOptions = c.PriorChainOptions

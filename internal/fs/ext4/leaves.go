@@ -24,14 +24,22 @@ type leafExtent struct {
 // Enforce structure, exact fanout, physical disjointness and logical order.
 // Never infer a parent, file length or zeros between consecutive extents.
 func decodeLeaf(b []byte, page, blocks int64) ([]leafExtent, error) {
+	return readLeaf(b, page, blocks, true)
+}
+
+// For historical candidates with an independent content check, an
+// explicitly smaller recorded fanout can still fit the physical page.
+// Retain exact fanout for the active-volume fragment heuristic.
+func readLeaf(b []byte, page, blocks int64, full bool) ([]leafExtent, error) {
 	if len(b) < 1024 || len(b) > 65536 || len(b)&(len(b)-1) != 0 || page <= 0 || page >= blocks {
 		return nil, f.ErrRange
 	}
-	if u16(b, 0) != 0xf30a || u16(b, 6) != 0 || int(u16(b, 4)) != (len(b)-12)/12 || u16(b, 2) == 0 {
+	capacity, declared := (len(b)-12)/12, int(u16(b, 4))
+	if u16(b, 0) != 0xf30a || u16(b, 6) != 0 || declared == 0 || declared > capacity || full && declared != capacity || u16(b, 2) == 0 {
 		return nil, nil
 	}
 	count := int(u16(b, 2))
-	if count > (len(b)-12)/12 {
+	if count > declared {
 		return nil, f.ErrCorrupt
 	}
 	var out []leafExtent

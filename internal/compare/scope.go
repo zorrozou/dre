@@ -29,7 +29,7 @@ func validate(st *job.State) error {
 		return fmt.Errorf("%w: compare finished jobs only", c.ErrGrant)
 	}
 	q := p.Request
-	if q.ListOnly || s.ListOnly || q.LayoutOnly || q.FindVolumes || q.InspectMD || q.InspectLVM || q.InspectAllocation.Valid() {
+	if len(q.ProbeBlockSizes) > 0 || q.ListOnly || s.ListOnly || q.LayoutOnly || q.FindVolumes || q.InspectMD || q.InspectLVM || q.InspectAllocation.Valid() {
 		return fmt.Errorf("%w: compare delivery jobs only", c.ErrGrant)
 	}
 	if p.ID != s.JobID || s.Delivered != len(st.Report.Receipts) || s.Candidates != len(st.Report.Candidates) || s.Written < 0 {

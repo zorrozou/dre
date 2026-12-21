@@ -10,6 +10,7 @@ import (
 // DriverInfo records what this particular engine can offer before any
 // input is selected. Absent Features means no declaration is available.
 type DriverInfo struct {
+	ProbeBlockSizes   []int64            `json:"probe_block_sizes,omitempty"`
 	Methods           []string           `json:"methods,omitempty"`
 	Allocation        bool               `json:"allocation"`
 	AllocationHistory bool               `json:"allocation_history"`
@@ -36,6 +37,10 @@ func (e *Engine) Describe() ([]DriverInfo, error) {
 	}
 	for _, entry := range systems {
 		info := DriverInfo{Name: entry.Spec.Name, Version: entry.Spec.Version, Kind: "filesystem"}
+		info.ProbeBlockSizes, err = entry.BlockSizes()
+		if err != nil {
+			return nil, err
+		}
 		info.Methods, err = entry.Methods()
 		if err != nil {
 			return nil, err

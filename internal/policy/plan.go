@@ -71,7 +71,7 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if err != nil {
 		return c.PlanSpec{}, err
 	}
-	if q.Output != "" || !q.ListOnly {
+	if q.Output != "" || !q.ListOnly && len(q.ProbeBlockSizes) == 0 {
 		if q.Output == "" {
 			return p, c.ErrUnsafe
 		}
@@ -154,6 +154,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	drivers, filesystems, err := reg.Resolve(q.Drivers)
 	if err != nil {
 		return c.PlanSpec{}, err
+	}
+	if err = normalizeProbe(&q, filesystems, len(drivers), len(graph.Companions(root)) != 0); err != nil {
+		return p, err
 	}
 	if err = normalizeMemberDigests(&q, root); err != nil {
 		return p, err
@@ -293,8 +296,11 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	p.Request = q
 	p.Schema = c.Schema
 	p.Algorithm = c.Algorithm
+	if len(q.ProbeBlockSizes) > 0 {
+		p.Algorithm += "+block-probe/1"
+	}
 	if q.PriorBlockSize > 0 {
-		p.Algorithm += "+prior-layout/1"
+		p.Algorithm += "+prior-layout/2"
 		if q.PriorChain != nil {
 			p.Algorithm += "+prior-chains/1"
 		}
