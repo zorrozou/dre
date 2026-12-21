@@ -1,0 +1,278 @@
+[
+  {
+    "case": "ext-unlink",
+    "targets": [
+      "empty",
+      "report",
+      "short"
+    ],
+    "previous_union": [
+      "empty",
+      "report",
+      "short"
+    ],
+    "missing_previous": [],
+    "runs": [
+      {
+        "tool": "previous-journal",
+        "exit": 0,
+        "matched": [
+          "empty",
+          "report",
+          "short"
+        ],
+        "payload_files": 3,
+        "shared_middle": []
+      },
+      {
+        "tool": "previous-normal",
+        "exit": 0,
+        "matched": [],
+        "payload_files": 0,
+        "shared_middle": []
+      },
+      {
+        "tool": "dre",
+        "exit": 0,
+        "matched": [
+          "empty",
+          "report",
+          "short"
+        ],
+        "payload_files": 3,
+        "shared_middle": []
+      }
+    ]
+  },
+  {
+    "case": "ext-retained",
+    "targets": [
+      "empty",
+      "report",
+      "short"
+    ],
+    "previous_union": [
+      "report",
+      "short"
+    ],
+    "missing_previous": [],
+    "runs": [
+      {
+        "tool": "previous-normal",
+        "exit": 0,
+        "matched": [
+          "report",
+          "short"
+        ],
+        "payload_files": 2,
+        "shared_middle": []
+      },
+      {
+        "tool": "previous-journal",
+        "exit": 0,
+        "matched": [],
+        "payload_files": 0,
+        "shared_middle": []
+      },
+      {
+        "tool": "dre",
+        "exit": 0,
+        "matched": [
+          "report",
+          "short"
+        ],
+        "payload_files": 2,
+        "shared_middle": []
+      }
+    ]
+  },
+  {
+    "case": "xfs-share",
+    "targets": [
+      "empty",
+      "first",
+      "last",
+      "report",
+      "short"
+    ],
+    "previous_union": [
+      "empty",
+      "first",
+      "last",
+      "report",
+      "short"
+    ],
+    "missing_previous": [],
+    "runs": [
+      {
+        "tool": "previous-c",
+        "exit": 0,
+        "matched": [
+          "first",
+          "last",
+          "report",
+          "short"
+        ],
+        "payload_files": 5,
+        "shared_middle": [
+          "zero-filled"
+        ]
+      },
+      {
+        "tool": "previous-go",
+        "exit": 0,
+        "matched": [
+          "empty",
+          "report",
+          "short"
+        ],
+        "payload_files": 3,
+        "shared_middle": []
+      },
+      {
+        "tool": "previous-go-partial",
+        "exit": 0,
+        "matched": [
+          "empty",
+          "first",
+          "last",
+          "report",
+          "short"
+        ],
+        "payload_files": 4,
+        "shared_middle": [
+          "zero-filled"
+        ]
+      },
+      {
+        "tool": "dre",
+        "exit": 0,
+        "matched": [
+          "empty",
+          "first",
+          "last",
+          "report",
+          "short"
+        ],
+        "payload_files": 5,
+        "shared_middle": []
+      },
+      {
+        "tool": "dre-default",
+        "exit": 0,
+        "matched": [
+          "empty",
+          "report",
+          "short"
+        ],
+        "payload_files": 3,
+        "shared_middle": []
+      }
+    ]
+  },
+  {
+    "case": "xfs-lucene",
+    "targets": [
+      "lucene"
+    ],
+    "previous_union": [
+      "lucene"
+    ],
+    "missing_previous": [],
+    "runs": [
+      {
+        "tool": "previous-c",
+        "exit": 0,
+        "matched": [
+          "lucene"
+        ],
+        "payload_files": 1,
+        "shared_middle": []
+      },
+      {
+        "tool": "previous-go",
+        "exit": 0,
+        "matched": [
+          "lucene"
+        ],
+        "payload_files": 1,
+        "shared_middle": []
+      },
+      {
+        "tool": "dre",
+        "exit": 0,
+        "matched": [
+          "lucene"
+        ],
+        "payload_files": 1,
+        "shared_middle": []
+      }
+    ]
+  },
+  {
+    "case": "envelope",
+    "targets": [
+      "gzip",
+      "lucene"
+    ],
+    "previous_union": [
+      "gzip",
+      "lucene"
+    ],
+    "missing_previous": [],
+    "runs": [
+      {
+        "tool": "previous-carve",
+        "exit": 0,
+        "matched": [
+          "gzip",
+          "lucene"
+        ],
+        "payload_files": 2,
+        "shared_middle": []
+      },
+      {
+        "tool": "dre",
+        "exit": 0,
+        "matched": [
+          "gzip",
+          "lucene"
+        ],
+        "payload_files": 2,
+        "shared_middle": []
+      }
+    ]
+  },
+  {
+    "case": "compound",
+    "targets": [
+      "gzip",
+      "lucene"
+    ],
+    "previous_union": [
+      "gzip"
+    ],
+    "missing_previous": [],
+    "runs": [
+      {
+        "tool": "previous-carve",
+        "exit": 0,
+        "matched": [
+          "gzip"
+        ],
+        "payload_files": 2,
+        "shared_middle": []
+      },
+      {
+        "tool": "dre",
+        "exit": 0,
+        "matched": [
+          "gzip",
+          "lucene"
+        ],
+        "payload_files": 26,
+        "shared_middle": []
+      }
+    ]
+  }
+]
