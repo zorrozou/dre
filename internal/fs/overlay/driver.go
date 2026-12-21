@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/zorrozou/dre/internal/fs/ext4"
+	"github.com/zorrozou/dre/internal/fs/ocitar"
 	"github.com/zorrozou/dre/internal/manifest"
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 	n "github.com/zorrozou/dre/pkg/namespace"
@@ -28,6 +29,7 @@ type layer struct {
 	ID     string `json:"id"`
 	Member string `json:"member"`
 	Root   string `json:"root"`
+	DiffID string `json:"diff_id,omitempty"`
 }
 type order struct {
 	Format string  `json:"format"`
@@ -35,7 +37,7 @@ type order struct {
 	Layers []layer `json:"layers"`
 }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "overlay", Version: "1"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "overlay", Version: "2"} }
 func (Driver) ValidateMembers(slots []f.Slot) error {
 	if len(slots) < 2 || len(slots) > 129 {
 		return f.ErrRange
@@ -50,7 +52,7 @@ func (Driver) ValidateMembers(slots []f.Slot) error {
 			if m.Role != "data" || m.Missing || m.Size > maxSize {
 				return f.ErrRange
 			}
-		} else if m.Role != "ext4" {
+		} else if m.Role != "ext4" && m.Role != "oci-tar" {
 			return f.ErrRange
 		}
 	}
@@ -64,7 +66,7 @@ func validID(s string) bool {
 }
 
 func (o order) valid(v f.Volume) bool {
-	if o.Format != version || o.Mode != "trusted" && o.Mode != "user" || len(o.Layers) < 2 || len(o.Layers) > 128 {
+	if o.Format != version || o.Mode != "trusted" && o.Mode != "user" && o.Mode != "oci" || len(o.Layers) < 1 || len(o.Layers) < 2 && o.Mode != "oci" || len(o.Layers) > 128 {
 		return false
 	}
 	used := map[string]bool{}
@@ -73,7 +75,15 @@ func (o order) valid(v f.Volume) bool {
 		if !validID(l.ID) || used[l.ID] || l.Member == "data" || !fs.ValidPath(l.Root) || !f.ValidText(l.Root, 4096) || strings.ContainsAny(l.Root, "\\:") || strings.ContainsRune(l.Root, '\uFFFD') || strings.Count(l.Root, "/") > 128 {
 			return false
 		}
-		if m, ok := v.Member(l.Member); !ok || m.Role != "ext4" {
+		m, ok := v.Member(l.Member)
+		if !ok {
+			return false
+		}
+		if o.Mode == "oci" {
+			if m.Role != "oci-tar" || l.Root != "." || l.DiffID != "" && !ocitar.ValidDiffID(l.DiffID) {
+				return false
+			}
+		} else if m.Role != "ext4" || l.DiffID != "" {
 			return false
 		}
 		for _, prev := range roots[l.Member] {
@@ -122,6 +132,9 @@ type scanner struct {
 func read(ctx context.Context, o order, l layer, m f.Member) (n.Layer, map[f.Key]f.Object, error) {
 	if m.View == nil {
 		return n.Layer{}, nil, f.ErrGap
+	}
+	if o.Mode == "oci" {
+		return ocitar.Inventory(ctx, m, l.ID, l.DiffID)
 	}
 	nodes, files, e := ext4.Inventory(ctx, m, l.Root)
 	if e != nil {
