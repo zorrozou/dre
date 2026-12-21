@@ -18,6 +18,7 @@ python3 test/memberchecks.py "$temp/dre"
 python3 test/allocation.py "$temp/dre"
 python3 test/storage.py "$temp/dre"
 python3 test/qcow2.py "$temp/dre"
+if [ "${DRE_HADOOP:-}" = 1 ]; then python3 test/hdfsunits.py; fi
 if [ "${DRE_CLASSIC:-}" = 1 ]; then python3 test/volumeorder.py; fi
 if [ "${DRE_ZPOOL:-}" = 1 ]; then
     sh test/lzjb.sh

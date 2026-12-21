@@ -58,6 +58,8 @@
 | `usage.Index` | [`usage.Index`](../pkg/usage/index.go) | 当前分配、共同拥有、后来认领或写入按成员和时间线隔离 | [仓库外示例](../examples/allocation/allocation_test.go) |
 | `Unit` | [`fsdriver.Unit`](../pkg/fsdriver/driver.go) | 变换输入、逻辑切片、缺口传播和解码上限。只支持已实现的算法 | [仓库外示例](../examples/units/units_test.go) |
 | `PageReader` | [`fsdriver.PageReader`](../pkg/fsdriver/metadata.go) | 核实压缩后的元数据页，再按范围访问和缓存 | [仓库外示例](../examples/metadata/metadata_test.go) |
+| `Manifest` | [`inventory.Manifest`](../pkg/inventory/inventory.go) | 离线对象的原始键、池、版本和独立校验单元。先核实采集来源和时间点 | [仓库外示例](../examples/inventory/inventory_test.go) |
+| `Stripe` | [`inventory.Stripe`](../pkg/inventory/stripe.go) | 轮转至对象集合内的区间，不推导磁盘位置或存储服务地址 | [仓库外示例](../examples/inventory/inventory_test.go) |
 | `NewOrder` | [`names.NewOrder`](../pkg/names/order.go) | 按指定的字节或 UTF-16 权重表产生比较键，未知权重不作结论。比较相等与授权分开 | [仓库外示例](../examples/order/order_test.go) |
 | `Path` | [`names.Path`](../pkg/names/path.go) | 保留原始分量和显示名。准确卷内等价规则需由驱动提供 | [仓库外示例](../examples/names/names_test.go) |
 | `Key` | [`fsdriver.Key`](../pkg/fsdriver/driver.go) | 卷、树、快照、对象、代次和流共同标识一个文件版本 | [远端用例](../test/selectfiles.py) |
@@ -105,13 +107,13 @@
 | GFS2 | `NewCut` `ResolveCut` `MultiDevice` `NewRing` `history.Index` | 多份日志与跨节点可证明时点 | — |
 | OCFS2 | `NewCut` `ResolveCut` `MultiDevice` `NewRing` `history.Index` | 槽位、节点和按卷时点关联的日志 | — |
 | Windows CSV | `OpenGraph` `MemberDigest` | 已冻结集群卷及后端格式 | — |
-| CephFS | `Key` `MapSections` `ReadReplicas` | 命名空间时点、池、条带和不可变对象集合 | — |
-| HDFS | `Key` `history.Index` `ReadReplicas` `FragmentObject` | 命名空间检查点、事务、块清单和代次 | — |
-| Lustre | `Key` `MapSections` `MultiDevice` | 元数据目标、对象目标及匹配的条带清单 | — |
-| GlusterFS | `Key` `Path` `ReadReplicas` | 卷布局、节点副本和可核对的冲突信息 | — |
-| BeeGFS | `Key` `MapSections` `MultiDevice` | 文件级条带配置和目标块清单 | — |
-| Ceph RBD | `NewLineage` `Inherit` `OpenGraph` `MapSections` `Key` | 可读快照、父链和覆盖区间 | — |
-| S3 对象版本 | `Key` `history.Index` `Path` | 版本化对象集合、删除标记和原始键 | — |
+| CephFS | `Manifest` `Stripe` `Key` `MapSections` `ReadReplicas` | 命名空间时点、池、条带和不可变对象集合 | — |
+| HDFS | `Manifest` `Key` `history.Index` `ReadReplicas` `FragmentObject` | 命名空间检查点、事务、块清单和代次 | — |
+| Lustre | `Manifest` `Stripe` `Key` `MapSections` `MultiDevice` | 元数据目标、对象目标及匹配的条带清单 | — |
+| GlusterFS | `Manifest` `Key` `Path` `ReadReplicas` | 卷布局、节点副本和可核对的冲突信息 | — |
+| BeeGFS | `Manifest` `Stripe` `Key` `MapSections` `MultiDevice` | 文件级条带配置和目标块清单 | — |
+| Ceph RBD | `Manifest` `Stripe` `NewLineage` `Inherit` `OpenGraph` `MapSections` `Key` | 可读快照、父链和覆盖区间 | — |
+| S3 对象版本 | `Manifest` `Key` `history.Index` `Path` | 版本化对象集合、删除标记和原始键 | — |
 | NFS | `Key` `Path` `MemberDigest` | 共享范围内已有快照或后端卷 | — |
 | SMB | `Key` `Path` `MemberDigest` | 历史视图、命名流和后端卷 | — |
 | 9P | `Key` `Path` | 导出的共享对象与后端关联 | — |

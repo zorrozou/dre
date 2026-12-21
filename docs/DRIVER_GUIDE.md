@@ -234,3 +234,7 @@ func recoverTiny(ctx context.Context, q dre.Request,
 ## 卷内名称与比较
 
 [卷编码与比较](ORDER.md)列出了 `names.NewOrder`、`BinaryOrder`、Mac Roman 的版本选择与未知字节的保留。比较器的相等结果用于识别冲突，目录授权仍核对完整祖先和原始名称。可直接参考 [exFAT](../internal/fs/fat/exmeta.go) 的表引导和[独立例子](../examples/order/order_test.go)。
+
+## 只有离线导出的对象和块
+
+先看[离线清单](INVENTORY.md)。由格式提供授权快照、池、原始键、代次和分段关系。`Manifest.Resolve` 核对整段再交给常规内容映射。可参考[三路轮转与显式版本](../examples/inventory/inventory_test.go)和[HDFS 分块校验](../examples/inventory/hdfs_test.go)。同名但不同代的副本不能替用。
