@@ -113,20 +113,31 @@ type Finding struct {
 	Result string `json:"result"`
 	Reason string `json:"reason"`
 }
+
+// Correlation records an exact byte correspondence. It gives no authority
+// over the other object's identity, version, ownership or directory.
+type Correlation struct {
+	Result     string `json:"result"`
+	OtherID    string `json:"other_id"`
+	Format     string `json:"format"`
+	Check      string `json:"check"`
+	DeliverVia string `json:"deliver_via,omitempty"`
+}
 type Candidate struct {
-	File        *Object   `json:"file,omitempty"`
-	Driver      string    `json:"driver"`
-	ID          string    `json:"id"`
-	ViewID      string    `json:"view_id"`
-	Region      Span      `json:"region"`
-	Codec       string    `json:"codec"`
-	Content     []Extent  `json:"content"`
-	Readable    int64     `json:"readable"`
-	Evidence    []Finding `json:"evidence"`
-	Grade       string    `json:"grade"`
-	Provenance  string    `json:"provenance"`
-	Version     string    `json:"version"`
-	Disposition string    `json:"disposition"`
+	Correlation *Correlation `json:"correlation,omitempty"`
+	File        *Object      `json:"file,omitempty"`
+	Driver      string       `json:"driver"`
+	ID          string       `json:"id"`
+	ViewID      string       `json:"view_id"`
+	Region      Span         `json:"region"`
+	Codec       string       `json:"codec"`
+	Content     []Extent     `json:"content"`
+	Readable    int64        `json:"readable"`
+	Evidence    []Finding    `json:"evidence"`
+	Grade       string       `json:"grade"`
+	Provenance  string       `json:"provenance"`
+	Version     string       `json:"version"`
+	Disposition string       `json:"disposition"`
 }
 type Receipt struct {
 	CandidateID string `json:"candidate_id"`
@@ -136,17 +147,21 @@ type Receipt struct {
 	Verified    bool   `json:"verified"`
 }
 type Summary struct {
-	Volumes    int    `json:"volumes,omitempty"`
-	JobID      string `json:"job_id"`
-	Status     string `json:"status"`
-	Scanned    int64  `json:"scanned"`
-	Unscanned  int64  `json:"unscanned"`
-	Gaps       []Span `json:"gaps,omitempty"`
-	ReadBytes  int64  `json:"read_bytes"`
-	Candidates int    `json:"candidates"`
-	Delivered  int    `json:"delivered"`
-	Written    int64  `json:"written"`
-	Withheld   int    `json:"withheld"`
+	Conflicts    int    `json:"format_conflicts,omitempty"`
+	Correlated   int    `json:"correlated_pairs,omitempty"`
+	Coalesced    int    `json:"coalesced_deliveries,omitempty"`
+	AvoidedBytes int64  `json:"avoided_duplicate_bytes,omitempty"`
+	Volumes      int    `json:"volumes,omitempty"`
+	JobID        string `json:"job_id"`
+	Status       string `json:"status"`
+	Scanned      int64  `json:"scanned"`
+	Unscanned    int64  `json:"unscanned"`
+	Gaps         []Span `json:"gaps,omitempty"`
+	ReadBytes    int64  `json:"read_bytes"`
+	Candidates   int    `json:"candidates"`
+	Delivered    int    `json:"delivered"`
+	Written      int64  `json:"written"`
+	Withheld     int    `json:"withheld"`
 }
 type Report struct {
 	Volumes     []LocatedVolume `json:"volumes,omitempty"`

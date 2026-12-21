@@ -10,7 +10,7 @@ test "$#" = 1
 case "$1" in
   ext4) size=48M ;;
   ntfs) size=64M ;;
-  xfs|xfs-tree) size=384M ;;
+  xfs|xfs-tree|xfs-join) size=384M ;;
   *) exit 2 ;;
 esac
 lab=$(mktemp -d /tmp/dre-lab.XXXXXXXXXX)
@@ -29,7 +29,7 @@ case "$1" in
     mkfs.ext4 -F -q -U 01234567-89ab-cdef-1234-56789abcde01 -b 4096 \
         -E lazy_itable_init=0,lazy_journal_init=0 "$lab/disk.img" >&2
     mount -t ext4 -o loop,nosuid,nodev,noexec,nodiscard,noatime "$lab/disk.img" "$lab/m" ;;
-  xfs|xfs-tree)
+  xfs|xfs-tree|xfs-join)
     mkfs.xfs -f -q -b size=4096 -m crc=1,reflink=1 -d agcount=4 "$lab/disk.img" >&2
     mount -t xfs -o loop,nosuid,nodev,noexec,noatime,nodiscard "$lab/disk.img" "$lab/m" ;;
   ntfs)
@@ -48,6 +48,26 @@ libc = ctypes.CDLL(None, use_errno=True)
 def commit():
     if libc.syncfs(fd) != 0:
         raise OSError(ctypes.get_errno(), "syncfs")
+
+if sys.argv[2] == "xfs-join":
+    # Independent structural Lucene envelope matching the unprivileged
+    # oracle. No fixture path or caller-controlled data reaches this script.
+    import struct
+    import zlib
+    payload = bytearray.fromhex("3fd76c1714") + b"Lucene90CompoundData"
+    payload += bytes(4) + bytes(range(16)) + bytes(1)
+    payload += bytes((3+7*j) % 251 for j in range(4256-len(payload)))
+    payload += bytearray.fromhex("c02893e800000000")
+    payload += struct.pack(">Q", zlib.crc32(payload))
+    folder = root / "project"
+    folder.mkdir()
+    victim = folder / "index.cfs"
+    victim.write_bytes(payload)
+    commit()
+    victim.unlink()
+    commit()
+    os.close(fd)
+    sys.exit(0)
 
 if sys.argv[2] == "xfs-tree":
     # Distinct block and multi-block directories. Alternating sparse data

@@ -18,6 +18,7 @@ python3 test/ext4.py "$temp/dre"
 python3 test/ntfs.py "$temp/dre"
 if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 test/xfs.py "$temp/dre"
+    python3 test/join.py "$temp/dre"
 else
     echo "Kernel deletion tests skipped. Set DRE_PRIVATE_MOUNT=1 on the isolated lab."
 fi
