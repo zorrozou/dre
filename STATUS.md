@@ -86,3 +86,5 @@
 - [FS01a 适用范围](docs/FILESYSTEMS.md) 逐行核查 31 组文件系统及输入方式。`dre capabilities --details` 和 `eng.Describe()` 可在选盘前查询。远端首次校验 7 个内建驱动的声明与文档一致，覆盖旧注册、第三方未声明、实例隔离和默认格式兼容。
 
 - [FS01b 定宽表与簇链](docs/CLUSTER.md) 已完成 1 至 64 位、两种位序、跨页缺失、循环、分配冲突、有效长度和第 8 个外部示例。[NTFS 位图](docs/verification/M2-ntfs.md) 隔离单个坏字节，`ntfs/3` 需重新计划。
+
+- [FS01c FAT12、16、32 和 VFAT](docs/verification/FS-fat.md) 已通过三套内核镜像、双表、长名和删除实验。每份均为存活 27 件、删除完整 2 件、已清空链 1 件只交付首簇。已登记 `fat/1`。
