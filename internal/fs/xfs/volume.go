@@ -17,7 +17,7 @@ import (
 
 type Driver struct{}
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "1"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "2"} }
 
 var be = binary.BigEndian
 var le = binary.LittleEndian

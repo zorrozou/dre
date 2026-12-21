@@ -9,11 +9,13 @@ import (
 	"strconv"
 
 	f "github.com/zorrozou/dre/pkg/fsdriver"
+	u "github.com/zorrozou/dre/pkg/usage"
 )
 
 var _ f.Driver = Driver{}
 
 type scanner struct {
+	usage    *u.Index
 	d        *disk
 	hist     map[uint64][]inode
 	chunks   []uint64
@@ -96,6 +98,10 @@ func (Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error
 		}
 		s.issues = append(s.issues, f.Finding{Check: "XFS historical log", Result: "incomplete", Reason: e.Error()})
 	}
+	s.usage, e = s.claims(ctx)
+	if e != nil {
+		return nil, e
+	}
 	if e = s.names(ctx); e != nil {
 		return nil, e
 	}
@@ -118,8 +124,21 @@ func (s *scanner) file(ctx context.Context, in inode, free bool) (f.Object, erro
 		o.Evidence = append(o.Evidence, f.Finding{Check: "XFS log", Result: "matched", Reason: fmt.Sprintf("LSN %016x, deletion record %016x, generation increment and same creation time", in.lsn, s.hist[in.number][0].lsn)}, f.Finding{Check: "historical ownership", Result: "unknown", Reason: "free space may have changed after deletion"})
 	}
 	runs, e := s.d.mapping(ctx, in, free)
+	if e != nil {
+		return o, e
+	}
+	if free {
+		var discarded int64
+		runs, discarded, e = s.usage.RestrictDeleted(ctx, s.d.m, logged(in), owner(in), runs)
+		if e != nil {
+			return o, e
+		}
+		if discarded != 0 {
+			o.Evidence = append(o.Evidence, f.Finding{Check: "post-deletion reuse", Result: "conflict", Reason: fmt.Sprintf("%d bytes withheld due to a later claim by a different XFS object", discarded)})
+		}
+	}
 	o.Runs = runs
-	return o, e
+	return o, nil
 }
 
 // The cursor is a slot in the sorted inode chunks, including sparse holes.

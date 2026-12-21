@@ -38,6 +38,27 @@ func TestLabHistory(t *testing.T) {
 		t.Fatal("no historical results")
 	}
 }
+func TestInactivationBeforeRetirement(t *testing.T) {
+	now := inode{number: 133, gen: 9, birth: 1, lsn: 33}
+	truncated := inode{number: 133, gen: 8, birth: 1, lsn: 30, mode: regular, format: extents}
+	linked := truncated
+	linked.size, linked.count, linked.links, linked.lsn, linked.body = 12<<20, 1, 1, 26, make([]byte, 16)
+	if old, ok := previous(now, []inode{now, truncated, linked}); !ok || old.lsn != 26 || old.size != 12<<20 {
+		t.Fatal(old, ok)
+	}
+	for _, mutate := range []func(*inode){
+		func(i *inode) { i.gen-- }, func(i *inode) { i.birth++ }, func(i *inode) { i.lsn = 30 },
+		func(i *inode) { i.links = 0 }, func(i *inode) { i.number++ }, func(i *inode) { i.body = nil },
+		func(i *inode) { i.count = 0 }, func(i *inode) { i.format = 0 },
+	} {
+		bad := linked
+		mutate(&bad)
+		if _, ok := previous(now, []inode{now, truncated, bad}); ok {
+			t.Fatal("accepted", bad)
+		}
+	}
+}
+
 func TestStaleIncarnation(t *testing.T) {
 	now := inode{gen: 9, birth: 1, lsn: 12}
 	item := inode{gen: 8, birth: 1, lsn: 10, mode: regular, format: extents, links: 1}

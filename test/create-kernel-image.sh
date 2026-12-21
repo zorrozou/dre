@@ -8,9 +8,9 @@ test "$(id -u)" = 0
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 test "$#" = 1
 case "$1" in
-  ext4) size=48M ;;
+  ext4|ext4-reuse) size=48M ;;
   ntfs) size=64M ;;
-  xfs|xfs-tree|xfs-join) size=384M ;;
+  xfs|xfs-tree|xfs-join|xfs-reuse) size=384M ;;
   *) exit 2 ;;
 esac
 lab=$(mktemp -d /tmp/dre-lab.XXXXXXXXXX)
@@ -25,11 +25,11 @@ trap 'exit 2' INT TERM
 truncate -s "$size" "$lab/disk.img"
 test -f "$lab/disk.img" && test ! -L "$lab/disk.img"
 case "$1" in
-  ext4)
+  ext4|ext4-reuse)
     mkfs.ext4 -F -q -U 01234567-89ab-cdef-1234-56789abcde01 -b 4096 \
         -E lazy_itable_init=0,lazy_journal_init=0 "$lab/disk.img" >&2
     mount -t ext4 -o loop,nosuid,nodev,noexec,nodiscard,noatime "$lab/disk.img" "$lab/m" ;;
-  xfs|xfs-tree|xfs-join)
+  xfs|xfs-tree|xfs-join|xfs-reuse)
     mkfs.xfs -f -q -b size=4096 -m crc=1,reflink=1 -d agcount=4 "$lab/disk.img" >&2
     mount -t xfs -o loop,nosuid,nodev,noexec,noatime,nodiscard "$lab/disk.img" "$lab/m" ;;
   ntfs)
@@ -48,6 +48,55 @@ libc = ctypes.CDLL(None, use_errno=True)
 def commit():
     if libc.syncfs(fd) != 0:
         raise OSError(ctypes.get_errno(), "syncfs")
+
+if sys.argv[2] in ("ext4-reuse", "xfs-reuse"):
+    import struct
+    import fcntl
+    import json
+    def capture(path):
+        # Linux FS_IOC_FIEMAP on the dedicated amd64 fixture host only.
+        buf = bytearray(32 + 256*56)
+        length = path.stat().st_size
+        struct.pack_into("=QQIIII", buf, 0, 0, length, 1, 0, 256, 0)
+        with path.open("rb") as stream:
+            fcntl.ioctl(stream.fileno(), 0xc020660b, buf, True)
+        count = struct.unpack_from("=I", buf, 20)[0]
+        assert 0 < count < 256
+        runs = []
+        for i in range(count):
+            at = 32 + i*56
+            logical, physical, size = struct.unpack_from("=QQQ", buf, at)
+            flags = struct.unpack_from("=I", buf, at+40)[0]
+            assert not flags & ~1
+            runs.append([logical, physical, min(size, length-logical)])
+        assert flags & 1 and sum(r[2] for r in runs) == length
+        print("DRE-MAP", path.name, json.dumps(runs), flush=True)
+    large = sys.argv[2] == "xfs-reuse"
+    blocks = 6144 if large else 1024
+    margin = 1536 if large else 320
+    # Two distinct inodes. Force a second owner to reuse part of a file's
+    # released range, commit the change and then release that owner too.
+    folder = root / "reuse"
+    folder.mkdir()
+    original = folder / "original"
+    successor = folder / "successor"
+    original.write_bytes(b"A" * (blocks * 4096))
+    successor.touch()
+    commit()
+    with (folder / "space").open("xb") as filler:
+        free = os.statvfs(folder).f_bfree
+        os.posix_fallocate(filler.fileno(), 0, (free-margin)*4096)
+    commit()
+    capture(original)
+    original.unlink()
+    commit()
+    successor.write_bytes(b"B" * (blocks//2 * 4096))
+    commit()
+    capture(successor)
+    successor.unlink()
+    commit()
+    os.close(fd)
+    sys.exit(0)
 
 if sys.argv[2] == "xfs-join":
     # Independent structural Lucene envelope matching the unprivileged

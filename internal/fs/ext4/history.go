@@ -10,6 +10,7 @@ import (
 
 	"github.com/zorrozou/dre/internal/fs/ext4/jbd2"
 	f "github.com/zorrozou/dre/pkg/fsdriver"
+	u "github.com/zorrozou/dre/pkg/usage"
 )
 
 type dirLocation struct {
@@ -21,6 +22,7 @@ type change struct {
 	order int
 }
 type history struct {
+	usage   *u.Index
 	view    f.View
 	mapping []f.Run
 	index   jbd2.Index
@@ -77,6 +79,10 @@ func (s *scanner) journal(ctx context.Context) (*history, error) {
 		for _, r := range t.Blocks {
 			h.byBlock[r.Target] = append(h.byBlock[r.Target], change{ref: r, order: i})
 		}
+	}
+	h.usage, e = s.changes(ctx, h)
+	if e != nil {
+		return nil, e
 	}
 	if h.index.Rejected != 0 {
 		h.problem = "journal transaction chain has a gap or invalid checksum"
@@ -167,6 +173,7 @@ func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, 
 	block := uint64(now.loc / d.block)
 	offset := now.loc % d.block
 	deleted := false
+	deletedOrder := -1
 	for _, ch := range h.byBlock[block] {
 		if h.blocked(block, ch.order) {
 			break
@@ -188,6 +195,7 @@ func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, 
 		}
 		if old.links == 0 && old.dtime == now.dtime {
 			deleted = true
+			deletedOrder = ch.order
 			continue
 		}
 		if !deleted || old.links == 0 || old.dtime != 0 {
@@ -216,6 +224,16 @@ func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, 
 						return false, nil
 					}
 				}
+			}
+		}
+		if old.flags&inlineFlag == 0 && deletedOrder >= 0 && h.usage != nil {
+			var blocked int64
+			runs, blocked, e = h.usage.RestrictDeleted(ctx, d.member, h.stamp(deletedOrder), "", runs)
+			if e != nil {
+				return false, e
+			}
+			if blocked > 0 {
+				obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-deletion reuse", Result: "conflict", Reason: fmt.Sprintf("%d bytes withheld due to later journal targets or allocation changes after transaction %d", blocked, h.index.Transactions[deletedOrder].Sequence)})
 			}
 		}
 		links, e := s.oldLinks(ctx, h, old, ch.order)

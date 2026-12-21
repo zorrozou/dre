@@ -80,14 +80,23 @@ def image(binary, fs, block, inline):
         print(fs, "block", block, "inline", inline, "passed", flush=True)
 
 
-def kernel_image(fs):
+def kernel_image(fs, maps=None):
     with tempfile.TemporaryDirectory() as tmp:
         output = Path(tmp) / "disk.img"
         with output.open("xb") as disk:
             recipe = Path(__file__).with_name("create-kernel-image.sh").read_bytes()
-            subprocess.run(["sudo", "-n", "unshare", "--mount", "--propagation", "private",
-                            "/bin/bash", "-s", "--", fs], input=recipe, stdout=disk,
-                           check=True, timeout=180)
+            proc = subprocess.run(["sudo", "-n", "unshare", "--mount", "--propagation", "private",
+                                   "/bin/bash", "-s", "--", fs], input=recipe, stdout=disk,
+                                  stderr=subprocess.PIPE if maps is not None else None, timeout=180)
+            if maps is not None:
+                import json
+                for line in proc.stderr.decode().splitlines():
+                    if line.startswith("DRE-MAP "):
+                        _, name, entries = line.split(maxsplit=2)
+                        maps[name] = json.loads(entries)
+                    else:
+                        print(line, file=sys.stderr)
+            proc.check_returncode()
         return output.read_bytes()
 
 
