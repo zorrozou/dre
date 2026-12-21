@@ -178,3 +178,4 @@
 - [JF02 JFFS2 LZO](docs/verification/FS-jffs2.md) 4 份含压缩的主数据区镜像，单份由 51 件增至 54 件，295805 字节。两种字节序各验 10 类覆盖故障和 5 处退出。NAND 与 UBI 组合仍可回查原始页。`jffs2/2` 重建计划与索引。后续复查 OverlayFS 目录改名的来源绑定。
 - [OV02 OverlayFS 目录改名](docs/OVERLAY.md) 第 52 个公开入口 BindDirectoryMoves。内核 17 条路径、15 件、50884 字节。旧名遮蔽、来源不符、下层目录校验损坏、5 处重启以及同长度规则变更。仅显式确认的受信两层视图。`overlay/3` 重建旧计划与索引。下一步扩大 Btrfs 和只读镜像的独立压缩单元。
 - [BT05 Btrfs XXH64](docs/verification/BT-btrfs.md) 第 53 个公共入口 NewXXH64。4377 份独立对照、50 万次分片模糊测试。单卷 8 件、内核双盘 18 件，坏副本和无校验分歧按扇区隔离。`btrfs/8` 须重建索引与计划。下一步为多个文件系统提供有界 Zstandard 解码。
+- [FS08g Zstandard 单帧解码](docs/UNITS.md) 1482 帧共 44408974 字节，16384 次单比特扰动与 100 万次随机输入。31 个跨成员分界、错误填充、文件切片及元数据缓存。无内容校验时单列证据限制。后续接入 Btrfs 和 SquashFS。

@@ -36,7 +36,7 @@ r := f.Run{
 
 1. 通过 `Volume.MapObjectLimit` 校验所有单元，按每次引用的完整解码长度计入本文件预算。`--max-expanded` 默认 256 MiB。只引用一个字节也不能绕过限额。超过预算保留候选及原因，跳过正文。单元编码和解码长度各限 1 MiB，输入最多 256 段，来源证据有 1024 项的独立上限。当前支持单层变换。
 2. 按整单元读齐来源，沿视图回溯直接字节和校验重建。缺成员、坏区、冲突或只能证明卷当前读值的历史输入均不能凭空生成旧正文。没有合法输入时，依赖该单元的文件段记缺口。其他单元仍独立处理。
-3. zlib 校验终止、流校验值、长度和填充。[LZNT1](verification/M2-ntfs.md) 核验子块头、相对距离与长度、输出界限和填充，缺少独立内容校验。[JFFS2 RTIME](verification/FS-jffs2.md) 校验字面量与复制长度配对、引用边界及展开长度，驱动先核对存储节点 CRC。[LZ4](verification/SQ-squashfs.md) 核验字面量、历史引用、末尾序列和展开界限，不假设有数据校验和。[LZJB](POINTERS.md) 要求独立可信的准确输出大小，校验距离、复制长度和末尾填充。[LZO1X](../internal/content/lzo1x.go) 核对版本、历史距离和结束位置。各算法在整单元检查后才返回切片。`layout.Trace` 的 `Decoded` 统计输出字节，不重复计入直接读取。`Decoding.Inputs` 的偏移基于完整编码流，`OutputOffset` 基于完整解码结果。两个 SHA-256 分别覆盖全部存储字节和全部实际解码字节。
+3. zlib 校验终止、流校验值、长度和填充。[LZNT1](verification/M2-ntfs.md) 核验子块头、相对距离与长度、输出界限和填充，缺少独立内容校验。[JFFS2 RTIME](verification/FS-jffs2.md) 校验字面量与复制长度配对、引用边界及展开长度，驱动先核对存储节点 CRC。[LZ4](verification/SQ-squashfs.md) 核验字面量、历史引用、末尾序列和展开界限，不假设有数据校验和。[LZJB](POINTERS.md) 要求独立可信的准确输出大小，校验距离、复制长度和末尾填充。[LZO1X](../internal/content/lzo1x.go) 核对版本、历史距离和结束位置。[Zstandard](../internal/zstd/frame.go) 核对单帧和可选的内容校验。各算法在整单元检查后才返回切片。`layout.Trace` 的 `Decoded` 统计输出字节，不重复计入直接读取。`Decoding.Inputs` 的偏移基于完整编码流，`OutputOffset` 基于完整解码结果。两个 SHA-256 分别覆盖全部存储字节和全部实际解码字节。
 4. 写出前对照本次候选的来源、偏移、算法、切片和两个摘要。任一不符拒绝交付。分片仍需显式 `--allow-partial`。这些检查说明本次恢复能够复现，不能单凭摘要确认它就是删除前的版本。
 
 ## 远端复现
@@ -69,7 +69,7 @@ actual := page.Descriptor().Read.Length
 
 - 传入卷内已经核对过的完整压缩单元。`Skip` 必须为零。要求精确长度时不填 `MinDecoded`。允许短末页时声明下界，视图终点止于解码器实际输出。结构解析器负责自身魔数、指针、范围、校验算法及跨页记录边界。
 - 一个读取器只绑定一个版本固定的卷。`scope` 传对应根、表或事务标识。不同历史约束、成员、偏移、编码、填充、大小限制或范围列表不能共享成功结果。`historical=true` 会把历史读取限制传到底层。一个卷的页不能跨作业当作来源证明。
-- 缺段返回 `ErrGap`，无效流或超出解压长度返回 `ErrCorrupt`，超出页数或累计解码预算返回 `ErrBudget`。错误不写入缓存，失败的实际尝试仍按解压上界占用预算。解码器与[正文](../internal/content/units.go)共用，支持 zlib、LZNT1、RTIME、LZ4 裸块、LZJB 和 LZO1X。
+- 缺段返回 `ErrGap`，无效流或超出解压长度返回 `ErrCorrupt`，超出页数或累计解码预算返回 `ErrBudget`。错误不写入缓存，失败的实际尝试仍按解压上界占用预算。解码器与[正文](../internal/content/units.go)共用，支持 zlib、LZNT1、RTIME、LZ4 裸块、LZJB、LZO1X 和 Zstandard。
 - `Retain` 按解码字节、序列化的证据和标识开销计量，超限时淘汰最近最少使用的记录。0 关闭留存。调用方仍持有的视图、并发解码临时空间和 Go 对象开销另外计算。`Stats()` 可查解码次数、命中、预留量和淘汰。给定足够留存预算，并发请求同一页时等待同一次解码，可以单独取消等待。
 
 [远端验证 612c7a7](https://github.com/zorrozou/dre/commit/612c7a7) 覆盖 50 轮专项竞态、32 个请求只解码一次、30 万次随机输入、双来源 16 字节短页、尾部超界、损坏、输入缺失、调用方修改回调缓冲区、版本隔离与淘汰后仍持有视图。Linux amd64 CLI SHA-256 为 `e73d03ba9c3682d912ccba97c93c8e366fa1df03da715c3be44d5c6409f3d771`。实际卷格式的支持范围另见[矩阵](FILESYSTEMS.md)。
@@ -83,3 +83,14 @@ actual := page.Descriptor().Read.Length
 - [独立对照](../test/lzo1x.py)在指定 Linux 测试机调用 liblzo2 2.10 的两种压缩器和独立解压器，另构造不同历史窗口与尾部字面量组合。2188 份流还原 39104764 字节，与原件逐字节一致。每份都复核减少一个字节的展开预算和额外输入，均拒绝。另有 50 万次模糊测试，覆盖重叠复制、扩展长度和不完整输入。
 - [物理区间对照](../pkg/fsdriver/encoded_test.go)按逐字节位置核对 10000 组随机跨成员区间，检查无效尾段、越界和返回值独立性。[外部驱动示例](../examples/units/lzo1x_test.go)把 9 字节流拆在 8 种位置，再逐字节制造缺口或损坏结尾。文件和元数据证据均按整流判断，失败不缓存。
 - 在指定服务器执行 `DRE_REMOTE_LAB=1 python3 test/lzo1x.py` 和 `go test -run '^$' -fuzz '^FuzzLZO1X$' -fuzztime=500000x -parallel=4 ./internal/content`。独立库只用于测试。各文件系统接受哪些封装，以[实际驱动声明](FILESYSTEMS.md)和对应验收记录为准。
+
+## Zstandard 的单帧边界
+
+`Codec: "zstd"` 使用[纯 Go 解码器](../internal/zstd/frame.go)。格式依据为 [RFC 8878](https://www.rfc-editor.org/rfc/rfc8878.html) 和 [Zstandard 格式说明](https://github.com/facebook/zstd/blob/dev/doc/zstd_compression_format.md)。驱动只提交一个独立、非空、无需字典的标准帧。输入和展开各限 1 MiB，声明窗口最多 8 MiB，每帧最多 4096 个块，单块不超过窗口和 128 KiB 中的较小值。禁止非零字典编号、跳过帧和串接帧。若容器明确允许末尾零填充，用 `Align` 提交。没有外部字典时不能借用另一个文件或上一帧的状态。
+
+- 检查内容长度、块边界、字面量、Huffman 权重、熵编码表、回指距离、重叠复制和每条反向位流的结束位置。若帧声明内容校验则核对 XXH64 低 32 位。未声明内容校验的帧仍可解码。驱动须单列盘面校验范围、缺失和冲突情况。重新计算输出摘要可以检查重放，不能证明原始版本正确。
+- [仓库外示例](../examples/units/zstd_test.go)将 23 字节帧按 16 字节对齐到 32 字节，遍历 31 个成员分界。分别检查从偏移 17 取 7 字节、元数据页读取、成功缓存、任意单字节缺失、尾部校验损坏和非零填充。即使只有填充处缺读，也不交付受影响单元。
+- [独立对照程序](../test/zstd.py)在指定 Linux 测试服务器使用 libzstd 1.5.7 生成 1482 帧，10123581 字节输入还原 44408974 字节，与原件逐字节相同。有无声明长度及有无内容校验四种组合分别覆盖。每件减少一个字节预算或截去末字节均拒绝。另跑 100 万次原始输入与压缩块随机测试。
+- 对 128 个帧各作 128 次单比特扰动。16384 次中 6620 次被本解码器完整接受，输出全部与独立库相同。其中 6559 次已改变正文，都来自无内容校验的帧。另有 333 次独立库有输出而本实现拒绝。检查发现 326 次未通过字面量解析且独立库输出已偏离原件，7 次在头部超过窗口限制。该试验用于验证边界，不能据此推断实际损坏率或未检测概率。
+
+复核命令为 `DRE_REMOTE_LAB=1 python3 test/zstd.py` 和 `go test ./internal/zstd -run '^$' -fuzz '^FuzzFrame$' -fuzztime=1000000x -parallel=6`。`DRE_FLASH=1` 组包含独立库验证。运行 DRE 不需要 libzstd。各文件系统的封装支持仍以[能力声明](FILESYSTEMS.md)和专门样本为准。

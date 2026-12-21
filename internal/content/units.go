@@ -10,6 +10,7 @@ import (
 	"io"
 
 	c "github.com/zorrozou/dre/internal/contracts"
+	"github.com/zorrozou/dre/internal/zstd"
 )
 
 // Units are small random access objects. Files can consist of many units,
@@ -28,7 +29,7 @@ type unitView struct {
 }
 
 func supported(codec string) bool {
-	return codec == "zlib" || codec == "lznt1" || codec == "rtime" || codec == "lz4" || codec == "lzjb" || codec == "lzo1x"
+	return codec == "zlib" || codec == "lznt1" || codec == "rtime" || codec == "lz4" || codec == "lzjb" || codec == "lzo1x" || codec == "zstd"
 }
 
 // UnitAlignment validates declared placement independently of the bytes.
@@ -115,6 +116,16 @@ func (u *unitView) decode(ctx context.Context, encoded []byte) ([]byte, int64, e
 	var pad int64
 	var err error
 	switch u.codec {
+	case "zstd":
+		var used int
+		out, used, err = zstd.Decode(ctx, encoded, int(u.d.Read.Length))
+		if err != nil {
+			if e := ctx.Err(); e != nil {
+				return nil, 0, e
+			}
+			return nil, 0, c.ErrCorrupt
+		}
+		pad = int64(len(encoded) - used)
 	case "lzo1x":
 		out, err = decodeLZO1X(ctx, encoded, u.d.Read.Length)
 	case "lzjb":

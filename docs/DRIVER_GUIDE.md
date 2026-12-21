@@ -24,6 +24,7 @@ TinyFS 是教学格式，盘面由测试代码独立写入。它没有注册到�
 | 重叠区间或多个结尾需要 CRC 校验 | [fsdriver.IndexCRC32](CRC.md) 和[独立示例](../examples/checksums/crc_test.go) | 驱动决定覆盖范围、多项式、初值和缺失语义。跨缺口不能给出肯定校验 |
 | 原始名字节与目录授权 | [names.Path](NAMES.md)、[fsdriver.Named](../pkg/fsdriver/names.go) 和[独立示例](../examples/names/names_test.go) | 需要卷上的码表、规范化或名字比较方法时 |
 | 同一时点，多个文件和系统区可能占用同一片物理空间 | [usage.FindOverlaps](CLAIMS.md) 和[独立示例](../examples/claims/claims_test.go) | 检查完整分配块。共享标识只能来自该格式已核对的引用，按成员、时点隔离 |
+| 单个 Zstandard 帧在多个设备上 | [Unit](UNITS.md) 和[跨设备示例](../examples/units/zstd_test.go) | 先核对容器校验范围，再按顺序读齐。无内容校验时解码成功仍可能得到错误正文 |
 | 一个封装包含多个压缩流，数据跨成员 | [fsdriver.SliceEncoded](UNITS.md) 与[独立示例](../examples/units/lzo1x_test.go) | 格式驱动验证边界、填充和顺序，每个流独立提交。解码后的局部读取用 SliceRun |
 | 先写再覆盖、截断或重新扩展 | [history.ResolveRanges 和 fsdriver.SliceRun](RANGES.md) 与[独立示例](../examples/ranges/ranges_test.go) | 驱动确认同一对象、版本顺序、准确大小和哪些空洞有补零依据 |
 | 同一数据流的映射分散在多份记录 | [fsdriver.JoinParts](PARTS.md) 和[独立示例](../examples/parts/parts_test.go) | 后段的身份或逻辑位置要依靠事务、溢出树或分配链才能确定时，先完成相应格式核验 |
