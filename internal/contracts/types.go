@@ -79,6 +79,7 @@ type Budget struct {
 	Candidates int   `json:"candidates,omitempty"`
 }
 type Request struct {
+	PriorBlockSize    int64          `json:"prior_block_size,omitempty"`
 	StreamFormats     []string       `json:"stream_formats,omitempty"`
 	MemberSHA256      []MemberDigest `json:"member_sha256,omitempty"`
 	MatchSHA256       []string       `json:"match_sha256,omitempty"`

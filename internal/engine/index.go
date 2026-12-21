@@ -51,6 +51,11 @@ func (x *run) finishIndex() error {
 // needs the approved work root, not the old destination.
 func (x *run) compatibleIndex(old c.PlanSpec) error {
 	q := x.state.Plan.Request
+	// For historical discovery the record limit affects the set of viable
+	// endings. A cached prefix cannot establish uniqueness outside that limit.
+	if q.PriorBlockSize != 0 && q.MaxRecord != old.Request.MaxRecord {
+		return fmt.Errorf("%w: incompatible historical record limit", c.ErrIdentity)
+	}
 	q.ListOnly = old.Request.ListOnly
 	q.MatchSHA256 = old.Request.MatchSHA256
 	q.StreamFormats = old.Request.StreamFormats

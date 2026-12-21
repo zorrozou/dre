@@ -11,6 +11,8 @@ root=$(pwd -P)
 dir=$(mktemp -d)
 trap 'rm -rf -- "$dir"' EXIT
 trap 'exit 1' INT TERM
+mkdir "$dir/prior"
+cp examples/prior/prior_test.go "$dir/prior/"
 mkdir "$dir/pages"
 cp examples/pages/pages_test.go examples/pages/volumes_test.go "$dir/pages/"
 mkdir "$dir/streams"
