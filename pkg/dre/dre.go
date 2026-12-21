@@ -12,31 +12,33 @@ import (
 )
 
 type (
-	Correlation    = c.Correlation
-	LocatedVolume  = c.LocatedVolume
-	Anchor         = c.Anchor
-	Request        = c.Request
-	Storage        = c.Storage
-	LayerSpec      = c.LayerSpec
-	MemberSpec     = c.MemberSpec
-	Layout         = c.Layout
-	Partition      = c.Partition
-	PartitionTable = c.PartitionTable
-	Progress       = c.Progress
-	Object         = c.Object
-	Span           = c.Span
-	Extent         = c.Extent
-	State          = c.State
-	PlanSpec       = c.PlanSpec
-	Grant          = c.Grant
-	Budget         = c.Budget
-	Origin         = c.Origin
-	ViewDescriptor = c.ViewDescriptor
-	Finding        = c.Finding
-	Candidate      = c.Candidate
-	Receipt        = c.Receipt
-	Summary        = c.Summary
-	Report         = c.Report
+	Correlation      = c.Correlation
+	LocatedVolume    = c.LocatedVolume
+	Anchor           = c.Anchor
+	Request          = c.Request
+	Storage          = c.Storage
+	Binding          = c.Binding
+	AttachmentStatus = c.AttachmentStatus
+	LayerSpec        = c.LayerSpec
+	MemberSpec       = c.MemberSpec
+	Layout           = c.Layout
+	Partition        = c.Partition
+	PartitionTable   = c.PartitionTable
+	Progress         = c.Progress
+	Object           = c.Object
+	Span             = c.Span
+	Extent           = c.Extent
+	State            = c.State
+	PlanSpec         = c.PlanSpec
+	Grant            = c.Grant
+	Budget           = c.Budget
+	Origin           = c.Origin
+	ViewDescriptor   = c.ViewDescriptor
+	Finding          = c.Finding
+	Candidate        = c.Candidate
+	Receipt          = c.Receipt
+	Summary          = c.Summary
+	Report           = c.Report
 )
 
 const (

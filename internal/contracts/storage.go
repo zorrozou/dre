@@ -1,11 +1,27 @@
 package contracts
 
+// Binding passes an independent named view to a multi-device driver.
+type Binding struct {
+	ID   string `json:"id"`
+	Role string `json:"role"`
+	View string `json:"view"`
+}
+
+type AttachmentStatus struct {
+	Binding
+	Version string `json:"version"`
+	Size    int64  `json:"size"`
+	Missing bool   `json:"missing,omitempty"`
+	Gaps    []Span `json:"gaps,omitempty"`
+}
+
 // Storage describes explicit physical grants and a named, immutable graph.
 // All offsets on the member file are absolute. Each named input starts at zero.
 type Storage struct {
-	Members []MemberSpec `json:"members"`
-	Views   []LayerSpec  `json:"views,omitempty"`
-	Target  string       `json:"target"`
+	Attachments []Binding    `json:"attachments,omitempty"`
+	Members     []MemberSpec `json:"members"`
+	Views       []LayerSpec  `json:"views,omitempty"`
+	Target      string       `json:"target"`
 }
 
 type MemberSpec struct {

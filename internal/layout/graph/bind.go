@@ -72,6 +72,9 @@ func Prepare(spec *c.Storage, work, output string) (*c.Storage, []c.Origin, Resu
 	if e := source.Distinct(origins); e != nil {
 		return fail(e)
 	}
+	if e := normalizePorts(spec, g); e != nil {
+		return fail(e)
+	}
 	g.Views = spec.Views
 	r, e := bind(g, origins, nil, nil, 0)
 	if e != nil {
@@ -113,16 +116,25 @@ func bind(g *c.Storage, origins []c.Origin, files *source.Set, meter *content.Me
 		}
 		inputs[m.ID] = &View{d, sliced}
 	}
-	return Compose(inputs, g.Views, g.Target)
+	return compose(inputs, g.Views, g.Target, g.Attachments)
 }
 
 func Grant(target content.View, w c.Span, gaps []c.Span) c.ViewDescriptor {
 	d := target.Descriptor()
-	return c.ViewDescriptor{ID: "grant/" + d.ID, Kind: "grant", Parents: []string{d.ID}, Read: w, Version: version(struct {
+	grant := c.ViewDescriptor{ID: "grant/" + d.ID, Kind: "grant", Parents: []string{d.ID}, Read: w, Version: version(struct {
 		Target string
 		Read   c.Span
 		Gaps   []c.Span
 	}{d.Version, w, gaps})}
+	for _, port := range Companions(target) {
+		grant.Parents = append(grant.Parents, port.View)
+		grant.Version = version(struct {
+			Parent  string
+			Binding c.Binding
+			Version string
+		}{grant.Version, port.Binding, port.Input.Descriptor().Version})
+	}
+	return grant
 }
 
 // Open binds the freshly validated physical set to the exact approved graph.
@@ -157,7 +169,11 @@ func Open(p c.PlanSpec, files *source.Set, meter *content.Meter) (content.View, 
 	if e != nil {
 		return nil, e
 	}
-	return &View{d, v}, nil
+	var scoped content.View = &View{d, v}
+	if ports := Companions(r.Target); len(ports) > 0 {
+		scoped = &bundle{scoped, ports}
+	}
+	return scoped, nil
 }
 
 type absent struct{ desc c.ViewDescriptor }

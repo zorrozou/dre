@@ -73,6 +73,9 @@ type Result struct {
 // Compose accepts already authorized, zero-based views. The order of layer
 // declarations and of the input map is irrelevant. Edge order is significant.
 func Compose(inputs map[string]content.View, layers []c.LayerSpec, target string) (Result, error) {
+	return compose(inputs, layers, target, nil)
+}
+func compose(inputs map[string]content.View, layers []c.LayerSpec, target string, ports []c.Binding) (Result, error) {
 	var r Result
 	if len(inputs) == 0 || len(inputs) > maxMembers || len(layers) > maxLayers || !validName(target) {
 		return r, c.ErrRange
@@ -168,10 +171,18 @@ func Compose(inputs map[string]content.View, layers []c.LayerSpec, target string
 	if e != nil {
 		return Result{}, e
 	}
+	for _, port := range ports {
+		if _, e = build(port.View, 1); e != nil {
+			return Result{}, e
+		}
+	}
 	if len(visited) != len(inputs)+len(layers) {
 		return Result{}, fmt.Errorf("%w: unused storage inputs or layers", c.ErrGrant)
 	}
-	r.Target = targetView
+	r.Target, e = attach(targetView, ports, built)
+	if e != nil {
+		return Result{}, e
+	}
 	return r, nil
 }
 
