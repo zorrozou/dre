@@ -5,6 +5,7 @@ package dre
 import (
 	"context"
 	c "github.com/zorrozou/dre/internal/contracts"
+	"github.com/zorrozou/dre/internal/driver"
 	"github.com/zorrozou/dre/internal/engine"
 	"github.com/zorrozou/dre/internal/policy"
 	"os"
@@ -49,6 +50,8 @@ var (
 	ErrCorrupt  = c.ErrCorrupt
 )
 
+// Drivers returns the names in canonical registration order.
+func Drivers() []string                { return driver.Names() }
 func Plan(q Request) (PlanSpec, error) { return policy.Plan(q) }
 func Run(ctx context.Context, p PlanSpec, g Grant) (Report, error) {
 	return engine.Run(ctx, p, g, false, nil)

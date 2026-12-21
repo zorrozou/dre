@@ -1,5 +1,6 @@
 """Independent CLI oracle using only the Python standard library. Remote lab only."""
 import argparse
+import gzip
 import hashlib
 import json
 import os
@@ -146,6 +147,31 @@ def suite(binary, data, real=False):
         print(case, "7 runs, candidates/receipts/outer-receipts", results.pop(), flush=True)
 
 
+def gzip_suite(binary):
+    a = gzip.compress(bytes(range(256)) * 11, mtime=0)
+    b = gzip.compress(b"", mtime=0)
+    bad = a[:-8] + bytes([a[-8] ^ 1]) + a[-7:]
+    start = 4095
+    prefix = b"?" * start
+    for label, blob, args, wanted in [
+        ("adjacent", a + b + bytes(4096), [], [a, b]),
+        ("crc", bad, [], []),
+        ("truncated", a[:-1], [], []),
+        ("gap", a, ["--gap", f"{start + 12}:3", "--allow-partial"], []),
+        ("expanded-limit", a, ["--max-expanded", 17], []),
+        ("directory", a, ["--directory", "archive"], []),
+        ("range", a + b, ["--read", f"{start + len(a)}:{len(b)}"], [b]),
+        ("single-driver", record() + a, [], [a]),
+    ]:
+        for window in (1, 3, 4096):
+            with tempfile.TemporaryDirectory() as tmp:
+                _, candidates, delivered = run_job(binary, Path(tmp).resolve(), prefix + blob,
+                    ["--driver", "gzip", "--window", window, *args])
+            assert candidates and all(x["driver"] == "gzip" for x in candidates)
+            assert [x["sha256"] for x in delivered] == [digest(x) for x in wanted], label
+    print("gzip 8 cases x 3 windows", flush=True)
+
+
 def main():
     if not __debug__ or os.getenv("DRE_REMOTE_LAB") != "1":
         raise SystemExit("Use the remote lab with Python assertions enabled")
@@ -155,6 +181,7 @@ def main():
     opts = parser.parse_args()
     binary = opts.binary.resolve()
     assert "regular-file" in cli(binary, "capabilities")["sources"]
+    gzip_suite(binary)
     suite(binary, record())
     if opts.fixture:
         data = opts.fixture.read_bytes()

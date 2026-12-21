@@ -7,6 +7,7 @@ import (
 	"github.com/zorrozou/dre/internal/catalog"
 	"github.com/zorrozou/dre/internal/content"
 	c "github.com/zorrozou/dre/internal/contracts"
+	"github.com/zorrozou/dre/internal/driver"
 	"github.com/zorrozou/dre/internal/testkit"
 	"github.com/zorrozou/dre/internal/validate/lucene"
 	"testing"
@@ -20,10 +21,12 @@ func inspect(t *testing.T, b []byte, gaps []c.Span, q c.Request) []c.Candidate {
 	if err != nil {
 		t.Fatal(err)
 	}
-	marks, err := carve.Batch(ctx, v, d.Read, 100)
+	ds, _ := driver.Select([]string{"lucene"})
+	m, err := carve.Batch(ctx, v, d.Read, 100, ds...)
 	if err != nil {
 		t.Fatal(err)
 	}
+	marks := m.Groups[0]
 	var out []c.Candidate
 	for _, pos := range marks.Headers {
 		matches, err := lucene.Check(ctx, v, pos, marks.Footers, 8000)
@@ -31,7 +34,7 @@ func inspect(t *testing.T, b []byte, gaps []c.Span, q c.Request) []c.Candidate {
 			t.Fatal(err)
 		}
 		for _, m := range matches {
-			x, err := catalog.Build(ctx, v, q, pos, m, len(matches) > 1)
+			x, err := catalog.Build(ctx, v, q, "lucene", pos, m, len(matches) > 1)
 			if err != nil {
 				t.Fatal(err)
 			}

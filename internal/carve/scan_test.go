@@ -6,6 +6,7 @@ import (
 	"github.com/zorrozou/dre/internal/carve"
 	"github.com/zorrozou/dre/internal/content"
 	c "github.com/zorrozou/dre/internal/contracts"
+	"github.com/zorrozou/dre/internal/driver"
 	"github.com/zorrozou/dre/internal/testkit"
 	"testing"
 )
@@ -24,14 +25,15 @@ func TestWindowIndependence(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
+				ds, _ := driver.Select(nil)
 				var heads, feet []int64
 				for off := int64(0); off < n; off += 4096 {
-					r, e := carve.Batch(context.Background(), s, c.Span{Offset: off, Length: min(n-off, 4096)}, 32)
+					r, e := carve.Batch(context.Background(), s, c.Span{Offset: off, Length: min(n-off, 4096)}, 32, ds...)
 					if e != nil {
 						t.Fatal(e)
 					}
-					heads = append(heads, r.Headers...)
-					feet = append(feet, r.Footers...)
+					heads = append(heads, r.Groups[0].Headers...)
+					feet = append(feet, r.Groups[0].Footers...)
 				}
 				if len(feet) != 1 || feet[0] != n-16 || (!gapped && (len(heads) != 1 || heads[0] != int64(pos))) || (gapped && len(heads) != 0) {
 					t.Fatal(pos, chunk, gapped, heads, feet)

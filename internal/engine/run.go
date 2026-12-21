@@ -16,12 +16,12 @@ import (
 	"github.com/zorrozou/dre/internal/catalog"
 	"github.com/zorrozou/dre/internal/content"
 	c "github.com/zorrozou/dre/internal/contracts"
+	"github.com/zorrozou/dre/internal/driver"
 	"github.com/zorrozou/dre/internal/export"
 	"github.com/zorrozou/dre/internal/job"
 	"github.com/zorrozou/dre/internal/policy"
 	"github.com/zorrozou/dre/internal/safefs"
 	"github.com/zorrozou/dre/internal/source"
-	"github.com/zorrozou/dre/internal/validate/lucene"
 )
 
 // Hook is called synchronously at durable transitions, never with source bytes.
@@ -193,20 +193,32 @@ func (x *run) process() error {
 	st := x.state
 	q := st.Plan.Request
 	s := &st.Report.Summary
+	drivers, err := driver.Select(q.Drivers)
+	if err != nil {
+		return err
+	}
+	if len(st.Markers.Groups) > 0 {
+		if len(st.Markers.Groups) != len(drivers) {
+			return c.ErrCorrupt
+		}
+		for i, g := range st.Markers.Groups {
+			if g.Name != drivers[i].Name {
+				return c.ErrCorrupt
+			}
+		}
+	}
 	if st.Phase == "scan" {
 		s.Status = "scanning"
 		const batch = 4 << 20
 		for st.Cursor < q.Read.End() {
 			n := min(int64(batch), q.Read.End()-st.Cursor)
-			allowance := q.Budget.Candidates*4 - len(st.Markers.Headers) - len(st.Markers.Footers)
-			m, e := carve.Batch(x.ctx, x.view, c.Span{Offset: st.Cursor, Length: n}, allowance)
+			allowance := q.Budget.Candidates*4 - st.Markers.Count()
+			m, e := carve.Batch(x.ctx, x.view, c.Span{Offset: st.Cursor, Length: n}, allowance, drivers...)
 			if e != nil {
 				return e
 			}
-			st.Markers.Headers = append(st.Markers.Headers, m.Headers...)
-			st.Markers.Footers = append(st.Markers.Footers, m.Footers...)
-			for _, g := range m.Gaps {
-				st.Markers.Gaps = carve.AddGap(st.Markers.Gaps, g)
+			if e = st.Markers.Merge(m); e != nil {
+				return e
 			}
 			st.Cursor += n
 			if e = x.file.Check(); e != nil {
@@ -220,9 +232,13 @@ func (x *run) process() error {
 	}
 	if st.Phase == "validate" {
 		s.Status = "validating"
-		for st.Checked < len(st.Markers.Headers) {
-			start := st.Markers.Headers[st.Checked]
-			matches, e := lucene.Check(x.ctx, x.view, start, st.Markers.Footers, q.MaxRecord)
+		for st.Checked < st.Markers.Headers() {
+			group, start, e := st.Markers.At(st.Checked)
+			if e != nil {
+				return e
+			}
+			d := drivers[group]
+			matches, e := d.Check(x.ctx, x.view, start, st.Markers.Groups[group].Footers, q)
 			if e != nil {
 				return e
 			}
@@ -230,7 +246,7 @@ func (x *run) process() error {
 				return c.ErrBudget
 			}
 			for _, m := range matches {
-				a, e := catalog.Build(x.ctx, x.view, q, start, m, len(matches) > 1)
+				a, e := catalog.Build(x.ctx, x.view, q, d.Name, start, m, len(matches) > 1)
 				if e != nil {
 					return e
 				}

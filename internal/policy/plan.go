@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"github.com/zorrozou/dre/internal/content"
 	c "github.com/zorrozou/dre/internal/contracts"
+	"github.com/zorrozou/dre/internal/driver"
 	"github.com/zorrozou/dre/internal/source"
 	"io/fs"
 	"strings"
@@ -48,6 +49,20 @@ func Plan(q c.Request) (c.PlanSpec, error) {
 		return c.PlanSpec{}, err
 	}
 	if len(q.Gaps) > 4096 {
+		return c.PlanSpec{}, c.ErrRange
+	}
+	drivers, err := driver.Select(q.Drivers)
+	if err != nil {
+		return c.PlanSpec{}, err
+	}
+	q.Drivers = nil
+	for _, d := range drivers {
+		q.Drivers = append(q.Drivers, d.Name)
+	}
+	if q.MaxExpanded == 0 {
+		q.MaxExpanded = 256 << 20
+	}
+	if q.MaxExpanded < 1 {
 		return c.PlanSpec{}, c.ErrRange
 	}
 	if q.Window == 0 {

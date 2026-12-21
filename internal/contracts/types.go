@@ -8,7 +8,7 @@ import (
 )
 
 const Schema = 1
-const Algorithm = "lucene-stream/2"
+const Algorithm = "carve/3"
 
 var (
 	ErrRange    = errors.New("outside authorized extent")
@@ -75,16 +75,18 @@ type Budget struct {
 	Candidates int   `json:"candidates,omitempty"`
 }
 type Request struct {
-	Source       string `json:"source"`
-	Work         string `json:"work"`
-	Output       string `json:"output"`
-	Directory    string `json:"directory,omitempty"`
-	Read         Span   `json:"read"`
-	Gaps         []Span `json:"gaps,omitempty"`
-	Window       int    `json:"window"`
-	MaxRecord    int64  `json:"max_record"`
-	AllowPartial bool   `json:"allow_partial"`
-	Budget       Budget `json:"budget"`
+	Drivers      []string `json:"drivers"`
+	MaxExpanded  int64    `json:"max_expanded"`
+	Source       string   `json:"source"`
+	Work         string   `json:"work"`
+	Output       string   `json:"output"`
+	Directory    string   `json:"directory,omitempty"`
+	Read         Span     `json:"read"`
+	Gaps         []Span   `json:"gaps,omitempty"`
+	Window       int      `json:"window"`
+	MaxRecord    int64    `json:"max_record"`
+	AllowPartial bool     `json:"allow_partial"`
+	Budget       Budget   `json:"budget"`
 }
 type PlanSpec struct {
 	ID           string         `json:"id"`
@@ -105,6 +107,7 @@ type Finding struct {
 	Reason string `json:"reason"`
 }
 type Candidate struct {
+	Driver      string    `json:"driver"`
 	ID          string    `json:"id"`
 	ViewID      string    `json:"view_id"`
 	Region      Span      `json:"region"`
