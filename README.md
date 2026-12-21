@@ -46,7 +46,7 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [F2FS 常规文件](docs/verification/FS-f2fs.md) 用 `--driver f2fs --include-live` 读取单设备 4 KiB 镜像，按检查点核对地址和段归属。可用 `--list-only` 仅检查映射。尚未恢复删除和异常关机历史。
 
-[Btrfs 接入实验](docs/verification/BT-btrfs.md) 通过 `--driver btrfs --include-live` 访问已提交文件和子卷。数据 RAID1 和 RAID0 的双成员恢复、内核快照和 zlib 压缩切片已实测。当前不搜索已释放的历史树。用 `--directory` 限制可交付路径。
+[Btrfs 接入实验](docs/verification/BT-btrfs.md) 通过 `--driver btrfs --include-live` 访问已提交文件和子卷。数据 RAID1 和 RAID0 的双成员恢复、内核快照、zlib 和 LZO 压缩切片已实测。当前不搜索已释放的历史树。用 `--directory` 限制可交付路径。
 
 [HFS+ 与 HFSX](docs/verification/HF-hfsplus.md) 使用 `--driver hfsplus --include-live`。按目录和反向记录核实名字，分开读取数据叉与资源叉。当前只验正常卸载且无日志、无非空扩展属性树的卷。
 
