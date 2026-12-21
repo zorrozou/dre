@@ -229,7 +229,18 @@ func layer(d c.ViewDescriptor, s c.LayerSpec, parents []content.View) (content.V
 			d.Read.Length += length
 		}
 		if s.Kind == "stripe" {
-			return &View{d, &stripe{desc: d, chunk: s.Chunk, parents: parents}}, nil
+			inputs := make(map[string]content.MapMember, len(parents))
+			section := content.Section{Logical: d.Read, Unit: s.Chunk}
+			for _, p := range parents {
+				info := p.Descriptor()
+				inputs[info.ID] = content.MapMember{View: p, Size: info.Read.Length, Version: info.Version}
+				section.Columns = append(section.Columns, content.Column{Member: info.ID, State: c.Data})
+			}
+			m, err := content.NewAddressMap(d, inputs, []content.Section{section})
+			if err != nil {
+				return nil, err
+			}
+			return &View{d, m}, nil
 		}
 	default:
 		return nil, fmt.Errorf("%w: unsupported storage mapping", c.ErrGrant)
@@ -239,50 +250,4 @@ func layer(d c.ViewDescriptor, s c.LayerSpec, parents []content.View) (content.V
 		return nil, err
 	}
 	return &View{d, m}, nil
-}
-
-// stripe maps only the requested portion of each row. A missing input
-// remains missing. Physical provenance is always supplied by the leaf.
-type stripe struct {
-	desc    c.ViewDescriptor
-	chunk   int64
-	parents []content.View
-}
-
-func (s *stripe) Descriptor() c.ViewDescriptor {
-	d := s.desc
-	d.Parents = slices.Clone(d.Parents)
-	return d
-}
-func (s *stripe) Read(ctx context.Context, w c.Span, emit func(content.Piece) error) error {
-	if !s.desc.Read.Contains(w) {
-		return c.ErrRange
-	}
-	n := int64(len(s.parents))
-	for at := w.Offset; at < w.End(); {
-		if e := ctx.Err(); e != nil {
-			return e
-		}
-		unit, delta := at/s.chunk, at%s.chunk
-		pos := (unit/n)*s.chunk + delta
-		length := min(w.End()-at, s.chunk-delta)
-		src := c.Span{Offset: pos, Length: length}
-		next := src.Offset
-		e := s.parents[unit%n].Read(ctx, src, func(p content.Piece) error {
-			if p.Offset != next || !src.Contains(p.Span) {
-				return c.ErrCorrupt
-			}
-			next = p.End()
-			p.Offset = at + (p.Offset - pos)
-			return emit(p)
-		})
-		if e != nil {
-			return e
-		}
-		if next != src.End() {
-			return c.ErrCorrupt
-		}
-		at += length
-	}
-	return nil
 }

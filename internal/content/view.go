@@ -245,23 +245,13 @@ func (m *Mapped) Read(ctx context.Context, w c.Span, emit func(Piece) error) err
 		first := max(w.Offset, s.Logical.Offset)
 		n := min(w.End(), s.Logical.End()) - first
 		if s.Parent == nil {
-			for n > 0 {
-				l := min(n, 64<<10)
-				p := Piece{Extent: c.Extent{Span: c.Span{Offset: first, Length: l}, State: s.State, Reason: s.Reason}}
-				if s.State == c.Zero {
-					p.Bytes = make([]byte, l)
-				}
-				if err := emit(p); err != nil {
-					return err
-				}
-				n -= l
-				first += l
+			if err := virtual(ctx, c.Span{Offset: first, Length: n}, s.State, s.Reason, emit); err != nil {
+				return err
 			}
 			continue
 		}
 		base := s.Physical + (first - s.Logical.Offset)
-		err := s.Parent.Read(ctx, c.Span{Offset: base, Length: n}, func(p Piece) error {
-			p.Offset = first + (p.Offset - base)
+		err := forward(ctx, s.Parent, c.Span{Offset: base, Length: n}, first, func(p Piece) error {
 			if (p.State == c.Data || p.State == c.Rebuilt || p.State == c.Zero) && s.State != c.Data {
 				p.State = s.State
 				p.Reason = s.Reason

@@ -11,7 +11,8 @@ root=$(pwd -P)
 dir=$(mktemp -d)
 trap 'rm -rf -- "$dir"' EXIT
 trap 'exit 1' INT TERM
-mkdir "$dir/tinyfs" "$dir/pairfs"
+mkdir "$dir/tinyfs" "$dir/pairfs" "$dir/sections"
+cp examples/sections/sections_test.go "$dir/sections/"
 cp examples/pairfs/pairfs.go "$dir/pairfs/"
 sed 's|github.com/zorrozou/dre/examples/pairfs|example.org/contributor/pairfs|g' \
     examples/pairfs/pairfs_test.go > "$dir/pairfs/pairfs_test.go"
