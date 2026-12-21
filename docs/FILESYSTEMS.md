@@ -40,6 +40,7 @@
 | `ext4` | `10` | filesystem | multi_device allocation allocation_history live deleted locate aggressive journal normal orphan | [inode、目录、小样本内部日志](verification/M2-ext4.md)、[孤儿名单](verification/M3-orphan.md)和[历史索引页](verification/M3-history.md)、[孤立叶](verification/M3-fragments.md)和[外部日志及小目录历史名](verification/M3-extjournal.md) |
 | `f2fs` | `1` | filesystem | live | [4 KiB 单成员、干净检查点](verification/FS-f2fs.md)，尚无删除和非正常关机回放 |
 | `fat` | `2` | filesystem | allocation allocation_history live deleted | [FAT12/16/32 与 VFAT](verification/FS-fat.md)，已清除后继只记推测。独立历史查询限干净、双表一致的 FAT32 |
+| `hfsplus` | `1` | filesystem | allocation live | [HFS+ 与 HFSX 目录、双叉及溢出树](verification/HF-hfsplus.md)，仅正常卸载的无日志样本 |
 | `ntfs` | `5` | filesystem | allocation allocation_history live deleted locate lznt1 | [单记录](verification/M2-ntfs.md)、[多记录数据流和属性列表](verification/M3-ntlist.md)，系统表自身的多段引导未实现 |
 | `overlay` | `2` | filesystem | live multi_device merged_namespace | [授权目录层](OVERLAY.md)，不单独恢复下层被删除的文件 |
 | `squashfs` | `1` | filesystem | live zlib | [4.0 的目录、块表与共享尾片](verification/SQ-squashfs.md)，限 gzip 和明文块 |
@@ -82,7 +83,7 @@
 | [FAT12 / FAT16 / FAT32、VFAT](https://academy.cba.mit.edu/classes/networking_communications/SD/FAT.pdf) | 变宽表项、簇链、短名与长名拼接、目录项删除和多个分配表 | 跨扇区 FAT12 表项、链成环、长名校验不符。链被清除后连续性只能推测 | 样本 · [双表、簇链和长短名字](verification/FS-fat.md)。仍需更广泛的代码页、已删目录和重建验证 |
 | [exFAT](https://learn.microsoft.com/en-us/windows/win32/fileio/exfat-specification) | 目录项组、校验、簇位图、NoFatChain、有效长度和文件长度分离 | 连续文件无需 FAT 链，已分配但未初始化的尾部不能泄露旧字节 | 样本 · [主备区、连续及链式分配、位图、有效长度](verification/FS-fat.md)。事务回放与厂商扩展仍需独立验证 |
 | [ReFS](https://learn.microsoft.com/en-us/windows-server/storage/refs/refs-overview) | 副本、完整性流、共享区间、存储空间层分离。具体磁盘版本需要额外证据 | 不由产品功能说明推断页布局。未知版本只报告线索 | 需输入 · 版本化磁盘样本和可验证的页规格。已有区间、共享和修复证据可承接结果 |
-| [HFS+ / HFSX](https://developer.apple.com/library/archive/technotes/tn/tn1150.html) | 目录与溢出树、资源叉、属性、硬链接、名字比较策略 | 数据叉相同而资源叉不同，规范化后同名的对象均保留 | 补共用层 · 资源叉可复用 Stream。大端 UTF-16 组件可用 [names](NAMES.md)，仍需卷特有的规范化和比较规则，目录树与溢出树分别解析 |
+| [HFS+ / HFSX](https://developer.apple.com/library/archive/technotes/tn/tn1150.html) | 目录与溢出树、资源叉、属性、硬链接、名字比较策略 | 数据叉相同而资源叉不同，规范化后同名的对象均保留 | 样本 · [HFS+ 和 HFSX 双叉、溢出树与线程反查](verification/HF-hfsplus.md)。按盘面精确名字验证，未实现 HFS+ 的完整 Unicode 比较规则 |
 | [UFS1 / UFS2、FFS](https://raw.githubusercontent.com/freebsd/freebsd-src/main/sys/ufs/ufs/dinode.h) | 块、片段、直接与多级间接、不同指针宽度与代次 | 尾片段不能扩大到整块，相同位置不同代次分别记账 | 驱动可接 · 复用受检块号、切片、代次和树遍历保护。设备字节序和间接块单独实现 |
 | [JFS](https://raw.githubusercontent.com/torvalds/linux/master/fs/jfs/jfs_xtree.h) | 从 inode 内根进入 extent 树，校验逻辑起点和物理范围 | 分隔项乱序、子页回指父页、重叠区间 | 驱动可接 · 复用受限树遍历和精确读取。目录树与数据树各用独立键规则 |
 | [ReiserFS](https://raw.githubusercontent.com/torvalds/linux/v6.6/fs/reiserfs/reiserfs.h) | 区分目录项、树内数据和外置块，按对象和文件内偏移合并尾部 | 尾部重复、树内数据和外置块重叠、目录项版本错误 | 驱动可接 · 单独实现节点和项目头校验。映射可引用树页内的原始字节 |

@@ -26,7 +26,9 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [Btrfs 接入实验](docs/verification/BT-btrfs.md) 通过 `--driver btrfs --include-live` 访问已提交文件和子卷。数据 RAID1 和 RAID0 的双成员恢复、内核快照和 zlib 压缩切片已实测。当前不搜索已释放的历史树。用 `--directory` 限制可交付路径。
 
-[跨文件系统占用查询](docs/ALLOCATION.md) 使用 `--driver ext4 --inspect-allocation 4096:8192` 查卷内一段空间。可选 ext4、XFS、NTFS、FAT 和 exFAT，返回当前占用、空闲、未知、冲突及依据，不交付文件。加 `--allocation-history` 可查询 ext4 与 XFS 的保留事务，以及 FAT32、exFAT 和 NTFS 已删除记录指向的位置。
+[HFS+ 与 HFSX](docs/verification/HF-hfsplus.md) 使用 `--driver hfsplus --include-live`。按目录和反向记录核实名字，分开读取数据叉与资源叉。当前只验正常卸载且无日志、无非空扩展属性树的卷。
+
+[跨文件系统占用查询](docs/ALLOCATION.md) 使用 `--driver ext4 --inspect-allocation 4096:8192` 查卷内一段空间。可选 ext4、XFS、NTFS、FAT、exFAT 和 HFS+ 系列，返回当前占用、空闲、未知、冲突及依据，不交付文件。加 `--allocation-history` 可查询 ext4 与 XFS 的保留事务，以及 FAT32、exFAT 和 NTFS 已删除记录指向的位置。
 
 [复用索引](docs/INDEX.md) 可在常规文件系统恢复时加 `--save-index`。后续计划用 `--from-index KEY`，继续独立检查来源、正文和交付范围。单独建索引与顺便保存的读量见实测表。
 
@@ -46,7 +48,7 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [XFS 单卷实验](docs/verification/M2-xfs.md) 通过 `--driver xfs` 读取 v5 分配组、内部日志和目录。[XFS 外部日志](docs/verification/M3-xfs-devices.md) 使用 `xfs-log` 角色，核对正常卸载及已提交但未更新盘面的删除。传统实时区用 `xfs-rt` 单独寻址，可与外部日志组合，成员配对依赖调用方。原长未知时，显式 `--method residue` 保留块尾，`--method residue-trim` 估算尾零，两者只允许分片交付。共享范围冲突时记录具体缺口，`--allow-partial` 可交付两端。
 
-[NTFS 单卷实验](docs/verification/M2-ntfs.md) 可通过 `--driver ntfs` 单独运行，读取基本驻留、非驻留和命名流，检查记录与簇分配。已测 Linux NTFS3 删除样本，Windows 原生仍待验证。
+[NTFS 单卷实验](docs/verification/M2-ntfs.md) 可通过 `--driver ntfs` 单独运行，读取驻留属性、非驻留属性、[跨记录数据流与命名流](docs/verification/M3-ntlist.md)，检查记录与簇分配。已测 Linux NTFS3 删除样本，Windows 原生仍待验证。
 
 [ext4 单卷实验](docs/verification/M2-ext4.md) 已支持普通镜像内的删除对象、部分 JBD2 历史与缺段交付。用 `--driver ext4` 单独启用。带 `--include-live` 才包含现存文件。`mapped` 表示有映射和可读字节，不保证删除后内容没有变化。
 
