@@ -22,11 +22,28 @@ type unitView struct {
 	stored    View
 	codec     string
 	alignment int64
+	prefix    int64
 	minimum   int64
 	zeroTail  bool
 }
 
-func supported(codec string) bool { return codec == "zlib" || codec == "lznt1" || codec == "rtime" }
+func supported(codec string) bool {
+	return codec == "zlib" || codec == "lznt1" || codec == "rtime" || codec == "lz4"
+}
+
+// UnitAlignment validates declared placement independently of the bytes.
+func UnitAlignment(u c.Unit, n int64) bool {
+	a := u.Align
+	if u.PrefixAlign != 0 {
+		if a != 0 || u.Codec != "lz4" {
+			return false
+		}
+		a = u.PrefixAlign
+	} else if u.Codec == "lz4" && a != 0 {
+		return false
+	}
+	return a == 0 || a >= 2 && a <= 65536 && a&(a-1) == 0 && n%a == 0
+}
 func NewUnit(d c.ViewDescriptor, stored View, options c.Unit) (View, error) {
 	codec, align, minimum := options.Codec, options.Align, options.MinDecoded
 	if d.Read.Length != options.DecodedSize || (options.ZeroTail && minimum == 0) {
@@ -39,7 +56,7 @@ func NewUnit(d c.ViewDescriptor, stored View, options c.Unit) (View, error) {
 	if in.ID == "" || !in.Read.Valid() || in.Read.Offset != 0 || in.Read.Length > MaxUnit {
 		return nil, c.ErrRange
 	}
-	if align != 0 && (align < 2 || align > 65536 || align&(align-1) != 0 || in.Read.Length%align != 0) {
+	if !UnitAlignment(options, in.Read.Length) {
 		return nil, c.ErrRange
 	}
 	if minimum == 0 {
@@ -50,7 +67,7 @@ func NewUnit(d c.ViewDescriptor, stored View, options c.Unit) (View, error) {
 	}
 	d.Kind = "decode-" + codec
 	d.Parents = []string{in.ID}
-	return &unitView{d: d, stored: stored, codec: codec, alignment: align, minimum: minimum, zeroTail: options.ZeroTail}, nil
+	return &unitView{d: d, stored: stored, codec: codec, alignment: align, prefix: options.PrefixAlign, minimum: minimum, zeroTail: options.ZeroTail}, nil
 }
 func (u *unitView) Descriptor() c.ViewDescriptor {
 	d := u.d
@@ -98,6 +115,8 @@ func (u *unitView) decode(ctx context.Context, encoded []byte) ([]byte, int64, e
 	var pad int64
 	var err error
 	switch u.codec {
+	case "lz4":
+		out, err = decodeLZ4(ctx, encoded, u.d.Read.Length)
 	case "rtime":
 		out, err = decodeRTime(ctx, encoded, u.d.Read.Length)
 	case "lznt1":
@@ -196,6 +215,19 @@ func (u *unitView) read(ctx context.Context, w c.Span, whole bool, emit func(Pie
 		return c.ErrCorrupt
 	}
 	d.InputSHA256 = hashBytes(buf)
+	if u.prefix > 0 {
+		for d.PrefixPadding < u.prefix && buf[d.PrefixPadding] == 0 {
+			d.PrefixPadding++
+		}
+		if d.PrefixPadding == u.prefix {
+			if whole {
+				return c.ErrCorrupt
+			}
+			x.Reason = "no LZ4 data in first aligned block"
+			return emit(Piece{Extent: x})
+		}
+		buf = buf[d.PrefixPadding:]
+	}
 	out, pad, e := u.decode(ctx, buf)
 	if err = ctx.Err(); err != nil {
 		return err
@@ -242,6 +274,9 @@ func Decoded(e c.Extent) bool {
 		return false
 	}
 	if d.EncodedSize <= 0 || d.EncodedSize > MaxUnit || d.DecodedSize <= 0 || d.DecodedSize > MaxUnit || d.OutputOffset < 0 || d.ActualSize < 1 || d.ActualSize > d.DecodedSize || d.OutputOffset > d.ActualSize-e.Length || d.Padding < 0 || d.Padding >= d.EncodedSize || !digest(d.InputSHA256) || !digest(d.OutputSHA256) {
+		return false
+	}
+	if d.PrefixPadding < 0 || d.PrefixPadding >= d.EncodedSize || d.PrefixPadding >= 65536 || d.PrefixPadding > 0 && d.Codec != "lz4" || d.Codec == "lz4" && d.Padding != 0 {
 		return false
 	}
 	if len(d.Inputs) == 0 || len(d.Inputs) > maxUnitProof {
