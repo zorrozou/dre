@@ -18,6 +18,8 @@ const (
 	Bytes   Encoding = "bytes"
 	UTF16LE Encoding = "utf16le"
 	UTF16BE Encoding = "utf16be"
+	// OSTACS0 preserves the leading compression ID per UDF file identifier.
+	OSTACS0 Encoding = "osta-cs0"
 	// MacRoman leaves the byte at 0xdb unresolved unless a variant is proven.
 	MacRoman         Encoding = "mac-roman"
 	MacRomanEuro     Encoding = "mac-roman-euro"
@@ -79,6 +81,21 @@ func Decode(raw string, enc Encoding) (string, bool) {
 			return "", false
 		}
 		return raw, true
+	case OSTACS0:
+		if len(raw) < 2 || len(raw) > 255 {
+			return "", false
+		}
+		switch raw[0] {
+		case 8:
+			var name strings.Builder
+			for i := 1; i < len(raw); i++ {
+				name.WriteRune(rune(raw[i]))
+			}
+			return name.String(), true
+		case 16:
+			return Decode(raw[1:], UTF16BE)
+		}
+		return "", false
 	case MacRoman, MacRomanEuro, MacRomanCurrency:
 		return roman(raw, enc)
 	case UTF16LE, UTF16BE:
@@ -116,6 +133,28 @@ func (p Path) Append(raw string, enc Encoding) (Path, bool) {
 	switch enc {
 	case Bytes:
 		if len(raw) > 255 || strings.ContainsAny(raw, "/\x00") {
+			return Path{}, false
+		}
+	case OSTACS0:
+		// Compression ID 8 stores zero-extended code units, not UTF-8.
+		if len(raw) < 2 || len(raw) > 255 {
+			return Path{}, false
+		}
+		switch raw[0] {
+		case 8:
+			if strings.ContainsAny(raw[1:], "/\x00") {
+				return Path{}, false
+			}
+		case 16:
+			if (len(raw)-1)%2 != 0 {
+				return Path{}, false
+			}
+			for _, w := range words(raw[1:], UTF16BE) {
+				if w == 0 || w == '/' {
+					return Path{}, false
+				}
+			}
+		default:
 			return Path{}, false
 		}
 	case MacRoman, MacRomanEuro, MacRomanCurrency, Opaque:

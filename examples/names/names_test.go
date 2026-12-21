@@ -39,3 +39,24 @@ func TestDirectory(t *testing.T) {
 		t.Fatal("unverified parent upgraded")
 	}
 }
+
+func TestOSTAIdentifiers(t *testing.T) {
+	var root names.Path
+	p, ok := root.Append("\x08caf\xe9", names.OSTACS0)
+	if !ok || !p.Exact() || p.String() != "café" {
+		t.Fatal(p)
+	}
+	q, ok := p.Append("\x10\x68\x11", names.OSTACS0)
+	if !ok || !q.Exact() || q.String() != "café/树" {
+		t.Fatal(q)
+	}
+	unsafe, ok := q.Append("\x08a:b", names.OSTACS0)
+	if !ok || unsafe.Exact() || unsafe.Original().Hex != "08636166e9/106811/08613a62" || !unsafe.Original().Matches(unsafe.String()) {
+		t.Fatal(unsafe)
+	}
+	for _, raw := range []string{"", "\x08", "\x08.", "\x08..", "\x10\x00/", "\x10\x00\x00", "\x08a\x00", "\x08a/", "\x10Z", "\x09a"} {
+		if _, ok := p.Append(raw, names.OSTACS0); ok {
+			t.Fatal(raw)
+		}
+	}
+}

@@ -16,6 +16,7 @@ import iso9660
 import jffs2
 import overlay
 import squashfs
+import udf
 
 
 def main():
@@ -39,6 +40,7 @@ def main():
         write("f2fs", f2fs.kernel("checksummed"))
         write("hfsplus", hfsplus.patched(hfsplus.image("binary"), True))
         write("iso9660", iso9660.mini()[0])
+        write("udf", udf.bridge()[0])
         write("jffs2", jffs2.mini()[0])
         write("erofs", erofs.mini()[0])
         write("cramfs", cramfs.make(cramfs.originals(4096), 4096, "big", "-z", "-p", "-i", "prefix"))
