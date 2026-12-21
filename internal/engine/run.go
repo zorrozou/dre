@@ -148,6 +148,10 @@ func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, 
 	if err != nil {
 		return empty, err
 	}
+	digest, err = bindAttachments(ctx, st, scoped, digest, resume)
+	if err != nil {
+		return empty, err
+	}
 	if err = f.Check(); err != nil {
 		return empty, err
 	}
@@ -355,6 +359,11 @@ func (x *run) process() error {
 	}
 	st.Phase = "done"
 	s.Status = "completed"
+	for _, a := range st.Report.Attachments {
+		if a.Missing || len(a.Gaps) > 0 {
+			s.Status = "partial"
+		}
+	}
 	for _, progress := range st.Report.Filesystems {
 		if progress.Status == "unsupported" || progress.Status == "partial" {
 			s.Status = "partial"

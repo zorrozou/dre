@@ -58,6 +58,21 @@ type Driver interface {
 	Open(context.Context, Volume, Probe) (Scanner, error)
 }
 
+// Slot describes the planned topology. It exposes neither paths nor readers.
+type Slot struct {
+	ID, Role string
+	Size     int64
+	Missing  bool
+}
+
+// MultiDevice is optional. The engine requires explicit acceptance of the
+// member roles before a job can be authorized. Probe must still establish
+// the real on-disk identities, transaction compatibility and geometry.
+type MultiDevice interface {
+	Driver
+	ValidateMembers([]Slot) error
+}
+
 // Locator optionally identifies volume starts without a partition table. The
 // anchor is relative to the volume origin. Locate receives the bounded suffix
 // at a possible origin. Return length zero for a false hit. The engine probes

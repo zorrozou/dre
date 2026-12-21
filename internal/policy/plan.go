@@ -97,6 +97,28 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if err != nil {
 		return c.PlanSpec{}, err
 	}
+	if ports := graph.Companions(root); len(ports) > 0 || len(filesystems) > 0 && !q.LayoutOnly && q.Partition == 0 {
+		if len(ports) > 0 && (q.LayoutOnly || q.Partition != 0 || len(drivers) > 0 || len(filesystems) == 0) {
+			return p, fmt.Errorf("%w: independent members require filesystem drivers only", c.ErrGrant)
+		}
+		slots := []f.Slot{{ID: "data", Role: "data", Size: q.Read.Length}}
+		for _, port := range ports {
+			d := port.Input.Descriptor()
+			slots = append(slots, f.Slot{ID: port.ID, Role: port.Role, Size: d.Read.Length, Missing: d.Kind == "missing"})
+		}
+		for _, fs := range filesystems {
+			driver, ok := fs.Driver.(f.MultiDevice)
+			if !ok && len(ports) == 0 {
+				continue
+			}
+			if !ok {
+				return p, fmt.Errorf("%w: %s requires one volume", c.ErrGrant, fs.Spec.Name)
+			}
+			if err = driver.ValidateMembers(append([]f.Slot(nil), slots...)); err != nil {
+				return p, fmt.Errorf("%w: %s member layout: %w", c.ErrGrant, fs.Spec.Name, err)
+			}
+		}
+	}
 	if q.OuterOnly && len(drivers) == 0 {
 		return p, fmt.Errorf("%w: outer-only requires a carving driver", c.ErrGrant)
 	}
@@ -159,6 +181,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if root != nil {
 		p.Algorithm += "+" + graph.Version
 		p.View = graph.Grant(root, q.Read, q.Gaps)
+		if len(q.Storage.Attachments) > 0 {
+			p.Algorithm += "+members/1"
+		}
 	}
 	b, err := json.Marshal(p)
 	if err != nil {

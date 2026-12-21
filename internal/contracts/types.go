@@ -174,10 +174,11 @@ type Summary struct {
 	Withheld         int    `json:"withheld"`
 }
 type Report struct {
-	Volumes     []LocatedVolume `json:"volumes,omitempty"`
-	Layout      *Layout         `json:"layout,omitempty"`
-	Filesystems []Progress      `json:"filesystems,omitempty"`
-	Summary     Summary         `json:"summary"`
-	Candidates  []Candidate     `json:"candidates"`
-	Receipts    []Receipt       `json:"receipts"`
+	Attachments []AttachmentStatus `json:"attachments,omitempty"`
+	Volumes     []LocatedVolume    `json:"volumes,omitempty"`
+	Layout      *Layout            `json:"layout,omitempty"`
+	Filesystems []Progress         `json:"filesystems,omitempty"`
+	Summary     Summary            `json:"summary"`
+	Candidates  []Candidate        `json:"candidates"`
+	Receipts    []Receipt          `json:"receipts"`
 }

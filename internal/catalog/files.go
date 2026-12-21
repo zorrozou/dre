@@ -10,6 +10,7 @@ import (
 
 	"github.com/zorrozou/dre/internal/content"
 	c "github.com/zorrozou/dre/internal/contracts"
+	"github.com/zorrozou/dre/internal/layout/graph"
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
 
@@ -21,7 +22,16 @@ func Volume(view content.View) (f.Volume, error) {
 	if e != nil {
 		return f.Volume{}, e
 	}
-	return f.NewVolume(d.ID, d.Version, []f.Member{{ID: "data", Role: "data", Version: d.Version, Size: d.Read.Length, View: v}})
+	members := []f.Member{{ID: "data", Role: "data", Version: d.Version, Size: d.Read.Length, View: v}}
+	for _, port := range graph.Companions(view) {
+		desc := port.Input.Descriptor()
+		m := f.Member{ID: port.ID, Role: port.Role, Version: desc.Version, Size: desc.Read.Length}
+		if desc.Kind != "missing" {
+			m.View = port.Input
+		}
+		members = append(members, m)
+	}
+	return f.NewVolume(d.ID, d.Version, members)
 }
 
 func SafePath(path string) bool {
