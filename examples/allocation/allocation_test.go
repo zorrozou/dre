@@ -76,3 +76,48 @@ func TestInspect(t *testing.T) {
 		t.Fatal(e, again.Allocation)
 	}
 }
+
+// File offsets and physical offsets have different order. The middle
+// two bytes have no known source. They must not become zeros.
+func TestPriorMap(t *testing.T) {
+	eng, e := dre.New(demo{})
+	if e != nil {
+		t.Fatal(e)
+	}
+	src := filepath.Join(t.TempDir(), "disk")
+	b := make([]byte, 144)
+	b[0] = 2
+	if e = os.WriteFile(src, b, 0400); e != nil {
+		t.Fatal(e)
+	}
+	prior := &dre.PriorFile{Key: dre.FileKey{Volume: "earlier", Object: "17"}, Size: 23, Extents: []dre.PriorExtent{
+		{Span: dre.Span{Offset: 10, Length: 13}, Physical: 30},
+		{Span: dre.Span{Offset: 0, Length: 8}, Physical: 48},
+	}}
+	req := dre.Request{Source: src, Work: t.TempDir(), Output: t.TempDir(), Drivers: []string{"smallmap"}, PriorFile: prior}
+	p, e := eng.Plan(req)
+	if e != nil {
+		t.Fatal(e)
+	}
+	prior.Extents[0].Offset = 99
+	if !p.Request.AllocationHistory || p.Request.InspectAllocation != (dre.Span{Offset: 30, Length: 26}) || p.Request.PriorFile.Extents[1].Offset != 10 {
+		t.Fatal(p)
+	}
+	grant := dre.Grant{PlanID: p.ID}
+	r, e := eng.Run(context.Background(), p, grant)
+	if e != nil || r.Allocation == nil || r.Allocation.Prior == nil {
+		t.Fatal(e, r)
+	}
+	a := r.Allocation.Prior
+	if a.CurrentUse != 11 || a.HistoryUse != 8 || a.Unknown != 2 || a.VerifyContent != 2 || r.Summary.ReadBytes != 1 || len(r.Receipts) != 0 {
+		t.Fatal(a, r)
+	}
+	again, e := eng.Resume(context.Background(), p, grant)
+	if e != nil || !reflect.DeepEqual(r.Allocation, again.Allocation) {
+		t.Fatal(e)
+	}
+	p.Request.PriorFile.Extents[0].Physical++
+	if _, e = eng.Resume(context.Background(), p, grant); e == nil {
+		t.Fatal("accepted changed mapping")
+	}
+}
