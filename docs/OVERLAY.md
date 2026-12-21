@@ -92,3 +92,53 @@ dre plan --storage storage.json --work "$WORK" --output "$OUT" \
 | 按目录限定、错误授权、断点续跑、源文件一致性 | `cfg` 与 `tree` 分别核验，交付摘要及重放结果一致，所有输入保持不变 |
 
 本次内核样本只覆盖 trusted 属性。user 命名空间、特殊标记和大端句柄有构造测试。多底盘生产容器、重定向、非 ext4 目录和历史合并仍需独立验证。
+
+## OV01c　直接从 OCI 分层 tar 读取正文
+
+`eaefcb2` 对应 `overlay/2`。已使用旧版 overlay 的作业需重新计划。使用 OCI 模式时，只把普通、未压缩的 tar 作为已授权独立成员。层顺序与本页其他示例一致，从最高层到基础层。若手里是 OCI 镜像配置给出的基础层优先列表，先整体反转，校验值与层一起移动。
+
+`layers.json`
+
+```json
+{
+  "format":"dre-overlay/1",
+  "mode":"oci",
+  "layers":[
+    {"id":"new","member":"change","root":"."},
+    {"id":"old","member":"initial","root":"."}
+  ]
+}
+```
+
+`storage.json`
+
+```json
+{
+  "members":[
+    {"id":"order","path":"layers.json"},
+    {"id":"first","role":"oci-tar","path":"base.tar"},
+    {"id":"last","role":"oci-tar","path":"new.tar"}
+  ],
+  "views":[],
+  "target":"order",
+  "attachments":[
+    {"id":"change","role":"oci-tar","view":"last"},
+    {"id":"initial","role":"oci-tar","view":"first"}
+  ]
+}
+```
+
+采用上节的计划命令，按需调整 `--directory`。每个 `layers` 项可以另加 `diff_id`。只接受 `sha256:` 后接 64 位小写十六进制，内容为**未压缩 tar 的完整摘要**。与镜像仓库的压缩包摘要需要区分。依据见 [OCI DiffID](https://github.com/opencontainers/image-spec/blob/main/config.md#layer-diffid) 和[层变更集](https://github.com/opencontainers/image-spec/blob/main/layer.md)。
+
+- 给定 DiffID 时逐字节核验。摘要不符或完整性无法核实，该层按缺失处理。没有摘要时仅核对头、边界和命名关系，普通正文缺区按文件位置报告。这种模式不能证明正文未被修改。
+- [归档读取器](../internal/fs/ocitar/inventory.go)使用 [Go 标准库 tar](https://pkg.go.dev/archive/tar) 核对头和局部扩展。每项头部缓冲至多 1 MiB。文件内容保持为原成员区间。相同层的合法硬链接归到一个对象。缺省父目录只作为目录合并节点。
+- 不加载宿主文件，不执行解包和链接跳转。拒绝跨层硬链接、循环、路径逃逸、重复规范名、稀疏归档、全局 PAX、截短和拼接的归档。未知或冲突的层禁止下层冒充可见结果。
+- 本节只处理手头已有的独立层文件。未接入镜像注册表、压缩包索引、运行中容器和 Docker 保存包的自动发现。
+
+### 远端复现
+
+`DRE_REMOTE_LAB=1 python3 test/oci.py ./dre`。由 [Python 独立造样](../test/oci.py)，Go 在原字节位置读取。`go test -parallel=2 -fuzz '^FuzzArchive$' -fuzztime=15s ./internal/fs/ocitar` 用于有时间限制的健壮性抽查。
+
+- 2026-12-21 核对 USTAR、PAX 和 GNU 长文件名，正反条目顺序，目录同层替换、白化、硬链接与符号链接遮蔽。8 条可见路径交付 7 个对象。独立单层和目录限定各自核对。
+- 无摘要时，11923 字节正文在偏移 3100 缺失 13 字节，交付 `[0,3100)` 和 `[3113,11923)`。归档头损坏、DiffID 不匹配、指定摘要且正文缺区、缺上层均未暴露下层。9 组异常路径、循环与标记反例通过。
+- 通过全包单测、竞态、静态检查、五目标构建、原生 OverlayFS 回归和短时模糊测试。最后一项仅代表本轮输入未触发失败。
