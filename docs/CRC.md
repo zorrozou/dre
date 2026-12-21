@@ -37,3 +37,12 @@
 - [随机对照](../internal/validate/lucene/batch_test.go)对 512 组共 8192 个起点注入内容变化、断读和长度限制，与逐起点流式结果逐字段核对。旧版 88 份样本及 123 项分类复测仍通过。
 
 在指定服务器运行 `DRE_REMOTE_LAB=1 scripts/verify.sh` 与 `DRE_REMOTE_LAB=1 scripts/verify-filesystems.sh`。后者运行 [dense.py](../test/dense.py) 的读取、发布与断点实验。原始卷散落片段的关联、未知长度重组和完整目录命名需独立验证。
+
+## 短记录和 CRC16
+
+[CRC16IBM 与 CRC16ITU](../pkg/fsdriver/crc16.go) 都接受先前寄存器值和一段完整字节，返回下一段的寄存器值，无隐式取反。按逻辑顺序处理片段，存储字节序由调用方解释。若某一段没有读取成功，不能忽略缺口继续给出校验通过的结论。
+
+- `CRC16IBM` 用反射的 0x8005，多项式右移表示为 0xa001。[旧式 ext4 组描述符](verification/ET-gdt.md) 取初值 0xffff，校验字段完全跳过。
+- `CRC16ITU` 用高位先入的 0x1021。[ECMA-167 第 3 部分 7.2.6](https://ecma-international.org/wp-content/uploads/ECMA-167_3rd_edition_june_1997.pdf) 的描述符取初值 0，三个字节 70 6a 77 的结果为 3299，均为十六进制。描述符头、正文覆盖长度和记录位置需另外检查。
+
+[仓库外示例](../examples/checksums/crc16_test.go) 从两个方向逐位对照 65536 种初值及分片。指定服务器另执行 `go test -run '^$' -fuzz '^FuzzCRC16$' -parallel=4 -fuzztime=500000x ./examples/checksums` 完成 50 万次输入。

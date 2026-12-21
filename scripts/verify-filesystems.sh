@@ -69,6 +69,7 @@ python3 test/ubi.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/btrfs.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/btrfslzo.py "$temp/dre"
 python3 test/ext4.py "$temp/dre"
+DRE_RESTART_TEST="$temp/restart" python3 test/extgdt.py "$temp/dre"
 python3 test/ntfs.py "$temp/dre"
 python3 test/ntlist.py "$temp/dre"
 if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then

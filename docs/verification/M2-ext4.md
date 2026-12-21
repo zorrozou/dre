@@ -1,6 +1,6 @@
 # ET01、ET02、QA03 · ext4 单驱动实验
 
-后续增量见[打开后删除](M3-orphan.md)与[历史索引页](M3-history.md)。本页只记录早期实验。
+后续增量见[组描述符 CRC16 和 ext3](ET-gdt.md)、[打开后删除](M3-orphan.md)与[历史索引页](M3-history.md)。本页只记录早期实验。
 
 2026-12-21。测试代码 [9a7c702](https://github.com/zorrozou/dre/commit/9a7c702) 的树为 `d5126db4d2d15f92099f327aa7d437c8790e0429`。远端 Linux amd64，内核 7.0.0-43-generic，e2fsprogs 1.47.2，Go 1.26.8。纯 Go 可执行文件摘要 `f0fa883aed6372ed38c83a18c4baa495ac96489907363fddbb2f9600cb501dba`。独立 [ext4 判分脚本](../../test/ext4.py) 通过 CLI 只选择 `--driver ext4`，关闭所有雕刻。
 

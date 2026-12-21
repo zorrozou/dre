@@ -52,7 +52,7 @@
 | `cramfs` | `1` | filesystem | live zlib | [FSID v2、两种字节序、空洞与数据共享](verification/CR-cramfs.md) |
 | `erofs` | `4` | filesystem | live multi_device deflate lz4 zstd | [常规文件、内联尾部、分块、LZ4、Zstandard、DEFLATE 与外部数据源](verification/ER-erofs.md) |
 | `exfat` | `3` | filesystem | allocation allocation_history live deleted | [exFAT 引导区、连续和链式分配](verification/FS-fat.md)。不回放事务 |
-| `ext4` | `11` | filesystem | multi_device allocation allocation_history live deleted locate aggressive backup journal normal orphan raw-leaves raw-tree block_probe | [inode、目录、小样本内部日志](verification/M2-ext4.md)、[孤儿名单](verification/M3-orphan.md)和[历史索引页](verification/M3-history.md)、[孤立叶](verification/M3-fragments.md)和[外部日志及小目录历史名](verification/M3-extjournal.md)、[旧布局的外部树](PRIOR_TREE.md)及[无父叶组合](CHAINS.md)、[显式零假设](HYPOTHESES.md)及[块长探测](BLOCK_PROBE.md)、[备份超级块](verification/M3-ext-backup.md) |
+| `ext4` | `12` | filesystem | multi_device allocation allocation_history live deleted locate aggressive backup journal normal orphan raw-leaves raw-tree block_probe | [inode、目录、小样本内部日志](verification/M2-ext4.md)、[组描述符 CRC16](verification/ET-gdt.md)、[孤儿名单](verification/M3-orphan.md)和[历史索引页](verification/M3-history.md)、[孤立叶](verification/M3-fragments.md)和[外部日志及小目录历史名](verification/M3-extjournal.md)、[旧布局的外部树](PRIOR_TREE.md)及[无父叶组合](CHAINS.md)、[显式零假设](HYPOTHESES.md)及[块长探测](BLOCK_PROBE.md)、[备份超级块](verification/M3-ext-backup.md) |
 | `f2fs` | `1` | filesystem | live | [4 KiB 单成员、干净检查点](verification/FS-f2fs.md)，尚无删除和非正常关机回放 |
 | `fat` | `2` | filesystem | allocation allocation_history live deleted | [FAT12/16/32 与 VFAT](verification/FS-fat.md)，已清除后继只记推测。独立历史查询限干净、双表一致的 FAT32 |
 | `hfsplus` | `1` | filesystem | allocation live | [HFS+ 与 HFSX 目录、双叉及溢出树](verification/HF-hfsplus.md)，仅正常卸载的无日志样本 |
@@ -96,7 +96,7 @@
 
 | 文件系统与依据 | 基础方法及专有解析 | 必测反例 | 接入判断与缺口 |
 | --- | --- | --- | --- |
-| [ext2、ext3、ext4](https://docs.kernel.org/filesystems/ext4/index.html) | 块组、位图、目录松弛区、[间接指针和 extent、内联](https://docs.kernel.org/filesystems/ext4/ifork.html)、[JBD2](https://docs.kernel.org/filesystems/ext4/journal.html) 版本 | inode 复用、未写入 extent、撤销事务、外置日志缺失 | 样本 · [ext4](verification/M2-ext4.md) 覆盖部分家族布局及[独立外置日志](verification/M3-extjournal.md)。完整回放、旧卷和其他变体待补 |
+| [ext2、ext3、ext4](https://docs.kernel.org/filesystems/ext4/index.html) | 块组、位图、目录松弛区、[间接指针和 extent、内联](https://docs.kernel.org/filesystems/ext4/ifork.html)、[JBD2](https://docs.kernel.org/filesystems/ext4/journal.html) 版本 | inode 复用、未写入 extent、撤销事务、外置日志缺失 | 样本 · [ext4](verification/M2-ext4.md) 覆盖[ext2、ext3 与旧式组描述符](verification/ET-gdt.md)及[独立外置日志](verification/M3-extjournal.md)。完整回放、旧卷和其他变体待补 |
 | [XFS](https://kernel.googlesource.com/pub/scm/fs/xfs/xfs-documentation/+/master/design/XFS_Filesystem_Structure/) | 大端字段、分配组、复合块号、短目录、数据叉、BMBT、反向归属及共享、独立日志或实时设备 | 共享中段无法认领时只输出两端。外部成员缺失不能退回数据设备同一偏移 | 样本 · [XFS v5](verification/M2-xfs.md)。[外部日志、部分目录页和传统实时区](verification/M3-xfs-devices.md) 已验证，分组实时区未接入 |
 | [NTFS](https://learn.microsoft.com/en-us/windows/win32/devnotes/master-file-table) | MFT、扇区修正、序列号、[驻留与非驻留属性](https://learn.microsoft.com/en-us/windows/win32/devnotes/attribute-record-header)、runlist、名字、命名流、稀疏和压缩单元 | 父记录已复用、扩展记录断链、负增量、坏扇区、同名不同流 | 样本 · [单记录、命名流、LZNT1](verification/M2-ntfs.md)、[扩展记录和删除后跨段](verification/M3-ntlist.md)。系统表跨段另验 |
 | [FAT12 / FAT16 / FAT32、VFAT](https://academy.cba.mit.edu/classes/networking_communications/SD/FAT.pdf) | 变宽表项、簇链、短名与长名拼接、目录项删除和多个分配表 | 跨扇区 FAT12 表项、链成环、长名校验不符。链被清除后连续性只能推测 | 样本 · [双表、簇链和长短名字](verification/FS-fat.md)。仍需更广泛的代码页、已删目录和重建验证 |
