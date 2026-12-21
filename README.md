@@ -22,7 +22,7 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [Btrfs 接入实验](docs/verification/BT-btrfs.md) 通过 `--driver btrfs --include-live` 访问已提交文件和子卷。数据 RAID1 和 RAID0 的双成员恢复、内核快照和 zlib 压缩切片已实测。当前不搜索已释放的历史树。用 `--directory` 限制可交付路径。
 
-[跨文件系统占用查询](docs/ALLOCATION.md) 使用 `--driver ext4 --inspect-allocation 4096:8192` 查卷内一段空间。可选 ext4、XFS、NTFS、FAT 和 exFAT，返回当前占用、空闲、未知、冲突及依据，不交付文件。对 ext4 与 XFS 加 `--allocation-history` 可同时查询保留下来的事务证据。
+[跨文件系统占用查询](docs/ALLOCATION.md) 使用 `--driver ext4 --inspect-allocation 4096:8192` 查卷内一段空间。可选 ext4、XFS、NTFS、FAT 和 exFAT，返回当前占用、空闲、未知、冲突及依据，不交付文件。加 `--allocation-history` 可查询 ext4 与 XFS 的保留事务，以及 FAT32、exFAT 和 NTFS 已删除记录指向的位置。
 
 [FAT 系列实验](docs/verification/FS-fat.md) 通过 `--driver fat` 处理 FAT12、16、32 和 VFAT。删除后簇链断开时，保留首簇和不确定的后续位置。猜测区间不计入恢复成功。`--driver exfat` 使用 exFAT 目录项组、分配位图与有效长度。在删除记录明确指出连续位置时，可以绕过失效的链，分别核验每一簇。
 

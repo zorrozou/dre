@@ -94,3 +94,5 @@
 - [FS01e、IX02 公开占用接口](docs/ALLOCATION.md) 已覆盖五种当前卷读法、19 个作业和[第九个外部示例](examples/allocation/allocation_test.go)。下一步为各驱动接入历史线索，逐一核验当前空闲但有覆盖的反例。
 
 - [IX02 分配历史](docs/ALLOCATION.md) 在 `--allocation-history` 下保留 ext4 JBD2 与 XFS 内部日志事件。以删除前 FIEMAP 复核 1024 和 6144 块，二次占用后又释放的 512 和 3072 块全部定位。对历史未知独立标记。继续 FAT32、exFAT 和 NTFS 遗留记录及异格式冲突。
+
+- [IX02 删除项位置](docs/ALLOCATION.md) 已增加 FAT32、exFAT、NTFS 证据，保留时间不可比标记。FAT32 双表及主备结构反例、exFAT 4231 字节有效长度、NTFS 4 个压缩输入簇均通过。接着核对五种新卷与旧文件相交的物理和逻辑区间。
