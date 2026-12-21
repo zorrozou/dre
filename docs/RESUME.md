@@ -53,7 +53,7 @@
 | 可选实验 | 远端条件和复现入口 |
 | --- | --- |
 | `DRE_JOURNALS=1` | [GFS2 与 OCFS2](CUT.md) 用户态造样和只读核验 |
-| `DRE_FLASH=1` | [JFFS2](verification/FS-jffs2.md)、[NAND](NAND.md)、[UBI](UBI.md)、[EROFS](verification/ER-erofs.md) 与 LZ4 对照 |
+| `DRE_FLASH=1` | [JFFS2](verification/FS-jffs2.md)、[NAND](NAND.md)、[UBI](UBI.md)、[EROFS](verification/ER-erofs.md) 与 LZ4、[LZO1X](UNITS.md) 对照，独立工具需 liblz4.so.1 和 liblzo2.so.2 |
 | `DRE_COW=1` | [APFS 和 NILFS2](OBJECTS.md) 两种映射方案的初始检查点 |
 | `DRE_ZPOOL=1` | [OpenZFS 升级样本](POINTERS.md)，需配置测试样本、头文件与参考工具目录 |
 | `DRE_CLASSIC=1` | [Classic HFS](ORDER.md) 比较与编码参考，hfsutils 的 HOME 隔离 |

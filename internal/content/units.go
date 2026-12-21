@@ -28,7 +28,7 @@ type unitView struct {
 }
 
 func supported(codec string) bool {
-	return codec == "zlib" || codec == "lznt1" || codec == "rtime" || codec == "lz4" || codec == "lzjb"
+	return codec == "zlib" || codec == "lznt1" || codec == "rtime" || codec == "lz4" || codec == "lzjb" || codec == "lzo1x"
 }
 
 // UnitAlignment validates declared placement independently of the bytes.
@@ -39,7 +39,7 @@ func UnitAlignment(u c.Unit, n int64) bool {
 			return false
 		}
 		a = u.PrefixAlign
-	} else if u.Codec == "lz4" && a != 0 {
+	} else if (u.Codec == "lz4" || u.Codec == "lzo1x") && a != 0 {
 		return false
 	}
 	return a == 0 || a >= 2 && a <= 65536 && a&(a-1) == 0 && n%a == 0
@@ -115,6 +115,8 @@ func (u *unitView) decode(ctx context.Context, encoded []byte) ([]byte, int64, e
 	var pad int64
 	var err error
 	switch u.codec {
+	case "lzo1x":
+		out, err = decodeLZO1X(ctx, encoded, u.d.Read.Length)
 	case "lzjb":
 		out, pad, err = decodeLZJB(ctx, encoded, u.d.Read.Length)
 	case "lz4":
@@ -278,7 +280,7 @@ func Decoded(e c.Extent) bool {
 	if d.EncodedSize <= 0 || d.EncodedSize > MaxUnit || d.DecodedSize <= 0 || d.DecodedSize > MaxUnit || d.OutputOffset < 0 || d.ActualSize < 1 || d.ActualSize > d.DecodedSize || d.OutputOffset > d.ActualSize-e.Length || d.Padding < 0 || d.Padding >= d.EncodedSize || !digest(d.InputSHA256) || !digest(d.OutputSHA256) {
 		return false
 	}
-	if d.PrefixPadding < 0 || d.PrefixPadding >= d.EncodedSize || d.PrefixPadding >= 65536 || d.PrefixPadding > 0 && d.Codec != "lz4" || d.Codec == "lz4" && d.Padding != 0 {
+	if d.PrefixPadding < 0 || d.PrefixPadding >= d.EncodedSize || d.PrefixPadding >= 65536 || d.PrefixPadding > 0 && d.Codec != "lz4" || (d.Codec == "lz4" || d.Codec == "lzo1x") && d.Padding != 0 {
 		return false
 	}
 	if len(d.Inputs) == 0 || len(d.Inputs) > maxUnitProof {

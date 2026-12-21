@@ -37,6 +37,7 @@
 | `MultiDevice` | [`fsdriver.MultiDevice`](../pkg/fsdriver/driver.go) | 同一驱动消费角色、版本和缺失状态各异的成员 | [仓库外示例](../examples/pairfs/pairfs_test.go) |
 | `OpenGraph` | [`layout.OpenGraph`](../pkg/layout/graph.go) | 已授权来源先重组为只读卷。挂载路径或磁盘声明不得增添来源 | [仓库外示例](../examples/trace/trace_test.go) |
 | `MapSections` | [`fsdriver.Volume.MapSections`](../pkg/fsdriver/sections.go) | 切片、分段、条带和非零地址原点。驱动确定几何 | [仓库外示例](../examples/sections/sections_test.go) |
+| `SliceEncoded` | [`fsdriver.SliceEncoded`](../pkg/fsdriver/encoded.go) | 从多个物理区间裁出完整独立压缩流，保留跨成员来源与顺序 | [仓库外示例](../examples/units/lzo1x_test.go) |
 | `SliceRun` | [`fsdriver.SliceRun`](../pkg/fsdriver/slice.go) | 按文件绝对区间裁切普通、压缩、空洞和未知段，保留完整压缩输入 | [仓库外示例](../examples/ranges/ranges_test.go) |
 | `ResolveRanges` | [`history.ResolveRanges`](../pkg/history/ranges.go) | 多代局部写入与截断。仅在同一对象、同一时间轴且已认证顺序内使用 | [仓库外示例](../examples/ranges/ranges_test.go) |
 | `JoinParts` | [`fsdriver.JoinParts`](../pkg/fsdriver/parts.go) | 按对象、版本、流、来源和位置拼接跨记录映射。段长与归属须有独立依据 | [仓库外示例](../examples/parts/parts_test.go) |
@@ -92,7 +93,7 @@
 | JFS | `Tree` `WalkGuard` `MapSections` | 判别键方向后解析目录和范围树 | — |
 | ReiserFS | `Tree` `WalkGuard` `Key` | 树项、外部块与尾部重叠处理 | — |
 | MINIX | `Table` `WalkGuard` | 区域号、间接地址和格式代别 | — |
-| Btrfs 磁盘格式 | `CheckGeometry` `WalkPages` `filecheck.Scan` `IndexCRC32` `MultiDevice` `Select` `Tree` `Key` `ReadReplicas` `Unit` | 超级块与系统块组自举、子卷及 CRC 校验 | [`btrfs`](../test/btrfsset.py) |
+| Btrfs 磁盘格式 | `SliceEncoded` `CheckGeometry` `WalkPages` `filecheck.Scan` `IndexCRC32` `MultiDevice` `Select` `Tree` `Key` `ReadReplicas` `Unit` | 超级块与系统块组自举、子卷及 CRC 校验 | [`btrfs`](../test/btrfsset.py) |
 | OpenZFS | `MultiDevice` `Select` `Key` `ReadPointer` `ReadReplicas` `PageReader` | 可嵌套块指针副本、vdev、RAID-Z 与对象集 | — |
 | APFS | `WalkPages` `MultiDevice` `Select` `NewObjectMap` `history.Index` `Key` `Path` | 容器事务、对象映射、快照及卷内命名比较 | — |
 | NILFS2 | `Select` `NewObjectMap` `history.Index` `NewRing` | 固定段的虚实地址、提交和回放分支 | — |
