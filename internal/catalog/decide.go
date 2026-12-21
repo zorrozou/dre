@@ -17,7 +17,9 @@ func Build(ctx context.Context, view content.View, q c.Request, format string, s
 		Provenance: "unknown", Version: "unknown", Disposition: "withheld",
 		Evidence: []c.Finding{{Check: "signature", Result: "passed", Reason: format + " signature at candidate start"}, {Check: "boundary-check", Result: m.Result, Reason: m.Reason}},
 	}
+	compare := startComparison(q, q.Directory == "" && !alternative && m.Result == "passed", start)
 	err := view.Read(ctx, x.Region, func(p content.Piece) error {
+		compare.add(p)
 		e := p.Extent
 		if e.State == c.Rebuilt && !content.Reconstructed(e) {
 			return c.ErrCorrupt
@@ -54,5 +56,6 @@ func Build(ctx context.Context, view content.View, q c.Request, format string, s
 		x.Disposition = "withheld"
 		x.Evidence = append(x.Evidence, c.Finding{Check: "directory", Result: "unknown", Reason: "carved bytes lack directory attribution"})
 	}
+	compare.finish(q, &x)
 	return x, nil
 }

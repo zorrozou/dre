@@ -79,6 +79,7 @@ type Budget struct {
 	Candidates int   `json:"candidates,omitempty"`
 }
 type Request struct {
+	MatchSHA256       []string   `json:"match_sha256,omitempty"`
 	SaveIndex         bool       `json:"save_index,omitempty"`
 	FromIndex         string     `json:"from_index,omitempty"`
 	ListOnly          bool       `json:"list_only,omitempty"`
@@ -146,6 +147,7 @@ type Correlation struct {
 	DeliverVia string `json:"deliver_via,omitempty"`
 }
 type Candidate struct {
+	CheckedSHA256    string       `json:"checked_sha256,omitempty"`
 	StorageVersion   string       `json:"storage_version,omitempty"`
 	ContainedBy      string       `json:"contained_by,omitempty"`
 	NestedReportOnly bool         `json:"nested_report_only,omitempty"`
@@ -172,6 +174,9 @@ type Receipt struct {
 	Verified    bool   `json:"verified"`
 }
 type Summary struct {
+	DigestChecks     int      `json:"digest_checks,omitempty"`
+	DigestMatches    int      `json:"digest_matches,omitempty"`
+	UnmatchedSHA256  []string `json:"unmatched_sha256,omitempty"`
 	IndexID          string   `json:"index_id,omitempty"`
 	ReusedIndex      string   `json:"reused_index,omitempty"`
 	ListOnly         bool     `json:"list_only,omitempty"`

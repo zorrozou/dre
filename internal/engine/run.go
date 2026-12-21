@@ -398,6 +398,9 @@ func (x *run) process() error {
 		if err != nil {
 			return err
 		}
+		if err = checkDigests(q, &st.Report, false); err != nil {
+			return err
+		}
 		if err = catalog.Correlate(&st.Report, false); err != nil {
 			return err
 		}
@@ -442,7 +445,7 @@ func (x *run) process() error {
 			s.Status = "partial"
 		}
 	}
-	if len(s.AmbiguousObjects) > 0 || len(s.Unmatched) != 0 || s.Conflicts > 0 || len(s.Gaps) > 0 || st.Report.Layout != nil && st.Report.Layout.Status != "consistent" {
+	if len(s.UnmatchedSHA256) > 0 || len(s.AmbiguousObjects) > 0 || len(s.Unmatched) != 0 || s.Conflicts > 0 || len(s.Gaps) > 0 || st.Report.Layout != nil && st.Report.Layout.Status != "consistent" {
 		s.Status = "partial"
 	}
 	if q.SaveIndex {
@@ -458,6 +461,9 @@ func (x *run) publish() error {
 	p := st.Plan
 	p.View = x.view.Descriptor()
 	if err := verifySelection(p.Request, &st.Report); err != nil {
+		return err
+	}
+	if err := checkDigests(p.Request, &st.Report, true); err != nil {
 		return err
 	}
 	if err := catalog.Correlate(&st.Report, true); err != nil {
@@ -601,7 +607,7 @@ func (x *run) publish() error {
 	return nil
 }
 func matches(a export.Part, r c.Receipt) bool {
-	return r.CandidateID == a.ID && r.File == a.Name && r.Logical == a.Logical && job.ValidID(r.SHA256)
+	return r.CandidateID == a.ID && r.File == a.Name && r.Logical == a.Logical && job.ValidID(r.SHA256) && (a.Expected == "" || a.Expected == r.SHA256)
 }
 
 func (x *run) cleanup(dir *os.Root, r c.Receipt) error {

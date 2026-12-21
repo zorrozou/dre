@@ -16,6 +16,7 @@ import (
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 	"io"
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -23,6 +24,7 @@ type Part struct {
 	View            content.View
 	ID, Name        string
 	Source, Logical c.Span
+	Expected        string
 }
 
 func Parts(p c.PlanSpec, x c.Candidate, v content.View) ([]Part, error) {
@@ -31,6 +33,13 @@ func Parts(p c.PlanSpec, x c.Candidate, v content.View) ([]Part, error) {
 	}
 	if x.Disposition == "withheld" {
 		return nil, nil
+	}
+	if len(p.Request.MatchSHA256) > 0 {
+		if _, ok := slices.BinarySearch(p.Request.MatchSHA256, x.CheckedSHA256); !ok || !job.ValidID(x.CheckedSHA256) || x.Disposition == "fragments" {
+			return nil, c.ErrGrant
+		}
+	} else if x.CheckedSHA256 != "" {
+		return nil, c.ErrCorrupt
 	}
 	if x.ViewID != p.View.ID || !safefs.Name(x.ID) {
 		return nil, c.ErrGrant
@@ -74,13 +83,13 @@ func Parts(p c.PlanSpec, x c.Candidate, v content.View) ([]Part, error) {
 			return nil, err
 		}
 		if x.Disposition == "mapped" && x.Grade == "mapped" && x.Readable == obj.Size {
-			return []Part{{v, x.ID, x.ID + ".bin", x.Region, x.Region}}, nil
+			return []Part{{v, x.ID, x.ID + ".bin", x.Region, x.Region, x.CheckedSHA256}}, nil
 		}
 	} else if p.Request.Directory != "" || !p.View.Read.Contains(x.Region) {
 		return nil, c.ErrGrant
 	}
 	if x.File == nil && x.Disposition == "complete" && x.Grade == "verified" && x.Readable == x.Region.Length {
-		return []Part{{v, x.ID, x.ID + ".bin", x.Region, c.Span{Length: x.Region.Length}}}, nil
+		return []Part{{v, x.ID, x.ID + ".bin", x.Region, c.Span{Length: x.Region.Length}, x.CheckedSHA256}}, nil
 	}
 	if x.Disposition != "fragments" || !p.Request.AllowPartial || x.Grade != "partial" {
 		return nil, c.ErrGrant
@@ -94,7 +103,7 @@ func Parts(p c.PlanSpec, x c.Candidate, v content.View) ([]Part, error) {
 			continue
 		}
 		logical := c.Span{Offset: base + e.Offset, Length: e.Length}
-		parts = append(parts, Part{v, x.ID, fmt.Sprintf("%s.at-%016x.part", x.ID, logical.Offset), c.Span{Offset: x.Region.Offset + e.Offset, Length: e.Length}, logical})
+		parts = append(parts, Part{v, x.ID, fmt.Sprintf("%s.at-%016x.part", x.ID, logical.Offset), c.Span{Offset: x.Region.Offset + e.Offset, Length: e.Length}, logical, ""})
 	}
 	return parts, nil
 }
@@ -184,6 +193,9 @@ func Stage(ctx context.Context, dir *os.Root, v content.View, part Part, reserve
 		return nil, c.ErrConflict
 	}
 	r := c.Receipt{CandidateID: part.ID, File: part.Name, Logical: part.Logical, SHA256: hex.EncodeToString(h.Sum(nil))}
+	if part.Expected != "" && part.Expected != r.SHA256 {
+		return nil, c.ErrIdentity
+	}
 	keep = true
 	return &job.Pending{Temp: tmp, Object: st.Object, Receipt: r}, nil
 }

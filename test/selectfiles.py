@@ -152,6 +152,16 @@ def btrfs(exe,root):
     assert b==[truth["home/report"]]
     r,b=j.run(*opts,"--list-only","--directory","before")
     assert "home/report" not in index(r) and "before/report" in index(r)
+    from acceptance import digest
+    old_digest = digest(truth["before/report"])
+    r,b=j.run(*opts,"--match-sha256",old_digest)
+    assert b==[truth["before/report"]] and r["summary"]["digest_matches"]==1
+    assert r["receipts"][0]["candidate_id"]==before["id"]
+    assert index(r)["home/report"]["checked_sha256"]==digest(truth["home/report"])
+    r,b=j.run(*opts,"--object",k,"--match-sha256",old_digest)
+    assert not b and r["summary"]["ambiguous_objects"]==[k]
+    assert not r["summary"].get("digest_checks") and r["summary"]["unmatched_sha256"]==[old_digest]
+    print("ET04 digest Btrfs previous report, revised live file and ambiguous object withheld",flush=True)
     print("select Btrfs",sum(map(len,disks)),"listing",p["summary"]["read_bytes"],"three trees withheld, two requested versions verified",flush=True)
 
 

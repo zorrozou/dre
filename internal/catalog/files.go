@@ -159,6 +159,7 @@ func File(ctx context.Context, vol f.Volume, q c.Request, driver string, probe c
 		x.Evidence = append(x.Evidence, c.Finding{Check: "recovery", Result: "unresolved", Reason: obj.Unresolved})
 		return x, nil
 	}
+	compare := startComparison(q, Allowed(q, obj) && obj.Fragment == nil, 0)
 	if obj.Size > 0 {
 		view, e := vol.MapObjectLimit(x.ID, obj, q.MaxExpanded)
 		if e == c.ErrBudget {
@@ -174,6 +175,7 @@ func File(ctx context.Context, vol f.Volume, q c.Request, driver string, probe c
 		}
 		historyGap := false
 		e = view.Read(ctx, x.Region, func(p content.Piece) error {
+			compare.add(p)
 			if p.State == c.Missing && p.Reason == content.HistoricalGap {
 				historyGap = true
 			}
@@ -213,5 +215,6 @@ func File(ctx context.Context, vol f.Volume, q c.Request, driver string, probe c
 	if !Allowed(q, obj) {
 		x.Evidence = append(x.Evidence, c.Finding{Check: "delivery", Result: "withheld", Reason: "no qualifying directory proof or live object outside request"})
 	}
+	compare.finish(q, &x)
 	return x, nil
 }

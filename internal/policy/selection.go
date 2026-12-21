@@ -14,6 +14,26 @@ import (
 // Bind all selectors to the plan before reading a byte. Never interpret
 // filesystem IDs as paths, glob patterns or arbitrary-precision numbers.
 func normalizeSelection(q *c.Request, carvers int, filesystems []driver.Filesystem) error {
+	if len(q.MatchSHA256) > 0 {
+		if q.ListOnly || q.InspectAllocation.Valid() || q.InspectMD || q.InspectLVM || q.LayoutOnly || q.FindVolumes {
+			return fmt.Errorf("%w: whole-file digests require content recovery", c.ErrGrant)
+		}
+		if len(q.MatchSHA256) > 4096 {
+			return c.ErrBudget
+		}
+		values := slices.Clone(q.MatchSHA256)
+		for i, v := range values {
+			if len(v) != 64 {
+				return c.ErrRange
+			}
+			if _, e := hex.DecodeString(v); e != nil {
+				return c.ErrRange
+			}
+			values[i] = strings.ToLower(v)
+		}
+		slices.Sort(values)
+		q.MatchSHA256 = slices.Compact(values)
+	}
 	if q.SaveIndex && (q.Selecting() || q.Directory != "") {
 		return fmt.Errorf("%w: an index covers the unfiltered enumeration", c.ErrGrant)
 	}

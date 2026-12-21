@@ -52,6 +52,7 @@ func (x *run) finishIndex() error {
 func (x *run) compatibleIndex(old c.PlanSpec) error {
 	q := x.state.Plan.Request
 	q.ListOnly = old.Request.ListOnly
+	q.MatchSHA256 = old.Request.MatchSHA256
 	q.SaveIndex = true
 	q.FromIndex = ""
 	q.ObjectIDs = nil

@@ -260,6 +260,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	p.Request = q
 	p.Schema = c.Schema
 	p.Algorithm = c.Algorithm
+	if len(q.MatchSHA256) > 0 {
+		p.Algorithm += "+sha256-selection/1"
+	}
 	if q.ListOnly {
 		p.Algorithm += "+listing/1"
 	}
