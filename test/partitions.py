@@ -164,6 +164,7 @@ def orphan_volumes(exe):
         # Place the ext magic across a 4 MiB batch boundary. Backup superblocks
         # and misleading signatures in the gaps must not create extra volumes.
         for kind, size, args in (("ext4", 32, ["mkfs.ext4", "-F", "-q", "-b", "1024"]),
+                                 ("btrfs", 128, ["mkfs.btrfs", "-q", "-f", "-m", "dup", "-d", "single"]),
                                  ("ntfs", 64, ["mkntfs", "-Q", "-F", "-s", "512", "-c", "4096",
                                                "-p", "0", "-H", "255", "-S", "63"]),
                                  ("xfs", 384, ["mkfs.xfs", "-q", "-f", "-m", "crc=1"])):
@@ -189,7 +190,7 @@ def orphan_volumes(exe):
         assert not c and not r and s["status"] == "partial" and s["scanned"] == len(image)
         assert info["layout"]["status"] == "unknown"
         got = {item["driver"]["name"]: (item["span"]["offset"], item["span"]["length"]) for item in found}
-        assert s.get("volumes") == len(found) == 5 and expected == got, (expected, got)
+        assert s.get("volumes") == len(found) == 6 and expected == got, (expected, got)
         assert all("matching_partitions" not in item for item in found)
     with tempfile.TemporaryDirectory() as tmp:
         # A gap intersecting the signature prevents discovery.
@@ -197,7 +198,7 @@ def orphan_volumes(exe):
         s, c, r = run_job(exe, Path(tmp), data, ["--find-volumes", "--driver", "ext4",
                                                 "--gap", f"{4*MIB-1}:1"])
         assert s["status"] == "partial" and s.get("volumes", 0) == 0 and not c and not r
-    print("Orphan ext4, NTFS, XFS, ISO 9660 and ROMFS geometries, recovery disabled, false markers rejected", flush=True)
+    print("Orphan ext4, Btrfs, NTFS, XFS, ISO 9660 and ROMFS geometries, recovery disabled, false markers rejected", flush=True)
 
 
 if __name__ == "__main__":

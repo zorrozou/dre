@@ -91,8 +91,14 @@ def verify(r, bodies, expected, prefix="", *, count=None):
 
 def files(exe, image, expected, *, deep, label="CRC32C"):
     data = image.read_bytes()
+    located, output = job(exe, b"!"*137+data+b"?"*333, "--find-volumes")
+    item, = located["volumes"]
+    assert not output and not located.get("candidates")
+    assert item["span"] == dict(offset=137, length=len(data))
     report, bodies = job(exe, data, "--include-live")
     idx = verify(report, bodies, expected)
+    assert item["probe"]["volume_id"] == report["filesystems"][0]["probe"]["volume_id"]
+    print("BT08 single", label, "length", len(data), flush=True)
     assert report["summary"]["status"] == "completed"
     candidates = [x for x in idx.values() if x["readable"] == 87301]
     assert len(candidates) == 2

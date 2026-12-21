@@ -34,7 +34,7 @@
 
 ## 存储层验证补充
 
-- `DRE_REMOTE_LAB=1 scripts/verify-filesystems.sh` 需要 dosfstools、exfatprogs、内核 vfat 与 exfat、[分配对照](ALLOCATION.md)所用的 dumpe2fs、xfs_db、ntfscat、ntfscluster、pvck、mdadm、thin_restore、thin_check、thin_dump、带 LZO、Zstd 和 XXH64 的 btrfs-progs、测试用 liblzo2.so.2、libxxhash.so.0、libzstd.so.1 和各文件系统造样工具。[Btrfs 多副本、LZO、XXH64 和 Zstandard](verification/BT-btrfs.md) 为 `btrfs/10`，须重建计划和索引。启用私有挂载时还会生成临时 Btrfs 一至四成员与 [OverlayFS 目录改名样本](OVERLAY.md)。`overlay/4` 须重建旧计划与索引，含 OCI。用 `DRE_BEFORE_USERXATTR` 指向 #128 构建的旧程序可复查 5 字节误交付与版本拒绝。只用普通文件，不激活卷或阵列。内核删除实验的启用条件见上文。
+- `DRE_REMOTE_LAB=1 scripts/verify-filesystems.sh` 需要 dosfstools、exfatprogs、内核 vfat 与 exfat、[分配对照](ALLOCATION.md)所用的 dumpe2fs、xfs_db、ntfscat、ntfscluster、pvck、mdadm、thin_restore、thin_check、thin_dump、带 LZO、Zstd 和 XXH64 的 btrfs-progs、测试用 liblzo2.so.2、libxxhash.so.0、libzstd.so.1 和各文件系统造样工具。[Btrfs 多副本、LZO、XXH64 和 Zstandard](verification/BT-btrfs.md) 为 `btrfs/11`，增加成员定位和身份信息，须重建计划和索引。启用私有挂载时还会生成临时 Btrfs 一至四成员与 [OverlayFS 目录改名样本](OVERLAY.md)。`overlay/4` 须重建旧计划与索引，含 OCI。用 `DRE_BEFORE_USERXATTR` 指向 #128 构建的旧程序可复查 5 字节误交付与版本拒绝。只用普通文件，不激活卷或阵列。内核删除实验的启用条件见上文。
 - 由 `recovery/4` 切换至 `recovery/5` 后，应重新生成计划和作业。之前的报告保留供查阅。复核[精简池与文件历史](verification/M4-lvm.md)时，分别核对当前卷可读字节、历史可交付字节、快照版本和逐段缺口。
 - [UDF](verification/UD-udf.md) 的混合光盘需要 `genisoimage`。使用 `DRE_UDF=1` 和 `DRE_PRIVATE_MOUNT=1` 时，另备 `udfinfo`、`isoinfo`、`mkudffs` 和内核 UDF。可在测试机普通用户目录解包 udftools，向私有造样脚本提供与本机 APT 候选摘要一致的 `DRE_UDF_DEB`，无需安装服务。
 - [CramFS](verification/CR-cramfs.md) 需要测试机上的 `mkfs.cramfs` 和 `fsck.cramfs`，覆盖 FSID v2 和 512 至 65536 字节页。内核挂载不参与 CramFS 造样。新增驱动也要更新 `test/driverfixtures.py`，检查所有已注册驱动的重放结果。

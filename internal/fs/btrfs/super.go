@@ -173,7 +173,7 @@ func parseSuper(a []byte, at, limit int64) (super, error) {
 
 type Driver struct{}
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "btrfs", Version: "10"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "btrfs", Version: "11"} }
 func (Driver) ValidateMembers(slots []f.Slot) error {
 	if len(slots) == 0 || len(slots) > maxDevices {
 		return f.ErrRange
@@ -326,6 +326,11 @@ func probe(ctx context.Context, v f.Volume) (*disk, f.Probe, error) {
 		d.note("tree-log", "pending", "committed roots only, tree log not replayed")
 	}
 	p.Reason = fmt.Sprintf("Btrfs generation %d, %d/%d members, node size %d", d.gen, len(d.members), d.devices, d.node)
+	if len(d.members) == 1 {
+		for _, m := range d.members {
+			p.Reason += fmt.Sprintf(", device %d UUID %s, device bytes %d, filesystem bytes %d", m.id, m.uuid, m.size, d.total)
+		}
+	}
 	return d, p, nil
 }
 

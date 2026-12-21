@@ -264,6 +264,34 @@ def lzo(exe, a, b):
     print("BT LZO 18 files, two orders, both degraded views, inline, mixed-member segment and directory passed",flush=True)
 
 
+def find_members(exe, first, second, profile):
+    from btrfs import job
+    # The member lengths come from the loop files, not the DRE probe.
+    # Mirrors in the middle of either device are not additional members.
+    markers = b"!"*29+b"_BHRfS_M"+b"?"*93
+    starts = (137, 137+SIZE+len(markers))
+    data = b"!"*137 + first + markers + second + b"!"*123
+    report, bodies = job(exe, data, "--find-volumes")
+    found = report["volumes"]
+    assert not bodies and not report.get("candidates")
+    assert [x["span"] for x in found] == [dict(offset=k, length=SIZE) for k in starts], found
+    assert len({x["probe"]["volume_id"] for x in found}) == 1
+    ids = set()
+    for item, disk in zip(found, (first, second), strict=True):
+        u = disk[65536:65536+4096]
+        device_id = int.from_bytes(u[201:209], "little")
+        device_uuid = u[267:283].hex()
+        assert u[32:48].hex() == item["probe"]["volume_id"]
+        assert int.from_bytes(u[112:120], "little") == 2*SIZE
+        reason = item["probe"]["reason"]
+        assert f"device {device_id} UUID {device_uuid}, device bytes {SIZE}, filesystem bytes {2*SIZE}" in reason
+        ids.add((device_id, device_uuid))
+    assert len(ids) == 2
+    r, out = job(exe, data, "--find-volumes", "--gap", f"{137+65536+12}:1")
+    assert not out and [x["span"] for x in r["volumes"]] == [dict(offset=starts[1], length=SIZE)]
+    print("BT08", profile, "two 192 MiB member spans, one FSID, two device IDs, damaged primary excluded", flush=True)
+
+
 def main(exe):
     if (os.getuid() == 0 or os.environ.get("DRE_REMOTE_LAB") != "1" or
             os.environ.get("DRE_PRIVATE_MOUNT") != "1"):
@@ -271,6 +299,8 @@ def main(exe):
     for profile, check in (("raid1", mirrors), ("xxhash", mirrors), ("raid0", stripes), ("zlib", compressed), ("zstd", compressed), ("lzo", lzo)):
         with tempfile.TemporaryDirectory() as tmp:
             members = pair(Path(tmp).resolve(), profile)
+            if profile in ("raid1", "xxhash"):
+                find_members(exe, *members, profile)
             if profile == "xxhash":
                 for member in members:
                     for at in (65536, 64 << 20):

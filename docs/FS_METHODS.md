@@ -100,7 +100,7 @@
 | JFS | `Tree` `WalkGuard` `MapSections` | 判别键方向后解析目录和范围树 | — |
 | ReiserFS | `Tree` `WalkGuard` `Key` | 树项、外部块与尾部重叠处理 | — |
 | MINIX | `Table` `WalkGuard` | 区域号、间接地址和格式代别 | — |
-| Btrfs 磁盘格式 | `NewXXH64` `SliceEncoded` `CheckGeometry` `WalkPages` `filecheck.Scan` `IndexCRC32` `MultiDevice` `Select` `Tree` `Key` `ReadReplicas` `Unit` | 超级块与系统块组自举、子卷及 CRC32C、XXH64、SHA-256 校验 | [`btrfs`](../test/btrfsset.py) |
+| Btrfs 磁盘格式 | `LocatingDriver` `CheckLocator` `NewXXH64` `SliceEncoded` `CheckGeometry` `WalkPages` `filecheck.Scan` `IndexCRC32` `MultiDevice` `Select` `Tree` `Key` `ReadReplicas` `Unit` | 超级块与系统块组自举、子卷及 CRC32C、XXH64、SHA-256 校验 | [`btrfs`](../test/btrfsset.py) |
 | OpenZFS | `MultiDevice` `Select` `Key` `ReadPointer` `ReadReplicas` `PageReader` | 可嵌套块指针副本、vdev、RAID-Z 与对象集 | — |
 | APFS | `WalkPages` `MultiDevice` `Select` `NewObjectMap` `history.Index` `Key` `Path` | 容器事务、对象映射、快照及卷内命名比较 | — |
 | NILFS2 | `Select` `NewObjectMap` `history.Index` `NewRing` | 固定段的虚实地址、提交和回放分支 | — |
