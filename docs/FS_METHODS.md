@@ -5,8 +5,8 @@
 | 当前判断 | 输入数 | 落地动作 |
 | --- | ---: | --- |
 | 样本 | 13 | 确认已有驱动的具体版本、限制和对应试验。合并目录和 OCI 两项共用 `overlay` |
-| 驱动可接 | 12 | 可以着手写专有模块、注册和样本，实际接入中仍可能暴露缺口 |
-| 补共用层 | 9 | 先为缺少的通用方法准备跨格式反例，避免将某一种磁盘格式写进公共层 |
+| 驱动可接 | 14 | 可以着手写专有模块、注册和样本，实际接入中仍可能暴露缺口 |
+| 补共用层 | 7 | 先为缺少的通用方法准备跨格式反例，避免将某一种磁盘格式写进公共层 |
 | 需输入 | 21 | 先明确可得的元数据、数据、时点或格式证据，再决定能恢复什么 |
 
 55 项里有 12 个注册的文件系统或目录层驱动覆盖了部分样本。文件雕刻驱动另外计数。主机平台、存储组合、快照和删除恢复能力仍须分别验收。表中的方法是可复用入口，有些驱动尚未改用这些方法。
@@ -39,6 +39,8 @@
 | `Bitmap` | [`cluster.Bitmap`](../pkg/cluster/bitmap.go) | 完整位图按字节序和位序合并连续区间，位含义留给驱动 | [仓库外示例](../examples/bitmap/bitmap_test.go) |
 | `PairTable` | [`cluster.PairTable`](../pkg/cluster/pair.go) | 借选择位在成对页中选定历史时点的一页 | [远端用例](../test/f2fs.py) |
 | `Grid` | [`cluster.Grid`](../pkg/cluster/chain.go) | 受界簇链、续段、有效长度与已初始化范围 | [仓库外示例](../examples/chain/chain_test.go) |
+| `NewCut` | [`history.NewCut`](../pkg/history/cut.go) | 核对完整同步记录、槽位身份、日志窗口和跨节点依赖 | [仓库外示例](../examples/cut/cut_test.go) |
+| `ResolveCut` | [`history.ResolveCut`](../pkg/history/cut.go) | 保留多个无法比较的结果，拒绝从不同的局部序号推断全局顺序 | [仓库外示例](../examples/cut/cut_test.go) |
 | `NewLineage` | [`history.NewLineage`](../pkg/history/lineage.go) | 独立存储域和固定时点组成的快照父链，拒绝循环、重复或过深 | [仓库外示例](../examples/lineage/lineage_test.go) |
 | `Inherit` | [`history.Inherit`](../pkg/history/lineage.go) | 本层证实无记录后才查父层，保留路径与终止原因 | [仓库外示例](../examples/lineage/lineage_test.go) |
 | `Select` | [`history.Select`](../pkg/history/checkpoint.go) | 依据校验和代次选根。调用方提供可比的序号及一致性检查 | [仓库外示例](../examples/checkpoints/checkpoints_test.go) |
@@ -92,8 +94,8 @@
 | OverlayFS | `MultiDevice` `Bind` `Path` `Key` | 合并层、删除遮蔽、元数据与下层正文的绑定 | [`overlay`](../test/overlay.py) |
 | OCI 镜像层 | `Bind` `Path` `Key` | 归档目录边界、变更顺序与删除标记 | [`overlay`](../test/oci.py) |
 | eCryptfs | `Key` `Path` | 已授权可读的内容和可信的名字关联 | — |
-| GFS2 | `MultiDevice` `NewRing` `history.Index` | 多份日志与跨节点可证明时点 | — |
-| OCFS2 | `MultiDevice` `NewRing` `history.Index` | 槽位、节点和按卷时点关联的日志 | — |
+| GFS2 | `NewCut` `ResolveCut` `MultiDevice` `NewRing` `history.Index` | 多份日志与跨节点可证明时点 | — |
+| OCFS2 | `NewCut` `ResolveCut` `MultiDevice` `NewRing` `history.Index` | 槽位、节点和按卷时点关联的日志 | — |
 | Windows CSV | `OpenGraph` `MemberDigest` | 已冻结集群卷及后端格式 | — |
 | CephFS | `Key` `MapSections` `ReadReplicas` | 命名空间时点、池、条带和不可变对象集合 | — |
 | HDFS | `Key` `history.Index` `ReadReplicas` `FragmentObject` | 命名空间检查点、事务、块清单和代次 | — |

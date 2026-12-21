@@ -134,8 +134,8 @@
 | [OverlayFS](https://docs.kernel.org/filesystems/overlayfs.html) | [目录树合并](OVERLAY.md)。上层优先、whiteout、opaque、目录重定向、metacopy。名字、属性和数据提供者分别追踪 | 隐藏文件仍存在于下层。元数据在上而正文在下。缺层或重定向循环时不得越权追踪 | 样本 · [原生 ext4 层](OVERLAY.md)。其他下层驱动需提供带属性的目录，尚未按重定向追踪 |
 | [OCI 镜像层](https://github.com/opencontainers/image-spec/blob/main/layer.md) | 先按清单顺序解释归档的增删，再应用目录合并。格式专用的 whiteout 标记在适配器归一 | 同一层新增项不能被该层针对下层的删除标记错误隐藏。禁止解包路径逃逸 | 样本 · [未压缩归档](OVERLAY.md)。压缩层另需有预算的可寻址归档视图 |
 | [eCryptfs](https://docs.kernel.org/filesystems/ecryptfs.html) | 区分堆叠层的名字和原始存储。只接入已有授权且可读的上层副本 | 只有不可读的下层内容，不能交付为明文 | 需输入 · 需要已授权的可读视图及名称依据，不在引擎中尝试解锁 |
-| [GFS2](https://docs.kernel.org/filesystems/gfs2/index.html) | 共享设备上的资源组、锁与各节点日志分别固定时点 | 节点日志缺失、未完成写入，不能把一个节点的顺序当成整个集群顺序 | 补共用层 · 缺跨节点一致切面。只读解析保留不确定性 |
-| [OCFS2](https://docs.kernel.org/filesystems/ocfs2.html) | 共享卷、节点槽位、目录与各日志来源分开取证 | 缺一个节点日志，不能把未核实的卷当成已回放 | 补共用层 · 多日志时点和槽位关联需样本，离线不写回集群 |
+| [GFS2](https://docs.kernel.org/filesystems/gfs2/index.html) | 共享设备上的资源组、锁与各节点日志分别固定时点 | 节点日志缺失、未完成写入，不能把一个节点的顺序当成整个集群顺序 | 驱动可接 · [离线同步与先后关系](CUT.md)已用三份新卷日志头验证。仍需目录、资源组、恢复纪元和日志事务解析 |
+| [OCFS2](https://docs.kernel.org/filesystems/ocfs2.html) | 共享卷、节点槽位、目录与各日志来源分开取证 | 缺一个节点日志，不能把未核实的卷当成已回放 | 驱动可接 · [离线同步与槽位关联](CUT.md)已用三份新卷日志头验证。仍需系统表、元数据和逐槽事务解析 |
 | [Windows CSV](https://learn.microsoft.com/en-us/windows-server/failover-clustering/failover-cluster-csvs) | 固定集群共享卷副本，再交由相应 NTFS 或 ReFS 驱动 | 共享路径和后端卷混为一谈，采集期间有另一节点写入 | 需输入 · 需要时间一致的卷副本和后端规格。不能直接继承 NTFS 样本结论 |
 | [CephFS](https://docs.ceph.com/en/latest/cephfs/) 和 [文件布局](https://docs.ceph.com/en/latest/cephfs/file-layouts/) | 从元数据时点取池、条带单元和对象大小，给定对象取出文件区间 | 同号对象来自错误的池、缺成员、混合不同快照 | 需输入 · 需要配套元数据和已授权对象版本目录。CephFS 与 RBD 块镜像分别处理 |
 | [HDFS](https://hadoop.apache.org/docs/current/hadoop-project-dist/hadoop-hdfs/HdfsDesign.html) | 用 NameNode 的 FsImage、EditLog 等证据还原命名空间与块顺序，核对块身份和版本 | 仅有 DataNode 块时可保留匿名内容，不能虚构路径 | 需输入 · 需给出同一时点的命名空间和块集合。块池、代次与副本信息不能省略 |
