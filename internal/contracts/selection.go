@@ -2,7 +2,7 @@ package contracts
 
 import "slices"
 
-// FastListing is a preview without a whole-view fingerprint.
+// FastListing skips full input fingerprints except explicitly requested member checks.
 func (q Request) FastListing() bool { return q.ListOnly && !q.SaveIndex }
 
 func (q Request) Selecting() bool { return len(q.ObjectIDs)+len(q.CandidateIDs) > 0 }

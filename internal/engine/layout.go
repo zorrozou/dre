@@ -15,15 +15,15 @@ import (
 
 // resolveView runs only after authorization. Read the table first. Do not
 // fingerprint, scan or export neighbouring partitions as part of a job.
-func resolveView(ctx context.Context, v content.View, q c.Request, losses *[]c.Span, obs *observation) (content.View, *c.Layout, string, error) {
+func (checks *memberChecks) resolveView(ctx context.Context, v content.View, q c.Request, losses *[]c.Span, obs *observation) (content.View, *c.Layout, string, error) {
 	if q.InspectMD || q.InspectLVM {
 		return v, nil, "", nil
 	}
 	if !q.LayoutOnly && q.Partition == 0 {
-		if q.InspectAllocation.Valid() || q.FastListing() {
+		if (q.InspectAllocation.Valid() || q.FastListing()) && !checks.wanted("data") {
 			return v, nil, "", nil
 		}
-		id, e := fingerprint(ctx, v, losses, obs)
+		id, e := checks.fingerprint(ctx, "data", v, losses, obs)
 		return v, nil, id, e
 	}
 	layout, e := partition.Inspect(ctx, v, q.SectorSize, q.Partition)
@@ -42,8 +42,8 @@ func resolveView(ctx context.Context, v content.View, q c.Request, losses *[]c.S
 			return nil, nil, "", e
 		}
 	}
-	if layout.Selected != nil && !q.InspectAllocation.Valid() && !q.FastListing() || q.FindVolumes {
-		id, e := fingerprint(ctx, v, losses, obs)
+	if layout.Selected != nil && (checks.wanted("data") || !q.InspectAllocation.Valid() && !q.FastListing()) || q.FindVolumes {
+		id, e := checks.fingerprint(ctx, "data", v, losses, obs)
 		if e != nil {
 			return nil, nil, "", e
 		}

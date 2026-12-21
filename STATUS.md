@@ -127,3 +127,4 @@
 - [FS03f 部分元数据页](docs/DRIVER_GUIDE.md) 分离可验证字段与未知区间，XFS 块目录和公共读页各 50 万次随机输入，第 17 个[仓库外示例](examples/buffer/buffer_test.go)。
 - [XF04a / XF05a / FS03g](docs/verification/M3-xfs-devices.md) 无日志 XFS 旧映射和公共尾零估算。50 份分片覆盖全部 2553825 个原件字节，估算与旧工具同样命中 49 件，少 1 字节的反例已保留。
 - [XF06b / FS03e.3b / S28](docs/verification/M3-xfs-devices.md) 传统 XFS 实时区、独立成员的当前占用和历史认领。两成员、三成员和同一卷组的三个 LV 各 40 件 10660820 字节与 40 条路径。混合 16 KiB 实时区缺盘时主卷 9137 字节独立可读。已接入[位图遍历](docs/CLUSTER.md)，第 18 个[外部示例](examples/bitmap/bitmap_test.go)。
+- [FS04a 输入摘要](docs/MEMBER_CHECKS.md) 已在 GPT、双成员条带、非零起点、独立附件和 XFS 实时区验证。32 MiB 卷完整恢复新增读取 0，清单和分配查询指定该成员后增加 32 MiB。等大错误附件在驱动探测前被拦截。

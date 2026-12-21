@@ -14,6 +14,7 @@ trap 'exit 1' INT TERM
 CGO_ENABLED=0 go build -trimpath -o "$temp/dre" ./cmd/dre
 sha256sum "$temp/dre"
 python3 test/partitions.py "$temp/dre"
+python3 test/memberchecks.py "$temp/dre"
 python3 test/allocation.py "$temp/dre"
 python3 test/storage.py "$temp/dre"
 python3 test/md.py "$temp/dre"

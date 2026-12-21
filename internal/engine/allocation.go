@@ -15,7 +15,7 @@ import (
 	u "github.com/zorrozou/dre/pkg/usage"
 )
 
-// Inspect a bounded allocation question, not a full image fingerprint.
+// Allocation reads only relevant tables. Any explicit member checks have run first.
 // Resume repeats the query under the same source identities and budget.
 func inspectAllocation(ctx context.Context, reg driver.Registry, st *job.State, v content.View, resume bool, layoutID string) (string, error) {
 	q := st.Plan.Request

@@ -44,7 +44,8 @@ type run struct {
 
 // fingerprint is a bounded-memory comparison of the authorized bytes and their
 // separate loss map. Chunk boundaries do not enter either digest.
-func fingerprint(ctx context.Context, v content.View, losses *[]c.Span, obs *observation) (string, error) {
+func (checks *memberChecks) fingerprint(ctx context.Context, id string, v content.View, losses *[]c.Span, obs *observation) (string, error) {
+	var observed int64
 	if obs != nil {
 		obs.coverage = &c.Coverage{Span: v.Descriptor().Read}
 	}
@@ -77,6 +78,7 @@ func fingerprint(ctx context.Context, v content.View, losses *[]c.Span, obs *obs
 		} else {
 			flush()
 			body.Write(p.Bytes)
+			observed += int64(len(p.Bytes))
 		}
 		return nil
 	})
@@ -84,7 +86,13 @@ func fingerprint(ctx context.Context, v content.View, losses *[]c.Span, obs *obs
 		return "", e
 	}
 	flush()
-	sum := sha256.Sum256(append(body.Sum(nil), gaps.Sum(nil)...))
+	raw := body.Sum(nil)
+	if checks.wanted(id) {
+		if err := checks.record(id, observed, len(*losses) != 0 || observed != v.Descriptor().Read.Length, hex.EncodeToString(raw)); err != nil {
+			return "", err
+		}
+	}
+	sum := sha256.Sum256(append(raw, gaps.Sum(nil)...))
 	return hex.EncodeToString(sum[:]), nil
 }
 
@@ -162,7 +170,8 @@ func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, 
 	if len(resolver.Assemblies) > 0 || len(resolver.LVM) > 0 {
 		obs = &observation{}
 	}
-	scoped, layout, digest, err := resolveView(ctx, v, p.Request, &losses, obs)
+	checks := newMemberChecks(p.Request)
+	scoped, layout, digest, err := checks.resolveView(ctx, v, p.Request, &losses, obs)
 	if err != nil {
 		return empty, err
 	}
@@ -177,6 +186,12 @@ func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, 
 	} else if p.Request.InspectLVM {
 		digest, err = inspectLVM(ctx, st, scoped, resume)
 	} else if p.Request.InspectAllocation.Valid() {
+		if len(p.Request.MemberSHA256) > 0 {
+			digest, err = checks.bindAttachments(ctx, st, scoped, digest, resume)
+			if err != nil {
+				return empty, err
+			}
+		}
 		if layout == nil || layout.Selected != nil {
 			digest, err = inspectAllocation(ctx, reg, st, scoped, resume, digest)
 		} else if st.Report.Allocation != nil {
@@ -190,9 +205,12 @@ func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, 
 			h := sha256.Sum256([]byte("listing/1:" + p.ID + ":" + digest))
 			digest = hex.EncodeToString(h[:])
 		}
-		digest, err = bindAttachments(ctx, st, scoped, digest, resume)
+		digest, err = checks.bindAttachments(ctx, st, scoped, digest, resume)
 	}
 	if err != nil {
+		return empty, err
+	}
+	if err = checks.finish(&st.Report, resume); err != nil {
 		return empty, err
 	}
 	if err = f.Check(); err != nil {
