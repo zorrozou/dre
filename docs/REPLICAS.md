@@ -10,6 +10,7 @@
 | 位图指定了某一版页，另一版或许已经过期 | 用 [cluster.PairTable](CLUSTER.md) 只读有效版 |
 | 由条带、块组和成员映射定位一个范围 | [MapSections 与 Walk](../examples/sections/sections_test.go) 只计算地址，保留成员与已知缺段 |
 | 多个位置都应存放同一代的同一段字节 | [Volume.ReadReplicas](../pkg/fsdriver/replicas.go) 对每份完整副本单独检查，再比较内容 |
+| 每条路径又拆成片段或多组镜像，需要父层校验 | [history.ReadPointer](POINTERS.md) 预查完整结构、按确定顺序逐层校验，并保留失败和冲突路径 |
 | 需要从其他条带及校验块重建 | 用相应存储层的重建逻辑，参见 [MD 与存储视图](STORAGE.md) |
 | 同一内容有不同压缩编码或不同页头 | 先按照格式定义比较域。不能将编码不同的原始字节提交给这个逐字节比较接口后推断逻辑内容不同 |
 
