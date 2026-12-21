@@ -131,3 +131,4 @@
 - [FS04b 方法与样本索引](docs/FS_METHODS.md) 逐项核对 55 项输入和 22 个公开入口。10 项有部分端到端样本，对应 9 个文件系统或叠加驱动。另 12 项可写驱动、12 项需补共用层、21 项需输入或格式资料。检查器核对公开声明、示例、实际注册名称和样本回归入口。
 - [FS04c 驱动验收](docs/DRIVER_CHECKS.md) 九个内置驱动的 152 个对象、25 次游标重开及批量变化通过。第 19 个[独立示例](examples/conformance/conformance_test.go)验证原件、空文件和全缺的批次。22 种故障驱动行为、并发和 50 万次路径输入已验。续段见下方 FS04d。
 - [FS04d / NT04a / NT05a / S26](docs/verification/M3-ntlist.md) `ntfs/5` 已验证 45、92、142 条流、五段记录、四条记录的稀疏文件删除前后各 3403776 字节，以及 RAID6 只剩 P 与 Q。第 23 个[公开方法](docs/PARTS.md)与第 20 个[仓库外示例](examples/parts/parts_test.go)。下一步补系统表引导、组合压缩损坏和跨格式的后续记录。
+- [FS05a 双向叶链与根索引](docs/DRIVER_GUIDE.md) 已实现[结构遍历](pkg/btree/linked.go)。23 种结构和预算异常、50 万次随机输入、32 轮竞态检测及第 21 个[仓库外示例](examples/linked/linked_test.go)。公开方法增加到 24 个，格式本身仍需独立的目录和名字规则验证。

@@ -11,6 +11,8 @@ root=$(pwd -P)
 dir=$(mktemp -d)
 trap 'rm -rf -- "$dir"' EXIT
 trap 'exit 1' INT TERM
+mkdir "$dir/linked"
+cp examples/linked/linked_test.go "$dir/linked/"
 mkdir "$dir/parts"
 cp examples/parts/parts_test.go "$dir/parts/"
 mkdir "$dir/conformance"
