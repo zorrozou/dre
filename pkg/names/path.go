@@ -1,5 +1,5 @@
 // Package names decodes on-disk components without using host pathname rules.
-// It does not normalize Unicode, fold case or authorize access to a directory.
+// Display, explicit volume comparison rules and directory authorization are separate.
 package names
 
 import (
@@ -18,6 +18,12 @@ const (
 	Bytes   Encoding = "bytes"
 	UTF16LE Encoding = "utf16le"
 	UTF16BE Encoding = "utf16be"
+	// MacRoman leaves the byte at 0xdb unresolved unless a variant is proven.
+	MacRoman         Encoding = "mac-roman"
+	MacRomanEuro     Encoding = "mac-roman-euro"
+	MacRomanCurrency Encoding = "mac-roman-currency"
+	// Opaque preserves single-byte components when no mapping is known.
+	Opaque Encoding = "opaque"
 )
 
 // Original is present when a display path includes a substitute label.
@@ -73,6 +79,8 @@ func Decode(raw string, enc Encoding) (string, bool) {
 			return "", false
 		}
 		return raw, true
+	case MacRoman, MacRomanEuro, MacRomanCurrency:
+		return roman(raw, enc)
 	case UTF16LE, UTF16BE:
 		if len(raw) > 510 || len(raw)%2 != 0 {
 			return "", false
@@ -98,8 +106,9 @@ func words(raw string, enc Encoding) []uint16 {
 func (p Path) Child(raw string) (Path, bool) { return p.Append(raw, Bytes) }
 
 // Append keeps undecodable names and path-unsafe display characters as
-// evidence. It rejects separators, NULs and dot entries even among invalid
-// code units. Labels must never participate in a directory grant.
+// evidence. Unix and UTF-16 separators are rejected. Some legacy formats
+// store a literal slash in one component; escape it as a single label.
+// Labels must never participate in a directory grant.
 func (p Path) Append(raw string, enc Encoding) (Path, bool) {
 	if raw == "" || p.text != "" && p.source.Encoding != enc {
 		return Path{}, false
@@ -107,6 +116,10 @@ func (p Path) Append(raw string, enc Encoding) (Path, bool) {
 	switch enc {
 	case Bytes:
 		if len(raw) > 255 || strings.ContainsAny(raw, "/\x00") {
+			return Path{}, false
+		}
+	case MacRoman, MacRomanEuro, MacRomanCurrency, Opaque:
+		if len(raw) > 255 || strings.IndexByte(raw, 0) >= 0 || raw == "." || raw == ".." {
 			return Path{}, false
 		}
 	case UTF16LE, UTF16BE:
@@ -125,7 +138,7 @@ func (p Path) Append(raw string, enc Encoding) (Path, bool) {
 	if value == "." || value == ".." {
 		return Path{}, false
 	}
-	if !valid || strings.ContainsAny(value, ":\\") || strings.IndexFunc(value, unicode.IsControl) >= 0 {
+	if !valid || strings.ContainsAny(value, "/:\\") || strings.IndexFunc(value, unicode.IsControl) >= 0 {
 		sum := sha256.Sum256([]byte(raw))
 		value = "~dre-" + hex.EncodeToString(sum[:12])
 		p.substituted = true

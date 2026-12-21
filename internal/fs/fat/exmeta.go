@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/zorrozou/dre/pkg/names"
 
 	c "github.com/zorrozou/dre/pkg/cluster"
 	f "github.com/zorrozou/dre/pkg/fsdriver"
@@ -160,6 +161,15 @@ func (s *scanner) bootstrap(ctx context.Context, root *file, slots []slot) error
 	ex.upcase, err = expandCase(raw)
 	if err != nil {
 		s.note(cases.at, "invalid up-case table, names unproven")
+		return nil
+	}
+	weights := make([]uint32, len(ex.upcase))
+	for i, k := range ex.upcase {
+		weights[i] = uint32(k)
+	}
+	ex.order, ok = names.NewOrder(names.UTF16LE, weights)
+	if !ok {
+		return f.ErrCorrupt
 	}
 	return nil
 }
