@@ -56,7 +56,7 @@ dre resume --plan plan.json --approve "$REVIEWED_PLAN_ID"
 
 ## 文件系统要直接管理多个成员时
 
-有些文件系统要自己读分配树，再决定从哪个设备读一段文件。还有些文件系统需要独立日志或元数据设备。此时用 `attachments` 单独传入视图。下例对应[双盘教学驱动](../examples/pairfs/pairfs.go)，只在通过 `dre.New` 注册该驱动的应用中使用。
+有些文件系统要自己读分配树，再决定从哪个设备读一段文件。还有些文件系统需要独立日志或元数据设备。此时用 `attachments` 单独传入视图。[Btrfs 多盘恢复](verification/BT-btrfs.md) 已在真实内核快照上验证。下例对应[双盘教学驱动](../examples/pairfs/pairfs.go)，只在通过 `dre.New` 注册该驱动的应用中使用。
 
 ```json
 {

@@ -63,7 +63,7 @@
 
 - [MP02 公开组合和溯源接口](docs/STORAGE.md) 已验证 [OpenGraph、Trace](pkg/layout/graph.go)、分区到成员的完整地址链、校验行及错误回调。见[第五个仓库外示例](examples/trace/trace_test.go)。
 
-- [BT01 多成员根树](docs/verification/BT-btrfs.md) 已在单盘 DUP、双盘 RAID1、子卷与故障样本上验证。[BT02 文件交付](docs/verification/BT-btrfs.md) 通过单盘双校验算法、目录限定与损坏分片实测。多盘文件与历史搜索单独验收。后续跟踪 [#31](https://github.com/zorrozou/dre/issues/31)。
+- [BT01 多成员根树](docs/verification/BT-btrfs.md) 已在单盘 DUP、双盘 RAID1、子卷与故障样本上验证。[BT02 文件交付](docs/verification/BT-btrfs.md) 通过单盘双校验算法、目录限定与损坏分片实测。[BT03 内核快照](docs/verification/BT-btrfs.md) 已通过双盘 RAID1、RAID0、多级树、缺盘和版本隔离，`btrfs/2` 需要重新计划使用这个驱动的作业。已释放旧根未搜索。后续跟踪 [#31](https://github.com/zorrozou/dre/issues/31)。
 
 ## 下一批可独立推进
 
