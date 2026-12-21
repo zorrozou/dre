@@ -12,7 +12,7 @@ import (
 	c "github.com/zorrozou/dre/internal/contracts"
 )
 
-const Algorithm = "md-read/2"
+const Algorithm = "md-read/3"
 
 type slot struct {
 	input content.View
@@ -24,6 +24,7 @@ type array struct {
 	layout c.MDArray
 	slots  []slot
 	zones  []c.Zone
+	ten    tenGeometry
 }
 
 func (a *array) Descriptor() c.ViewDescriptor {
@@ -43,6 +44,8 @@ func (a *array) Read(ctx context.Context, w c.Span, emit func(content.Piece) err
 		return a.striped(ctx, w, emit)
 	case 1:
 		return a.mirror(ctx, w, emit)
+	case 10:
+		return a.raidTen(ctx, w, emit)
 	case 5, 6:
 		return a.parity(ctx, w, emit)
 	}
@@ -151,6 +154,11 @@ func Open(ctx context.Context, d c.ViewDescriptor, inputs []Input, opt c.MDOptio
 			return nil, proof, fmt.Errorf("%w: unsupported RAID1 layout", c.ErrGrant)
 		}
 		size = set.Component
+	case 10:
+		a.ten, size, e = newTen(*set)
+		if e != nil {
+			return nil, proof, e
+		}
 	case 5, 6:
 		if _, err := parityRow(set.Level, set.Layout, len(a.slots), 0); err != nil {
 			return nil, proof, err
