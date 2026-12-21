@@ -8,6 +8,7 @@ TinyFS 是教学格式，盘面由测试代码独立写入。它没有注册到�
 
 | 目标 | 写在哪里 | 何时需要补公共能力 |
 | --- | --- | --- |
+| 缺原长、只剩部分直接指针 | [fsdriver.FragmentObject](../pkg/fsdriver/fragment.go) 和[分片示例](../examples/fragments/fragments_test.go) | 位置未知、跨变换单元或有父级版本冲突时 |
 | 按已核实的事务时点查询元数据 | [history.Index](../pkg/history/index.go) 与[外部示例](../examples/history/history_test.go) | 需要应用增量、处理跨卷时钟或重建中断事务时 |
 | 同一驱动内选择不同恢复方法 | [fsdriver.MethodSelector](../pkg/fsdriver/features.go) 和[并发示例](../examples/methods/methods_test.go) | 需要新授权、独立来源或新的交付判据时 |
 | 从一个有界卷恢复文件 | 新包实现 [fsdriver.Driver](../pkg/fsdriver/driver.go) | 现有运行区间不能表达内容或版本时 |
@@ -113,6 +114,12 @@ func recoverTiny(ctx context.Context, q dre.Request,
 - [ ] 在中间批次停止，重新 Open 后恢复。验证不漏、不重、文件实物和回执一致，驱动版本变化拒绝旧断点。
 - [ ] 运行外部模块测试、完整远端验证，再独立核对每份结果的实际字节。仅构建的平台保持未实测。
 - [ ] 更新 [进度](../STATUS.md) 和 [验收记录](verification/M2-drivers.md)，说明不支持的磁盘特性、失败模式、测试命令和代码版本。
+
+## 找到了部分块，但没有原始 EOF
+
+[FragmentObject](../pkg/fsdriver/fragment.go) 用于连原始长度都无法证明的孤立页。普通文件缺几个块但原长可信时，仍按既有大小用 `Missing` 表达缺口。孤立页的 `Runs` 只支持直接数据和未知段，不能提供经过证明的目录名，也不能自行造零。`Fragment` 保存原始窗口，内部区间相对窗口起点，回执换回原始偏移。
+
+先返回可以证明身份的对象，再返回没有父记录的分片候选。引擎按物理映射和原文件位置抑制后续的重复残片。分片需要 `--allow-partial`。详见[完整边界和样本](verification/M3-fragments.md)。
 
 ## 按提交查询历史元数据
 
