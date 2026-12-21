@@ -1,6 +1,6 @@
-# SQ01 / SQ02 · SquashFS 4.0 只读恢复实验
+# SQ01 / SQ02 / SQ03 · SquashFS 4.0 只读恢复实验
 
-在已有可读镜像上定位常规文件，核对目录、明文与压缩数据。按[Linux 的格式说明](https://docs.kernel.org/filesystems/squashfs.html)、[结构定义](https://github.com/torvalds/linux/blob/master/fs/squashfs/squashfs_fs.h)、[文件块读取](https://github.com/torvalds/linux/blob/master/fs/squashfs/file.c)和[尾片表](https://github.com/torvalds/linux/blob/master/fs/squashfs/fragment.c)实现。当前只接收小端 4.0 的 gzip 压缩类型，块大小 4 KiB 到 1 MiB。运行时无挂载、外部程序或原生库依赖。
+在已有可读镜像上定位常规文件，核对目录、明文与压缩数据。按[Linux 的格式说明](https://docs.kernel.org/filesystems/squashfs.html)、[结构定义](https://github.com/torvalds/linux/blob/master/fs/squashfs/squashfs_fs.h)、[文件块读取](https://github.com/torvalds/linux/blob/master/fs/squashfs/file.c)和[尾片表](https://github.com/torvalds/linux/blob/master/fs/squashfs/fragment.c)实现。当前接收小端 4.0 的 gzip、LZ4 和 LZO 压缩类型，块大小 4 KiB 到 1 MiB。运行时无挂载、外部程序或原生库依赖。
 
 ## 调用
 
@@ -17,7 +17,7 @@ dre query --work "$WORK" --job "$PLAN_ID" --tree
 1. [驱动](../../internal/fs/squashfs/driver.go)核对超级块、根引用、表界、压缩器和格式选项。超级块摘要用于卷标签。它既不保证正文正确，也不能代替作业的源文件指纹。索引重用仍校验完整镜像。
 2. [元数据](../../internal/fs/squashfs/metadata.go)从尾部索引反推表范围，再按块头顺序验证 inode 和目录页的可引用位置。混合表逐页决定明文或 [PageReader](../UNITS.md)。跨页读保留偏移，按最后一页实际解码长度结束，禁止把页内字节当成下一页头。ID 只查范围，不还原属主。
 3. [目录](../../internal/fs/squashfs/tree.go)区分基本与扩展 inode。验证目录项顺序、父目录、类型、编号，有导出表时再核对引用。硬链接同对象多路径，循环或同号冲突不能作为可信目录交付。符号链接与设备节点不跟随。路径使用[名字接口](../NAMES.md)。
-4. [正文](../../internal/fs/squashfs/file.go)按四字节块长项前进，独立表达空洞、明文、zlib 和 LZ4。记录尾片物理来源、解码长度下界和起点，交给引擎重新解码、切片、导出、复验。表页正常时只读清单不解码正文。没有根据共享片段推断文件所有权。
+4. [正文](../../internal/fs/squashfs/file.go)按四字节块长项前进，独立表达空洞、明文、zlib、LZ4 和 LZO。记录尾片物理来源、解码长度下界和起点，交给引擎重新解码、切片、导出、复验。表页正常时只读清单不解码正文。没有根据共享片段推断文件所有权。
 
 每张表上限 65536 页，单次驱动打开最多尝试 65536 次元数据解码，累计预留 512 MiB，缓存保留 16 MiB。目录深度上限 256，目录项总计不超过 131072。每文件最多 32768 个区间。超出资源限额可能中止作业，仍受引擎候选数、作业存储和单文件解码上限约束。未声称可处理任意规模的系统镜像。
 
@@ -49,3 +49,16 @@ dre query --work "$WORK" --job "$PLAN_ID" --tree
 
 - [独立造样](../../test/lz4.py)在 `DRE_REMOTE_LAB=1 DRE_FLASH=1 scripts/verify-filesystems.sh` 中调用测试机的 liblz4 1.10.0。普通与高压缩两组共 2086 个块、35301484 字节逐字节核对，每组解压上限少 1 字节时均失败。DRE 代码无这项依赖。
 - 100 万次随机输入与独立的逐字节重复展开模型核对，32 轮竞态。另有[分散输入示例](../../examples/units/lz4_test.go)验证前置填充、压缩数据、缺口、逻辑切片和缓存隔离，作为 [EROFS](https://docs.kernel.org/filesystems/erofs.html) 的接入准备。
+
+## SQ03 · LZO 与版本 3 驱动
+
+`squashfs/3` 在驱动层校验压缩器编号 3 与[官方工具的选项结构](https://github.com/plougher/squashfs-tools/blob/master/squashfs-tools/lzo_wrapper.c)。省略选项时采用默认值。提供选项时只接受明文的 8 字节记录。四种快速编码器的级别字段须为零，LZO1X-999 接受 1 至 9。元数据页、正文和共享尾片全部走公共 [LZO1X 接口](../UNITS.md)，无需专用解码器。升级后请重建计划和索引。
+
+在指定服务器使用 `mksquashfs` 和 `unsquashfs` 4.7.5，按[造样与对照脚本](../../test/squashfs.py)逐个核对结果。
+
+- 17 组镜像覆盖默认参数、4 种快速算法、9 个 999 级别、明文表和数据、禁用尾片、1 MiB 块。每组 5 件 6 路径，17553 字节。与 [5dcfb18](https://github.com/zorrozou/dre/commit/5dcfb183def6386fcc010218e39ae56a15ddfc36) 对照，同一份默认参数镜像从不支持变为 5 件均完整。设置 `DRE_BEFORE_LZO` 为该版本程序路径可复测。
+- 大目录核对 522 个对象、522 个尾片块和单个大文件的 2062 段映射。按对象选择 3 件，8446868 字节全部吻合。原 gzip 与 LZ4 的两套跨页样本也通过。
+- 19 组编解码选项异常或缺字节、4 处关键表格缺口、共享块的非法结束标志与缺字节。逐项核对依赖受损块的内容和不受影响的文件。修改一个字面量仍可解码为不同内容，`mapped` 不能代替原件校验。指定正确摘要后拒绝变化的文件。
+- [重启程序](../../test/restart.py)在 5 处退出，从同一作业继续时索引标识稳定。按索引选择共享尾片中的中文文件，原件摘要和内容匹配。执行 `DRE_REMOTE_LAB=1 scripts/verify-filesystems.sh` 时包含这些检查。
+
+仅限离线可达对象。镜像自身缺少逐文件内容摘要时，不能自动发现所有仍可解码的错误。

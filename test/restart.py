@@ -91,6 +91,40 @@ def compare(r, ref):
         assert r["summary"].get(k) == ref["summary"].get(k), k
 
 
+def verify_indexed_files(exe,image,driver,expected,name):
+    """Compare independent runs and each job's own reopened index seal."""
+    worker=Path(os.environ["DRE_RESTART_TEST"]).resolve()
+    spec=dict(members=[dict(id="m",path=str(image.resolve()))],target="m")
+    ref=None
+    with tempfile.TemporaryDirectory() as tmp:
+        for stage in ("run","probe","filesystem-batch","validated","published","index-ready"):
+            j=Job(exe,worker,Path(tmp)/stage,spec,("--driver",driver,"--include-live"))
+            p=j.plan("--save-index")
+            if stage=="run":
+                j.call("run",p)
+            else:
+                j.stop(p,stage)
+                j.call("resume",p)
+            r=j.report(p)
+            assert sorted(j.files(p,r))==sorted(expected.values())
+            if ref is None:
+                ref=r
+            compare(r,ref)
+            key=r["summary"]["index_id"]
+            assert key.startswith(p["id"]+".") and len(key)==129
+            j.call("resume",p)
+            again=j.report(p)
+            assert again["summary"]["index_id"]==key
+            compare(again,ref)
+        desired=expected[name]
+        which,=[x["id"] for x in ref["candidates"]
+                if any(link["path"]==name for link in x["file"]["links"])]
+        p=j.plan("--from-index",key,"--candidate",which,"--match-sha256",digest(desired))
+        j.call("run",p)
+        assert j.files(p,j.report(p))==[desired]
+        print(driver,"5 process exits, stable index and targeted delivery",flush=True)
+
+
 def run(job, data, *opts):
     p = job.plan(*opts)
     job.call("run", p)

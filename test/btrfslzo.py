@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 from btrfs import blank, job, verify
 from ext4 import tool
-from restart import Job, compare
+from restart import verify_indexed_files
 
 
 def decode(src, cap):
@@ -19,40 +19,6 @@ def decode(src, cap):
     size=ct.c_size_t(cap)
     assert fn(src,len(src),out,ct.byref(size),None)==0 and 0<size.value<=cap
     return out.raw[:size.value]
-
-
-def replay(exe,root,image,expected):
-    worker=Path(os.environ["DRE_RESTART_TEST"]).resolve()
-    spec=dict(members=[dict(id="m",path=str(image))],target="m")
-    ref=None
-    for stage in ("run","probe","filesystem-batch","validated","published","index-ready"):
-        j=Job(exe,worker,root/stage,spec,("--driver","btrfs","--include-live"))
-        p=j.plan("--save-index")
-        if stage=="run":
-            j.call("run",p)
-        else:
-            j.stop(p,stage)
-            j.call("resume",p)
-        r=j.report(p)
-        assert sorted(j.files(p,r))==sorted(expected.values())
-        if ref is None:
-            ref=r
-        compare(r,ref)
-        # Independent jobs have distinct plan IDs. Reopening one job must
-        # preserve its own index seal; compare the actual objects across jobs.
-        key=r["summary"]["index_id"]
-        assert key.startswith(p["id"]+".") and len(key)==129
-        j.call("resume",p)
-        again=j.report(p)
-        assert again["summary"]["index_id"]==key
-        compare(again,ref)
-    desired=expected["two"]
-    which,=[x["id"] for x in ref["candidates"] if x["readable"]==len(desired)]
-    p=j.plan("--from-index",r["summary"]["index_id"],"--candidate",which,
-             "--match-sha256",hashlib.sha256(desired).hexdigest())
-    j.call("run",p)
-    assert j.files(p,j.report(p))==[desired]
-    print("BT LZO 5 process exits, stable index and targeted delivery",flush=True)
 
 
 def baseline(report,bodies,expected,label):
@@ -133,7 +99,7 @@ def check(exe,root,sector):
             print("BT LZO gap or damaged sector",i,"kept prefix",good*4096,flush=True)
         budget,_=job(exe,data,"--include-live","--max-expanded","292011")
         assert any(e["check"]=="expanded-size" for x in budget["candidates"] for e in x["evidence"])
-        replay(exe,root,image,expected)
+        verify_indexed_files(exe,image,"btrfs",expected,"two")
     assert image.read_bytes()==data
 
 
