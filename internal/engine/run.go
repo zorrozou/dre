@@ -24,6 +24,7 @@ import (
 	"github.com/zorrozou/dre/internal/policy"
 	"github.com/zorrozou/dre/internal/safefs"
 	"github.com/zorrozou/dre/internal/source"
+	"github.com/zorrozou/dre/internal/validate"
 )
 
 // Hook is called synchronously at durable transitions, never with source bytes.
@@ -386,8 +387,9 @@ func (x *run) process() error {
 			if len(matches) > q.Budget.Candidates-len(st.Report.Candidates) {
 				return c.ErrBudget
 			}
+			alternative := validate.Alternatives(matches)
 			for _, m := range matches {
-				a, e := catalog.Build(x.ctx, x.view, q, d.Name, start, m, len(matches) > 1)
+				a, e := catalog.Build(x.ctx, x.view, q, d.Name, start, m, alternative)
 				if e != nil {
 					return e
 				}
