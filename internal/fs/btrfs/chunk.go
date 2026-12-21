@@ -48,15 +48,15 @@ func geometry(profile uint64, n, sub int) (copies int, err error) {
 			return 1, nil
 		}
 	case raid0:
-		if n >= 2 {
-			return 1, nil
-		}
+		// Since Linux 5.15 a stripe profile can have a single column.
+		// Each generated address map then has a linear section.
+		return 1, nil
 	case dup, raid1:
 		if n == 2 {
 			return 2, nil
 		}
 	case raid10:
-		if n >= 4 && sub == 2 && n%sub == 0 {
+		if n >= 2 && sub == 2 && n%sub == 0 {
 			return sub, nil
 		}
 	case raid1c3:

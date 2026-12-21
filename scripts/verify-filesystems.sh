@@ -94,6 +94,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 test/fragments.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/overlay.py "$temp/dre"
     python3 test/btrfsset.py "$temp/dre"
+    python3 test/btrfsprofiles.py "$temp/dre"
     python3 test/reuse.py "$temp/dre"
     python3 test/allocationhistory.py "$temp/dre"
     python3 test/xfs.py "$temp/dre"

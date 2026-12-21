@@ -190,7 +190,7 @@ func TestLayoutBoundaries(t *testing.T) {
 	for _, tc := range []struct {
 		flags          uint64
 		n, sub, copies int
-	}{{0, 1, 0, 1}, {dup, 2, 1, 2}, {raid1, 2, 0, 2}, {raid10, 4, 2, 2}, {raid0, 5, 1, 1}, {raid1c3, 3, 0, 3}, {raid1c4, 4, 0, 4}, {raid10, 3, 2, 0}, {raid1, 3, 1, 0}, {raid0, 0, 0, 0}, {dup, 1, 0, 0}, {128, 2, 0, 0}} {
+	}{{0, 1, 0, 1}, {dup, 2, 1, 2}, {raid1, 2, 0, 2}, {raid10, 4, 2, 2}, {raid10, 2, 2, 2}, {raid10, 2, 1, 0}, {raid0, 1, 1, 1}, {raid0, 5, 1, 1}, {raid1c3, 3, 0, 3}, {raid1c4, 4, 0, 4}, {raid10, 3, 2, 0}, {raid1, 3, 1, 0}, {raid0, 0, 0, 0}, {dup, 1, 0, 0}, {128, 2, 0, 0}} {
 		n, e := geometry(tc.flags, tc.n, tc.sub)
 		if n != tc.copies || (e == nil) != (n != 0) {
 			t.Fatal(tc, n, e)

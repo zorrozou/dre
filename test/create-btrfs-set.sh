@@ -10,8 +10,15 @@ test "$#" = 1
 profile="$1"
 options=""
 mkfsopts=()
+metadata=raid1
+members=2
 case "$1" in
     raid1|raid0) ;;
+    single0) members=1; metadata=dup; profile=raid0 ;;
+    double10) profile=raid10 ;;
+    raid1c3) members=3; metadata=raid1c3 ;;
+    raid1c4) members=4; metadata=raid1c4 ;;
+    raid10) members=4; metadata=raid1c4 ;;
     xxhash) profile=raid1; mkfsopts=(--csum xxhash) ;;
     zlib|zstd|lzo) profile=raid1; options=",compress-force=$1" ;;
     *) exit 2 ;;
@@ -19,7 +26,7 @@ esac
 lab=$(mktemp -d /tmp/dre-btrfs.XXXXXXXXXX)
 mp="$lab/m"
 mkdir "$mp"
-declare -a loops=()
+declare -a loops=() images=()
 owned() {
     [[ "$1" =~ ^/dev/loop[0-9]+$ ]] &&
     test "$(cat "/sys/class/block/$(basename "$1")/loop/backing_file")" = "$2"
@@ -33,25 +40,28 @@ cleanup() {
         btrfs device scan --forget "$dev" >&2 || true
         losetup --detach "$dev" || return 1
     done
-    rm -f -- "$lab/img-0" "$lab/img-1"
+    if (( ${#images[@]} )); then rm -f -- "${images[@]}"; fi
     rmdir "$mp" "$lab"
 }
 trap cleanup EXIT
 trap 'exit 2' INT TERM
-for i in 0 1; do
+for ((i=0; i<members; i++)); do
+    images[i]="$lab/img-$i"
     truncate -s 192M "$lab/img-$i"
     test -f "$lab/img-$i" && test ! -L "$lab/img-$i"
 done
-mkfs.btrfs -q -f -s 4096 -n 16384 -m raid1 -d "$profile" "${mkfsopts[@]}" "$lab/img-0" "$lab/img-1" >&2
-for i in 0 1; do
+mkfs.btrfs -q -f -s 4096 -n 16384 -m "$metadata" -d "$profile" "${mkfsopts[@]}" "${images[@]}" >&2
+for i in "${!images[@]}"; do
     loops[i]=$(losetup --find --show --nooverlap "$lab/img-$i")
     owned "${loops[i]}" "$lab/img-$i"
 done
-mount -t btrfs -o "nosuid,nodev,noexec,noatime,nodiscard,device=${loops[1]}${options}" "${loops[0]}" "$mp"
+for ((i=1; i<members; i++)); do options+=",device=${loops[i]}"; done
+mount -t btrfs -o "nosuid,nodev,noexec,noatime,nodiscard${options}" "${loops[0]}" "$mp"
 mountpoint -q "$mp"
-for i in 0 1; do owned "${loops[i]}" "$lab/img-$i"; done
-awk -v mp="$mp" -v a="${loops[0]}" -v b="${loops[1]}" '
-  $5 == mp {for (i=7;i<=NF;i++) if ($i=="-" && $(i+1)=="btrfs" && ($(i+2)==a || $(i+2)==b)) seen++}
+for i in "${!images[@]}"; do owned "${loops[i]}" "${images[i]}"; done
+awk -v mp="$mp" -v sources="${loops[*]}" '
+  BEGIN {count=split(sources,devices," "); for(i=1;i<=count;i++) valid[devices[i]]=1}
+  $5 == mp {for (i=7;i<=NF;i++) if ($i=="-" && $(i+1)=="btrfs" && ($(i+2) in valid)) seen++}
   END {exit seen!=1}
 ' /proc/self/mountinfo
 btrfs subvolume create "$mp/home" >&2
@@ -103,4 +113,4 @@ PY
 sync -f "$mp/home"
 btrfs subvolume list -p -u -q "$mp" >&2
 umount "$mp"
-cat "$lab/img-0" "$lab/img-1"
+cat -- "${images[@]}"
