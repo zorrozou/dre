@@ -52,9 +52,21 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if len(q.Gaps) > 4096 {
 		return c.PlanSpec{}, c.ErrRange
 	}
+	if q.Partition < 0 || q.Partition > 16384 || q.SectorSize != 0 && q.SectorSize != 512 && q.SectorSize != 4096 {
+		return p, c.ErrRange
+	}
+	if q.SectorSize != 0 && !q.LayoutOnly && q.Partition == 0 {
+		return p, fmt.Errorf("%w: sector size needs a layout request or partition", c.ErrGrant)
+	}
+	if q.LayoutOnly && (q.Partition != 0 || len(q.Drivers) != 0 || q.Directory != "" || q.AllowPartial || q.IncludeLive) {
+		return p, fmt.Errorf("%w: layout inspection cannot select recovery", c.ErrGrant)
+	}
 	drivers, filesystems, err := reg.Resolve(q.Drivers)
 	if err != nil {
 		return c.PlanSpec{}, err
+	}
+	if q.LayoutOnly {
+		drivers = nil
 	}
 	q.Drivers = nil
 	for _, d := range drivers {
@@ -86,6 +98,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	p.Origin = origin
 	p.Schema = c.Schema
 	p.Algorithm = c.Algorithm
+	if q.LayoutOnly || q.Partition > 0 {
+		p.Algorithm += "+partitions/1"
+	}
 	p.View = c.ViewDescriptor{ID: "raw-0", Version: "raw/1", Kind: "file", Read: q.Read}
 	b, err := json.Marshal(p)
 	if err != nil {

@@ -33,7 +33,8 @@ type run struct {
 	store    *job.Store
 	state    *job.State
 	file     *source.File
-	view     *content.Source
+	view     content.View
+	meter    *content.Source
 	prior    int64
 }
 
@@ -131,7 +132,7 @@ func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, 
 	if err != nil {
 		return empty, err
 	}
-	digest, err := fingerprint(ctx, v)
+	scoped, layout, digest, err := resolveView(ctx, v, p.Request)
 	if err != nil {
 		return empty, err
 	}
@@ -141,8 +142,11 @@ func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, 
 	if resume && st.Digest != digest {
 		return empty, c.ErrIdentity
 	}
+	if err = bindLayout(st, scoped, layout, resume); err != nil {
+		return empty, err
+	}
 	st.Digest = digest
-	x := run{registry: reg, ctx: ctx, hook: h, store: s, state: st, file: f, view: v, prior: prior}
+	x := run{registry: reg, ctx: ctx, hook: h, store: s, state: st, file: f, view: scoped, meter: v, prior: prior}
 	if !resume {
 		if err = x.save("created"); err != nil {
 			return st.Report, err
@@ -181,14 +185,20 @@ func (x *run) event(kind string) error {
 func (x *run) save(kind string) error {
 	st := x.state
 	s := &st.Report.Summary
-	s.ReadBytes = x.prior + x.view.ReadBytes()
-	s.Scanned = st.Cursor - st.Plan.View.Read.Offset
-	s.Unscanned = st.Plan.View.Read.End() - st.Cursor
+	s.ReadBytes = x.prior + x.meter.ReadBytes()
+	bound := x.view.Descriptor().Read
+	s.Scanned = st.Cursor - bound.Offset
+	s.Unscanned = bound.End() - st.Cursor
 	s.Gaps = st.Markers.Gaps
 	if len(st.Plan.Filesystems) == len(st.Plan.Request.Drivers) {
 		s.Scanned = 0
 		s.Unscanned = 0
-		s.Gaps = st.Plan.Request.Gaps
+		s.Gaps = intersectGaps(bound, st.Plan.Request.Gaps)
+	}
+	if layoutReportOnly(st) {
+		s.Scanned = 0
+		s.Unscanned = 0
+		s.Gaps = nil
 	}
 	s.Candidates = len(st.Report.Candidates)
 	s.Delivered = len(st.Report.Receipts)
@@ -202,6 +212,24 @@ func (x *run) process() error {
 	st := x.state
 	q := st.Plan.Request
 	s := &st.Report.Summary
+	if layoutReportOnly(st) {
+		if len(st.Report.Candidates) != 0 || len(st.Report.Receipts) != 0 || st.Pending != nil || st.Staging != nil || st.Cleanup != "" {
+			return c.ErrCorrupt
+		}
+		if e := x.ctx.Err(); e != nil {
+			return e
+		}
+		if e := x.file.Check(); e != nil {
+			return e
+		}
+		st.Phase = "done"
+		s.Status = "completed"
+		if st.Report.Layout.Status != "consistent" {
+			s.Status = "partial"
+		}
+		return x.save("done")
+	}
+	q.Read = x.view.Descriptor().Read
 	drivers, filesystems, err := x.registry.Resolve(q.Drivers)
 	if err != nil {
 		return err
@@ -313,7 +341,7 @@ func (x *run) process() error {
 			s.Status = "partial"
 		}
 	}
-	if len(s.Gaps) > 0 {
+	if len(s.Gaps) > 0 || st.Report.Layout != nil && st.Report.Layout.Status != "consistent" {
 		s.Status = "partial"
 	}
 	return x.save("done")
@@ -322,6 +350,7 @@ func (x *run) process() error {
 func (x *run) publish() error {
 	st := x.state
 	p := st.Plan
+	p.View = x.view.Descriptor()
 	var parts []export.Part
 	for _, candidate := range st.Report.Candidates {
 		more, err := export.Parts(p, candidate, x.view)

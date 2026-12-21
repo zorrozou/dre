@@ -75,6 +75,9 @@ type Budget struct {
 	Candidates int   `json:"candidates,omitempty"`
 }
 type Request struct {
+	LayoutOnly   bool     `json:"layout_only,omitempty"`
+	Partition    int      `json:"partition,omitempty"`
+	SectorSize   int64    `json:"sector_size,omitempty"`
 	IncludeLive  bool     `json:"include_live,omitempty"`
 	Drivers      []string `json:"drivers"`
 	MaxExpanded  int64    `json:"max_expanded"`
@@ -143,6 +146,7 @@ type Summary struct {
 	Withheld   int    `json:"withheld"`
 }
 type Report struct {
+	Layout      *Layout     `json:"layout,omitempty"`
 	Filesystems []Progress  `json:"filesystems,omitempty"`
 	Summary     Summary     `json:"summary"`
 	Candidates  []Candidate `json:"candidates"`
