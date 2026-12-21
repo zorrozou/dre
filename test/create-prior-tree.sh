@@ -1,10 +1,15 @@
 #!/bin/bash
 # Create an image and return two cold copies plus the kernel's file map.
-# Only for the isolated amd64 remote lab. No input path, device or arguments.
+# Only for the isolated amd64 remote lab. No input path or device.
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
 umask 077
-test "$#" = 0
+mode=sparse
+if [ "$#" != 0 ]; then
+    test "$#" = 1
+    test "$1" = dense
+    mode=dense
+fi
 test "$(id -u)" = 0
 test "$(uname -m)" = x86_64
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
@@ -46,27 +51,41 @@ attach(){
     ours
 }
 attach
-python3 -I - "$mp" <<'PY'
+python3 -I - "$mp" "$mode" <<'PY'
 from pathlib import Path
-import fcntl, hashlib, json, os, struct, sys, zlib
+import ctypes, fcntl, hashlib, json, os, struct, sys, zlib
 
 path = Path(sys.argv[1])/"lost"
 n, count = 4096, 1536
 name = b"BlockTreeTermsDict"
-data = bytearray((2*count-1)*n-101)
+stride = 1 if sys.argv[2]=="dense" else 2
+data = bytearray(((count-1)*stride+1)*n-101)
 for i in range(count):
-    start = 2*i*n
+    start = stride*i*n
     size = min(n,len(data)-start)
     data[start:start+size] = hashlib.shake_256(struct.pack(">I",i)).digest(size)
 data[:27] = struct.pack(">IB18si",0x3fd76c17,len(name),name,9)
 data[-16:-8] = struct.pack(">II",0xc02893e8,0)
 data[-8:] = struct.pack(">Q",zlib.crc32(data[:-8]))
 with path.open("xb") as target:
-    for start in range(0,len(data),2*n):
-        target.seek(start)
+    for i in range(count):
+        start = stride*i*n
+        target.seek(2*i*n)
         target.write(data[start:start+n])
+        if stride==1 and i+1<count:
+            target.write(b"T"*n)
     target.flush()
     os.fsync(target.fileno())
+    if stride==1:
+        # Remove separator ranges from the new file, preserving the data
+        # extents in place. The kernel map below independently checks this.
+        collapse=ctypes.CDLL(None,use_errno=True).fallocate
+        collapse.argtypes=[ctypes.c_int,ctypes.c_int,ctypes.c_int64,ctypes.c_int64]
+        collapse.restype=ctypes.c_int
+        for i in reversed(range(count-1)):
+            if collapse(target.fileno(),0x08,(2*i+1)*n,n)!=0:
+                raise OSError(ctypes.get_errno(),"collapse temporary file")
+        os.fsync(target.fileno())
 assert path.read_bytes()==data
 buf=bytearray(32+2048*56)
 struct.pack_into("=QQIIII",buf,0,0,len(data),1,0,2048,0)
@@ -78,7 +97,7 @@ for i in range(count):
     at=32+i*56
     logical,physical,length=struct.unpack_from("=QQQ",buf,at)
     flags=struct.unpack_from("=I",buf,at+40)[0]
-    assert flags==int(i==count-1) and logical==2*i*n and length==n
+    assert flags==int(i==count-1) and logical==stride*i*n and length==n
     assert physical%n==0 and physical+n<=64<<20
     locations.append(physical)
 assert len(set(locations))==count

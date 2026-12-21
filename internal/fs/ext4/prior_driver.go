@@ -14,6 +14,7 @@ import (
 )
 
 type rawDriver struct {
+	leaves  bool
 	options f.PriorOptions
 }
 
@@ -57,6 +58,7 @@ func (r rawDriver) Probe(ctx context.Context, v f.Volume) (f.Probe, error) {
 // A search is private to one Open. Reopening must reproduce the same
 // ordered candidates without relying on a live filesystem or cached pages.
 type rawSearch struct {
+	anchors                                             map[int64]map[int]bool
 	saved                                               int
 	options                                             f.PriorOptions
 	layout                                              *rawLayout
@@ -88,8 +90,13 @@ func (r rawDriver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, 
 		return nil, e
 	}
 	search := newRawSearch(v, m, p, r.options, layouts[0])
-	if e = search.scanTrees(ctx); e != nil {
+	if e = search.scanTrees(ctx, r.leaves); e != nil {
 		return nil, e
+	}
+	if r.leaves {
+		if e = search.scanLeaves(ctx); e != nil {
+			return nil, e
+		}
 	}
 	search.diagnostics()
 	return search, nil
@@ -99,10 +106,13 @@ func newRawSearch(v f.Volume, m f.Member, p f.Probe, opts f.PriorOptions, l *raw
 	return &rawSearch{options: opts, layout: l, volume: v, member: m, probe: p, byMapping: map[[32]byte]int{}, keys: 8 << 20, remaining: 4 << 30}
 }
 
-func (s *rawSearch) scanTrees(ctx context.Context) error {
+func (s *rawSearch) scanTrees(ctx context.Context, separateLeaves bool) error {
 	for _, id := range s.layout.roots {
 		if e := ctx.Err(); e != nil {
 			return e
+		}
+		if separateLeaves && s.layout.nodes[id].level == 0 {
+			continue
 		}
 		m, e := s.layout.tree(ctx, id, &s.keys)
 		if errors.Is(e, f.ErrCorrupt) {
@@ -257,6 +267,21 @@ func (s *rawSearch) accept(m rawMapping, runs []f.Run, hit filecheck.Record, inc
 		obj.RequireDigest = true
 		obj.Evidence = append(obj.Evidence, f.Finding{Check: "prior extent boundary", Result: "incomplete", Reason: "a gap or record limit may hide another ending, independent original digest required for delivery"})
 	}
+	if m.chain {
+		// The shorter prefix has already been considered on this path.
+		// Update its boundary restrictions but do not attribute unused pages.
+		if m.previousEnd >= hit.Region.Length {
+			if !exists {
+				return f.ErrCorrupt
+			}
+			return nil
+		}
+		at := m.pages[0].id
+		if s.anchors[at] == nil {
+			s.anchors[at] = map[int]bool{}
+		}
+		s.anchors[at][i] = true
+	}
 	// Group page locations and independent fingerprints to stay within the
 	// public finding size. Include alternate roots even for a common prefix.
 	for j := 0; j < len(m.pages); j += 16 {
@@ -264,7 +289,11 @@ func (s *rawSearch) accept(m rawMapping, runs []f.Run, hit filecheck.Record, inc
 			return f.ErrBudget
 		}
 		var text strings.Builder
-		fmt.Fprintf(&text, "root %d, member-relative byte offset / level / SHA-256", m.pages[0].id)
+		source := "root"
+		if m.chain {
+			source = "independent leaf sequence from"
+		}
+		fmt.Fprintf(&text, "%s %d, member-relative byte offset / level / SHA-256", source, m.pages[0].id)
 		for _, p := range m.pages[j:min(len(m.pages), j+16)] {
 			fmt.Fprintf(&text, " %d/%d/%x", p.id*s.layout.block, p.level, p.fingerprint)
 		}
