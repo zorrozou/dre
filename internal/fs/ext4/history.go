@@ -22,6 +22,8 @@ type change struct {
 	order int
 }
 type history struct {
+	hints            map[uint32][]inlineHint
+	nameLimit        bool
 	external, source string
 	pages            *pageIndex
 	timeline         string
@@ -170,7 +172,7 @@ func (s *scanner) oldLinks(ctx context.Context, h *history, in inode, order int)
 			b = b[n:]
 		}
 	}
-	return links, nil
+	return s.inlineLinks(ctx, h, in, order, links)
 }
 
 // restore pairs the current tombstone with a deletion in the retained log,
@@ -257,9 +259,12 @@ func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, 
 				obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-deletion reuse", Result: "conflict", Reason: fmt.Sprintf("%d bytes withheld due to later journal targets or allocation changes after transaction %d", blocked, h.index.Transactions[deletedOrder].Sequence)})
 			}
 		}
-		links, e := s.oldLinks(ctx, h, old, ch.order)
+		links, e := s.oldLinks(ctx, h, now, ch.order)
 		if e != nil {
 			return false, e
+		}
+		if h.nameLimit {
+			obj.Evidence = append(obj.Evidence, f.Finding{Check: "inline directory history", Result: "unknown", Reason: "retained name table exceeds index limit"})
 		}
 		if len(links) > 0 {
 			obj.Links = links
