@@ -173,7 +173,7 @@ func parseSuper(a []byte, at, limit int64) (super, error) {
 
 type Driver struct{}
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "btrfs", Version: "8"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "btrfs", Version: "9"} }
 func (Driver) ValidateMembers(slots []f.Slot) error {
 	if len(slots) == 0 || len(slots) > maxDevices {
 		return f.ErrRange

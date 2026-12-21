@@ -98,3 +98,37 @@ func TestZstandard(t *testing.T) {
 		}
 	}
 }
+
+// Window policy is part of the page cache key, even if every other
+// input and the requested scope are unchanged.
+func TestZstdWindowPolicy(t *testing.T) {
+	src, e := hex.DecodeString("28b52ffd0438550000186162630100d2d40d01e599dbf8")
+	if e != nil {
+		t.Fatal(e)
+	}
+	n := int64(len(src))
+	view, e := f.ReaderView("data", "v", bytes.NewReader(src), n, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	v, e := f.NewVolume("root", "v", []f.Member{{ID: "data", Role: "data", Version: "v", Size: n, View: view}})
+	if e != nil {
+		t.Fatal(e)
+	}
+	pages, e := f.NewPageReader(v, f.PageLimits{Units: 2, Expansion: 240, Retain: 65536})
+	if e != nil {
+		t.Fatal(e)
+	}
+	u := f.Unit{Codec: "zstd", MaxWindow: 128 << 10, DecodedSize: 120, Inputs: []f.EncodedRange{{Member: "data", Length: n}}}
+	if _, e := pages.Open(t.Context(), "tree", u, false); e != nil {
+		t.Fatal(e)
+	}
+	u.MaxWindow--
+	if p, e := pages.Open(t.Context(), "tree", u, false); e != f.ErrCorrupt || p != nil {
+		t.Fatal(p, e)
+	}
+	u.MaxWindow++
+	if _, e := pages.Open(t.Context(), "tree", u, false); e != nil || pages.Stats().Hits != 1 {
+		t.Fatal(pages.Stats(), e)
+	}
+}

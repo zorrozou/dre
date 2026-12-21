@@ -13,7 +13,7 @@ import (
 
 const (
 	maxUnit   = 1 << 20
-	maxWindow = 8 << 20
+	MaxWindow = 8 << 20
 	maxBlock  = 128 << 10
 	maxBlocks = 4096
 )
@@ -48,7 +48,7 @@ func (d *decoder) header(p []byte, limit int) (rest []byte, declared int, check 
 	if !single {
 		base := uint64(1) << (10 + (p[0] >> 3))
 		window := base + base/8*uint64(p[0]&7)
-		if window > maxWindow {
+		if window > MaxWindow {
 			return nil, 0, false
 		}
 		d.window = int(window)
@@ -91,6 +91,12 @@ func (d *decoder) header(p []byte, limit int) (rest []byte, declared int, check 
 // consumed. The container is responsible for validating any trailing
 // bytes (for instance sector padding) before exposing the output.
 func Decode(ctx context.Context, src []byte, limit int) ([]byte, int, error) {
+	return DecodeWindow(ctx, src, limit, 0)
+}
+
+// DecodeWindow also checks a smaller window required by a container.
+// A zero cap selects the engine ceiling.
+func DecodeWindow(ctx context.Context, src []byte, limit, windowCap int) ([]byte, int, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, 0, err
 	}
@@ -99,7 +105,7 @@ func Decode(ctx context.Context, src []byte, limit int) ([]byte, int, error) {
 	}
 	d := decoder{recent: [3]int{1, 4, 8}}
 	p, size, check := d.header(src, limit)
-	if p == nil {
+	if p == nil || windowCap < 0 || windowCap > MaxWindow || windowCap > 0 && d.window > windowCap {
 		return nil, 0, errInvalid
 	}
 	if size != 0 {

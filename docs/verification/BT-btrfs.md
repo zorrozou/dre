@@ -154,7 +154,7 @@ dre plan --storage "$SET" --work "$WORK" --output "$OUT" \
 - 双盘首区第一个存储扇区在两侧同时不可用时，当前文件可交付 173227 字节，快照可交付 160939 字节。第二个扇区同时不可用时分别为 210091 和 197803 字节。差额 12288 字节来自当前文件独立改写的区域。每份回执按对应原件的逻辑区间复核。
 - 4 KiB 单盘样本在探测、批次、验证、发布、索引准备五处退出重启，核对候选、覆盖、状态、交付及按索引与原件摘要定向读取。索引标识包含作业号，在同一作业内复查稳定性。另测展开预算、非法特性、跨扇区字和填充、截短与 50 万次解析模糊测试。
 
-[单盘脚本](../../test/btrfslzo.py)与[双盘脚本](../../test/btrfsset.py)由 `scripts/verify-filesystems.sh` 调用，需要支持 LZO 的 btrfs-progs 和测试用 liblzo2.so.2。复现原对照时提供 `DRE_BEFORE_LZO=/path/to/e304933/dre`，并按上文启用指定测试机与私有挂载。驱动升级后重新创建计划和索引。这些样本只验证可达文件、快照及已知位置的损坏。Zstd、已释放的旧树、原生 RAID5/6 与加密内容仍未验收。
+[单盘脚本](../../test/btrfslzo.py)与[双盘脚本](../../test/btrfsset.py)由 `scripts/verify-filesystems.sh` 调用，需要支持 LZO 的 btrfs-progs 和测试用 liblzo2.so.2。复现原对照时提供 `DRE_BEFORE_LZO=/path/to/e304933/dre`，并按上文启用指定测试机与私有挂载。驱动升级后重新创建计划和索引。这些样本只验证可达文件、快照及已知位置的损坏。BT04 尚未覆盖 Zstd。已释放的旧树、原生 RAID5/6 与加密内容仍未验收。
 
 ## BT05　XXH64、错误副本与缺口
 
@@ -169,3 +169,16 @@ dre plan --storage "$SET" --work "$WORK" --output "$OUT" \
 | [内核双成员 RAID1](../../test/btrfsset.py) | XXH64 和 CRC32C 各 18 件 20 条路径，分别交付 1527286 字节。含快照删除、成员换序、分别缺一个成员、单侧错字节、同区间另一侧缺读。只在校验通过时切换镜像。无数据校验且两侧冲突时保留缺口 |
 
 用 `DRE_REMOTE_LAB=1 python3 test/xxh64.py` 和 `go test ./internal/xxh64 -run '^$' -fuzz '^FuzzPartitions$' -fuzztime=500000x -parallel=4` 复核。`scripts/verify-filesystems.sh` 的 `DRE_FLASH=1` 组运行独立库对照。双盘需 `DRE_PRIVATE_MOUNT=1`，只使用一次性测试镜像。旧索引与计划需重建。以上不覆盖任意阵列、所有校验算法组合或已释放的文件树。
+
+## BT06　Zstandard 压缩 extent 和共享快照
+
+`btrfs/9` 对压缩编号 3 同时检查卷的不兼容特性位 4、加密标志及其他编码字段。先按盘面校验树选择每个存储扇区，再向[单帧解码器](../UNITS.md)提交完整流、扇区对齐、长度和逻辑切片。沿用 [Btrfs 压缩单元](https://btrfs.readthedocs.io/en/latest/Compression.html)及[内核 Zstd 实现](https://github.com/torvalds/linux/blob/master/fs/btrfs/zstd.c)的 128 KiB 窗口上限。短末段只交付实际展开的部分，内联值可恰好到文件末尾或占满对齐长度且多出的字节全为零。未知组合不解码，旧计划和索引需重建。
+
+| 同一只读镜像交给接入前 [ca87a49](https://github.com/zorrozou/dre/commit/ca87a49) 与接入后的 CLI | 接入前完整交付 | 接入后完整交付 |
+| --- | ---: | ---: |
+| [mkfs.btrfs 6.17.1](../../test/btrfs.py) 单卷，5 种扇区逐卷对照 | 每卷 2/5 件，90002 字节 | 每卷 5/5 件，505118 字节 |
+| [内核 RAID1 快照](../../test/btrfsset.py) 双成员 | 6/18 件，943019 字节 | 18/18 件，1527286 字节，20 条路径 |
+
+- 4 KiB 扇区使用默认压缩等级和 CRC32C。8、16、32、64 KiB 分别使用等级 1、5、8、15 和 XXH64。独立 libzstd 对照共 26 帧，核对输入、输出摘要和文件切片。一个 8000 字节尾段在 4 KiB 镜像中使用压缩单元，在其他四组中保存为普通数据。每卷分别损坏或缺读第二个压缩单元的一个字节，只隔离文件内 `[131072,262144)`。每卷再少给一个字节的展开预算，目标不交付，其他文件不受影响。
+- 双盘换序、分别缺一个成员、只交付快照目录、两侧不同扇区损坏后择优重组均通过。若同一必需扇区两侧均无可用内容，旧快照缺 131072 字节，当前文件缺两段合计 118784 字节。中间被重写的 12288 字节仍可恢复。不得把当前改写内容填回快照。
+- 4 KiB 单卷在五个阶段退出后重启，核对索引与按摘要选择原件。另测未声明算法特性、附加编码、窗口上限和元数据缓存。复现时按[接手说明](../RESUME.md)运行 `scripts/verify-filesystems.sh`，双盘需 `DRE_PRIVATE_MOUNT=1`，同镜像基线另设 `DRE_BEFORE_ZSTD=/path/to/ca87a49/dre`。这些结果不代表删除后已释放压缩树的恢复率。

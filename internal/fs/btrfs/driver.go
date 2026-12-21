@@ -112,5 +112,5 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 }
 
 func (Driver) Features() f.Features {
-	return f.Features{Live: true, RetainedSnapshots: true, Codecs: []string{"lzo1x", "zlib"}}
+	return f.Features{Live: true, RetainedSnapshots: true, Codecs: []string{"lzo1x", "zlib", "zstd"}}
 }

@@ -176,7 +176,17 @@ func (m *mapper) mapExtent(ctx context.Context, x extent) (int64, error) {
 		return 0, bad
 	}
 	encoded := v[16] != 0 || v[17] != 0 || u16(v, 18) != 0
-	zlib := v[16] == 1 && v[17] == 0 && u16(v, 18) == 0
+	var codec string
+	if v[17] == 0 && u16(v, 18) == 0 {
+		switch v[16] {
+		case 1:
+			codec = "zlib"
+		case 3:
+			if d.features&zstdFeature != 0 {
+				codec = "zstd"
+			}
+		}
+	}
 	lzo := v[16] == 2 && v[17] == 0 && u16(v, 18) == 0 && d.features&lzoFeature != 0
 	if v[20] == 0 {
 		if x.at != 0 || len(m.n.extents) != 1 || size <= 0 || size != ram || len(v) <= 21 {
@@ -186,11 +196,11 @@ func (m *mapper) mapExtent(ctx context.Context, x extent) (int64, error) {
 		if lzo {
 			return size, m.lzoInline(w, x)
 		}
-		if zlib && size <= 128<<10 {
+		if codec != "" && size <= 128<<10 {
 			// Kernel inline extents may contain a complete compressed
 			// sector. mkfs may encode only the visible prefix.
 			rounded := (size + d.sector - 1) / d.sector * d.sector
-			unit := &f.Unit{Codec: "zlib", DecodedSize: rounded, MinDecoded: size, ZeroTail: true,
+			unit := &f.Unit{Codec: codec, MaxWindow: windowLimit(codec), DecodedSize: rounded, MinDecoded: size, ZeroTail: true,
 				Inputs: []f.EncodedRange{{Member: x.member, Physical: x.physical + 21, Length: int64(len(v) - 21)}}}
 			return size, m.add(f.Run{Span: w, State: f.Decoded, Unit: unit})
 		}
@@ -226,8 +236,8 @@ func (m *mapper) mapExtent(ctx context.Context, x extent) (int64, error) {
 	if lzo && v[20] == 1 {
 		return logical.End(), m.lzoExtent(ctx, w, disk, length, ram, shift)
 	}
-	if zlib && v[20] == 1 {
-		return logical.End(), m.compressed(ctx, w, disk, length, ram, shift)
+	if codec != "" && v[20] == 1 {
+		return logical.End(), m.compressed(ctx, w, disk, length, ram, shift, codec)
 	}
 	if encoded {
 		return logical.End(), m.put(w, f.Missing, "unsupported encoded Btrfs extent")
@@ -325,17 +335,28 @@ func (d *disk) object(ctx context.Context, x file) (f.Object, error) {
 	return o, nil
 }
 
+const zstdFeature = 1 << 4
+
+// The Btrfs Zstandard window is limited to 128 KiB even for streams
+// without a declared content size. See Linux fs/btrfs/zstd.c.
+func windowLimit(codec string) int64 {
+	if codec == "zstd" {
+		return 128 << 10
+	}
+	return 0
+}
+
 // Each stored sector must be verified before decoding. An uncompressed
 // extent offset is never a physical offset into a compressed stream.
-func (m *mapper) compressed(ctx context.Context, w f.Span, disk, length, ram, shift int64) error {
+func (m *mapper) compressed(ctx context.Context, w f.Span, disk, length, ram, shift int64, codec string) error {
 	const maxBlock = 128 << 10
 	sector := m.d.sector
 	if ram > maxBlock || length > maxBlock || ram%sector != 0 {
-		return m.put(w, f.Missing, "invalid Btrfs zlib unit size")
+		return m.put(w, f.Missing, "invalid Btrfs "+codec+" unit size")
 	}
 	// mkfs.btrfs -r can round ram_bytes up to the next sector even
 	// when the stream ends exactly at EOF. Never invent the tail.
-	u := &f.Unit{Codec: "zlib", DecodedSize: ram, Skip: shift, Align: sector}
+	u := &f.Unit{Codec: codec, MaxWindow: windowLimit(codec), DecodedSize: ram, Skip: shift, Align: sector}
 	if minimum := max(shift+w.Length, ram-sector+1); minimum < ram {
 		u.MinDecoded = minimum
 	}
@@ -348,7 +369,7 @@ func (m *mapper) compressed(ctx context.Context, w f.Span, disk, length, ram, sh
 			return err
 		}
 		if r.State != f.Data {
-			return m.put(w, f.Missing, fmt.Sprintf("Btrfs zlib input sector %d: %s", disk+i, r.Reason))
+			return m.put(w, f.Missing, fmt.Sprintf("Btrfs %s input sector %d: %s", codec, disk+i, r.Reason))
 		}
 		if n := len(u.Inputs); n > 0 {
 			last := &u.Inputs[n-1]

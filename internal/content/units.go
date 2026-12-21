@@ -23,6 +23,7 @@ type unitView struct {
 	stored    View
 	codec     string
 	alignment int64
+	window    int64
 	prefix    int64
 	minimum   int64
 	zeroTail  bool
@@ -34,6 +35,9 @@ func supported(codec string) bool {
 
 // UnitAlignment validates declared placement independently of the bytes.
 func UnitAlignment(u c.Unit, n int64) bool {
+	if u.MaxWindow != 0 && (u.Codec != "zstd" || u.MaxWindow < 1 || u.MaxWindow > zstd.MaxWindow) {
+		return false
+	}
 	a := u.Align
 	if u.PrefixAlign != 0 {
 		if a != 0 || u.Codec != "lz4" {
@@ -68,7 +72,7 @@ func NewUnit(d c.ViewDescriptor, stored View, options c.Unit) (View, error) {
 	}
 	d.Kind = "decode-" + codec
 	d.Parents = []string{in.ID}
-	return &unitView{d: d, stored: stored, codec: codec, alignment: align, prefix: options.PrefixAlign, minimum: minimum, zeroTail: options.ZeroTail}, nil
+	return &unitView{d: d, stored: stored, codec: codec, alignment: align, window: options.MaxWindow, prefix: options.PrefixAlign, minimum: minimum, zeroTail: options.ZeroTail}, nil
 }
 func (u *unitView) Descriptor() c.ViewDescriptor {
 	d := u.d
@@ -118,7 +122,7 @@ func (u *unitView) decode(ctx context.Context, encoded []byte) ([]byte, int64, e
 	switch u.codec {
 	case "zstd":
 		var used int
-		out, used, err = zstd.Decode(ctx, encoded, int(u.d.Read.Length))
+		out, used, err = zstd.DecodeWindow(ctx, encoded, int(u.d.Read.Length), int(u.window))
 		if err != nil {
 			if e := ctx.Err(); e != nil {
 				return nil, 0, e
