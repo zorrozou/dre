@@ -7,28 +7,103 @@ import (
 	"fmt"
 	"github.com/zorrozou/dre/internal/content"
 	c "github.com/zorrozou/dre/internal/contracts"
+	"github.com/zorrozou/dre/internal/driver"
 )
 
-var header = []byte{0x3f, 0xd7, 0x6c, 0x17}
-var footer = []byte{0xc0, 0x28, 0x93, 0xe8}
-
+type Group struct {
+	Name    string  `json:"name"`
+	Headers []int64 `json:"headers,omitempty"`
+	Footers []int64 `json:"footers,omitempty"`
+}
 type Markers struct {
-	Headers []int64  `json:"headers,omitempty"`
-	Footers []int64  `json:"footers,omitempty"`
-	Gaps    []c.Span `json:"gaps,omitempty"`
+	Groups []Group  `json:"groups,omitempty"`
+	Gaps   []c.Span `json:"gaps,omitempty"`
 }
 
-// Batch owns markers by first byte. Its three-byte lookahead never crosses
-// the read grant. Carry is discarded across gaps and never persisted.
-func Batch(ctx context.Context, v content.View, w c.Span, remaining int) (Markers, error) {
+func (m Markers) Count() int {
+	total := 0
+	for _, g := range m.Groups {
+		total += len(g.Headers) + len(g.Footers)
+	}
+	return total
+}
+func (m Markers) Headers() int {
+	n := 0
+	for _, g := range m.Groups {
+		n += len(g.Headers)
+	}
+	return n
+}
+
+// At walks a stable driver order, then increasing offsets within a driver.
+func (m Markers) At(i int) (int, int64, error) {
+	if i < 0 {
+		return 0, 0, c.ErrCorrupt
+	}
+	for j, g := range m.Groups {
+		if i < len(g.Headers) {
+			return j, g.Headers[i], nil
+		}
+		i -= len(g.Headers)
+	}
+	return 0, 0, c.ErrCorrupt
+}
+func (m *Markers) Merge(other Markers) error {
+	if len(m.Groups) == 0 {
+		m.Groups = other.Groups
+	} else {
+		if len(m.Groups) != len(other.Groups) {
+			return c.ErrCorrupt
+		}
+		for i, g := range other.Groups {
+			if m.Groups[i].Name != g.Name {
+				return c.ErrCorrupt
+			}
+			m.Groups[i].Headers = append(m.Groups[i].Headers, g.Headers...)
+			m.Groups[i].Footers = append(m.Groups[i].Footers, g.Footers...)
+		}
+	}
+	for _, g := range other.Gaps {
+		m.Gaps = AddGap(m.Gaps, g)
+	}
+	return nil
+}
+
+// Batch owns markers by first byte. Shared lookahead never crosses the grant.
+// A driver with a shorter signature may match in both halves of a seam.
+// Record only true crossings there, then inspect the new piece separately.
+func Batch(ctx context.Context, v content.View, w c.Span, remaining int, selected ...driver.Driver) (Markers, error) {
 	var m Markers
 	bound := v.Descriptor().Read
 	if !bound.Contains(w) {
 		return m, c.ErrRange
 	}
+	if len(selected) == 0 {
+		return m, c.ErrGrant
+	}
+	type needle struct {
+		pattern []byte
+		dst     *[]int64
+	}
+	var needles []needle
+	m.Groups = make([]Group, len(selected))
+	halo := 0
+	for i, d := range selected {
+		g := &m.Groups[i]
+		g.Name = d.Name
+		if len(d.Header) == 0 || len(d.Header) > 256 || len(d.Footer) > 256 {
+			return m, c.ErrCorrupt
+		}
+		needles = append(needles, needle{[]byte(d.Header), &g.Headers})
+		if d.Footer != "" {
+			needles = append(needles, needle{[]byte(d.Footer), &g.Footers})
+		}
+		halo = max(halo, len(d.Header)-1, len(d.Footer)-1)
+	}
 	scan := w
-	scan.Length += min(int64(len(header)-1), bound.End()-w.End())
-	var tail [3]byte
+	scan.Length += min(int64(halo), bound.End()-w.End())
+	tail := make([]byte, halo)
+	seam := make([]byte, 2*halo)
 	size := 0
 	err := v.Read(ctx, scan, func(p content.Piece) error {
 		if len(p.Bytes) == 0 {
@@ -38,46 +113,42 @@ func Batch(ctx context.Context, v content.View, w c.Span, remaining int) (Marker
 			}
 			return nil
 		}
-		// Inspect only the crossings in this tiny prefix, then the piece itself.
-		var seam [6]byte
-		n := copy(seam[:], tail[:size])
-		n += copy(seam[n:], p.Bytes[:min(3, len(p.Bytes))])
-		for i, pattern := range [][]byte{header, footer} {
-			dst := &m.Headers
-			if i == 1 {
-				dst = &m.Footers
-			}
-			detect := func(b []byte, base int64) error {
-				for len(b) >= len(pattern) {
-					j := bytes.Index(b, pattern)
+		n := copy(seam, tail[:size])
+		n += copy(seam[n:], p.Bytes[:min(halo, len(p.Bytes))])
+		for _, nd := range needles {
+			detect := func(b []byte, base int64, crossing bool) error {
+				for len(b) >= len(nd.pattern) {
+					j := bytes.Index(b, nd.pattern)
 					if j < 0 {
 						break
 					}
 					pos := base + int64(j)
-					if pos >= w.End() {
+					if pos >= w.End() || crossing && pos >= p.Offset {
 						break
 					}
-					if remaining <= 0 {
-						return fmt.Errorf("%w: marker count", c.ErrBudget)
+					if !crossing || pos+int64(len(nd.pattern)) > p.Offset {
+						if remaining <= 0 {
+							return fmt.Errorf("%w: marker count", c.ErrBudget)
+						}
+						remaining--
+						*nd.dst = append(*nd.dst, pos)
 					}
-					remaining--
-					*dst = append(*dst, pos)
 					b = b[j+1:]
 					base = pos + 1
 				}
 				return nil
 			}
-			if err := detect(seam[:n], p.Offset-int64(size)); err != nil {
+			if err := detect(seam[:n], p.Offset-int64(size), true); err != nil {
 				return err
 			}
-			if err := detect(p.Bytes, p.Offset); err != nil {
+			if err := detect(p.Bytes, p.Offset, false); err != nil {
 				return err
 			}
 		}
-		if len(p.Bytes) >= 3 {
-			size = copy(tail[:], p.Bytes[len(p.Bytes)-3:])
+		if len(p.Bytes) >= halo {
+			size = copy(tail, p.Bytes[len(p.Bytes)-halo:])
 		} else {
-			size = copy(tail[:], seam[max(0, n-3):n])
+			size = copy(tail, seam[max(0, n-halo):n])
 		}
 		return nil
 	})

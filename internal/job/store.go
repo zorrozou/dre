@@ -155,16 +155,18 @@ func (s *Store) Load(id string) (*State, error) {
 		return nil, c.ErrCorrupt
 	}
 	w := st.Plan.Request.Read
-	if st.Cursor < w.Offset || st.Cursor > w.End() || st.Checked < 0 || st.Checked > len(st.Markers.Headers) {
+	if st.Cursor < w.Offset || st.Cursor > w.End() || st.Checked < 0 || st.Checked > st.Markers.Headers() {
 		return nil, c.ErrCorrupt
 	}
 	if st.Report.Summary.ReadBytes < 0 || st.Report.Summary.Written < 0 {
 		return nil, c.ErrCorrupt
 	}
-	for _, list := range [][]int64{st.Markers.Headers, st.Markers.Footers} {
-		for i, x := range list {
-			if x < w.Offset || x >= st.Cursor || i > 0 && x <= list[i-1] {
-				return nil, c.ErrCorrupt
+	for _, group := range st.Markers.Groups {
+		for _, list := range [][]int64{group.Headers, group.Footers} {
+			for i, x := range list {
+				if x < w.Offset || x >= st.Cursor || i > 0 && x <= list[i-1] {
+					return nil, c.ErrCorrupt
+				}
 			}
 		}
 	}

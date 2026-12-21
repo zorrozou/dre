@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"github.com/zorrozou/dre/internal/content"
 	c "github.com/zorrozou/dre/internal/contracts"
+	"github.com/zorrozou/dre/internal/validate"
 	"hash/crc32"
 	"sort"
 )
@@ -16,21 +17,7 @@ const HeaderMagic uint32 = 0x3fd76c17
 const FooterMagic uint32 = ^HeaderMagic
 const maxTrailers = 512
 
-type Match struct {
-	End    int64
-	Codec  string
-	Result string
-	Reason string
-}
-
-func exact(ctx context.Context, v content.View, off, n int64) ([]byte, bool, error) {
-	if !(v.Descriptor().Read.Contains(c.Span{Offset: off, Length: n})) {
-		return nil, false, nil
-	}
-	b := make([]byte, 0, n)
-	err := v.Read(ctx, c.Span{Offset: off, Length: n}, func(p content.Piece) error { b = append(b, p.Bytes...); return nil })
-	return b, int64(len(b)) == n, err
-}
+type Match = validate.Match
 
 // Check validates all plausible endings within the record budget. The checksum
 // includes the footer magic and algorithm, excludes the final eight bytes and
@@ -41,7 +28,7 @@ func Check(ctx context.Context, v content.View, off int64, footers []int64, maxS
 		return nil, c.ErrRange
 	}
 	end := off + min(maxSize, bounds.End()-off)
-	prefix, ok, err := exact(ctx, v, off, 5)
+	prefix, ok, err := content.Exact(ctx, v, off, 5)
 	if err != nil || !ok {
 		return nil, err
 	}
@@ -53,7 +40,7 @@ func Check(ctx context.Context, v content.View, off int64, footers []int64, maxS
 	if headerLen > end-off {
 		return nil, nil
 	}
-	h, ok, err := exact(ctx, v, off+5, n+4)
+	h, ok, err := content.Exact(ctx, v, off+5, n+4)
 	if err != nil || !ok {
 		return nil, err
 	}
@@ -77,7 +64,7 @@ func Check(ctx context.Context, v content.View, off int64, footers []int64, maxS
 		if j-first >= maxTrailers {
 			return nil, fmt.Errorf("%w: too many possible Lucene trailers", c.ErrBudget)
 		}
-		f, ok, err := exact(ctx, v, pos, 16)
+		f, ok, err := content.Exact(ctx, v, pos, 16)
 		if err != nil {
 			return nil, err
 		}
@@ -87,7 +74,7 @@ func Check(ctx context.Context, v content.View, off int64, footers []int64, maxS
 		if binary.BigEndian.Uint32(f) != FooterMagic {
 			continue
 		}
-		bad := Match{pos + 16, name, "failed", "unsupported footer algorithm"}
+		bad := Match{End: pos + 16, Codec: name, Result: "failed", Reason: "unsupported footer algorithm"}
 		if binary.BigEndian.Uint32(f[4:]) != 0 {
 			if failed == nil {
 				failed = &bad
@@ -121,9 +108,9 @@ func Check(ctx context.Context, v content.View, off int64, footers []int64, maxS
 		at = pos + 8
 		switch {
 		case gap:
-			uncertain = append(uncertain, Match{pos + 16, name, "unknown", "unreadable bytes prevent checksum verification"})
+			uncertain = append(uncertain, Match{End: pos + 16, Codec: name, Result: "unknown", Reason: "unreadable bytes prevent checksum verification"})
 		case uint64(crc) == sum:
-			valid = append(valid, Match{pos + 16, name, "passed", "CRC32 matches the codec envelope"})
+			valid = append(valid, Match{End: pos + 16, Codec: name, Result: "passed", Reason: "CRC32 matches the codec envelope"})
 		default:
 			bad.Reason = "CRC32 mismatch"
 			if failed == nil {
@@ -147,5 +134,5 @@ func Check(ctx context.Context, v content.View, off int64, footers []int64, maxS
 	if end < bounds.End() {
 		reason = "record search limit reached"
 	}
-	return []Match{{off + headerLen, name, "unbounded", reason}}, nil
+	return []Match{{End: off + headerLen, Codec: name, Result: "unbounded", Reason: reason}}, nil
 }

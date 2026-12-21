@@ -117,10 +117,13 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			Schema    int      `json:"schema"`
 			Algorithm string   `json:"algorithm"`
 			Sources   []string `json:"sources"`
+			Drivers   []string `json:"drivers"`
 			Commands  []string `json:"commands"`
-		}{dre.Schema, dre.Algorithm, []string{"regular-file"}, []string{"plan", "run", "resume", "query", "explain"}})
+		}{dre.Schema, dre.Algorithm, []string{"regular-file"}, dre.Drivers(), []string{"plan", "run", "resume", "query", "explain"}})
 	case "plan":
 		var q dre.Request
+		fs.Func("driver", "enable recovery driver (repeatable; default: all carving formats)", func(s string) error { q.Drivers = append(q.Drivers, s); return nil })
+		fs.Int64Var(&q.MaxExpanded, "max-expanded", 0, "maximum decompressed bytes per member (default 256 MiB)")
 		fs.StringVar(&q.Source, "source", "", "read-only regular image")
 		fs.StringVar(&q.Work, "work", "", "private existing job root")
 		fs.StringVar(&q.Output, "output", "", "separate existing output root")
