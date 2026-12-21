@@ -330,6 +330,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		p.View = graph.Grant(root, q.Read, q.Gaps)
 		if len(q.Storage.Attachments) > 0 {
 			p.Algorithm += "+members/1"
+			if graph.SharedLVM(root) {
+				p.Algorithm += "+lvm-siblings/1"
+			}
 		}
 	}
 	b, err := json.Marshal(p)

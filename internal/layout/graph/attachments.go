@@ -19,6 +19,12 @@ type Attachment struct {
 type bundle struct {
 	content.View
 	companions []Attachment
+	siblings   bool
+}
+
+func SharedLVM(v content.View) bool {
+	b, ok := v.(*bundle)
+	return ok && b.siblings
 }
 
 func Companions(v content.View) []Attachment {
@@ -51,9 +57,18 @@ func normalizePorts(spec *c.Storage, g *c.Storage) error {
 
 // Keep the primary range grant impermeable. An additional unrestricted root
 // over the same ancestor could otherwise bypass --read or a masked region.
-func attach(target content.View, ports []c.Binding, all map[string]content.View) (content.View, error) {
+func attach(target content.View, ports []c.Binding, all map[string]content.View, defs map[string]c.LayerSpec, resolver *Resolver) (content.View, error) {
 	if len(ports) == 0 {
 		return target, nil
+	}
+	primary := target.Descriptor().ID
+	roots := []string{primary}
+	for _, p := range ports {
+		roots = append(roots, p.View)
+	}
+	owners, e := siblingGroups(roots, defs, all, resolver)
+	if e != nil {
+		return nil, e
 	}
 	seen := map[string]string{}
 	var visit func(string, string) error
@@ -79,12 +94,15 @@ func attach(target content.View, ports []c.Binding, all map[string]content.View)
 	if target.Descriptor().Kind == "missing" {
 		return nil, fmt.Errorf("%w: choose an available primary member", c.ErrGrant)
 	}
-	if e := visit(target.Descriptor().ID, "data"); e != nil {
+	if e := visit(primary, owners[primary]); e != nil {
 		return nil, e
 	}
 	b := &bundle{View: target}
 	for _, port := range ports {
-		if e := visit(port.View, port.ID); e != nil {
+		if owners[port.View] != port.View {
+			b.siblings = true
+		}
+		if e := visit(port.View, owners[port.View]); e != nil {
 			return nil, e
 		}
 		b.companions = append(b.companions, Attachment{port, all[port.View]})

@@ -193,7 +193,7 @@ func compose(inputs map[string]content.View, layers []c.LayerSpec, target string
 	if len(visited) != len(inputs)+len(layers) {
 		return Result{}, fmt.Errorf("%w: unused storage inputs or layers", c.ErrGrant)
 	}
-	r.Target, e = attach(targetView, ports, built)
+	r.Target, e = attach(targetView, ports, built, defs, resolver)
 	if e != nil {
 		return Result{}, e
 	}

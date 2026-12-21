@@ -9,6 +9,7 @@ test "$#" = 1
 case "$1" in
     1024|2048|4096) bs=$1 ;;
     names) bs=1024 ;;
+    epochs|remount) bs=4096 ;;
     *) exit 2 ;;
 esac
 lab=$(mktemp -d /tmp/dre-extlog.XXXXXXXXXX)
@@ -60,6 +61,17 @@ with (p/"sparse").open("wb") as stream:
     stream.write(b"finish")
 PY
 sync -f "$mp"
+if [ "$1" = epochs ] || [ "$1" = remount ]; then
+    umount "$mp"
+    owned
+    cat "$data" "$log"
+    mount -t ext4 -o loop,nosuid,nodev,noexec,nodiscard,noatime,journal_checksum "$data" "$mp"
+    mountpoint -q "$mp"
+    if [ "$1" = epochs ]; then
+        chmod 0640 "$mp/logs/alpha" "$mp/logs/brief" "$mp/logs/sparse"
+        sync -f "$mp"
+    fi
+fi
 if [ "$1" = names ]; then
     mv "$mp/logs/alpha" "$mp/logs/renamed-after-sync"
     ln "$mp/logs/renamed-after-sync" "$mp/logs/second-link-to-alpha"
