@@ -9,6 +9,7 @@ test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 test "$#" = 1
 case "$1" in
   ext4) size=48M ;;
+  ntfs) size=64M ;;
   *) exit 2 ;;
 esac
 lab=$(mktemp -d /tmp/dre-lab.XXXXXXXXXX)
@@ -27,9 +28,12 @@ case "$1" in
     mkfs.ext4 -F -q -U 01234567-89ab-cdef-1234-56789abcde01 -b 4096 \
         -E lazy_itable_init=0,lazy_journal_init=0 "$lab/disk.img" >&2
     mount -t ext4 -o loop,nosuid,nodev,noexec,nodiscard,noatime "$lab/disk.img" "$lab/m" ;;
+  ntfs)
+    mkntfs -Q -F -s 512 -c 4096 -p 0 -H 255 -S 63 -L DRE "$lab/disk.img" >&2
+    mount -t ntfs3 -o loop,nosuid,nodev,noexec,noatime "$lab/disk.img" "$lab/m" ;;
 esac
 mountpoint -q "$lab/m"
-python3 -I - "$lab/m" >&2 <<'PY'
+python3 -I - "$lab/m" "$1" >&2 <<'PY'
 from pathlib import Path
 import ctypes
 import os
@@ -58,6 +62,9 @@ commit()
 b.unlink()
 c.unlink()
 commit()
+if sys.argv[2] == "ntfs":
+    os.link(folder / "alive", folder / "active-link")
+    commit()
 os.close(fd)
 PY
 umount "$lab/m"

@@ -1,0 +1,381 @@
+package ntfs
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+
+	f "github.com/zorrozou/dre/pkg/fsdriver"
+)
+
+var _ f.Driver = Driver{}
+
+type disk struct {
+	geometry
+	m                  f.Member
+	v                  f.Volume
+	mftRuns            []f.Run
+	table              f.View
+	count              int64
+	records, allocated bitmap
+	mirrorUsed         bool
+	hints              map[ref][]name
+	parents            map[uint64]record
+}
+
+func (d *disk) read(ctx context.Context, n int64) (record, error) {
+	if n < 0 || n >= d.count {
+		return record{}, f.ErrRange
+	}
+	b, ok, e := f.Exact(ctx, d.table, n*d.recordSize, d.recordSize)
+	if e != nil {
+		return record{}, e
+	}
+	if !ok {
+		return record{}, f.ErrGap
+	}
+	if string(b[:4]) == "\x00\x00\x00\x00" {
+		return record{}, errUnused
+	}
+	return parse(b, uint64(n), d.geometry)
+}
+func (d *disk) metadata(r record, kind uint32, id string) (f.View, error) {
+	if !r.live() || r.base != 0 || !r.unlisted() {
+		return nil, f.ErrCorrupt
+	}
+	a, found := r.find(kind)
+	if !found || a.size == 0 || a.initialized != a.size || a.flags != 0 {
+		return nil, f.ErrCorrupt
+	}
+	var runs []f.Run
+	var e error
+	if a.nonresident {
+		runs, e = d.decodeRuns(a, d.m.ID)
+	} else {
+		runs, e = d.resident(r, a)
+	}
+	if e != nil {
+		return nil, e
+	}
+	return d.v.Map(id, a.size, runs)
+}
+func (Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error) {
+	m, e := v.Single()
+	if e != nil {
+		return nil, e
+	}
+	g, probe, e := boot(ctx, m)
+	if e != nil {
+		return nil, e
+	}
+	if !probe.Matched || p != probe || probe.Unsupported != "" {
+		return nil, f.ErrCorrupt
+	}
+	d := &disk{geometry: g, m: m, v: v, parents: map[uint64]record{}, hints: map[ref][]name{}}
+	var root record
+	for _, off := range []int64{g.mft, g.mirror} {
+		b, ok, e := f.Exact(ctx, m.View, off, g.recordSize)
+		if e != nil {
+			return nil, e
+		}
+		if !ok {
+			continue
+		}
+		r, e := parse(b, 0, g)
+		if e != nil || !r.live() || r.base != 0 || !r.unlisted() {
+			continue
+		}
+		a, ok := r.find(dataAttr)
+		if !ok || !a.nonresident || a.flags != 0 || a.initialized < g.recordSize*16 || a.initialized%g.recordSize != 0 {
+			continue
+		}
+		runs, e := g.decodeRuns(a, m.ID)
+		if e != nil || len(runs) == 0 || runs[0].Physical != g.mft || runs[0].State != f.Data {
+			continue
+		}
+		d.table, e = v.Map("mft", a.size, runs)
+		if e != nil {
+			continue
+		}
+		d.mftRuns = runs
+		d.count = a.initialized / g.recordSize
+		d.mirrorUsed = off == g.mirror
+		root = r
+		break
+	}
+	if d.table == nil {
+		return nil, fmt.Errorf("%w: no supported bootstrap MFT record", f.ErrCorrupt)
+	}
+	if d.count > 1<<24 {
+		return nil, f.ErrBudget
+	}
+	d.records.view, e = d.metadata(root, bitmapAttr, "record-bitmap")
+	if e != nil {
+		return nil, e
+	}
+	if d.records.view.Descriptor().Read.Length < (d.count+7)/8 {
+		return nil, f.ErrCorrupt
+	}
+	alloc, e := d.read(ctx, 6)
+	if e != nil {
+		return nil, e
+	}
+	d.allocated.view, e = d.metadata(alloc, dataAttr, "cluster-bitmap")
+	if e != nil {
+		return nil, e
+	}
+	if d.allocated.view.Descriptor().Read.Length < (d.limit/d.cluster+7)/8 {
+		return nil, f.ErrCorrupt
+	}
+	if e = d.directories(ctx); e != nil {
+		return nil, e
+	}
+	return d, nil
+}
+
+var errUnused = errors.New("uninitialized record")
+
+func isolated(e error) bool {
+	return errors.Is(e, f.ErrCorrupt) || errors.Is(e, f.ErrRange) || errors.Is(e, f.ErrGap) || errors.Is(e, errUnused)
+}
+func issue(n int64, why string) f.Finding {
+	return f.Finding{Check: "MFT record", Result: "unknown", Reason: fmt.Sprintf("record %d: %s", n, why)}
+}
+func (d *disk) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, error) {
+	var batch f.Batch
+	if cursor > uint64(d.count)<<16 || limit < 1 {
+		return batch, f.ErrRange
+	}
+	n := max(int64(cursor>>16), int64(24))
+	attrIndex := int(cursor & 0xffff)
+	if n > d.count {
+		n = d.count
+	}
+	start := n
+	note := func(why string) {
+		if len(batch.Issues) < 96 {
+			batch.Issues = append(batch.Issues, issue(n, why))
+		}
+	}
+	for ; n < d.count && n < start+2048; n++ {
+		if e := ctx.Err(); e != nil {
+			return batch, e
+		}
+		r, e := d.read(ctx, n)
+		if e != nil {
+			if !isolated(e) {
+				return batch, e
+			}
+			if !errors.Is(e, errUnused) {
+				note(e.Error())
+			}
+			attrIndex = 0
+			continue
+		}
+		if r.directory() || r.base != 0 {
+			attrIndex = 0
+			continue
+		}
+		valid, e := d.records.bit(ctx, n)
+		if e != nil && !isolated(e) {
+			return batch, e
+		}
+		if e != nil || valid != r.live() {
+			note("record flag and allocation bitmap disagree")
+			attrIndex = 0
+			continue
+		}
+		if !r.unlisted() {
+			note("attribute list requires extension records")
+			attrIndex = 0
+			continue
+		}
+		if r.seq == 0 {
+			attrIndex = 0
+			continue
+		}
+		links := d.links(r)
+		status := f.Deleted
+		if r.live() {
+			status = f.Live
+		}
+		for i := attrIndex; i < len(r.attrs); i++ {
+			a := r.attrs[i]
+			if a.kind != dataAttr {
+				continue
+			}
+			if len(batch.Objects) >= limit {
+				batch.Next = uint64(n)<<16 | uint64(i)
+				return batch, nil
+			}
+			if a.flags&0x4001 != 0 {
+				note("compressed or encrypted stream")
+				continue
+			}
+			runs, e := d.fileRuns(ctx, r, a)
+			if e != nil {
+				if !isolated(e) {
+					return batch, e
+				}
+				note("unusable stream mapping")
+				continue
+			}
+			key := f.Key{Volume: d.id, Object: strconv.FormatInt(n, 10), Generation: strconv.Itoa(int(r.seq)), Stream: a.name}
+			form := "resident"
+			if a.nonresident {
+				form = "nonresident"
+			}
+			proof := []f.Finding{{Check: "file record", Result: status, Reason: "multi-sector fixup, attribute bounds and MFT bitmap agree"}, {Check: "stream", Result: form, Reason: fmt.Sprintf("size %d, initialized %d", a.size, a.initialized)}}
+			if d.mirrorUsed {
+				proof = append(proof, f.Finding{Check: "bootstrap", Result: "mirror", Reason: "MFT bootstrap used the mirror record"})
+			}
+			if !valid && a.nonresident {
+				proof = append(proof, f.Finding{Check: "historical ownership", Result: "unknown", Reason: "currently free clusters can have been modified after deletion"})
+			}
+			batch.Objects = append(batch.Objects, f.Object{Key: key, Status: status, Size: a.size, Runs: runs, Links: links, Evidence: proof})
+		}
+		attrIndex = 0
+	}
+	batch.Next = uint64(n) << 16
+	batch.Done = n >= d.count
+	return batch, nil
+}
+
+type ref struct {
+	index uint64
+	seq   uint16
+}
+
+func reference(x uint64) ref { return ref{x & 0xffffffffffff, uint16(x >> 48)} }
+
+type name struct {
+	parent ref
+	value  string
+}
+
+func parseName(b []byte) (name, bool) {
+	if len(b) < 66 || b[64] == 0 || b[65] > 3 || 66+int(b[64])*2 > len(b) {
+		return name{}, false
+	}
+	s, ok := text(b[66 : 66+int(b[64])*2])
+	return name{reference(u64(b, 0)), s}, ok && s != "." && s != ".."
+}
+func names(r record) []name {
+	var out []name
+	for _, a := range r.attrs {
+		if a.kind != filename || a.nonresident {
+			continue
+		}
+		if n, ok := parseName(a.bytes); ok {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+func (d *disk) directories(ctx context.Context) error {
+	// Scan the MFT allocation bitmap first. Only live directories can prove a
+	// parent. Index entries in record slack are retained strictly as hints.
+	var saved int64
+	for i := int64(5); i < d.count; i++ {
+		if i%256 == 0 {
+			if e := ctx.Err(); e != nil {
+				return e
+			}
+		}
+		ok, e := d.records.bit(ctx, i)
+		if e != nil {
+			return e
+		}
+		if !ok {
+			continue
+		}
+		r, e := d.read(ctx, i)
+		if e != nil {
+			if isolated(e) {
+				continue
+			}
+			return e
+		}
+		if !r.directory() || !r.live() || r.seq == 0 || r.base != 0 {
+			continue
+		}
+		saved += int64(len(r.bytes))
+		if saved > 64<<20 {
+			return f.ErrBudget
+		}
+		d.parents[r.number] = r
+		for at := (r.used + 7) &^ 7; at+82 <= len(r.bytes); at += 8 {
+			b := r.bytes[at:]
+			id := reference(u64(b, 0))
+			n, k := int(u16(b, 8)), int(u16(b, 10))
+			if id.index < 24 || id.index >= uint64(d.count) || id.seq == 0 || n < 82 || n%8 != 0 || n > len(b) || k < 66 || 16+k > n || u16(b, 12)&^uint16(1) != 0 {
+				continue
+			}
+			name, ok := parseName(b[16 : 16+k])
+			if ok && name.parent == (ref{r.number, r.seq}) && len(d.hints[id]) < 128 {
+				d.hints[id] = append(d.hints[id], name)
+			}
+		}
+	}
+	return nil
+}
+func (d *disk) path(n name) (string, bool) {
+	value := n.value
+	seen := f.NewWalkGuard(128)
+	for {
+		dir, ok := d.parents[n.parent.index]
+		if !ok || dir.seq != n.parent.seq || seen.Visit(dir.number) != nil {
+			return value, false
+		}
+		if dir.number == 5 {
+			return value, true
+		}
+		list := names(dir)
+		if len(list) == 0 {
+			return value, false
+		}
+		n = list[0]
+		if len(value)+1+len(n.value) > 4096 {
+			return value, false
+		}
+		value = n.value + "/" + value
+	}
+}
+func (d *disk) links(r record) []f.Link {
+	var out []f.Link
+	seen := map[string]bool{}
+	add := func(n name, slack bool) {
+		full, ok := d.path(n)
+		if !ok {
+			full = n.value
+		}
+		if seen[full] || strings.HasPrefix(full, "/") {
+			return
+		}
+		seen[full] = true
+		state := f.Visible
+		if !r.live() {
+			state = f.Deleted
+		}
+		why := "parent references and record sequences verified to root"
+		if !ok {
+			why = "ancestor absent or sequence changed"
+			state = f.Unknown
+		}
+		if slack {
+			why = "directory record slack, previous alias only"
+		}
+		out = append(out, f.Link{Path: full, Parent: fmt.Sprintf("%d-%d", n.parent.index, n.parent.seq), Proven: ok && !slack, Visibility: state, Reason: why})
+	}
+	for _, n := range names(r) {
+		add(n, false)
+	}
+	if !r.live() {
+		for _, n := range d.hints[ref{r.number, r.seq}] {
+			add(n, true)
+		}
+	}
+	return out
+}
