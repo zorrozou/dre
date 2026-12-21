@@ -42,8 +42,8 @@ func (x *run) filesystems(selected []driver.Filesystem) error {
 			if e != nil {
 				return fmt.Errorf("%s probe: %w", entry.Spec.Name, e)
 			}
-			if probe.Matched && probe.VolumeID == "" || probe.BlockSize < 0 || !fs.ValidText(probe.VolumeID, 1024) || !fs.ValidText(probe.Reason, 2048) || !fs.ValidText(probe.Unsupported, 2048) {
-				return c.ErrCorrupt
+			if e = catalog.CheckProbe(probe); e != nil {
+				return e
 			}
 			p := c.Progress{Driver: entry.Spec, Probe: probe, Status: "scanning"}
 			if !probe.Matched {
@@ -89,29 +89,9 @@ func (x *run) filesystems(selected []driver.Filesystem) error {
 			if e != nil {
 				return fmt.Errorf("%s cursor %d: %w", entry.Spec.Name, p.Cursor, e)
 			}
-			if len(batch.Objects) > limit || len(batch.Issues) > 128 {
-				return c.ErrBudget
-			}
-			if !batch.Done && batch.Next <= p.Cursor {
-				return fmt.Errorf("%w: non-advancing %s cursor", c.ErrCorrupt, entry.Spec.Name)
-			}
-			if batch.Done && batch.Next == 0 {
-				batch.Next = p.Cursor
-			}
-			if batch.Next < p.Cursor {
-				return c.ErrCorrupt
-			}
-			// Detach driver-owned buffers before persisting or passing control back.
-			encoded, e := json.Marshal(batch)
+			batch, e = catalog.CopyBatch(p.Probe, p.Cursor, limit, batch)
 			if e != nil {
-				return e
-			}
-			if len(encoded) > 16<<20 {
-				return c.ErrBudget
-			}
-			batch = fs.Batch{}
-			if e = json.Unmarshal(encoded, &batch); e != nil {
-				return e
+				return fmt.Errorf("%s cursor %d: %w", entry.Spec.Name, p.Cursor, e)
 			}
 			for _, obj := range batch.Objects {
 				if obj.Status == fs.Live && !q.IncludeLive {
