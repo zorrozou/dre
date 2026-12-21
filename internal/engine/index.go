@@ -43,7 +43,7 @@ func (x *run) finishIndex() error {
 		return c.ErrIdentity
 	}
 	st.Report.Summary.IndexID = seal
-	return nil
+	return x.event("index-ready")
 }
 
 // Reconstruct the indexed plan from the CURRENT authorized inputs. Never

@@ -152,7 +152,13 @@ func (x *run) filesystems(selected []driver.Filesystem) error {
 			if e = x.file.Check(); e != nil {
 				return e
 			}
-			if !q.ListOnly {
+			if q.ListOnly {
+				// A preview is built in memory. This event may interrupt it but
+				// cannot publish a partial enumeration as a reusable index.
+				if e = x.event("listing-batch"); e != nil {
+					return e
+				}
+			} else {
 				if e = x.save("filesystem-batch"); e != nil {
 					return e
 				}

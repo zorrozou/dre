@@ -27,7 +27,8 @@ import (
 	"github.com/zorrozou/dre/internal/validate"
 )
 
-// Hook is called synchronously at durable transitions, never with source bytes.
+// Hook observes checkpoints and in-progress operations synchronously,
+// without source bytes. Production entry points leave it unset.
 type Hook func(event string) error
 type run struct {
 	storageVersion string
