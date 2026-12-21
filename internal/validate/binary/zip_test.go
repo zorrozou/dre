@@ -29,7 +29,7 @@ func stdZIP(n int) []byte {
 	}
 	return b.Bytes()
 }
-func zipSource(data []byte, start, limit int64) content.View {
+func testView(data []byte, start, limit int64) content.View {
 	v, e := content.NewSource(bytes.NewReader(data), "disk", c.ViewDescriptor{ID: "disk", Read: c.Span{Offset: start, Length: int64(len(data)) - start}}, nil, 17, limit)
 	if e != nil {
 		panic(e)
@@ -43,7 +43,7 @@ func TestZIPBoundary(t *testing.T) {
 	q := c.Request{MaxRecord: sz, MaxExpanded: 60}
 	at := 2*sz - 22
 	for _, start := range []int64{0, sz, sz + 1} {
-		got, e := bin.ZIP(t.Context(), zipSource(data, start, 0), at, nil, q)
+		got, e := bin.ZIP(t.Context(), testView(data, start, 0), at, nil, q)
 		if e != nil || len(got) != 1 {
 			t.Fatal(start, got, e)
 		}
@@ -57,23 +57,23 @@ func TestZIPBoundary(t *testing.T) {
 		}
 	}
 	q.MaxExpanded--
-	x, e := bin.ZIP(t.Context(), zipSource(data, 0, 0), at, nil, q)
+	x, e := bin.ZIP(t.Context(), testView(data, 0, 0), at, nil, q)
 	if e != nil || len(x) != 1 || x[0].Result != "structured" {
 		t.Fatal(x, e)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, e := bin.ZIP(ctx, zipSource(data, 0, 0), at, nil, q); e != context.Canceled {
+	if _, e := bin.ZIP(ctx, testView(data, 0, 0), at, nil, q); e != context.Canceled {
 		t.Fatal(e)
 	}
 	for _, n := range []int64{1, 21, 22, 27, 63, 137, 211, 352, 427, 530} {
-		if _, e := bin.ZIP(t.Context(), zipSource(data, 0, n), at, nil, q); !errors.Is(e, c.ErrBudget) {
+		if _, e := bin.ZIP(t.Context(), testView(data, 0, n), at, nil, q); !errors.Is(e, c.ErrBudget) {
 			t.Fatal(n, e)
 		}
 	}
 	for i := int64(1); i < sz; i++ {
 		q.MaxRecord = i
-		x, e := bin.ZIP(t.Context(), zipSource(data, 0, 0), at, nil, q)
+		x, e := bin.ZIP(t.Context(), testView(data, 0, 0), at, nil, q)
 		if e != nil || len(x) > 1 || len(x) == 1 && (x[0].Back != 0 || x[0].Result != "unbounded") {
 			t.Fatal(i, e, x)
 		}
@@ -92,7 +92,7 @@ func FuzzZIP(f *testing.F) {
 			at = int64(len(b)) - 22
 		}
 		ctx := t.Context()
-		x, e := bin.ZIP(ctx, zipSource(b, 0, 1<<20), at, nil, c.Request{MaxRecord: 1 << 18, MaxExpanded: 1 << 16})
+		x, e := bin.ZIP(ctx, testView(b, 0, 1<<20), at, nil, c.Request{MaxRecord: 1 << 18, MaxExpanded: 1 << 16})
 		if e != nil && !errors.Is(e, c.ErrBudget) {
 			t.Fatal(e)
 		}
