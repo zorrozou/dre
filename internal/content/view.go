@@ -152,11 +152,14 @@ func (s *Source) Read(ctx context.Context, w c.Span, emit func(Piece) error) err
 	return nil
 }
 
-// AppendExtent coalesces only contiguous logical and physical mappings with identical evidence.
+// AppendExtent joins adjacent pieces with identical evidence. Synthetic gaps
+// and known zeros have no physical address. Source-backed pieces must also
+// be adjacent on the same device.
 func AppendExtent(dst []c.Extent, x c.Extent) []c.Extent {
 	if len(dst) > 0 {
 		a := &dst[len(dst)-1]
-		if a.State == x.State && a.Reason == x.Reason && a.SourceID == x.SourceID && a.End() == x.Offset && a.Physical+a.Length == x.Physical {
+		logicalOnly := a.SourceID == "" && a.Physical == 0 && x.Physical == 0 && (a.State == c.Zero || a.State == c.Missing || a.State == c.Unreadable)
+		if a.State == x.State && a.Reason == x.Reason && a.SourceID == x.SourceID && a.End() == x.Offset && (logicalOnly || a.Physical+a.Length == x.Physical) {
 			a.Length += x.Length
 			return dst
 		}

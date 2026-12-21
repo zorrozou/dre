@@ -10,6 +10,7 @@ test "$#" = 1
 case "$1" in
   ext4) size=48M ;;
   ntfs) size=64M ;;
+  xfs|xfs-tree) size=384M ;;
   *) exit 2 ;;
 esac
 lab=$(mktemp -d /tmp/dre-lab.XXXXXXXXXX)
@@ -28,6 +29,9 @@ case "$1" in
     mkfs.ext4 -F -q -U 01234567-89ab-cdef-1234-56789abcde01 -b 4096 \
         -E lazy_itable_init=0,lazy_journal_init=0 "$lab/disk.img" >&2
     mount -t ext4 -o loop,nosuid,nodev,noexec,nodiscard,noatime "$lab/disk.img" "$lab/m" ;;
+  xfs|xfs-tree)
+    mkfs.xfs -f -q -b size=4096 -m crc=1,reflink=1 -d agcount=4 "$lab/disk.img" >&2
+    mount -t xfs -o loop,nosuid,nodev,noexec,noatime,nodiscard "$lab/disk.img" "$lab/m" ;;
   ntfs)
     mkntfs -Q -F -s 512 -c 4096 -p 0 -H 255 -S 63 -L DRE "$lab/disk.img" >&2
     mount -t ntfs3 -o loop,nosuid,nodev,noexec,noatime "$lab/disk.img" "$lab/m" ;;
@@ -45,6 +49,28 @@ def commit():
     if libc.syncfs(fd) != 0:
         raise OSError(ctypes.get_errno(), "syncfs")
 
+if sys.argv[2] == "xfs-tree":
+    # Distinct block and multi-block directories. Alternating sparse data
+    # requires more extent records than a v3 inode's literal area can hold.
+    target = root / "sparse"
+    with target.open("xb") as stream:
+        for index in range(41):
+            stream.seek(index * 8192)
+            stream.write(bytes([65 + index]) * 4096)
+        stream.flush()
+        os.fsync(stream.fileno())
+    commit()
+    for folder_name, count in (("medium", 20), ("wide", 151)):
+        folder = root / folder_name
+        folder.mkdir()
+        for i in range(count):
+            os.link(target, folder / (str(i).zfill(4) + "-" + "n" * 47))
+            if i % 20 == 19:
+                commit()
+        commit()
+    os.close(fd)
+    sys.exit(0)
+
 folder = root / "project"
 folder.mkdir()
 a, b, c = [folder / name for name in ("report.txt", "empty", "sometimes")]
@@ -58,6 +84,14 @@ a.rename(folder / "renamed")
 commit()
 (folder / "renamed").unlink()
 commit()
+if sys.argv[2] == "xfs":
+    import subprocess
+    shared = folder / "shared.bin"
+    shared.write_bytes(b"S" * 1048576 + b"M" * 1048576 + b"E" * 1048576)
+    subprocess.run(["xfs_io", "-f", "-c", "reflink "+str(shared)+" 1048576 0 1048576",
+                    str(folder / "shared-live")], check=True)
+    commit()
+    shared.unlink()
 (folder / "report-link").unlink()
 b.unlink()
 c.unlink()

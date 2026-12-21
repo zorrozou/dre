@@ -1,0 +1,180 @@
+// Package xfs implements read-only XFS discovery through the filesystem
+// extension API. Encoded filesystem blocks and absolute disk blocks differ.
+package xfs
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"encoding/hex"
+	"fmt"
+	"hash/crc32"
+	"math"
+	"math/bits"
+
+	f "github.com/zorrozou/dre/pkg/fsdriver"
+)
+
+type Driver struct{}
+
+func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "1"} }
+
+var be = binary.BigEndian
+var le = binary.LittleEndian
+var table = crc32.MakeTable(crc32.Castagnoli)
+
+func u16(b []byte, i int) uint16 { return be.Uint16(b[i:]) }
+func u32(b []byte, i int) uint32 { return be.Uint32(b[i:]) }
+func u64(b []byte, i int) uint64 { return be.Uint64(b[i:]) }
+func checked(b []byte, pos int) bool {
+	if pos < 0 || pos > len(b)-4 {
+		return false
+	}
+	h := crc32.Update(0, table, b[:pos])
+	h = crc32.Update(h, table, []byte{0, 0, 0, 0})
+	return crc32.Update(h, table, b[pos+4:]) == le.Uint32(b[pos:])
+}
+func pow2(n int64) bool { return n > 0 && n&(n-1) == 0 }
+
+type geometry struct {
+	block, sector, blocks, agblocks, ags, inodeSize, inopb, dirBlock int64
+	agbits, inobits                                                  uint
+	logstart, logblocks                                              int64
+	ftype, sparse                                                    bool
+	root, rbm, rsum                                                  uint64
+	quotas                                                           [3]uint64
+	uuid, meta                                                       []byte
+	id                                                               string
+}
+type disk struct {
+	geometry
+	m      f.Member
+	vol    f.Volume
+	groups []ag
+}
+
+func detect(ctx context.Context, m f.Member) (geometry, f.Probe, error) {
+	var g geometry
+	p := f.Probe{Reason: "no XFS superblock"}
+	b, ok, e := f.Exact(ctx, m.View, 0, 512)
+	if e != nil || !ok || string(b[:4]) != "XFSB" {
+		return g, p, e
+	}
+	g.uuid = bytes.Clone(b[32:48])
+	g.meta = g.uuid
+	g.id = hex.EncodeToString(g.uuid)
+	p.VolumeID = g.id
+	p.Matched = true
+	p.Reason = "XFS superblock"
+	bad := func(why string) (geometry, f.Probe, error) { p.Unsupported = why; return g, p, nil }
+	if u16(b, 100)&15 != 5 {
+		return bad("only CRC-enabled XFS v5 is supported")
+	}
+	g.sector = int64(u16(b, 102))
+	g.block = int64(u32(b, 4))
+	if !pow2(g.sector) || g.sector < 512 || g.sector > 32768 || !pow2(g.block) || g.block < g.sector || g.block > 65536 {
+		return bad("unsupported sector or block geometry")
+	}
+	if g.sector > 512 {
+		b, ok, e = f.Exact(ctx, m.View, 0, g.sector)
+		if e != nil {
+			return g, p, e
+		}
+		if !ok {
+			return bad("incomplete superblock sector")
+		}
+	}
+	if !checked(b, 224) {
+		return bad("superblock checksum mismatch")
+	}
+	g.agblocks = int64(u32(b, 84))
+	g.ags = int64(u32(b, 88))
+	g.blocks = int64(u64(b, 8))
+	g.inodeSize = int64(u16(b, 104))
+	g.inopb = int64(u16(b, 106))
+	g.inobits = uint(b[123])
+	g.agbits = uint(b[124])
+	if !pow2(g.inodeSize) || g.inodeSize < 512 || g.inodeSize > 2048 || g.inodeSize*g.inopb != g.block || g.inobits > 8 || 1<<g.inobits != g.inopb {
+		return bad("invalid inode geometry")
+	}
+	if g.agblocks < 8 || g.blocks <= 0 || g.blocks > m.Size/g.block || g.ags <= 0 || g.ags > 65536 || g.ags != (g.blocks-1)/g.agblocks+1 || g.agbits != uint(bits.Len64(uint64(g.agblocks-1))) || g.agbits+g.inobits > 32 {
+		return bad("invalid allocation group geometry")
+	}
+	if b[192] > 6 {
+		return bad("invalid directory unit")
+	}
+	g.dirBlock = g.block << b[192]
+	if g.dirBlock > 65536 {
+		return bad("unsupported directory unit")
+	}
+	feature := u32(b, 216)
+	if feature&^uint32(0x3f) != 0 || u32(b, 220) != 0 || b[126] != 0 {
+		return bad("unknown incompatible features or incomplete format")
+	}
+	g.ftype = feature&1 != 0
+	g.sparse = feature&2 != 0
+	if feature&4 != 0 {
+		g.meta = bytes.Clone(b[248:264])
+	}
+	if u64(b, 16) > 0 {
+		return bad("realtime volume requires an extra member")
+	}
+	root, rbm, rsum := u64(b, 56), u64(b, 64), u64(b, 72)
+	g.root = root
+	g.rbm = rbm
+	g.rsum = rsum
+	g.quotas = [3]uint64{u64(b, 160), u64(b, 168), u64(b, 232)}
+	if _, e = g.inodeOffset(root); e != nil {
+		return bad("invalid root inode")
+	}
+	g.logblocks = int64(u32(b, 96))
+	if u64(b, 48) == 0 || g.logblocks == 0 {
+		return bad("external log requires an extra member")
+	}
+	g.logstart, e = g.physical(u64(b, 48), g.logblocks)
+	if e != nil {
+		return bad("invalid internal log")
+	}
+	p.BlockSize = g.block
+	p.Reason = "XFS v5 with valid CRC32C and bounded allocation groups"
+	return g, p, nil
+}
+func (Driver) Probe(ctx context.Context, v f.Volume) (f.Probe, error) {
+	m, e := v.Single()
+	if e != nil {
+		return f.Probe{}, e
+	}
+	_, p, e := detect(ctx, m)
+	return p, e
+}
+func (g geometry) agSize(a int64) int64 { return min(g.agblocks, g.blocks-a*g.agblocks) }
+func (g geometry) physical(fsb uint64, length int64) (int64, error) {
+	group := fsb >> g.agbits
+	rel := int64(fsb & ((1 << g.agbits) - 1))
+	if group >= uint64(g.ags) || length < 1 || rel > g.agSize(int64(group))-length {
+		return 0, f.ErrRange
+	}
+	return int64(group)*g.agblocks + rel, nil
+}
+func (g geometry) inodeOffset(n uint64) (int64, error) {
+	block, e := g.physical(n>>g.inobits, 1)
+	if e != nil {
+		return 0, e
+	}
+	offset := block*g.block + int64(n&uint64(g.inopb-1))*g.inodeSize
+	if offset < 0 || offset > math.MaxInt64-g.inodeSize {
+		return 0, f.ErrRange
+	}
+	return offset, nil
+}
+func (d *disk) read(ctx context.Context, off, n int64) ([]byte, error) {
+	b, ok, e := f.Exact(ctx, d.m.View, off, n)
+	if e != nil {
+		return nil, e
+	}
+	if !ok {
+		return nil, f.ErrGap
+	}
+	return b, nil
+}
+func (d *disk) where(no uint64) string { return fmt.Sprintf("%s/%d", d.id, no) }

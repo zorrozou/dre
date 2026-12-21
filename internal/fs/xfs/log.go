@@ -1,0 +1,258 @@
+package xfs
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"hash/crc32"
+
+	f "github.com/zorrozou/dre/pkg/fsdriver"
+)
+
+// Only complete single-record Linux little-endian transactions are decoded.
+// Other formats, split operations and checksum failures bound the history.
+type logRecord struct {
+	lsn      uint64
+	previous uint32
+	count    uint32
+	length   uint32
+	sector   uint32
+	unmount  bool
+	inodes   []inode
+}
+
+func logCRC(header, payload []byte) bool {
+	// Historical kernels use one of two sizes due to structure alignment.
+	for _, n := range []int{328, 324} {
+		c := crc32.Update(0, table, header[:32])
+		c = crc32.Update(c, table, []byte{0, 0, 0, 0})
+		c = crc32.Update(c, table, header[36:n])
+		if crc32.Update(c, table, payload) == le.Uint32(header[32:]) {
+			return true
+		}
+	}
+	return false
+}
+func (d *disk) parseLog(h, data []byte, sector uint32) (logRecord, error) {
+	var r logRecord
+	if len(h) != 512 || u32(h, 0) != 0xfeedbabe || u32(h, 4) == 0 || u32(h, 8) != 2 || u32(h, 300) != 1 || !bytes.Equal(h[304:320], d.uuid) || u32(h, 320) != 32768 {
+		return r, f.ErrCorrupt
+	}
+	n := u32(h, 12)
+	if n == 0 || n > 32768 || n%512 != 0 || int(n) != len(data) || u32(h, 20) != sector || u32(h, 16) != u32(h, 4) || !logCRC(h, data) {
+		return r, f.ErrCorrupt
+	}
+	r = logRecord{lsn: u64(h, 16), previous: u32(h, 36), count: u32(h, 40), sector: sector, length: n/512 + 1}
+	if r.count == 0 || r.count > n/12 {
+		return r, f.ErrCorrupt
+	}
+	b := bytes.Clone(data)
+	for i := 0; i < int(n/512); i++ {
+		if u32(b, i*512) != u32(h, 4) {
+			return r, f.ErrCorrupt
+		}
+		copy(b[i*512:i*512+4], h[44+i*4:48+i*4])
+	}
+	if r.count == 1 && b[8] == 0xaa && b[9] == 0x20 {
+		r.unmount = true
+		return r, nil
+	}
+	if r.count < 3 {
+		return r, f.ErrCorrupt
+	}
+	var regions [][]byte
+	tx := u32(b, 0)
+	for i := uint32(0); i < r.count; i++ {
+		if len(b) < 12 || u32(b, 0) != tx || b[8] != 0x69 {
+			return r, f.ErrCorrupt
+		}
+		size := int64(u32(b, 4))
+		if size > int64(len(b)-12) {
+			return r, f.ErrCorrupt
+		}
+		flags := b[9]
+		region := b[12 : 12+size]
+		switch i {
+		case 0:
+			if flags != 1 || size != 0 {
+				return r, f.ErrCorrupt
+			}
+		case r.count - 1:
+			if flags != 2 || size != 0 {
+				return r, f.ErrCorrupt
+			}
+		default:
+			if flags != 0 {
+				return r, f.ErrCorrupt
+			}
+			regions = append(regions, region)
+		}
+		b = b[12+size:]
+	}
+	if len(regions[0]) < 16 || string(regions[0][:4]) != "NART" || le.Uint32(regions[0][8:]) != tx {
+		return r, f.ErrCorrupt
+	}
+	for i := 1; i < len(regions); {
+		header := regions[i]
+		if len(header) < 4 {
+			return r, f.ErrCorrupt
+		}
+		parts := int(le.Uint16(header[2:]))
+		if parts < 1 || parts > len(regions)-i {
+			return r, f.ErrCorrupt
+		}
+		if le.Uint16(header) == 0x123b {
+			if len(header) != 56 || parts < 2 || len(regions[i+1]) < 176 {
+				return r, f.ErrCorrupt
+			}
+			no := le.Uint64(header[16:])
+			off, e := d.inodeOffset(no)
+			loc, rel := le.Uint64(header[40:]), uint64(le.Uint32(header[52:]))
+			if e != nil || loc > uint64(off/512) || loc*512+rel != uint64(off) {
+				return r, f.ErrCorrupt
+			}
+			core, e := d.decodeCore(regions[i+1], no, le)
+			if e != nil {
+				return r, e
+			}
+			core.lsn = r.lsn
+			bodySize := int(le.Uint16(header[10:]))
+			if bodySize > 0 {
+				if parts < 3 || bodySize > len(regions[i+2]) || bodySize > int(d.inodeSize)-176 {
+					return r, f.ErrCorrupt
+				}
+				core.body = bytes.Clone(regions[i+2][:bodySize])
+			}
+			r.inodes = append(r.inodes, core)
+		}
+		i += parts
+	}
+	return r, nil
+}
+
+func (d *disk) history(ctx context.Context) (map[uint64][]inode, error) {
+	history := make(map[uint64][]inode)
+	size := d.logblocks * d.block
+	if size > 512<<20 {
+		return history, f.ErrBudget
+	}
+	// The first 512 bytes contain the header. A cycle number of zero is
+	// uninitialized space. Retain positions first, reading only the linked chain.
+	base := d.logstart * d.block
+	entries := map[uint32]uint64{}
+	var latest uint64
+	for at := int64(0); at < size; at += 1 << 20 {
+		chunk, e := d.read(ctx, base+at, min(1<<20, size-at))
+		if e != nil {
+			return history, e
+		}
+		for j := 0; j+512 <= len(chunk); j += 512 {
+			b := chunk[j : j+512]
+			if u32(b, 0) != 0xfeedbabe || u32(b, 4) == 0 || !bytes.Equal(b[304:320], d.uuid) {
+				continue
+			}
+			sector := uint32((at + int64(j)) / 512)
+			lsn := u64(b, 16)
+			if uint32(lsn) != sector || uint32(lsn>>32) != u32(b, 4) {
+				continue
+			}
+			if len(entries) >= 131072 {
+				return nil, f.ErrBudget
+			}
+			entries[sector] = lsn
+			latest = max(latest, lsn)
+		}
+	}
+	if latest == 0 {
+		return history, nil
+	}
+	seen := f.NewWalkGuard(131072)
+	current := uint32(latest)
+	var count int
+	var childLSN uint64
+	var childSector uint32
+	for {
+		lsn, exists := entries[current]
+		if !exists {
+			break
+		}
+		if e := seen.Visit(lsn); e != nil {
+			return history, e
+		}
+		pos := int64(current) * 512
+		h, e := d.read(ctx, base+pos, 512)
+		if e != nil {
+			return history, e
+		}
+		if current == 0 && u32(h, 32) == 0 && u32(h, 36) == 0xffffffff {
+			break
+		}
+		n := int64(u32(h, 12))
+		if n == 0 || n > 32768 || pos+512+n > size {
+			return history, fmt.Errorf("%w: unsupported log geometry", f.ErrCorrupt)
+		}
+		b, e := d.read(ctx, base+pos+512, n)
+		if e != nil {
+			return history, e
+		}
+		record, e := d.parseLog(h, b, current)
+		if e != nil {
+			return history, fmt.Errorf("%w: unsupported or corrupt transaction at sector %d", e, current)
+		}
+		if childLSN == 0 {
+			if !record.unmount {
+				return history, fmt.Errorf("%w: log has no clean terminal unmount", f.ErrCorrupt)
+			}
+		} else if record.lsn >= childLSN || uint64(record.sector+record.length)%uint64(size/512) != uint64(childSector) {
+			return history, f.ErrCorrupt
+		}
+		for _, in := range record.inodes {
+			if count >= 1<<17 {
+				return history, f.ErrBudget
+			}
+			history[in.number] = append(history[in.number], in)
+			count++
+		}
+		childSector = current
+		childLSN = record.lsn
+		if record.previous == 0xffffffff {
+			break
+		}
+		if prev, ok := entries[record.previous]; !ok || prev >= record.lsn {
+			break
+		}
+		current = record.previous
+	}
+	return history, nil
+}
+
+// Require a free inode proven by the allocation tree, its own checkpointed
+// deletion, and the immediately preceding incarnation. Never pick a different
+// generation simply because its file name or data still looks plausible.
+func previous(now inode, list []inode) (inode, bool) {
+	if now.mode != 0 || now.links != 0 || now.lsn == 0 || len(list) < 2 {
+		return inode{}, false
+	}
+	retired := list[0]
+	if retired.mode != 0 || retired.links != 0 || retired.gen != now.gen || retired.birth != now.birth || retired.lsn != now.lsn {
+		return inode{}, false
+	}
+	latest := list[1]
+	for _, in := range list[1:] {
+		if in.gen+1 != now.gen || in.birth != now.birth || in.mode != regular || in.size != latest.size || in.count != latest.count || in.format != latest.format {
+			return inode{}, false
+		}
+		// A post-unlink truncate to zero does not prove an empty original.
+		if in.size == 0 && in.links == 0 {
+			continue
+		}
+		if in.size != 0 && in.count > 0 && len(in.body) == 0 {
+			continue
+		}
+		if in.format != extents {
+			return inode{}, false
+		}
+		return in, true
+	}
+	return inode{}, false
+}
