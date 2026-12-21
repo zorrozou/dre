@@ -91,7 +91,7 @@ func (d *disk) extent(b []byte) (extent, error) {
 	fsb := (a&511)<<43 | z>>21
 	n := int64(z & 0x1fffff)
 	block, e := d.physical(fsb, n)
-	if e != nil || off > math.MaxInt64/d.block-n || block == 0 || block < d.logstart+d.logblocks && block+n > d.logstart {
+	if e != nil || off > math.MaxInt64/d.block-n || block == 0 || d.overlapsLog(block, n) {
 		return extent{}, f.ErrRange
 	}
 	return extent{off, block, n, a>>63 != 0}, nil

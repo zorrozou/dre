@@ -1,0 +1,119 @@
+#!/bin/bash
+# Isolated test-server fixture. Only newly created files and their own loops.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+umask 077
+test "$#" = 1 && test "$(id -u)" = 0
+test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
+case "$1" in
+    log|clean|rt|both) mode=$1 ;;
+    *) exit 2 ;;
+esac
+lab=$(mktemp -d /tmp/dre-xfs-members.XXXXXXXX)
+mp="$lab/m"
+mkdir "$mp"
+declare -a images=() devices=() flags=() options=()
+frozen=0
+owned() {
+    local i=$1
+    local dev=${devices[$i]}
+    [[ "$dev" =~ ^/dev/loop[0-9]+$ ]] && test -b "$dev" &&
+        test "$(losetup -n -O BACK-FILE "$dev")" = "${images[$i]}"
+}
+private_mount() {
+    owned 0 && awk -v path="$mp" -v dev="${devices[0]}" '
+        $5==path {
+            for (i=7; i<=NF; i++) if ($i=="-" && $(i+1)=="xfs" && $(i+2)==dev) n++
+        }
+        END {exit n!=1}' /proc/self/mountinfo
+}
+release_all() {
+    local i
+    # A stopped XFS can reject stat. Inspect this namespace without
+    # dereferencing the mount instead.
+    if awk -v p="$mp" '$5==p {seen=1} END {exit !seen}' /proc/self/mountinfo; then
+        private_mount || return 1
+        if [ "$frozen" = 1 ]; then xfs_freeze -u "$mp" || return 1; fi
+        umount -i -c "$mp" || return 1
+    fi
+    for i in "${!devices[@]}"; do
+        owned "$i" && losetup -d "${devices[$i]}" || return 1
+        unset 'devices[i]'
+    done
+}
+cleanup() {
+    release_all || return 1
+    rm -f -- "$lab"/{data,log,rt}.img
+    rmdir "$mp" "$lab"
+}
+trap cleanup EXIT
+trap 'exit 2' INT TERM
+make_image() {
+    local i=${#images[@]}
+    local file="$lab/$1.img"
+    test ! -e "$file"
+    truncate -s "$2" "$file"
+    test -f "$file" && test ! -L "$file"
+    images+=("$file")
+    devices+=("$(losetup --find --show --nooverlap "$file")")
+    owned "$i"
+}
+make_image data 1G
+options=(nosuid nodev noexec nodiscard noatime)
+if [ "$mode" != rt ]; then
+    make_image log 128M
+    flags+=(-l "logdev=${devices[1]}")
+    options+=("logdev=${devices[1]}")
+fi
+if [ "$mode" = rt ] || [ "$mode" = both ]; then
+    make_image rt 1G
+    flags+=(-m rmapbt=0,reflink=0 -r "rtdev=${devices[-1]}")
+    options+=("rtdev=${devices[-1]}")
+fi
+for i in "${!devices[@]}"; do owned "$i"; done
+mkfs.xfs -q -f "${flags[@]}" "${devices[0]}" >&2
+mount -t xfs -o "$(IFS=,; echo "${options[*]}")" "${devices[0]}" "$mp"
+private_mount
+if [ "$mode" = rt ] || [ "$mode" = both ]; then
+    mkdir "$mp/rt"
+    xfs_io -c 'chattr +t' "$mp/rt" >&2
+else
+    mkdir "$mp/d"
+fi
+python3 -I - "$mp" >&2 <<'PY'
+import hashlib
+from pathlib import Path
+import sys
+p=Path(sys.argv[1])
+rt=(p/"rt").is_dir()
+base,count,step=("rt",40,13001) if rt else ("d",50,2003)
+for i in range(1,count+1):
+    name=base+"/f"+str(i)
+    b=hashlib.shake_256(name.encode("ascii")).digest(i*step)
+    (p/name).write_bytes(b)
+    assert (p/name).read_bytes()==b
+PY
+sync -f "$mp"
+private_mount
+if [ "$mode" = log ] || [ "$mode" = clean ]; then
+    xfs_freeze -f "$mp"
+    frozen=1
+    xfs_freeze -u "$mp"
+    frozen=0
+    rm -- "$mp"/d/f{1..50}
+    rmdir "$mp/d"
+else
+    rm -- "$mp"/rt/f{1..40}
+    rmdir "$mp/rt"
+fi
+if [ "$mode" = log ]; then
+    # Exercise an unclean shutdown only on our private disposable XFS.
+    private_mount
+    xfs_io -x -c 'shutdown -f' "$mp" >&2
+    sleep 1
+else
+    sync -f "$mp"
+    if [ "$mode" != clean ]; then sleep 3; fi
+fi
+release_all
+cat "${images[@]}"

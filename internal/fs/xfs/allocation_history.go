@@ -91,7 +91,7 @@ func (d *disk) freeImage(id int64, p loggedPair, lsn uint64) (freeImage, bool) {
 			return empty, false
 		}
 		w := f.Span{Offset: origin + start*d.block, Length: n * d.block}
-		if w.Offset < origin+4*d.sector || w.Offset < (d.logstart+d.logblocks)*d.block && w.End() > d.logstart*d.block {
+		if w.Offset < origin+4*d.sector || !d.external && w.Offset < (d.logstart+d.logblocks)*d.block && w.End() > d.logstart*d.block {
 			return empty, false
 		}
 		total += n
@@ -202,7 +202,7 @@ func (s *logSpace) observe(ctx context.Context, r logRecord, emit func(u.Observa
 }
 
 func (Driver) AllocationHistory(ctx context.Context, v f.Volume, p f.Probe, q u.Query, emit func(u.Observation) error) error {
-	m, e := v.Single()
+	m, e := primary(v)
 	if e != nil || m.ID != q.Member {
 		return f.ErrRange
 	}

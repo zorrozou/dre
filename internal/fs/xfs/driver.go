@@ -55,7 +55,7 @@ func (d *disk) slot(n uint64) (bool, bool) {
 func (d *disk) allocated(n uint64) bool { valid, free := d.slot(n); return valid && !free }
 
 func (Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error) {
-	m, e := v.Single()
+	m, e := primary(v)
 	if e != nil {
 		return nil, e
 	}
@@ -98,6 +98,9 @@ func (Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error
 		}
 		s.issues = append(s.issues, f.Finding{Check: "XFS historical log", Result: "incomplete", Reason: e.Error()})
 	}
+	if d.activeTail != 0 {
+		s.issues = append(s.issues, f.Finding{Check: "XFS log endpoint", Result: "incomplete", Reason: "committed external log without a final unmount, checking on-disk preimages without replay"})
+	}
 	s.usage, e = s.claims(ctx)
 	if e != nil {
 		return nil, e
@@ -107,19 +110,39 @@ func (Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error
 	}
 	return s, nil
 }
-func (s *scanner) file(ctx context.Context, in inode, free bool) (f.Object, error) {
+func (s *scanner) file(ctx context.Context, in inode, free, pending bool) (f.Object, error) {
 	o := f.Object{Key: f.Key{Volume: s.d.id, Object: strconv.FormatUint(in.number, 10), Generation: strconv.FormatUint(uint64(in.gen), 10)}, Status: f.Live, Size: in.size}
-	if free {
+	if free || pending {
 		o.Key.Snapshot = fmt.Sprintf("xlog-%016x", in.lsn)
 		o.Status = f.Deleted
 	}
 	for _, link := range s.links[in.number] {
 		if free && link.Visibility == f.Deleted || !free && link.Visibility == f.Visible {
+			if pending {
+				link.Visibility = f.Deleted
+				link.Proven = false
+				link.Reason = "name in the allocated checkpoint before the committed XFS retirement"
+			} else if !free && s.d.external && (s.d.activeTail != 0 || s.d.logHead == 0) {
+				link.Proven = false
+				link.Reason = "on-disk name only, external log not reconciled"
+			}
 			o.Links = append(o.Links, link)
 		}
 	}
 	o.Evidence = []f.Finding{{Check: "metadata CRC32C", Result: "passed", Reason: "v5 superblock, allocation group inode tree and on-disk inode"},
 		{Check: "inode allocation", Result: o.Status, Reason: fmt.Sprintf("inode %d generation %d, birth stamp %016x, links %d", in.number, in.gen, in.birth, in.links)}}
+	if s.d.external {
+		observation := f.Finding{Check: "external XFS log", Result: "unavailable", Reason: "on-disk allocation only, updates may be missing"}
+		if m, ok := externalMember(s.d.vol); ok && s.d.logHead != 0 {
+			observation.Result = "bound"
+			observation.Reason = fmt.Sprintf("member %s, matching record UUID and header, terminal LSN %016x", m.ID, s.d.logHead)
+		}
+		o.Evidence = append(o.Evidence, observation)
+	}
+	if pending {
+		o.Evidence[1].Result = "allocated"
+		o.Evidence = append(o.Evidence, f.Finding{Check: "XFS log", Result: "pending retirement", Reason: fmt.Sprintf("on-disk LSN %016x and extent fork match the committed preimage, deletion %016x in active chain from %016x, no log replay", in.lsn, s.hist[in.number][0].lsn, s.d.activeTail)})
+	}
 	if free {
 		o.Evidence = append(o.Evidence, f.Finding{Check: "XFS log", Result: "matched", Reason: fmt.Sprintf("LSN %016x, deletion record %016x, generation increment and same creation time", in.lsn, s.hist[in.number][0].lsn)}, f.Finding{Check: "historical ownership", Result: "unknown", Reason: "free space may have changed after deletion"})
 	}
@@ -127,7 +150,7 @@ func (s *scanner) file(ctx context.Context, in inode, free bool) (f.Object, erro
 	if e != nil {
 		return o, e
 	}
-	if free {
+	if free || pending {
 		var discarded int64
 		runs, discarded, e = s.usage.RestrictDeleted(ctx, s.d.m, logged(in), owner(in), runs)
 		if e != nil {
@@ -198,7 +221,18 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 				continue
 			}
 		}
-		o, e := s.file(ctx, in, free)
+		pending := false
+		if !free && d.activeTail != 0 {
+			versions := s.hist[n]
+			if len(versions) > 0 && versions[0].lsn >= d.activeTail && versions[0].lsn > in.lsn {
+				if !pendingRetirement(in, versions, d.activeTail) {
+					note(n, "active log differs from the on-disk inode without a matching committed preimage")
+					continue
+				}
+				pending = true
+			}
+		}
+		o, e := s.file(ctx, in, free, pending)
 		if e != nil {
 			if !isolated(e) {
 				return b, e
