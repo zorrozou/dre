@@ -39,6 +39,12 @@ func SafePath(path string) bool {
 	return fs.ValidPath(path) && path != "." && !strings.ContainsAny(path, "\\:\x00") && len(path) <= 4096
 }
 
+// Confirmed tests the link alone. The object must independently qualify
+// for delivery. Virtual directories, estimates and hidden links grant nothing.
+func Confirmed(link f.Link) bool {
+	return link.Original == (names.Original{}) && link.Proven && link.Reason != "" && SafePath(link.Path) && (link.Visibility == f.Visible || link.Visibility == f.Deleted)
+}
+
 // Allowed evaluates links only in the selected object version. An unknown
 // ancestor or a hidden lower-layer name has no directory delivery authority.
 func Allowed(q c.Request, obj c.Object) bool {
@@ -58,7 +64,7 @@ func Allowed(q c.Request, obj c.Object) bool {
 		return true
 	}
 	for _, link := range obj.Links {
-		if link.Original == (names.Original{}) && link.Proven && link.Reason != "" && SafePath(link.Path) && (link.Visibility == f.Visible || link.Visibility == f.Deleted) && strings.HasPrefix(link.Path, q.Directory+"/") {
+		if Confirmed(link) && strings.HasPrefix(link.Path, q.Directory+"/") {
 			return true
 		}
 	}
