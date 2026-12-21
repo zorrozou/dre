@@ -1,6 +1,10 @@
 """Independent file bytes vs degraded MD -> LVM -> thin snapshot -> drivers."""
 from pathlib import Path
 import os
+import json
+import copy
+import base64
+import subprocess
 import sys
 import tempfile
 
@@ -90,6 +94,8 @@ def check_trace(report,table,missing):
             pos=MD_START+(absolute//(2*PE))*PE+absolute%PE
             if wanted==missing:
                 seen+=1
+                stamp=part["derivation"]["stripe"]
+                assert stamp==dict(logical=absolute,number=absolute//(2*PE),data_columns=2,chunk=PE)
                 inputs=part["derivation"]["inputs"]
                 assert len(inputs)==3 and inputs[wanted]["role"]=="target"
                 assert inputs[wanted]["state"]=="missing"
@@ -102,6 +108,41 @@ def check_trace(report,table,missing):
                 assert part["state"]=="data" and part["source_id"]==f"leaf{wanted}"
                 assert part["physical"]==pos
     assert seen>0
+
+
+
+def trace(exe,spec,inj,damage,table,slot):
+    # Supply data over a pipe to an external Go consumer, no paths in payload.
+    members=[dict(ID=m["id"],Data=base64.b64encode(Path(m["path"]).read_bytes()).decode(),
+                  Gaps=m.get("gaps",[])) for m in spec["members"]]
+    start=PE-61
+    end=inj+101
+    query=dict(Members=members,Views=copy.deepcopy(spec["views"]),Target=spec["target"],
+               Span=dict(offset=start,length=end-start))
+    query["Views"][0]["length"]=0
+    b=subprocess.run([exe],input=json.dumps(query).encode(),stdout=subprocess.PIPE,
+                     timeout=20,check=True)
+    result=json.loads(b.stdout)
+    n=DAMAGE if damage else 0
+    assert result["missing"]==n and result["rebuilt"]==end-PE-n and result["direct"]==61,result
+    assert len(result["evidence"])==(4 if damage else 2)
+    check_trace({"candidates":[dict(content=result["evidence"])]},table,slot)
+    for e in result["evidence"]:
+        a=e["mapping"]
+        assert a["logical"]==e["offset"]
+        col=a["next"]
+        assert col["kind"]=="section" and col["parent"]=="array"
+        assert col["logical"]==a["address"] and col["address"]==START+META+a["address"]
+        if e["state"]=="data":
+            assert col["next"]["parent"]==e["source_id"] and col["next"]["address"]==e["physical"]
+        else:
+            proof=e["derivation"]
+            assert proof["stripe"]["logical"]==col["address"]
+            for ref in proof["inputs"]:
+                edge=ref["mapping"]
+                assert edge["logical"]==col["address"] and edge["view"]=="array"
+                if ref["state"]=="data":
+                    assert edge["parent"]==ref["source_id"] and edge["address"]==ref["physical"]
 
 
 def thin_stack(exe,kind):
@@ -127,6 +168,10 @@ def thin_stack(exe,kind):
         physical=(absolute//(2*PE))*PE+absolute%PE
         known_zero=len(image)-len(table)*PE
         rebuilt=PE*sum(x%2==slot for x in table.values())
+        if kind=="lucene":
+            probe=root/"traceprobe"
+            subprocess.run(["go","build","-trimpath","-o",probe,"./test/traceprobe"],
+                           check=True,env={**os.environ,"CGO_ENABLED":"0","GOPROXY":"off","GOTOOLCHAIN":"local"})
         for damage in (False,True):
             folder=root/("extra-gap" if damage else "degraded")
             folder.mkdir()
@@ -140,6 +185,8 @@ def thin_stack(exe,kind):
             n=DAMAGE if damage else 0
             compare(folder,r,image,[(inj,inj+n)] if damage else [],rebuilt=rebuilt-n,zero=known_zero)
             check_trace(r,table,slot)
+            if kind=="lucene":
+                trace(probe,spec,inj,damage,table,slot)
             if not damage:
                 assert sorted(out)==sorted(expected)
                 assert signature(r)==baseline,(signature(r),baseline)

@@ -133,6 +133,14 @@ func (a *array) aligned(ctx context.Context, logical int64, n int64, requests []
 				if source.SourceID != "" {
 					source.Physical += at - piece.Offset
 				}
+				if content.Tracing(ctx) {
+					step := &c.Mapping{View: a.desc.ID, Kind: "md-" + source.Role, Logical: logical + offset + at, Next: source.Mapping}
+					if member := a.slots[source.Slot]; member.input != nil {
+						step.Parent = member.input.Descriptor().ID
+						step.Address = member.disk.Data.Offset + requests[i].pos + offset + at
+					}
+					source.Mapping = step
+				}
 				cells[i] = cell{source: source}
 				if piece.State == c.Data {
 					cells[i].data = col.data[at:end:end]
@@ -160,4 +168,11 @@ func (a *array) proof(method string, cells []cell, offset int64) *c.Derivation {
 		}
 	}
 	return d
+}
+
+func (a *array) parityProof(method string, cells []cell, delta, logical int64) *c.Derivation {
+	proof := a.proof(method, cells, delta)
+	width := len(a.slots) - (a.layout.Level - 4)
+	proof.Stripe = &c.StripePosition{Logical: logical, Number: logical / a.layout.Chunk / int64(width), Columns: width, Chunk: a.layout.Chunk}
+	return proof
 }

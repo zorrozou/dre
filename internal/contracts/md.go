@@ -120,8 +120,18 @@ type Contribution struct {
 	State    State    `json:"state"`
 	Reason   string   `json:"reason,omitempty"`
 }
+
+// StripePosition uses the logical address in the array, before later
+// partition, volume or file rebasing. Number starts at zero.
+type StripePosition struct {
+	Logical int64 `json:"logical"`
+	Number  int64 `json:"number"`
+	Columns int   `json:"data_columns"`
+	Chunk   int64 `json:"chunk"`
+}
 type Derivation struct {
-	View   string         `json:"view"`
-	Method string         `json:"method"`
-	Inputs []Contribution `json:"inputs"`
+	Stripe *StripePosition `json:"stripe,omitempty"`
+	View   string          `json:"view"`
+	Method string          `json:"method"`
+	Inputs []Contribution  `json:"inputs"`
 }

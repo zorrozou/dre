@@ -12,7 +12,7 @@ import (
 	c "github.com/zorrozou/dre/internal/contracts"
 )
 
-const Algorithm = "md-read/4"
+const Algorithm = "md-read/5"
 
 type slot struct {
 	input content.View

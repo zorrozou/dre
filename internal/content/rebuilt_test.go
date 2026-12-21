@@ -45,3 +45,36 @@ func TestDependencyChain(t *testing.T) {
 		t.Fatal("provenance collapsed")
 	}
 }
+
+func TestStripeProofGeometry(t *testing.T) {
+	x := rebuilt(0)
+	valid := c.StripePosition{Logical: 200, Number: 1, Columns: 2, Chunk: 64}
+	x.Derivation.Stripe = &valid
+	if !Reconstructed(x) {
+		t.Fatal("valid stripe rejected")
+	}
+	for _, bad := range []c.StripePosition{
+		{Logical: 200, Number: 1, Columns: 2, Chunk: 0},
+		{Logical: 200, Number: 1, Columns: 0, Chunk: 64},
+		{Logical: 200, Number: 1, Columns: 3, Chunk: 64},
+		{Logical: 200, Number: 2, Columns: 2, Chunk: 64},
+		{Logical: 245, Number: 1, Columns: 2, Chunk: 64},
+	} {
+		x.Derivation.Stripe = &bad
+		if Reconstructed(x) {
+			t.Fatal("bad stripe", bad)
+		}
+	}
+	x.Derivation.Stripe = &valid
+	next := rebuilt(20)
+	shift := valid
+	next.Derivation.Stripe = &shift
+	if len(AppendExtent([]c.Extent{x}, next)) != 2 {
+		t.Fatal("repeated logical position coalesced")
+	}
+	shift.Logical += 20
+	combined := AppendExtent([]c.Extent{x}, next)
+	if len(combined) != 1 || !Reconstructed(combined[0]) {
+		t.Fatal(combined)
+	}
+}

@@ -51,6 +51,7 @@ type LayerSpec struct {
 type Coverage struct {
 	Span
 	Direct    int64    `json:"direct"`
+	Inferred  int64    `json:"inferred,omitempty"`
 	Rebuilt   int64    `json:"rebuilt"`
 	KnownZero int64    `json:"known_zero"`
 	Missing   int64    `json:"missing"`

@@ -24,6 +24,7 @@ type (
 	Zone              = c.Zone
 	Contribution      = c.Contribution
 	Derivation        = c.Derivation
+	StripePosition    = c.StripePosition
 	LVMInventory      = c.LVMInventory
 	LVMInput          = c.LVMInput
 	LVMArea           = c.LVMArea

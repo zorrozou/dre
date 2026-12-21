@@ -202,7 +202,13 @@ func (m *AddressMap) Read(ctx context.Context, w c.Span, emit func(Piece) error)
 	}
 	return m.Walk(ctx, w, func(r c.Run) error {
 		if r.State == c.Data {
+			if Tracing(ctx) {
+				return MappedRead(ctx, m.inputs[r.Member].View, c.Mapping{View: m.desc.ID, Kind: "section", Logical: r.Offset, Parent: r.Member, Address: r.Physical}, r.Length, emit)
+			}
 			return forward(ctx, m.inputs[r.Member].View, c.Span{Offset: r.Physical, Length: r.Length}, r.Offset, emit)
+		}
+		if Tracing(ctx) {
+			return MappedVirtual(ctx, c.Mapping{View: m.desc.ID, Kind: "section", Logical: r.Offset}, r.Length, r.State, r.Reason, emit)
 		}
 		return virtual(ctx, r.Span, r.State, r.Reason, emit)
 	})
