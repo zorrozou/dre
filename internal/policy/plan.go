@@ -152,6 +152,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if err != nil {
 		return c.PlanSpec{}, err
 	}
+	if err = normalizeMemberDigests(&q, root); err != nil {
+		return p, err
+	}
 	if err = normalizeSelection(&q, len(drivers), filesystems); err != nil {
 		return p, err
 	}
@@ -265,6 +268,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	p.Request = q
 	p.Schema = c.Schema
 	p.Algorithm = c.Algorithm
+	if len(q.MemberSHA256) > 0 {
+		p.Algorithm += "+member-sha256/1"
+	}
 	if len(q.MatchSHA256) > 0 {
 		p.Algorithm += "+sha256-selection/1"
 	}

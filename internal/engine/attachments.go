@@ -14,7 +14,7 @@ import (
 
 // Hash each attachment in its own coordinates. The canonical plan already
 // binds every descriptor, missing slot, role, size and stable member order.
-func bindAttachments(ctx context.Context, st *job.State, v content.View, primary string, resume bool) (string, error) {
+func (checks *memberChecks) bindAttachments(ctx context.Context, st *job.State, v content.View, primary string, resume bool) (string, error) {
 	members := graph.Companions(v)
 	if len(members) == 0 {
 		if len(st.Report.Attachments) != 0 {
@@ -32,12 +32,12 @@ func bindAttachments(ctx context.Context, st *job.State, v content.View, primary
 		}
 		d := m.Input.Descriptor()
 		r := c.AttachmentStatus{Binding: m.Binding, Version: d.Version, Size: d.Read.Length, Missing: d.Kind == "missing"}
-		if st.Plan.Request.FastListing() {
+		if (st.Plan.Request.FastListing() || st.Plan.Request.InspectAllocation.Valid()) && !checks.wanted(m.ID) {
 			r.MetadataOnly = true
 			records = append(records, r)
 			continue
 		}
-		id, err := fingerprint(ctx, m.Input, &r.Gaps, nil)
+		id, err := checks.fingerprint(ctx, m.ID, m.Input, &r.Gaps, nil)
 		if err != nil {
 			return "", err
 		}

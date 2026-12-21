@@ -24,7 +24,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre plan --source IMAGE --work DIR --output DIR --driver FS [--save-index | --from-index KEY] [--object ID | --candidate ID]
   dre plan --storage MEMBERS.json --work DIR --output DIR --inspect-md
   dre plan --storage MEMBERS.json --work DIR --output DIR --inspect-lvm [--lvm-history] [--lvm-backup INPUT_ID]
-  dre plan --storage GRAPH.json --work DIR --output DIR [--read START:LENGTH] [--driver NAME]
+  dre plan --storage GRAPH.json --work DIR --output DIR [--read START:LENGTH] [--driver NAME] [--member-sha256 ID=HEX]
   dre run --plan FILE --approve PLAN_ID
   dre resume --plan FILE --approve PLAN_ID
   dre query --work DIR --job PLAN_ID [--summary]
@@ -169,6 +169,14 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			return nil
 		})
 		fs.BoolVar(&q.ListOnly, "list-only", false, "enumerate filesystem metadata, no content validation or export")
+		fs.Func("member-sha256", "verify a whole logical input before scanning (repeatable, data=HEX or attachment-ID=HEX)", func(s string) error {
+			id, v, ok := strings.Cut(s, "=")
+			if !ok || id == "" || v == "" {
+				return errors.New("expected MEMBER=SHA256")
+			}
+			q.MemberSHA256 = append(q.MemberSHA256, dre.MemberDigest{ID: id, SHA256: v})
+			return nil
+		})
 		fs.Func("match-sha256", "only deliver complete objects matching a known SHA-256 (repeatable)", func(s string) error { q.MatchSHA256 = append(q.MatchSHA256, s); return nil })
 		fs.Func("object", "filesystem object ID, all streams of one unambiguous version (repeatable)", func(id string) error { q.ObjectIDs = append(q.ObjectIDs, id); return nil })
 		fs.Func("candidate", "exact filesystem candidate ID including volume, version and stream (repeatable)", func(id string) error { q.CandidateIDs = append(q.CandidateIDs, id); return nil })

@@ -63,6 +63,8 @@ type (
 	AttachmentStatus  = c.AttachmentStatus
 	LayerSpec         = c.LayerSpec
 	MemberSpec        = c.MemberSpec
+	MemberDigest      = c.MemberDigest
+	VerifiedMember    = c.VerifiedMember
 	Layout            = c.Layout
 	Partition         = c.Partition
 	PartitionTable    = c.PartitionTable

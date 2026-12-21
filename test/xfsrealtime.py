@@ -145,6 +145,28 @@ def isolation(exe,root,c):
           x["result"]=="supplied" and "no independent device UUID" in x["reason"]
           for x in row["evidence"]) for row in r["candidates"])
     print("XF06 same-sized empty member explicitly unverified, known digest blocked delivery",flush=True)
+    # Verify a caller-provided logical image hash before XFS sees a
+    # same-sized but unrelated member. No per-file hashes are needed.
+    import json
+    from acceptance import cli
+    from storage import source_hash
+    wanted = "fast="+source_hash(root/"rt")
+    with tempfile.TemporaryDirectory(dir=root) as tmp:
+        work = Path(tmp)
+        plan = root/"member-plan"
+        plan.write_text(json.dumps(wrong))
+        p = cli(exe,"plan","--storage",plan,"--driver","xfs","--list-only",
+                "--work",work,"--member-sha256",wanted)
+        plan.write_text(json.dumps(p))
+        cli(exe,"run","--plan",plan,"--approve",p["id"],fail=True)
+        state = work/("job-"+p["id"])
+        assert not (state/"state.json").exists()
+        assert all(path.name=="job.lock" for path in state.iterdir())
+    known = listing(exe,root,doc,"--member-sha256",wanted)
+    assert len(known["candidates"])==40 and known["verified_members"]==[
+        dict(id="fast",bytes=SIZE,sha256=wanted.split("=")[1])]
+    assert not known["attachments"][0].get("metadata_only")
+    print("FS04 equal-size unrelated RT source rejected, all 40 real mappings passed with one member digest",flush=True)
 
 
 def mixed(exe,root):
