@@ -222,3 +222,7 @@ func recoverTiny(ctx context.Context, q dre.Request,
 - [检验用例](../pkg/btree/linked_test.go)包括父键错位、重复和不可达页、反向指针、错误首尾、索引漏叶和预算不足。结构核验未完成时没有回调。进入回调后仍可被调用方错误或取消中止，应在函数整体成功后才提交结果。
 
 远端运行 `go test -race -count=32 ./pkg/btree ./examples/linked` 和 `go test ./pkg/btree -run '^$' -fuzz='^FuzzLinked$' -fuzztime=500000x -parallel=8`，方法层与第 21 个仓库外示例通过。对具体文件系统的验证另列。
+
+## 引用的是对象号还是块号
+
+先查看[对象映射和试验](OBJECTS.md)。`history.NewObjectMap` 可按选定检查点、作用域和地址种类解析对象。物理块直接按指定成员换算，虚拟块接受有界的历史地址，临时对象只在当前检查点有效。参考[独立示例](../examples/objects/objects_test.go)的同号、失效、缺盘和错误回调。两层解析过程见[空卷试验](../examples/objects/formatted_test.go)。驱动负责认证映射来源、版本与物理内容。

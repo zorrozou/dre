@@ -5,8 +5,8 @@
 | 当前判断 | 输入数 | 落地动作 |
 | --- | ---: | --- |
 | 样本 | 14 | 确认已有驱动的具体版本、限制和对应试验。合并目录和 OCI 两项共用 `overlay` |
-| 驱动可接 | 16 | 可以着手写专有模块、注册和样本，实际接入中仍可能暴露缺口 |
-| 补共用层 | 4 | 先为缺少的通用方法准备跨格式反例，避免将某一种磁盘格式写进公共层 |
+| 驱动可接 | 18 | 可以着手写专有模块、注册和样本，实际接入中仍可能暴露缺口 |
+| 补共用层 | 2 | 先为缺少的通用方法准备跨格式反例，避免将某一种磁盘格式写进公共层 |
 | 需输入 | 21 | 先明确可得的元数据、数据、时点或格式证据，再决定能恢复什么 |
 
 55 项里有 13 个注册的文件系统或目录层驱动覆盖了部分样本。文件雕刻驱动另外计数。主机平台、存储组合、快照和删除恢复能力仍须分别验收。表中的方法是可复用入口，有些驱动尚未改用这些方法。
@@ -49,6 +49,7 @@
 | `NewLineage` | [`history.NewLineage`](../pkg/history/lineage.go) | 独立存储域和固定时点组成的快照父链，拒绝循环、重复或过深 | [仓库外示例](../examples/lineage/lineage_test.go) |
 | `Inherit` | [`history.Inherit`](../pkg/history/lineage.go) | 本层证实无记录后才查父层，保留路径与终止原因 | [仓库外示例](../examples/lineage/lineage_test.go) |
 | `Select` | [`history.Select`](../pkg/history/checkpoint.go) | 依据校验和代次选根。调用方提供可比的序号及一致性检查 | [仓库外示例](../examples/checkpoints/checkpoints_test.go) |
+| `NewObjectMap` | [`history.NewObjectMap`](../pkg/history/objects.go) | 检查点内区分直接块、逐代虚拟对象和临时对象，按成员界限与生命周期解析地址 | [仓库外示例](../examples/objects/objects_test.go) |
 | `history.Index` | [`history.Index`](../pkg/history/index.go) | 固定时点按键取值，区分撤销、缺失和冲突 | [仓库外示例](../examples/history/history_test.go) |
 | `NewRing` | [`history.NewRing`](../pkg/history/ring.go) | 连续日志窗口、物理位置和回卷。跨节点顺序须另证 | [远端用例](../test/journalring.py) |
 | `Buffer` | [`history.Buffer`](../pkg/history/buffer.go) | 一笔提交内的部分元数据页，未记录区域保持未知 | [仓库外示例](../examples/buffer/buffer_test.go) |
@@ -80,8 +81,8 @@
 | MINIX | `Table` `WalkGuard` | 区域号、间接地址和格式代别 | — |
 | Btrfs 磁盘格式 | `MultiDevice` `Select` `Tree` `Key` `ReadReplicas` `Unit` | 超级块与系统块组自举、子卷及 CRC 校验 | [`btrfs`](../test/btrfsset.py) |
 | OpenZFS | `MultiDevice` `Select` `Key` `ReadReplicas` `PageReader` | 可嵌套块指针副本、vdev、RAID-Z 与对象集 | — |
-| APFS | `MultiDevice` `Select` `history.Index` `Key` `Path` | 容器事务、对象映射、快照及卷内命名比较 | — |
-| NILFS2 | `Select` `history.Index` `NewRing` | 固定段的虚实地址、提交和回放分支 | — |
+| APFS | `MultiDevice` `Select` `NewObjectMap` `history.Index` `Key` `Path` | 容器事务、对象映射、快照及卷内命名比较 | — |
+| NILFS2 | `Select` `NewObjectMap` `history.Index` `NewRing` | 固定段的虚实地址、提交和回放分支 | — |
 | VMFS | `MultiDevice` `MapSections` `OpenGraph` | 数据存储的受证实版本及来宾镜像清单 | — |
 | VxFS | `Key` `MapSections` | 匹配盘面代别的格式资料与样本 | — |
 | F2FS | `Select` `PairTable` `Table` `WalkGuard` | 检查点内的地址表、段有效位和摘要 | [`f2fs`](../test/f2fs.py) |
