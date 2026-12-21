@@ -40,3 +40,29 @@ r := f.Run{
 - [七组中断恢复](../internal/engine/units_test.go)覆盖正常读取、缺输入、校验损坏、错误长度、非零填充、禁止分片和预算上限。两侧普通段不因中间压缩单元失效而移位。
 - [交付反例](../internal/export/units_test.go)检查伪造来源或摘要。[解码反例](../internal/content/units_test.go)检查越界、尾部、输入类型和取消等条件。
 - 该步骤以独立测试驱动验证接口。真实文件系统的启用与验收按各驱动版本单列。
+
+## 压缩的目录和索引页
+
+当驱动需要先解压元数据才能读取下一条记录时，用 [PageReader](../pkg/fsdriver/metadata.go)。它在已授权的 `Volume` 上建立一份只读的解码视图。未压缩页可直接用 `Slice`。实际文件的压缩正文仍通过 `Run.Unit` 提交，交付时独立解码与复核。
+
+```go
+reader, err := fsdriver.NewPageReader(vol, fsdriver.PageLimits{
+    Units: 4096, Expansion: 32 << 20, Retain: 4 << 20,
+})
+if err != nil { return err }
+page, err := reader.Open(ctx, "inode-table/commit-4", fsdriver.Unit{
+    Codec: "zlib", DecodedSize: 8192, MinDecoded: 1,
+    Inputs: []fsdriver.EncodedRange{{Member: "data", Physical: offset, Length: stored}},
+}, false)
+if err != nil { return err }
+actual := page.Descriptor().Read.Length
+```
+
+[独立示例](../examples/metadata/metadata_test.go) 使用两个成员。一个条目只读后四字节，`Read` 回调仍带有完整的编码前输入区间、各自物理贡献和两端摘要。`Exact` 适合只要确定字节的解析步骤。
+
+- 传入卷内已经核对过的完整压缩单元。`Skip` 必须为零。要求精确长度时不填 `MinDecoded`。允许短末页时声明下界，视图终点止于解码器实际输出。结构解析器负责自身魔数、指针、范围、校验算法及跨页记录边界。
+- 一个读取器只绑定一个版本固定的卷。`scope` 传对应根、表或事务标识。不同历史约束、成员、偏移、编码、填充、大小限制或范围列表不能共享成功结果。`historical=true` 会把历史读取限制传到底层。一个卷的页不能跨作业当作来源证明。
+- 缺段返回 `ErrGap`，无效流或超出解压长度返回 `ErrCorrupt`，超出页数或累计解码预算返回 `ErrBudget`。错误不写入缓存，失败的实际尝试仍按解压上界占用预算。解码器与[正文](../internal/content/units.go)共用，支持 zlib 和 LZNT1。
+- `Retain` 按解码字节、序列化的证据和标识开销计量，超限时淘汰最近最少使用的记录。0 关闭留存。调用方仍持有的视图、并发解码临时空间和 Go 对象开销另外计算。`Stats()` 可查解码次数、命中、预留量和淘汰。给定足够留存预算，并发请求同一页时等待同一次解码，可以单独取消等待。
+
+[远端验证 612c7a7](https://github.com/zorrozou/dre/commit/612c7a7) 覆盖 50 轮专项竞态、32 个请求只解码一次、30 万次随机输入、双来源 16 字节短页、尾部超界、损坏、输入缺失、调用方修改回调缓冲区、版本隔离与淘汰后仍持有视图。Linux amd64 CLI SHA-256 为 `e73d03ba9c3682d912ccba97c93c8e366fa1df03da715c3be44d5c6409f3d771`。实际卷格式的支持范围另见[矩阵](FILESYSTEMS.md)。

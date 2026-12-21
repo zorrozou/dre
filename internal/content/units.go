@@ -133,6 +133,9 @@ func (u *unitView) decode(ctx context.Context, encoded []byte) ([]byte, int64, e
 }
 
 func (u *unitView) Read(ctx context.Context, w c.Span, emit func(Piece) error) error {
+	return u.read(ctx, w, false, emit)
+}
+func (u *unitView) read(ctx context.Context, w c.Span, whole bool, emit func(Piece) error) error {
 	if !u.d.Read.Contains(w) || emit == nil {
 		return c.ErrRange
 	}
@@ -182,6 +185,9 @@ func (u *unitView) Read(ctx context.Context, w c.Span, emit func(Piece) error) e
 		return err
 	}
 	if x.Reason != "" {
+		if whole {
+			return ErrGap
+		}
 		return emit(Piece{Extent: x})
 	}
 	if int64(len(buf)) != input.Length {
@@ -193,13 +199,17 @@ func (u *unitView) Read(ctx context.Context, w c.Span, emit func(Piece) error) e
 		return err
 	}
 	if e != nil {
-		if e != c.ErrCorrupt {
+		if whole || e != c.ErrCorrupt {
 			return e
 		}
 		x.Reason = fmt.Sprintf("invalid %s stream, output length or padding", u.codec)
 		return emit(Piece{Extent: x})
 	}
 	d.ActualSize = int64(len(out))
+	if whole {
+		w.Length = d.ActualSize
+		x.Span = w
+	}
 	if w.End() > d.ActualSize {
 		x.Reason = "requested bytes exceed actual decoder output"
 		return emit(Piece{Extent: x})
