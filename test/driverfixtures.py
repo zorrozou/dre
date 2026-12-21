@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 
 import btrfsset
+import erofs
 import ext4
 import f2fs
 import fat
@@ -38,6 +39,7 @@ def main():
         write("hfsplus", hfsplus.patched(hfsplus.image("binary"), True))
         write("iso9660", iso9660.mini()[0])
         write("jffs2", jffs2.mini()[0])
+        write("erofs", erofs.mini()[0])
         write("squashfs", squashfs.make({"docs/body": b"abc" * 13000,
                                          **{str(i): bytes([i])*19 for i in range(10)}}))
         first, second = btrfsset.pair(root, "raid1")

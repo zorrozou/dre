@@ -35,6 +35,7 @@ python3 test/oci.py "$temp/dre"
 python3 test/squashfs.py "$temp/dre"
 python3 test/iso9660.py "$temp/dre"
 python3 test/jffs2.py "$temp/dre"
+python3 test/erofs.py "$temp/dre"
 if [ "${DRE_FLASH:-}" = 1 ]; then python3 test/lz4.py; fi
 python3 test/nand.py "$temp/dre"
 python3 test/ubi.py "$temp/dre"

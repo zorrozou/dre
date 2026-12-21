@@ -4,12 +4,12 @@
 
 | 当前判断 | 输入数 | 落地动作 |
 | --- | ---: | --- |
-| 样本 | 13 | 确认已有驱动的具体版本、限制和对应试验。合并目录和 OCI 两项共用 `overlay` |
+| 样本 | 14 | 确认已有驱动的具体版本、限制和对应试验。合并目录和 OCI 两项共用 `overlay` |
 | 驱动可接 | 16 | 可以着手写专有模块、注册和样本，实际接入中仍可能暴露缺口 |
-| 补共用层 | 5 | 先为缺少的通用方法准备跨格式反例，避免将某一种磁盘格式写进公共层 |
+| 补共用层 | 4 | 先为缺少的通用方法准备跨格式反例，避免将某一种磁盘格式写进公共层 |
 | 需输入 | 21 | 先明确可得的元数据、数据、时点或格式证据，再决定能恢复什么 |
 
-55 项里有 12 个注册的文件系统或目录层驱动覆盖了部分样本。文件雕刻驱动另外计数。主机平台、存储组合、快照和删除恢复能力仍须分别验收。表中的方法是可复用入口，有些驱动尚未改用这些方法。
+55 项里有 13 个注册的文件系统或目录层驱动覆盖了部分样本。文件雕刻驱动另外计数。主机平台、存储组合、快照和删除恢复能力仍须分别验收。表中的方法是可复用入口，有些驱动尚未改用这些方法。
 
 写好模块后可用 [fsdrivertest.Check](DRIVER_CHECKS.md) 复核接口。这个工具也用于内置驱动的验收，不计入下列磁盘方法。
 
@@ -39,6 +39,7 @@
 | `Bitmap` | [`cluster.Bitmap`](../pkg/cluster/bitmap.go) | 完整位图按字节序和位序合并连续区间，位含义留给驱动 | [仓库外示例](../examples/bitmap/bitmap_test.go) |
 | `PairTable` | [`cluster.PairTable`](../pkg/cluster/pair.go) | 借选择位在成对页中选定历史时点的一页 | [远端用例](../test/f2fs.py) |
 | `Grid` | [`cluster.Grid`](../pkg/cluster/chain.go) | 受界簇链、续段、有效长度与已初始化范围 | [仓库外示例](../examples/chain/chain_test.go) |
+| `MapChunks` | [`cluster.MapChunks`](../pkg/cluster/chunks.go) | 设备编号到成员的显式绑定、定长逻辑块、重复引用和不满整块的尾部 | [仓库外示例](../examples/chunks/chunks_test.go) |
 | `NewBlocks` | [`flash.NewBlocks`](../pkg/flash/blocks.go) | 按稀疏逻辑块号查候选和已选地址，隔离冲突、缺块和短尾块 | [仓库外示例](../examples/flash/blocks_test.go) |
 | `NewPages` | [`flash.NewPages`](../pkg/flash/pages.go) | 页主区和带外区、坏块、纠错标签与原始地址 | [仓库外示例](../examples/flash/flash_test.go) |
 | `Choose` | [`flash.Choose`](../pkg/flash/choose.go) | 在同一逻辑位置的不同版本中选择归属，区分未完成的搬移与不可读更新 | [仓库外示例](../examples/flash/flash_test.go) |
@@ -86,7 +87,7 @@
 | UBIFS / UBI | `NewPages` `Choose` `NewBlocks` `ResolveRanges` `history.Index` `MapSections` `PageReader` | [UBI 卷](UBI.md)之后仍要解析 UBIFS 日志、索引与压缩节点 | — |
 | JFFS2 | `NewPages` `ResolveRanges` `SliceRun` `Unit` `Key` | 节点和目录校验、压缩标记、版本排序 | [`jffs2`](../test/jffs2.py) |
 | YAFFS2 | `NewPages` `Choose` `NewBlocks` `ResolveRanges` `history.Index` `Key` `FragmentObject` | 页数据与带外标签、块状态及对象版本 | — |
-| EROFS | `MultiDevice` `Unit` `PageReader` | 外部 blob 与物理簇、格式需要的解码器 | — |
+| EROFS | `MultiDevice` `MapChunks` `FindOverlaps` `Unit` `PageReader` | 数据簇索引、外部设备顺序和合法重复引用 | [`erofs`](../test/erofs.py) |
 | SquashFS | `Unit` `PageReader` `WalkGuard` | 压缩元数据、内嵌目录与共享尾片 | [`squashfs`](../test/squashfs.py) |
 | CramFS | `Unit` `PageReader` | 逐页终点、空洞、原始页和压缩页 | — |
 | ISO 9660 | `FindOverlaps` `JoinParts` `WalkGuard` `Key` `Path` | 两种字节序、多段文件、三种目录来源。多会话待补 | [`iso9660`](../test/iso9660.py) |
