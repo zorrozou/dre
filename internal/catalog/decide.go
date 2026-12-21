@@ -11,6 +11,16 @@ import (
 
 // Build records file-relative offsets, preserving absolute source locations.
 func Build(ctx context.Context, view content.View, q c.Request, format string, start int64, m validate.Match, alternative bool) (c.Candidate, error) {
+	// A dynamic start must still fit the selected view and the record
+	// allowance. Check before subtracting, including on resumed jobs.
+	w := view.Descriptor().Read
+	if start < w.Offset || start >= w.End() || m.Back < 0 || m.Back > start-w.Offset || m.End <= start || m.End > w.End() {
+		return c.Candidate{}, c.ErrRange
+	}
+	start -= m.Back
+	if m.Anchor < m.Back || m.Anchor >= m.End-start || q.MaxRecord > 0 && m.End-start > q.MaxRecord {
+		return c.Candidate{}, c.ErrRange
+	}
 	signature := format + " signature at candidate start"
 	if m.Anchor != 0 {
 		signature = fmt.Sprintf("%s signature at candidate offset %d", format, m.Anchor)
@@ -52,7 +62,9 @@ func Build(ctx context.Context, view content.View, q c.Request, format string, s
 		x.Disposition = "complete"
 	case m.Result == "failed":
 		x.Grade = "invalid"
-	case (m.Result == "unknown" || m.Result == "structured") && x.Readable > 0 && x.Readable < x.Region.Length:
+	// A verified payload can coexist with a gap in a separate
+	// unchecksummed range, for example an archive comment.
+	case (m.Result == "unknown" || bounded) && x.Readable > 0 && x.Readable < x.Region.Length:
 		x.Grade = "partial"
 		if q.AllowPartial {
 			x.Disposition = "fragments"
