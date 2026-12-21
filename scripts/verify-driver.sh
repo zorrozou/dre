@@ -11,6 +11,8 @@ root=$(pwd -P)
 dir=$(mktemp -d)
 trap 'rm -rf -- "$dir"' EXIT
 trap 'exit 1' INT TERM
+mkdir "$dir/objectlist"
+cp examples/objectlist/objectlist_test.go "$dir/objectlist/"
 mkdir "$dir/prepared"
 cp examples/prepared/prepared_test.go "$dir/prepared/"
 mkdir "$dir/geometry"

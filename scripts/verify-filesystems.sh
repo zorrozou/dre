@@ -56,6 +56,7 @@ python3 test/iso9660.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/udf.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/jffs2.py "$temp/dre"
 python3 test/erofs.py "$temp/dre"
+DRE_RESTART_TEST="$temp/restart" python3 test/objectlist.py "$temp/dre"
 if [ "${DRE_FLASH:-}" = 1 ]; then
     python3 test/erofscompressed.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/erofsconfig.py "$temp/dre"

@@ -8,7 +8,6 @@ import (
 	"encoding/binary"
 	"fmt"
 	"hash/crc32"
-	"slices"
 
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
@@ -251,25 +250,5 @@ func (Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error
 	return s, nil
 }
 func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, error) {
-	if e := ctx.Err(); e != nil {
-		return f.Batch{}, e
-	}
-	if limit < 1 || cursor > uint64(len(s.files)) {
-		return f.Batch{}, f.ErrRange
-	}
-	b := f.Batch{}
-	if cursor == 0 {
-		b.Issues = slices.Clone(s.notes)
-	}
-	i := int(cursor)
-	cost := 0
-	for i < len(s.files) && len(b.Objects) < min(64, limit) && cost < 4096 {
-		obj := s.files[i]
-		b.Objects = append(b.Objects, obj)
-		cost += len(obj.Runs) + len(obj.Links)
-		i++
-	}
-	b.Next = uint64(i)
-	b.Done = i == len(s.files)
-	return b, nil
+	return (f.ObjectList{Objects: s.files, Issues: s.notes}).Next(ctx, cursor, limit)
 }

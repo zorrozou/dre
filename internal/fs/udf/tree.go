@@ -3,7 +3,6 @@ package udf
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 
 	f "github.com/zorrozou/dre/pkg/fsdriver"
@@ -229,25 +228,6 @@ func (Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error
 	return s, e
 }
 
-func (s *scanner) Next(ctx context.Context, cur uint64, limit int) (f.Batch, error) {
-	if e := ctx.Err(); e != nil {
-		return f.Batch{}, e
-	}
-	if cur > uint64(len(s.files)) || limit < 1 {
-		return f.Batch{}, f.ErrRange
-	}
-	var b f.Batch
-	if cur == 0 {
-		b.Issues = slices.Clone(s.issues)
-	}
-	i, cost := int(cur), 0
-	for i < len(s.files) && len(b.Objects) < min(limit, 64) && cost < 4096 {
-		o := s.files[i]
-		cost += len(o.Links) + len(o.Runs)
-		b.Objects = append(b.Objects, o)
-		i++
-	}
-	b.Next = uint64(i)
-	b.Done = i == len(s.files)
-	return b, nil
+func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, error) {
+	return (f.ObjectList{Objects: s.files, Issues: s.issues}).Next(ctx, cursor, limit)
 }
