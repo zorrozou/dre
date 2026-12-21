@@ -34,14 +34,16 @@ type TreeCounts struct {
 }
 
 type TreePage struct {
-	JobID     string       `json:"job_id"`
-	Status    string       `json:"status"`
-	Selection TreeQuery    `json:"selection"`
-	Counts    TreeCounts   `json:"counts"`
-	Rows      int          `json:"rows"`
-	Next      int          `json:"next,omitempty"`
-	Entries   []TreeEntry  `json:"entries"`
-	Targets   []TreeTarget `json:"targets,omitempty"`
+	AmbiguousObjects []string     `json:"ambiguous_objects,omitempty"`
+	ListOnly         bool         `json:"list_only,omitempty"`
+	JobID            string       `json:"job_id"`
+	Status           string       `json:"status"`
+	Selection        TreeQuery    `json:"selection"`
+	Counts           TreeCounts   `json:"counts"`
+	Rows             int          `json:"rows"`
+	Next             int          `json:"next,omitempty"`
+	Entries          []TreeEntry  `json:"entries"`
+	Targets          []TreeTarget `json:"targets,omitempty"`
 }
 
 // Directory entries are virtual groups of confirmed paths, not evidence of
@@ -108,7 +110,7 @@ func Browse(ctx context.Context, r Report, q TreeQuery) (TreePage, error) {
 	if q.Limit == 0 {
 		q.Limit = 64
 	}
-	result := TreePage{JobID: r.Summary.JobID, Status: r.Summary.Status, Selection: q}
+	result := TreePage{AmbiguousObjects: r.Summary.AmbiguousObjects, ListOnly: r.Summary.ListOnly, JobID: r.Summary.JobID, Status: r.Summary.Status, Selection: q}
 	counts := &result.Counts
 	receipts := make(map[string]delivered)
 	for i := range r.Receipts {

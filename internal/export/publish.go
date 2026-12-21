@@ -26,6 +26,9 @@ type Part struct {
 }
 
 func Parts(p c.PlanSpec, x c.Candidate, v content.View) ([]Part, error) {
+	if p.Request.ListOnly || !p.Request.Selects(x) {
+		return nil, c.ErrGrant
+	}
 	if x.Disposition == "withheld" {
 		return nil, nil
 	}

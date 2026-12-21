@@ -48,6 +48,9 @@ func Confirmed(link f.Link) bool {
 // Allowed evaluates links only in the selected object version. An unknown
 // ancestor or a hidden lower-layer name has no directory delivery authority.
 func Allowed(q c.Request, obj c.Object) bool {
+	if q.ListOnly {
+		return false
+	}
 	if obj.Fragment != nil && (!q.AllowPartial || q.Directory != "") {
 		return false
 	}
@@ -135,6 +138,20 @@ func File(ctx context.Context, vol f.Volume, q c.Request, driver string, probe c
 		}
 	}
 	x.Evidence = append(x.Evidence, obj.Evidence...)
+	if q.ListOnly {
+		if !f.ValidText(obj.Unresolved, 2048) {
+			return c.Candidate{}, c.ErrCorrupt
+		}
+		if obj.Size > 0 {
+			if _, e := vol.MapObjectLimit(x.ID, obj, q.MaxExpanded); e != nil && e != c.ErrBudget {
+				return c.Candidate{}, e
+			}
+		}
+		x.Grade = "listed"
+		x.Disposition = "listed"
+		x.Evidence = append(x.Evidence, c.Finding{Check: "content", Result: "not_checked", Reason: "metadata listing only, file body not verified"})
+		return x, nil
+	}
 	if obj.Unresolved != "" {
 		if !f.ValidText(obj.Unresolved, 2048) {
 			return c.Candidate{}, c.ErrCorrupt

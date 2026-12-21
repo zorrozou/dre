@@ -68,14 +68,19 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if err != nil {
 		return c.PlanSpec{}, err
 	}
-	q.Output, p.OutputObject, err = source.Directory(q.Output)
-	if err != nil {
-		return c.PlanSpec{}, err
+	if q.Output != "" || !q.ListOnly {
+		if q.Output == "" {
+			return p, c.ErrUnsafe
+		}
+		q.Output, p.OutputObject, err = source.Directory(q.Output)
+		if err != nil {
+			return c.PlanSpec{}, err
+		}
+		if source.Inside(q.Work, q.Output) || source.Inside(q.Output, q.Work) || p.WorkObject == p.OutputObject {
+			return c.PlanSpec{}, fmt.Errorf("%w: separate image, job root and output root required", c.ErrUnsafe)
+		}
 	}
-	if source.Inside(q.Work, q.Output) || source.Inside(q.Output, q.Work) || p.WorkObject == p.OutputObject {
-		return c.PlanSpec{}, fmt.Errorf("%w: separate image, job root and output root required", c.ErrUnsafe)
-	}
-	if q.Directory != "" && (!fs.ValidPath(q.Directory) || q.Directory == "." || strings.ContainsAny(q.Directory, "\\:\x00")) {
+	if q.Directory != "" && (len(q.Directory) > 4096 || !fs.ValidPath(q.Directory) || q.Directory == "." || strings.ContainsAny(q.Directory, "\\:\x00")) {
 		return c.PlanSpec{}, c.ErrUnsafe
 	}
 	if q.Storage == nil {
@@ -84,7 +89,7 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 			return c.PlanSpec{}, err
 		}
 		q.Source = p.Origin.Path
-		if source.Inside(q.Work, q.Source) || source.Inside(q.Output, q.Source) {
+		if source.Inside(q.Work, q.Source) || q.Output != "" && source.Inside(q.Output, q.Source) {
 			return c.PlanSpec{}, c.ErrUnsafe
 		}
 		length = p.Origin.Size
@@ -146,6 +151,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	drivers, filesystems, err := reg.Resolve(q.Drivers)
 	if err != nil {
 		return c.PlanSpec{}, err
+	}
+	if err = normalizeSelection(&q, len(drivers), filesystems); err != nil {
+		return p, err
 	}
 	if len(q.Methods) != 0 {
 		if q.InspectAllocation.Valid() || q.LayoutOnly || q.InspectMD || q.InspectLVM {
@@ -252,6 +260,12 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	p.Request = q
 	p.Schema = c.Schema
 	p.Algorithm = c.Algorithm
+	if q.ListOnly {
+		p.Algorithm += "+listing/1"
+	}
+	if q.Selecting() {
+		p.Algorithm += "+selection/1"
+	}
 	if len(q.Methods) != 0 {
 		p.Algorithm += "+methods/1"
 	}

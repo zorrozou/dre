@@ -32,6 +32,11 @@ func bindAttachments(ctx context.Context, st *job.State, v content.View, primary
 		}
 		d := m.Input.Descriptor()
 		r := c.AttachmentStatus{Binding: m.Binding, Version: d.Version, Size: d.Read.Length, Missing: d.Kind == "missing"}
+		if st.Plan.Request.ListOnly {
+			r.MetadataOnly = true
+			records = append(records, r)
+			continue
+		}
 		id, err := fingerprint(ctx, m.Input, &r.Gaps, nil)
 		if err != nil {
 			return "", err

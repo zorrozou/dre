@@ -133,7 +133,7 @@
 - [VHDX](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-vhdx/4f4449cf-af59-45da-9045-c4950b9438b2)、[VMDK 和 VDI](https://www.qemu.org/docs/master/system/images.html) 需分别识别格式、范围和父层。镜像里的父文件定位信息仅是待核对线索。父层缺失不能把未覆盖区间当作零。
 - [Android 动态分区](https://source.android.com/docs/core/ota/dynamic_partitions/implement)可使用分段映射，先核实 super 元数据和槽位。[dm-verity](https://docs.kernel.org/6.2/admin-guide/device-mapper/verity.html) 的块校验要单独保留可信依据。[Windows Storage Spaces](https://learn.microsoft.com/en-us/windows-server/storage/storage-spaces/overview) 需要独立的池与虚拟磁盘布局，不能套用 Linux MD 的成员规则。以上均为设计项。
 - 对 [fscrypt](https://docs.kernel.org/filesystems/fscrypt.html) 等保护层，仅消费经过授权且可用的解密视图。目录名和正文的可读性单独记录。
-- 无论嵌套多少层，读请求只能缩小已授权范围。启用一种驱动不扩大成员集合、目录授权或交付目的地。所有层共享取消、资源上限、缺口和冲突语义。
+- 无论嵌套多少层，读请求只能缩小已授权范围。[列候选和选取版本](SELECTION.md) 不会让跨卷复用的短编号获得唯一身份。启用一种驱动不扩大成员集合、目录授权或交付目的地。所有层共享取消、资源上限、缺口和冲突语义。
 
 ## 设计验收的四个问题
 

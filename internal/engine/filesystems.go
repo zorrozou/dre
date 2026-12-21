@@ -9,6 +9,7 @@ import (
 	"github.com/zorrozou/dre/internal/catalog"
 	c "github.com/zorrozou/dre/internal/contracts"
 	"github.com/zorrozou/dre/internal/driver"
+	"github.com/zorrozou/dre/internal/job"
 	fs "github.com/zorrozou/dre/pkg/fsdriver"
 )
 
@@ -23,6 +24,7 @@ func (x *run) filesystems(selected []driver.Filesystem) error {
 		return err
 	}
 	report := &st.Report
+	memory := 0
 	report.Summary.Status = "discovering"
 	if len(report.Filesystems) > len(selected) {
 		return c.ErrCorrupt
@@ -50,8 +52,10 @@ func (x *run) filesystems(selected []driver.Filesystem) error {
 				p.Status = "unsupported"
 			}
 			report.Filesystems = append(report.Filesystems, p)
-			if e = x.save("probe"); e != nil {
-				return e
+			if !q.ListOnly {
+				if e = x.save("probe"); e != nil {
+					return e
+				}
 			}
 		}
 		p := &report.Filesystems[i]
@@ -140,6 +144,16 @@ func (x *run) filesystems(selected []driver.Filesystem) error {
 				if a.Disposition == "withheld" {
 					report.Summary.Withheld++
 				}
+				if q.ListOnly {
+					raw, e := json.Marshal(a)
+					if e != nil {
+						return e
+					}
+					memory += len(raw)
+					if memory > job.MaxState {
+						return c.ErrBudget
+					}
+				}
 				report.Candidates = append(report.Candidates, a)
 				p.Objects++
 			}
@@ -158,8 +172,10 @@ func (x *run) filesystems(selected []driver.Filesystem) error {
 			if e = x.file.Check(); e != nil {
 				return e
 			}
-			if e = x.save("filesystem-batch"); e != nil {
-				return e
+			if !q.ListOnly {
+				if e = x.save("filesystem-batch"); e != nil {
+					return e
+				}
 			}
 			if batch.Done {
 				break

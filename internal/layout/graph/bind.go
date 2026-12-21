@@ -45,7 +45,7 @@ func Prepare(spec *c.Storage, work, output string) (*c.Storage, []c.Origin, Resu
 		if err != nil {
 			return fail(err)
 		}
-		if source.Inside(work, o.Path) || source.Inside(output, o.Path) {
+		if source.Inside(work, o.Path) || output != "" && source.Inside(output, o.Path) {
 			return fail(c.ErrUnsafe)
 		}
 		m.Path = o.Path
