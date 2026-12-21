@@ -26,6 +26,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre run --plan FILE --approve PLAN_ID
   dre resume --plan FILE --approve PLAN_ID
   dre query --work DIR --job PLAN_ID [--summary]
+  dre query --work DIR --job PLAN_ID --tree [--directory PATH | --unplaced] [--driver NAME] [--object ID] [--offset N] [--limit N]
   dre explain --work DIR --job PLAN_ID --candidate ID
 Input: a regular image or explicit storage mapping. Work and output: separate, existing directories.
 Plans and reports are JSON. Use 'dre plan -h' for budgets and other options.`
@@ -234,8 +235,29 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		id := fs.String("job", "", "job ID from run")
 		if command == "query" {
 			summary := fs.Bool("summary", false, "only return counters")
+			tree := fs.Bool("tree", false, "browse a page of confirmed paths in the saved report")
+			var q dre.TreeQuery
+			fs.StringVar(&q.Directory, "directory", "", "exact directory for --tree (default root)")
+			fs.BoolVar(&q.Unplaced, "unplaced", false, "show hints, unnamed candidates and carving with --tree")
+			fs.StringVar(&q.Driver, "driver", "", "filter --tree by driver")
+			fs.StringVar(&q.Object, "object", "", "filter --tree by exact filesystem object ID")
+			fs.IntVar(&q.Offset, "offset", 0, "first row for --tree")
+			fs.IntVar(&q.Limit, "limit", 0, "page size for --tree (default 64, maximum 256)")
 			if err := parse(); err != nil {
 				return err
+			}
+			if *tree {
+				if *summary {
+					return errors.New("--summary and --tree cannot be combined")
+				}
+				page, e := dre.QueryTree(ctx, *work, *id, q)
+				if e != nil {
+					return e
+				}
+				return enc.Encode(page)
+			}
+			if q != (dre.TreeQuery{}) {
+				return errors.New("directory browsing filters require --tree")
 			}
 			r, e := dre.Query(*work, *id)
 			if e != nil {

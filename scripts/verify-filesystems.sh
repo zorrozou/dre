@@ -31,6 +31,7 @@ python3 test/btrfs.py "$temp/dre"
 python3 test/ext4.py "$temp/dre"
 python3 test/ntfs.py "$temp/dre"
 if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
+    python3 test/tree.py "$temp/dre"
     python3 test/names.py "$temp/dre"
     python3 test/fat.py "$temp/dre"
     python3 test/retained.py "$temp/dre"
