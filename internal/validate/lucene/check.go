@@ -5,7 +5,6 @@ package lucene
 import (
 	"context"
 	"encoding/binary"
-	"fmt"
 	"github.com/zorrozou/dre/internal/content"
 	c "github.com/zorrozou/dre/internal/contracts"
 	"github.com/zorrozou/dre/internal/validate"
@@ -23,34 +22,19 @@ type Match = validate.Match
 // includes the footer magic and algorithm, excludes the final eight bytes and
 // uses the IEEE polynomial. A missing body is not a checksum mismatch.
 func Check(ctx context.Context, v content.View, off int64, footers []int64, maxSize int64) ([]Match, error) {
-	bounds := v.Descriptor().Read
-	if off < bounds.Offset || off >= bounds.End() || maxSize < 25 {
-		return nil, c.ErrRange
-	}
-	end := off + min(maxSize, bounds.End()-off)
-	prefix, ok, err := content.Exact(ctx, v, off, 5)
-	if err != nil || !ok {
-		return nil, err
-	}
-	if binary.BigEndian.Uint32(prefix) != HeaderMagic || prefix[4] >= 128 {
-		return nil, nil
-	}
-	n := int64(prefix[4])
-	headerLen := 9 + n
-	if headerLen > end-off {
-		return nil, nil
-	}
-	h, ok, err := content.Exact(ctx, v, off+5, n+4)
-	if err != nil || !ok {
-		return nil, err
-	}
-	for _, b := range h[:n] {
-		if b >= 128 {
-			return nil, nil
+	if len(footers) > maxTrailers {
+		check, err := prepare(ctx, v, []int64{off}, footers, maxSize)
+		if err != nil {
+			return nil, err
 		}
+		return check(ctx, off)
 	}
-	name := string(h[:n])
-	header := describe(name, int32(binary.BigEndian.Uint32(h[n:])))
+	h, ok, err := readHead(ctx, v, off, maxSize)
+	if err != nil || !ok {
+		return nil, err
+	}
+	end, headerLen := h.limit, h.after-off
+	name, header := h.name, h.info
 	first := sort.Search(len(footers), func(i int) bool { return footers[i] >= off+headerLen })
 	var valid, uncertain []Match
 	var failed *Match
@@ -61,9 +45,6 @@ func Check(ctx context.Context, v content.View, off int64, footers []int64, maxS
 		pos := footers[j]
 		if pos > end-16 {
 			break
-		}
-		if j-first >= maxTrailers {
-			return nil, fmt.Errorf("%w: too many possible Lucene trailers", c.ErrBudget)
 		}
 		f, ok, err := content.Exact(ctx, v, pos, 16)
 		if err != nil {
@@ -131,9 +112,5 @@ func Check(ctx context.Context, v content.View, off int64, footers []int64, maxS
 	if failed != nil {
 		return []Match{*failed}, nil
 	}
-	reason := "no complete footer within grant"
-	if end < bounds.End() {
-		reason = "record search limit reached"
-	}
-	return []Match{{End: off + headerLen, Codec: name, Header: header, Result: "unbounded", Reason: reason}}, nil
+	return h.unbounded(v.Descriptor().Read.End()), nil
 }

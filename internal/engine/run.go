@@ -11,6 +11,7 @@ import (
 	"math"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/zorrozou/dre/internal/carve"
@@ -375,13 +376,34 @@ func (x *run) process() error {
 	}
 	if st.Phase == "validate" {
 		s.Status = "validating"
+		preparedGroup := -1
+		var prepared validate.Prepared
 		for st.Checked < st.Markers.Headers() {
 			group, start, e := st.Markers.At(st.Checked)
 			if e != nil {
 				return e
 			}
 			d := drivers[group]
-			matches, e := d.Check(x.ctx, x.view, start, st.Markers.Groups[group].Footers, q)
+			marks := st.Markers.Groups[group]
+			if preparedGroup != group {
+				preparedGroup, prepared = group, nil
+				if d.Prepare != nil {
+					at, found := slices.BinarySearch(marks.Headers, start)
+					if !found {
+						return c.ErrCorrupt
+					}
+					prepared, e = d.Prepare(x.ctx, x.view, marks.Headers[at:], marks.Footers, q)
+					if e != nil {
+						return e
+					}
+				}
+			}
+			var matches []validate.Match
+			if prepared != nil {
+				matches, e = prepared(x.ctx, start)
+			} else {
+				matches, e = d.Check(x.ctx, x.view, start, marks.Footers, q)
+			}
 			if e != nil {
 				return e
 			}
