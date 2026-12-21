@@ -1,0 +1,143 @@
+// Package contracts is the dependency-free schema shared by the engine and its adapters.
+package contracts
+
+import (
+	"errors"
+	"fmt"
+	"math"
+)
+
+const Schema = 1
+const Algorithm = "lucene-stream/1"
+
+var (
+	ErrRange    = errors.New("outside authorized extent")
+	ErrIdentity = errors.New("source or plan changed")
+	ErrGrant    = errors.New("grant does not match plan")
+	ErrUnsafe   = errors.New("unsafe path or object")
+	ErrConflict = errors.New("existing output conflicts with recorded intent")
+	ErrBusy     = errors.New("job is locked")
+	ErrBudget   = errors.New("budget exhausted")
+	ErrCorrupt  = errors.New("invalid job record")
+)
+
+// Span is a nonempty half-open range. Call Valid before using End for untrusted input.
+type Span struct {
+	Offset int64 `json:"offset"`
+	Length int64 `json:"length"`
+}
+
+func (s Span) Valid() bool {
+	return s.Offset >= 0 && s.Length > 0 && s.Offset <= math.MaxInt64-s.Length
+}
+func (s Span) End() int64 { return s.Offset + s.Length }
+func (s Span) Contains(x Span) bool {
+	return s.Valid() && x.Valid() && s.Offset <= x.Offset && x.End() <= s.End()
+}
+func (s Span) String() string { return fmt.Sprintf("[%d,%d)", s.Offset, s.End()) }
+
+type State string
+
+const (
+	Data       State = "data"
+	Zero       State = "known_zero"
+	Missing    State = "missing"
+	Unreadable State = "unreadable"
+	Rebuilt    State = "rebuilt"
+	Inferred   State = "inferred"
+)
+
+type Extent struct {
+	Span
+	State    State  `json:"state"`
+	SourceID string `json:"source_id,omitempty"`
+	Physical int64  `json:"physical"`
+	Reason   string `json:"reason,omitempty"`
+}
+type Origin struct {
+	ID         string `json:"id"`
+	Role       string `json:"role"`
+	Path       string `json:"path"`
+	Size       int64  `json:"size"`
+	ModifiedNS int64  `json:"modified_ns"`
+	Object     string `json:"object"`
+}
+type ViewDescriptor struct {
+	ID      string   `json:"id"`
+	Version string   `json:"version"`
+	Kind    string   `json:"kind"`
+	Parents []string `json:"parents,omitempty"`
+	Read    Span     `json:"read"`
+}
+type Budget struct {
+	ReadBytes  int64 `json:"read_bytes,omitempty"`
+	WriteBytes int64 `json:"write_bytes,omitempty"`
+	Candidates int   `json:"candidates,omitempty"`
+}
+type Request struct {
+	Source       string `json:"source"`
+	Work         string `json:"work"`
+	Output       string `json:"output"`
+	Directory    string `json:"directory,omitempty"`
+	Read         Span   `json:"read"`
+	Gaps         []Span `json:"gaps,omitempty"`
+	Window       int    `json:"window"`
+	MaxRecord    int64  `json:"max_record"`
+	AllowPartial bool   `json:"allow_partial"`
+	Budget       Budget `json:"budget"`
+}
+type PlanSpec struct {
+	ID           string         `json:"id"`
+	Schema       int            `json:"schema"`
+	Algorithm    string         `json:"algorithm"`
+	Request      Request        `json:"request"`
+	Origin       Origin         `json:"origin"`
+	View         ViewDescriptor `json:"view"`
+	WorkObject   string         `json:"work_object"`
+	OutputObject string         `json:"output_object"`
+}
+type Grant struct {
+	PlanID string `json:"plan_id"`
+}
+type Finding struct {
+	Check  string `json:"check"`
+	Result string `json:"result"`
+	Reason string `json:"reason"`
+}
+type Candidate struct {
+	ID          string    `json:"id"`
+	ViewID      string    `json:"view_id"`
+	Region      Span      `json:"region"`
+	Codec       string    `json:"codec"`
+	Content     []Extent  `json:"content"`
+	Readable    int64     `json:"readable"`
+	Evidence    []Finding `json:"evidence"`
+	Grade       string    `json:"grade"`
+	Provenance  string    `json:"provenance"`
+	Version     string    `json:"version"`
+	Disposition string    `json:"disposition"`
+}
+type Receipt struct {
+	CandidateID string `json:"candidate_id"`
+	File        string `json:"file"`
+	Logical     Span   `json:"logical"`
+	SHA256      string `json:"sha256"`
+	Verified    bool   `json:"verified"`
+}
+type Summary struct {
+	JobID      string `json:"job_id"`
+	Status     string `json:"status"`
+	Scanned    int64  `json:"scanned"`
+	Unscanned  int64  `json:"unscanned"`
+	Gaps       []Span `json:"gaps,omitempty"`
+	ReadBytes  int64  `json:"read_bytes"`
+	Candidates int    `json:"candidates"`
+	Delivered  int    `json:"delivered"`
+	Written    int64  `json:"written"`
+	Withheld   int    `json:"withheld"`
+}
+type Report struct {
+	Summary    Summary     `json:"summary"`
+	Candidates []Candidate `json:"candidates"`
+	Receipts   []Receipt   `json:"receipts"`
+}

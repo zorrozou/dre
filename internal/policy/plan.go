@@ -1,0 +1,99 @@
+// Package policy normalizes the authorization boundary before content is read.
+package policy
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"github.com/zorrozou/dre/internal/content"
+	c "github.com/zorrozou/dre/internal/contracts"
+	"github.com/zorrozou/dre/internal/source"
+	"io/fs"
+	"strings"
+)
+
+const MaxCandidates = 100000
+const DefaultCandidates = 4096
+
+func Plan(q c.Request) (c.PlanSpec, error) {
+	var p c.PlanSpec
+	origin, err := source.Metadata(q.Source)
+	if err != nil {
+		return p, err
+	}
+	q.Source = origin.Path
+	q.Work, p.WorkObject, err = source.Directory(q.Work)
+	if err != nil {
+		return c.PlanSpec{}, err
+	}
+	q.Output, p.OutputObject, err = source.Directory(q.Output)
+	if err != nil {
+		return c.PlanSpec{}, err
+	}
+	if source.Inside(q.Work, q.Output) || source.Inside(q.Output, q.Work) || source.Inside(q.Work, q.Source) || source.Inside(q.Output, q.Source) || p.WorkObject == p.OutputObject {
+		return c.PlanSpec{}, fmt.Errorf("%w: separate image, job root and output root required", c.ErrUnsafe)
+	}
+	if q.Directory != "" && (!fs.ValidPath(q.Directory) || q.Directory == "." || strings.ContainsAny(q.Directory, "\\:\x00")) {
+		return c.PlanSpec{}, c.ErrUnsafe
+	}
+	if q.Read.Length == 0 && q.Read.Offset >= 0 && q.Read.Offset < origin.Size {
+		q.Read.Length = origin.Size - q.Read.Offset
+	}
+	if !(c.Span{Length: origin.Size}).Contains(q.Read) {
+		return c.PlanSpec{}, c.ErrRange
+	}
+	q.Gaps, err = content.Normalize(q.Read, q.Gaps)
+	if err != nil {
+		return c.PlanSpec{}, err
+	}
+	if len(q.Gaps) > 4096 {
+		return c.PlanSpec{}, c.ErrRange
+	}
+	if q.Window == 0 {
+		q.Window = 1 << 20
+	}
+	if q.MaxRecord == 0 {
+		q.MaxRecord = 256 << 20
+	}
+	if q.Budget.Candidates == 0 {
+		q.Budget.Candidates = DefaultCandidates
+	}
+	if q.Window < 1 || q.Window > 16<<20 || q.MaxRecord < 26 || q.Budget.Candidates < 1 || q.Budget.Candidates > MaxCandidates || q.Budget.ReadBytes < 0 || q.Budget.WriteBytes < 0 {
+		return c.PlanSpec{}, c.ErrRange
+	}
+	p.Request = q
+	p.Origin = origin
+	p.Schema = c.Schema
+	p.Algorithm = c.Algorithm
+	p.View = c.ViewDescriptor{ID: "raw-0", Version: "raw/1", Kind: "file", Read: q.Read}
+	b, err := json.Marshal(p)
+	if err != nil {
+		return c.PlanSpec{}, err
+	}
+	h := sha256.Sum256(b)
+	p.ID = hex.EncodeToString(h[:])
+	return p, nil
+}
+
+func Validate(p c.PlanSpec, g c.Grant) error {
+	if g.PlanID == "" || g.PlanID != p.ID {
+		return c.ErrGrant
+	}
+	latest, err := Plan(p.Request)
+	if err != nil {
+		return err
+	}
+	if latest.ID != g.PlanID {
+		return c.ErrIdentity
+	}
+	b, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	expected, _ := json.Marshal(latest)
+	if string(b) != string(expected) {
+		return c.ErrGrant
+	}
+	return nil
+}

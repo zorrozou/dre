@@ -1,0 +1,257 @@
+// Package content provides a bounded, read-only byte view. Missing ranges carry
+// evidence, never implicit bytes. No caller receives the underlying device.
+package content
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"sort"
+
+	c "github.com/zorrozou/dre/internal/contracts"
+)
+
+type Piece struct {
+	c.Extent
+	Bytes []byte
+}
+
+type View interface {
+	Descriptor() c.ViewDescriptor
+	Read(context.Context, c.Span, func(Piece) error) error
+}
+
+type Source struct {
+	src    io.ReaderAt
+	id     string
+	desc   c.ViewDescriptor
+	gaps   []c.Span
+	budget int64
+	read   int64
+	chunk  int64
+}
+
+// Normalize merges adjacent loss ranges and rejects overlaps or out-of-grant ranges.
+func Normalize(bound c.Span, spans []c.Span) ([]c.Span, error) {
+	v := append([]c.Span(nil), spans...)
+	sort.Slice(v, func(i, j int) bool { return v[i].Offset < v[j].Offset })
+	var out []c.Span
+	for _, s := range v {
+		if !bound.Contains(s) {
+			return nil, c.ErrRange
+		}
+		if n := len(out); n != 0 {
+			last := &out[n-1]
+			if last.End() > s.Offset {
+				return nil, fmt.Errorf("%w: overlapping gaps", c.ErrRange)
+			}
+			if last.End() == s.Offset {
+				last.Length += s.Length
+				continue
+			}
+		}
+		out = append(out, s)
+	}
+	return out, nil
+}
+
+// NewSource takes a private ReaderAt. A Source belongs to one job coordinator.
+func NewSource(r io.ReaderAt, id string, d c.ViewDescriptor, gaps []c.Span, chunk, limit int64) (*Source, error) {
+	if r == nil || id == "" || d.ID == "" || !d.Read.Valid() || chunk < 1 || chunk > 16<<20 || limit < 0 {
+		return nil, c.ErrRange
+	}
+	normalized, err := Normalize(d.Read, gaps)
+	if err != nil {
+		return nil, err
+	}
+	d.Parents = append([]string(nil), d.Parents...)
+	return &Source{src: r, id: id, desc: d, gaps: normalized, chunk: chunk, budget: limit}, nil
+}
+func (s *Source) Descriptor() c.ViewDescriptor {
+	v := s.desc
+	v.Parents = append([]string(nil), v.Parents...)
+	return v
+}
+func (s *Source) ReadBytes() int64 { return s.read }
+
+// Read emits contiguous spans in order. The callback must copy bytes it retains.
+func (s *Source) Read(ctx context.Context, w c.Span, emit func(Piece) error) error {
+	if !s.desc.Read.Contains(w) {
+		return c.ErrRange
+	}
+	i := sort.Search(len(s.gaps), func(i int) bool { return s.gaps[i].End() > w.Offset })
+	buf := make([]byte, min(w.Length, s.chunk))
+	for p := w.Offset; p < w.End(); {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		stop := w.End()
+		ext := c.Extent{SourceID: s.id, Physical: p, Span: c.Span{Offset: p}, State: c.Data}
+		if i < len(s.gaps) {
+			g := s.gaps[i]
+			if g.Offset <= p {
+				ext.State = c.Missing
+				ext.Reason = "declared gap"
+				ext.Length = min(g.End(), stop) - p
+				if err := emit(Piece{Extent: ext}); err != nil {
+					return err
+				}
+				p += ext.Length
+				i++
+				continue
+			}
+			stop = min(stop, g.Offset)
+		}
+		want := min(s.chunk, stop-p)
+		if s.budget > 0 {
+			want = min(want, s.budget-s.read)
+			if want <= 0 {
+				return c.ErrBudget
+			}
+		}
+		if s.read > int64(^uint64(0)>>1)-want {
+			return c.ErrBudget
+		}
+		n, err := s.src.ReadAt(buf[:want], p)
+		if n < 0 || int64(n) > want {
+			return fmt.Errorf("invalid read count: %d", n)
+		}
+		s.read += int64(n)
+		if n > 0 {
+			ext.Length = int64(n)
+			if e := emit(Piece{Extent: ext, Bytes: buf[:n:n]}); e != nil {
+				return e
+			}
+			p += int64(n)
+		}
+		if int64(n) == want {
+			continue
+		}
+		if n > 0 {
+			continue
+		} // retry only the unread suffix, including after short reads
+		if err == nil {
+			return io.ErrNoProgress
+		}
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return err
+		}
+		ext.State = c.Unreadable
+		ext.Length = min(want, 512-p%512)
+		ext.Reason = "read error"
+		if errors.Is(err, io.EOF) {
+			ext.Length = want
+			ext.Reason = "short source"
+		}
+		if e := emit(Piece{Extent: ext}); e != nil {
+			return e
+		}
+		p += ext.Length
+	}
+	return nil
+}
+
+// AppendExtent coalesces only contiguous logical and physical mappings with identical evidence.
+func AppendExtent(dst []c.Extent, x c.Extent) []c.Extent {
+	if len(dst) > 0 {
+		a := &dst[len(dst)-1]
+		if a.State == x.State && a.Reason == x.Reason && a.SourceID == x.SourceID && a.End() == x.Offset && a.Physical+a.Length == x.Physical {
+			a.Length += x.Length
+			return dst
+		}
+	}
+	return append(dst, x)
+}
+
+// Segment maps a logical extent to a parent view. An absent parent is legal
+// only for a known zero or an explicitly missing range.
+type Segment struct {
+	Logical  c.Span
+	Parent   View
+	Physical int64
+	State    c.State
+	Reason   string
+}
+type Mapped struct {
+	desc  c.ViewDescriptor
+	parts []Segment
+}
+
+func NewMapped(d c.ViewDescriptor, ss []Segment) (*Mapped, error) {
+	if !d.Read.Valid() || d.ID == "" {
+		return nil, c.ErrRange
+	}
+	d.Parents = nil
+	cursor := d.Read.Offset
+	for _, s := range ss {
+		if s.Logical.Offset != cursor || !d.Read.Contains(s.Logical) {
+			return nil, c.ErrRange
+		}
+		switch s.State {
+		case c.Data, c.Rebuilt, c.Inferred:
+			if s.Parent == nil || !s.Parent.Descriptor().Read.Contains(c.Span{Offset: s.Physical, Length: s.Logical.Length}) {
+				return nil, c.ErrRange
+			}
+			d.Parents = append(d.Parents, s.Parent.Descriptor().ID)
+		case c.Zero, c.Missing, c.Unreadable:
+			if s.Parent != nil {
+				return nil, c.ErrRange
+			}
+		default:
+			return nil, c.ErrRange
+		}
+		cursor = s.Logical.End()
+	}
+	if cursor != d.Read.End() {
+		return nil, c.ErrRange
+	}
+	return &Mapped{desc: d, parts: append([]Segment(nil), ss...)}, nil
+}
+func (m *Mapped) Descriptor() c.ViewDescriptor {
+	d := m.desc
+	d.Parents = append([]string(nil), d.Parents...)
+	return d
+}
+func (m *Mapped) Read(ctx context.Context, w c.Span, emit func(Piece) error) error {
+	if !m.desc.Read.Contains(w) {
+		return c.ErrRange
+	}
+	i := sort.Search(len(m.parts), func(i int) bool { return m.parts[i].Logical.End() > w.Offset })
+	for ; i < len(m.parts) && m.parts[i].Logical.Offset < w.End(); i++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		s := m.parts[i]
+		first := max(w.Offset, s.Logical.Offset)
+		n := min(w.End(), s.Logical.End()) - first
+		if s.Parent == nil {
+			for n > 0 {
+				l := min(n, 64<<10)
+				p := Piece{Extent: c.Extent{Span: c.Span{Offset: first, Length: l}, State: s.State, Reason: s.Reason}}
+				if s.State == c.Zero {
+					p.Bytes = make([]byte, l)
+				}
+				if err := emit(p); err != nil {
+					return err
+				}
+				n -= l
+				first += l
+			}
+			continue
+		}
+		base := s.Physical + (first - s.Logical.Offset)
+		err := s.Parent.Read(ctx, c.Span{Offset: base, Length: n}, func(p Piece) error {
+			p.Offset = first + (p.Offset - base)
+			if p.State == c.Data && s.State != c.Data {
+				p.State = s.State
+				p.Reason = s.Reason
+			}
+			return emit(p)
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
