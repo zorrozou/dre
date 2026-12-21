@@ -138,13 +138,13 @@
 | [GFS2](https://docs.kernel.org/filesystems/gfs2/index.html) | 共享设备上的资源组、锁与各节点日志分别固定时点 | 节点日志缺失、未完成写入，不能把一个节点的顺序当成整个集群顺序 | 驱动可接 · [离线同步与先后关系](CUT.md)已用三份新卷日志头验证。仍需目录、资源组、恢复纪元和日志事务解析 |
 | [OCFS2](https://docs.kernel.org/filesystems/ocfs2.html) | 共享卷、节点槽位、目录与各日志来源分开取证 | 缺一个节点日志，不能把未核实的卷当成已回放 | 驱动可接 · [离线同步与槽位关联](CUT.md)已用三份新卷日志头验证。仍需系统表、元数据和逐槽事务解析 |
 | [Windows CSV](https://learn.microsoft.com/en-us/windows-server/failover-clustering/failover-cluster-csvs) | 固定集群共享卷副本，再交由相应 NTFS 或 ReFS 驱动 | 共享路径和后端卷混为一谈，采集期间有另一节点写入 | 需输入 · 需要时间一致的卷副本和后端规格。不能直接继承 NTFS 样本结论 |
-| [CephFS](https://docs.ceph.com/en/latest/cephfs/) 和 [文件布局](https://docs.ceph.com/en/latest/cephfs/file-layouts/) | 从元数据时点取池、条带单元和对象大小，给定对象取出文件区间 | 同号对象来自错误的池、缺成员、混合不同快照 | 需输入 · 需要配套元数据和已授权对象版本目录。CephFS 与 RBD 块镜像分别处理 |
-| [HDFS](https://hadoop.apache.org/docs/current/hadoop-project-dist/hadoop-hdfs/HdfsDesign.html) | 用 NameNode 的 FsImage、EditLog 等证据还原命名空间与块顺序，核对块身份和版本 | 仅有 DataNode 块时可保留匿名内容，不能虚构路径 | 需输入 · 需给出同一时点的命名空间和块集合。块池、代次与副本信息不能省略 |
+| [CephFS](https://docs.ceph.com/en/latest/cephfs/) 和 [文件布局](https://docs.ceph.com/en/latest/cephfs/file-layouts/) | 从元数据时点取池、条带单元和对象大小，给定对象取出文件区间 | 同号对象来自错误的池、缺成员、混合不同快照 | 需输入 · 需要配套元数据和已授权对象版本目录。已验证[离线对象条带](INVENTORY.md)。CephFS 与 RBD 块镜像分别处理 |
+| [HDFS](https://hadoop.apache.org/docs/current/hadoop-project-dist/hadoop-hdfs/HdfsDesign.html) | 用 NameNode 的 FsImage、EditLog 等证据还原命名空间与块顺序，核对块身份和版本 | 仅有 DataNode 块时可保留匿名内容，不能虚构路径 | 需输入 · 需给出同一时点的命名空间和块集合。块池、代次与副本信息不能省略。已核对[Hadoop 产生的六组校验记录](INVENTORY.md) |
 | [Lustre](https://wiki.lustre.org/Introduction_to_Lustre) | 元数据目标中的文件布局关联对象存储目标，按条带还原区间 | 同名目标或不同快照的条带混入，缺一目标标明受损范围 | 需输入 · 需要一致的目标清单和对象内容。不能按 MD RAID 公式自行猜测 |
 | [GlusterFS](https://docs.gluster.org/en/latest/Administrator-Guide/Setting-Up-Volumes/) | 先按卷定义区分分布、复制和纠删布局，再关联各 brick 的文件 | 同路径副本不同、节点离线、数据与元数据不同步 | 需输入 · 需卷拓扑、各节点只读副本与冲突依据，不能按先出现的副本覆盖 |
 | [BeeGFS](https://doc.beegfs.io/latest/architecture/overview.html) | 关联元数据和存储目标，依据文件条带定义构造逻辑范围 | 单个目标只有局部字节，不能拼成任意完整文件 | 需输入 · 需要目标映射、版本和块集合。没有在线服务连接器 |
 | [Ceph RBD](https://docs.ceph.com/en/latest/rbd/rbd-snapshot/) | 在文件系统下方固定块镜像及父快照，先构造可读逻辑卷 | 子镜像未覆盖、父快照缺失时不能补零 | 需输入 · 需要导出的完整镜像，或可独立核实的[父链](LINEAGE.md)、重叠长度和对象清单。不能用 CephFS 的目录解析代替 |
-| [S3 对象版本](https://docs.aws.amazon.com/AmazonS3/latest/userguide/Versioning.html) | 按容器、对象键和版本 ID 保留内容与删除标记，按需生成展示路径 | 同键多个版本、删除标记与真实空对象、斜杠产生的同名展示 | 需输入 · 仅考虑已授权导出的不可变清单和对象实体。不能从对象键推断真实磁盘目录或未启用的历史 |
+| [S3 对象版本](https://docs.aws.amazon.com/AmazonS3/latest/userguide/Versioning.html) | 按容器、对象键和版本 ID 保留内容与删除标记，按需生成展示路径 | 同键多个版本、删除标记与真实空对象、斜杠产生的同名展示 | 需输入 · 仅考虑已授权导出的[不可变清单](INVENTORY.md)和对象实体。不能从对象键推断真实磁盘目录或未启用的历史 |
 | [NFS](https://www.rfc-editor.org/rfc/rfc8881.html) | 区分共享下的当前可见路径、服务器快照和后端存储 | 只读客户端不得宣称扫描服务端未分配区 | 需输入 · 历史备份、导出的文件集合或后端镜像，当前没有在线连接器 |
 | [SMB](https://learn.microsoft.com/en-us/windows-server/storage/file-server/file-server-smb-overview) | 保留共享、服务端历史来源和可读流的边界 | 同一路径历史版本不同，未提供的流不能默认为空 | 需输入 · 需有授权的快照或备份，后端的 NTFS、ReFS 等另行识别 |
 | [9P](https://docs.kernel.org/filesystems/9p.html) | 从已导出的名字与对象进入后端适配 | 路径映射和客户端可见性不足以证明物理块归属 | 需输入 · 需要共享服务背后的快照或离线输入，协议不提供通用删除空间 |
