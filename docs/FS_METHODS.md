@@ -11,6 +11,8 @@
 
 55 项里有 9 个注册的文件系统或目录层驱动覆盖了部分样本。两个文件雕刻驱动另外计数。主机平台、存储组合、快照和删除恢复能力仍须分别验收。表中的方法是可复用入口，有些驱动尚未改用这些方法。
 
+写好模块后可用 [fsdrivertest.Check](DRIVER_CHECKS.md) 复核接口。这个工具也用于内置驱动的验收，不计入下列磁盘方法。
+
 ## 先确定接入位置
 
 - 只有一张完整卷的磁盘格式，按[驱动指南](DRIVER_GUIDE.md)实现 `Spec`、`Probe`、`Open` 和 `Scanner.Next`，再注册及验证。公共基线包括 `Volume`、`View.Read`、`Exact`、`Block`、`Slice`、`Object`、`Run` 和 `MapObject`。下表不在每行重复这些方法。
