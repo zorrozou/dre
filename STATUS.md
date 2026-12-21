@@ -63,6 +63,8 @@
 
 - [MP02 公开组合和溯源接口](docs/STORAGE.md) 已验证 [OpenGraph、Trace](pkg/layout/graph.go)、分区到成员的完整地址链、校验行及错误回调。见[第五个仓库外示例](examples/trace/trace_test.go)。
 
+- [BT01 多成员根树](docs/verification/BT-btrfs.md) 已在单盘 DUP、双盘 RAID1、子卷与故障样本上验证。文件交付和历史恢复单独验收。后续跟踪 [#31](https://github.com/zorrozou/dre/issues/31)。
+
 ## 下一批可独立推进
 
 1. CP02、XF07 继续补可浏览的目录导出和别名。尚未证明与旧工具及商业产品功能等价。
