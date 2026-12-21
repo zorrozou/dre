@@ -76,6 +76,9 @@ type Budget struct {
 	Candidates int   `json:"candidates,omitempty"`
 }
 type Request struct {
+	InspectLVM   bool     `json:"inspect_lvm,omitempty"`
+	LVMBackup    string   `json:"lvm_backup,omitempty"`
+	LVMHistory   bool     `json:"lvm_history,omitempty"`
 	InspectMD    bool     `json:"inspect_md,omitempty"`
 	Storage      *Storage `json:"storage,omitempty"`
 	OuterOnly    bool     `json:"outer_only,omitempty"`
@@ -155,6 +158,7 @@ type Receipt struct {
 	Verified    bool   `json:"verified"`
 }
 type Summary struct {
+	LVMVersions      int    `json:"lvm_versions,omitempty"`
 	MDArrays         int    `json:"md_arrays,omitempty"`
 	Outer            int    `json:"outer_verified_ranges,omitempty"`
 	Nested           int    `json:"nested_verified_ranges,omitempty"`
@@ -179,6 +183,7 @@ type Summary struct {
 type Report struct {
 	Coverage    *Coverage          `json:"coverage,omitempty"`
 	Assemblies  []Assembly         `json:"assemblies,omitempty"`
+	LVM         *LVMInventory      `json:"lvm,omitempty"`
 	MD          *MDInventory       `json:"md,omitempty"`
 	Attachments []AttachmentStatus `json:"attachments,omitempty"`
 	Volumes     []LocatedVolume    `json:"volumes,omitempty"`

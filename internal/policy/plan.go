@@ -10,6 +10,7 @@ import (
 	c "github.com/zorrozou/dre/internal/contracts"
 	"github.com/zorrozou/dre/internal/driver"
 	"github.com/zorrozou/dre/internal/layout/graph"
+	"github.com/zorrozou/dre/internal/layout/lvm2"
 	"github.com/zorrozou/dre/internal/layout/md"
 	"github.com/zorrozou/dre/internal/source"
 	f "github.com/zorrozou/dre/pkg/fsdriver"
@@ -26,7 +27,10 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	var err error
 	var root content.View
 	var length int64
-	if q.InspectMD {
+	if q.InspectMD && q.InspectLVM || (q.LVMHistory || q.LVMBackup != "") && !q.InspectLVM {
+		return p, fmt.Errorf("%w: select one inspection, history requires LVM2", c.ErrGrant)
+	}
+	if q.InspectMD || q.InspectLVM {
 		if e := inventoryRequest(&q); e != nil {
 			return p, e
 		}
@@ -68,6 +72,20 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		root = result.Target
 		length = root.Descriptor().Read.Length
 	}
+	if q.LVMBackup != "" {
+		if q.Storage == nil {
+			return p, c.ErrGrant
+		}
+		match := q.Storage.Target == q.LVMBackup
+		for _, port := range q.Storage.Attachments {
+			if port.View == q.LVMBackup {
+				match = true
+			}
+		}
+		if !match {
+			return p, fmt.Errorf("%w: LVM backup must be an authorized view ID", c.ErrGrant)
+		}
+	}
 	if q.Read.Length == 0 && q.Read.Offset >= 0 && q.Read.Offset < length {
 		q.Read.Length = length - q.Read.Offset
 	}
@@ -103,7 +121,7 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if err != nil {
 		return c.PlanSpec{}, err
 	}
-	if ports := graph.Companions(root); !q.InspectMD && (len(ports) > 0 || len(filesystems) > 0 && !q.LayoutOnly && q.Partition == 0) {
+	if ports := graph.Companions(root); !q.InspectMD && !q.InspectLVM && (len(ports) > 0 || len(filesystems) > 0 && !q.LayoutOnly && q.Partition == 0) {
 		if len(ports) > 0 && (q.LayoutOnly || q.Partition != 0 || len(drivers) > 0 || len(filesystems) == 0) {
 			return p, fmt.Errorf("%w: independent members require filesystem drivers only", c.ErrGrant)
 		}
@@ -131,7 +149,7 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if q.FindVolumes && len(drivers) > 0 {
 		return p, fmt.Errorf("%w: volume search requires filesystem drivers", c.ErrGrant)
 	}
-	if q.LayoutOnly || q.InspectMD {
+	if q.LayoutOnly || q.InspectMD || q.InspectLVM {
 		drivers = nil
 	}
 	q.Drivers = nil
@@ -174,6 +192,12 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	p.Request = q
 	p.Schema = c.Schema
 	p.Algorithm = c.Algorithm
+	if q.InspectLVM {
+		p.Algorithm += "+" + lvm2.InspectVersion
+		if q.LVMHistory {
+			p.Algorithm += "+history/1"
+		}
+	}
 	if q.InspectMD {
 		p.Algorithm += "+md-inspect/2"
 	}

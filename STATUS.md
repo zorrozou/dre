@@ -51,6 +51,8 @@
 
 - [MP01 分段地址表](docs/verification/M4-graph.md) 供文件系统和块设备层复用，第三个[仓库外示例](examples/sections/sections_test.go) 已编译运行。
 
+- [LV01 卷组识别](docs/verification/M4-lvm.md) 已由 pvck 交叉验证标签、回绕记录和第二元数据区。覆盖历史、离线备份和 24 组冲突及异常。见[使用说明](docs/LVM.md)。
+
 ## 下一批可独立推进
 
 1. CP02、XF07 继续补可浏览的目录导出和别名。尚未证明与旧工具及商业产品功能等价。
