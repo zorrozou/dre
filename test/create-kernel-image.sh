@@ -8,7 +8,7 @@ test "$(id -u)" = 0
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 test "$#" = 1
 case "$1" in
-  ext4|ext4-reuse) size=48M ;;
+  ext4|ext4-reuse|ext4-sparse1|ext4-sparse2|ext4-sparse4|ext4-all|ext4-ends|ext4-seed) size=48M ;;
   ntfs|ntfs-lz|ntfs-list|ntfs-list-deleted) size=64M ;;
   xfs|xfs-tree|xfs-join|xfs-reuse) size=384M ;;
   xfs-small|xfs-large) size=387M ;;
@@ -25,7 +25,27 @@ trap cleanup EXIT
 trap 'exit 2' INT TERM
 truncate -s "$size" "$lab/disk.img"
 test -f "$lab/disk.img" && test ! -L "$lab/disk.img"
+verify_fixture_mount() {
+    local source
+    source=$(findmnt -nro SOURCE --mountpoint "$lab/m")
+    [[ $source =~ ^/dev/loop[0-9]+$ ]]
+    test "$(losetup -n -O BACK-FILE "$source")" = "$lab/disk.img"
+    awk -v m="$lab/m" -v dev="$source" '$5 == m && $(NF-1)==dev {ok=1} END {exit !ok}' /proc/self/mountinfo
+}
 case "$1" in
+  ext4-sparse1|ext4-sparse2|ext4-sparse4|ext4-all|ext4-ends|ext4-seed)
+    block=4096
+    features=metadata_csum,^metadata_csum_seed,^sparse_super2
+    case "$1" in
+      ext4-sparse1) block=1024 ;;
+      ext4-sparse2) block=2048 ;;
+      ext4-ends) features=metadata_csum,sparse_super2 ;;
+      ext4-seed) features=metadata_csum,metadata_csum_seed ;;
+      ext4-all) features=metadata_csum,^resize_inode,^sparse_super,^sparse_super2 ;;
+    esac
+    mkfs.ext4 -q -F -b "$block" -g 1024 -O "$features" -E lazy_itable_init=0,lazy_journal_init=0 "$lab/disk.img" >&2
+    mount -t ext4 -o loop,nosuid,nodev,noexec,nodiscard,noatime "$lab/disk.img" "$lab/m"
+    verify_fixture_mount ;;
   ext4|ext4-reuse)
     mkfs.ext4 -F -q -U 01234567-89ab-cdef-1234-56789abcde01 -b 4096 \
         -E lazy_itable_init=0,lazy_journal_init=0 "$lab/disk.img" >&2
@@ -38,10 +58,7 @@ case "$1" in
     else block=4096 sector=4096 groups=4; fi
     mkfs.xfs -f -q -b "size=$block" -s "size=$sector" -m crc=1,reflink=1 -d "agcount=$groups" "$lab/disk.img" >&2
     mount -t xfs -o loop,nosuid,nodev,noexec,noatime,nodiscard "$lab/disk.img" "$lab/m"
-    source=$(findmnt -nro SOURCE --mountpoint "$lab/m")
-    [[ $source =~ ^/dev/loop[0-9]+$ ]]
-    test "$(losetup -n -O BACK-FILE "$source")" = "$lab/disk.img"
-    awk -v m="$lab/m" -v dev="$source" '$5 == m && $(NF-1)==dev {ok=1} END {exit !ok}' /proc/self/mountinfo ;;
+    verify_fixture_mount ;;
   ntfs-lz)
     mkntfs -Q -C -F -s 512 -c 4096 -p 0 -H 255 -S 63 -L DRE "$lab/disk.img" >&2
     python3 -I - "$lab/payload" <<'PY'

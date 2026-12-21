@@ -76,6 +76,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 test/orphans.py "$temp/dre"
     python3 test/historical.py "$temp/dre"
     python3 test/extjournal.py "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/extbackup.py "$temp/dre"
     python3 test/siblings.py "$temp/dre"
     python3 test/journalring.py "$temp/dre"
     python3 test/digests.py "$temp/dre"

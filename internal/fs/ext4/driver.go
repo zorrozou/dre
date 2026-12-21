@@ -2,6 +2,7 @@ package ext4
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -16,7 +17,13 @@ func (cfg Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, e
 	if e != nil {
 		return nil, e
 	}
-	d, e := openDisk(ctx, m, p)
+	if cfg.backup && len(v.Members()) != 1 {
+		return nil, f.ErrRange
+	}
+	d, e := cfg.readDisk(ctx, m, p)
+	if cfg.backup && errors.Is(e, f.ErrGap) {
+		return &scanner{d: &disk{}, withhold: true, issues: []f.Finding{{Check: "ext4 secondary evidence", Result: "incomplete", Reason: "current descriptor table unavailable"}}}, nil
+	}
 	if e != nil {
 		return nil, e
 	}
@@ -24,6 +31,19 @@ func (cfg Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, e
 		cfg.methods = defaultMethods
 	}
 	s := &scanner{methods: cfg.methods, d: d, vol: v, directories: make(map[uint64]dirLocation), links: make(map[uint32][]f.Link)}
+	if cfg.backup {
+		s.backup = p.Reason
+		s.issues = append(s.issues, f.Finding{Check: "ext4 backup geometry", Result: "incomplete", Reason: p.Reason})
+		why, err := s.secondaryReady(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if why != "" {
+			s.withhold = true
+			s.issues = append(s.issues, f.Finding{Check: "ext4 secondary evidence", Result: "incomplete", Reason: why})
+			return s, nil
+		}
+	}
 	_, attached := journalMember(v)
 	if (attached || d.journalUUID != ([16]byte{})) && cfg.methods&(journalMethod|aggressiveMethod) != 0 {
 		h, e := s.journal(ctx)
@@ -158,6 +178,11 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 	if cursor == 0 {
 		batch.Issues = append(batch.Issues, s.issues...)
 	}
+	if s.withhold {
+		batch.Done = true
+		batch.Next = cursor
+		return batch, nil
+	}
 	issue := func(n int64, why string) {
 		if len(batch.Issues) < 128 {
 			batch.Issues = append(batch.Issues, note(uint32(n), why))
@@ -249,6 +274,13 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 				}
 				issue(n, e.Error())
 				continue
+			}
+			if s.backup != "" {
+				if o.Status == f.Live && !slices.ContainsFunc(o.Links, func(l f.Link) bool { return l.Proven && l.Visibility == f.Visible }) {
+					issue(n, "unverified live name on backup geometry")
+					continue
+				}
+				o.Evidence = append(o.Evidence, f.Finding{Check: "ext4 backup geometry", Result: "corroborated", Reason: s.backup})
 			}
 			batch.Objects = append(batch.Objects, o)
 		}
