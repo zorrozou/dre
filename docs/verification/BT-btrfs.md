@@ -29,7 +29,7 @@ python3 test/btrfs.py ./dre
 | 主或备超级块损坏，两份均损坏，同代根冲突 | 单份可用时选择有效副本，两份均坏不匹配，同代冲突单列 |
 | root tree 和 chunk tree 各自损坏首份、两份、重算校验后篡改代次、两份均有效但内容不同 | 一份有效时记录来源，无有效副本或冲突则停止该树，不混拼 |
 
-测试代码为 [离线造样](../../test/btrfs.py)和[只读故障注入](../../internal/fs/btrfs/layout_test.go)。BT01 这组结果只证明布局与遍历。真实 RAID0、RAID10、RAID1C3/4 的文件恢复需要独立测试，几何单测不能代替。RAID56、metadata UUID 变更、分区写入设备、未提交日志回放及旧根搜索未开放。当前只识别 CRC32C 和 SHA-256。每次打开最多访问 8192 个树块、262144 个键和 128 MiB 树页，超过预算停止。
+测试代码为 [离线造样](../../test/btrfs.py)和[只读故障注入](../../internal/fs/btrfs/layout_test.go)。BT01 这组结果只证明布局与遍历。真实 RAID0、RAID10、RAID1C3/4 的文件恢复需要独立测试，几何单测不能代替。RAID56、metadata UUID 变更、分区写入设备、未提交日志回放及旧根搜索未开放。BT01 阶段只识别 CRC32C 和 SHA-256。BT05 增加 XXH64。每次打开最多访问 8192 个树块、262144 个键和 128 MiB 树页，超过预算停止。
 
 ### 格式依据
 
@@ -155,3 +155,17 @@ dre plan --storage "$SET" --work "$WORK" --output "$OUT" \
 - 4 KiB 单盘样本在探测、批次、验证、发布、索引准备五处退出重启，核对候选、覆盖、状态、交付及按索引与原件摘要定向读取。索引标识包含作业号，在同一作业内复查稳定性。另测展开预算、非法特性、跨扇区字和填充、截短与 50 万次解析模糊测试。
 
 [单盘脚本](../../test/btrfslzo.py)与[双盘脚本](../../test/btrfsset.py)由 `scripts/verify-filesystems.sh` 调用，需要支持 LZO 的 btrfs-progs 和测试用 liblzo2.so.2。复现原对照时提供 `DRE_BEFORE_LZO=/path/to/e304933/dre`，并按上文启用指定测试机与私有挂载。驱动升级后重新创建计划和索引。这些样本只验证可达文件、快照及已知位置的损坏。Zstd、已释放的旧树、原生 RAID5/6 与加密内容仍未验收。
+
+## BT05　XXH64、错误副本与缺口
+
+`btrfs/8` 增加对[校验类型 1](https://btrfs.readthedocs.io/en/latest/Checksumming.html) 的支持。读取超级块、树节点和数据校验树时按小端数值核对经典 XXH64，种子为 0。超级块和树页校验从第 32 字节偏移开始，数据按盘面扇区计算。只有输入完整时才比较，比较通过仍须检查代次、地址和归属。没有数据校验和的两个副本出现分歧时仍不选择。尚未接入 BLAKE2b。
+
+[公共入口](../../pkg/fsdriver/xxh64.go)和驱动共用[纯 Go 实现](../../internal/xxh64/xxh64.go)，依据 [XXH64 算法说明](https://github.com/Cyan4973/xxHash/blob/dev/doc/xxhash_spec.md)。其他文件系统可以用 [NewXXH64](../../examples/checksums/xxh64_test.go) 分段校验。`Sum64` 返回数值，`Sum` 按 Go 接口惯例返回大端字节。如何处理缺口、校验失败和无校验字段，仍由各驱动按格式判断。
+
+| 指定服务器上的独立验证 | 实测 |
+| --- | --- |
+| [libxxhash 0.8.3](../../test/xxh64.py) | 4377 份数据，共 12272935 字节。种子 0 和另一个随机种子，分片、重置、追加与连续输入一致。另有 50 万次分片模糊测试 |
+| [mkfs.btrfs 与 btrfs check](../../test/btrfs.py) | XXH64、CRC32C 和 SHA-256 各 8 件 10 条路径，分别交付 967616 字节。XXH64 和 CRC32C 再检验重定位 137 字节和单字节损坏，后者仅隔离对应的 4096 字节 |
+| [内核双成员 RAID1](../../test/btrfsset.py) | XXH64 和 CRC32C 各 18 件 20 条路径，分别交付 1527286 字节。含快照删除、成员换序、分别缺一个成员、单侧错字节、同区间另一侧缺读。只在校验通过时切换镜像。无数据校验且两侧冲突时保留缺口 |
+
+用 `DRE_REMOTE_LAB=1 python3 test/xxh64.py` 和 `go test ./internal/xxh64 -run '^$' -fuzz '^FuzzPartitions$' -fuzztime=500000x -parallel=4` 复核。`scripts/verify-filesystems.sh` 的 `DRE_FLASH=1` 组运行独立库对照。双盘需 `DRE_PRIVATE_MOUNT=1`，只使用一次性测试镜像。旧索引与计划需重建。以上不覆盖任意阵列、所有校验算法组合或已释放的文件树。

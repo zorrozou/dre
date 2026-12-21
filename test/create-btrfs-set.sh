@@ -9,8 +9,10 @@ test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 test "$#" = 1
 profile="$1"
 options=""
+mkfsopts=()
 case "$1" in
     raid1|raid0) ;;
+    xxhash) profile=raid1; mkfsopts=(--csum xxhash) ;;
     zlib|lzo) profile=raid1; options=",compress-force=$1" ;;
     *) exit 2 ;;
 esac
@@ -40,7 +42,7 @@ for i in 0 1; do
     truncate -s 192M "$lab/img-$i"
     test -f "$lab/img-$i" && test ! -L "$lab/img-$i"
 done
-mkfs.btrfs -q -f -s 4096 -n 16384 -m raid1 -d "$profile" "$lab/img-0" "$lab/img-1" >&2
+mkfs.btrfs -q -f -s 4096 -n 16384 -m raid1 -d "$profile" "${mkfsopts[@]}" "$lab/img-0" "$lab/img-1" >&2
 for i in 0 1; do
     loops[i]=$(losetup --find --show --nooverlap "$lab/img-$i")
     owned "${loops[i]}" "$lab/img-$i"

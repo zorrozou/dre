@@ -89,7 +89,7 @@ def verify(r, bodies, expected, prefix="", *, count=None):
     return idx
 
 
-def files(exe, image, expected, *, deep):
+def files(exe, image, expected, *, deep, label="CRC32C"):
     data = image.read_bytes()
     report, bodies = job(exe, data, "--include-live")
     idx = verify(report, bodies, expected)
@@ -102,7 +102,7 @@ def files(exe, image, expected, *, deep):
     assert a["snapshot"] != b["snapshot"] and first["id"] != second["id"]
     assert len({key["object"] for key in (a, b)}) == 1
     if not deep:
-        print("Btrfs SHA-256 passed", len(bodies), sum(map(len, bodies)))
+        print("Btrfs", label, "passed", len(bodies), sum(map(len, bodies)))
         return
     verify(*job(exe, data, "--include-live", "--directory", "docs"), expected, "docs/")
     none, out = job(exe, data)
@@ -128,7 +128,7 @@ def files(exe, image, expected, *, deep):
     r, bodies = job(exe, broken, "--include-live", "--allow-partial")
     assert sorted(bodies) == sorted(intact + [
         expected["docs/report"][:4096], expected["docs/report"][8192:]])
-    print("Btrfs CRC32C passed 8 files 10 paths 967616 bytes, rebasing, 4096-byte isolated loss")
+    print("Btrfs", label, "passed 8 files 10 paths 967616 bytes, rebasing, 4096-byte isolated loss")
 
 
 def compressed(exe, root):
@@ -204,7 +204,15 @@ def main(exe):
         files(exe, image, expected, deep=True)
         sub = root / "sha256"
         sub.mkdir()
-        files(exe, format_single(sub, src, "--csum", "sha256"), expected, deep=False)
+        files(exe, format_single(sub, src, "--csum", "sha256"), expected, deep=False, label="SHA-256")
+        sub = root / "xxhash"
+        sub.mkdir()
+        image = format_single(sub, src, "--csum", "xxhash")
+        for at in (65536, 64 << 20):
+            with image.open("rb") as handle:
+                handle.seek(at + 196)
+                assert int.from_bytes(handle.read(2), "little") == 1
+        files(exe, image, expected, deep=True, label="XXH64")
 
 
 if __name__ == "__main__":
