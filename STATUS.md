@@ -2,7 +2,7 @@
 
 > 2026-12-21　首次小镜像恢复联调通过。实验版，尚无正式发布。M2 四类单卷路径已初步联调。正在进行原工具对照和通用底层能力开发。
 
-[文件系统扩展评审](docs/FILESYSTEMS.md) 已按盘面、版本、成员、目录层和证据来源梳理通用基础方法。[驱动开发指南](docs/DRIVER_GUIDE.md) 和 [教学模块](examples/tinyfs/tinyfs.go) 已可用。[外部模块验收](docs/verification/M2-drivers.md) 覆盖仓库外编译与恢复、重放、多成员只读映射、[复合键与多版本索引](examples/trees/trees_test.go)和目录层反例。
+[文件系统扩展评审](docs/FILESYSTEMS.md) 已按盘面、版本、成员、目录层和证据来源梳理通用基础方法。[驱动开发指南](docs/DRIVER_GUIDE.md) 和 [教学模块](examples/tinyfs/tinyfs.go) 已可用。[外部模块验收](docs/verification/M2-drivers.md) 覆盖仓库外编译与恢复、重放、多成员只读映射、[复合键与多版本索引](examples/trees/trees_test.go)、目录层和[压缩切片](docs/UNITS.md)反例。
 
 ## 接手入口
 
@@ -76,3 +76,5 @@
 1. CP02、XF07 继续补可浏览的目录导出和别名。尚未证明与旧工具及商业产品功能等价。
 2. IX02、MP01 继续异格式证据、阵列与卷发现、冗余和冲突判断。
 3. 补齐任务分片、旧格式规则、编码变换、大规模索引和阵列快照。
+
+- [TR01a 压缩单元](docs/UNITS.md) 已核对跨成员切片、七组中断、完整输入追踪和重新交付校验。独立示例增至 7 个。

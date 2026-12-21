@@ -96,7 +96,7 @@ func recoverTiny(ctx context.Context, q dre.Request,
 
 **分层目录。** 以 [OverlayFS](https://docs.kernel.org/filesystems/overlayfs.html) 为例，各层先独立解析。按优先级从上到下把规范化条目传入 `namespace.Compose`。提供每层完整祖先和可信的层顺序，缺层显式标记 Missing。输出保留被遮蔽项的证据，分开记录 Metadata 和 Data。whiteout 隐藏下层同名项，opaque 隐藏下层子项。仅有上层属性时依据下层同名文件取正文。未解析的 redirect 被拒绝。使用 [Overlay、OCI 与 Bind](OVERLAY.md) 适配两类目录清单，见[仓库外示例](../examples/overlay/overlay_test.go)。未支持数据专用层与跨路径 metacopy。见 [合并测试](../pkg/namespace/layers_test.go)。
 
-**压缩和加密。** 变换输入与解码后的文件偏移通常不等长。缺少一个压缩单元时，不能把可读的压缩前缀直接作为输出正文。先限定已授权输入，再核验变换后长度、校验和与读者身份。缺少合法解密视图时返回不支持或明确缺口。
+**压缩和加密。** 使用 [Unit 接口及交付校验](UNITS.md) 和 [独立双成员例子](../examples/units/units_test.go) 接入已登记的解码器。 变换输入与解码后的文件偏移通常不等长。缺少一个压缩单元时，不能把可读的压缩前缀直接作为输出正文。先限定已授权输入，再核验变换后长度、校验和与读者身份。缺少合法解密视图时返回不支持或明确缺口。
 
 ## 7. 提交前清单
 
