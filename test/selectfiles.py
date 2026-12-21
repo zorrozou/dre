@@ -63,6 +63,7 @@ class Job:
             plan.write_text(json.dumps(p))
         cli(self.exe,"resume",*auth)
         after=cli(self.exe,"query",*ref)
+        assert r["summary"].get("index_id")==after["summary"].get("index_id")
         assert r["candidates"]==after["candidates"] and r["receipts"]==after["receipts"]
         return r,data
 

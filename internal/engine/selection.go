@@ -17,6 +17,9 @@ import (
 // Enumeration is atomic. A resumed preview starts again and must agree with
 // the last complete listing before replacing it.
 func (x *run) discover(selected []driver.Filesystem) (c.Report, error) {
+	if x.state.Plan.Request.FromIndex != "" {
+		return x.fromIndex()
+	}
 	tmp := *x
 	stage := &job.State{Plan: x.state.Plan}
 	stage.Plan.Request.ListOnly = true
@@ -74,6 +77,9 @@ func ambiguousObjects(q c.Request, all []c.Candidate) []string {
 }
 
 func verifySelection(q c.Request, r *c.Report) error {
+	if r.Summary.ReusedIndex != q.FromIndex {
+		return c.ErrIdentity
+	}
 	if !q.Selecting() {
 		return nil
 	}
@@ -96,7 +102,7 @@ func (x *run) selectObjects(selected []driver.Filesystem) error {
 	st := x.state
 	q := st.Plan.Request
 	r := &st.Report
-	if !q.ListOnly && (!q.Selecting() || st.Phase != "filesystem") {
+	if !q.ListOnly && (!q.Selecting() && q.FromIndex == "" || st.Phase != "filesystem") {
 		return c.ErrCorrupt
 	}
 	if len(st.Report.Receipts) > 0 || st.Pending != nil || st.Staging != nil || st.Cleanup != "" || st.Checked != 0 || len(st.Markers.Groups) != 0 {
@@ -177,6 +183,7 @@ func (x *run) selectObjects(selected []driver.Filesystem) error {
 	r.Summary.Withheld = withheld
 	r.Summary.Unmatched = unmatched
 	r.Summary.AmbiguousObjects = ambiguous
+	r.Summary.ReusedIndex = q.FromIndex
 	if !q.ListOnly {
 		return nil
 	}
@@ -185,7 +192,7 @@ func (x *run) selectObjects(selected []driver.Filesystem) error {
 	}
 	st.Phase = "done"
 	r.Summary.Status = "completed"
-	if len(ambiguous) > 0 || len(unmatched) != 0 || r.Layout != nil && r.Layout.Status != "consistent" {
+	if len(x.losses) > 0 || len(ambiguous) > 0 || len(unmatched) != 0 || r.Layout != nil && r.Layout.Status != "consistent" {
 		r.Summary.Status = "partial"
 	}
 	for _, p := range r.Filesystems {
@@ -194,8 +201,13 @@ func (x *run) selectObjects(selected []driver.Filesystem) error {
 		}
 	}
 	for _, m := range r.Attachments {
-		if m.Missing {
+		if m.Missing || len(m.Gaps) > 0 {
 			r.Summary.Status = "partial"
+		}
+	}
+	if q.SaveIndex {
+		if e = x.finishIndex(); e != nil {
+			return e
 		}
 	}
 	return x.save("done")

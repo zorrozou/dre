@@ -79,6 +79,8 @@ type Budget struct {
 	Candidates int   `json:"candidates,omitempty"`
 }
 type Request struct {
+	SaveIndex         bool       `json:"save_index,omitempty"`
+	FromIndex         string     `json:"from_index,omitempty"`
 	ListOnly          bool       `json:"list_only,omitempty"`
 	ObjectIDs         []string   `json:"object_ids,omitempty"`
 	CandidateIDs      []string   `json:"candidate_ids,omitempty"`
@@ -170,6 +172,8 @@ type Receipt struct {
 	Verified    bool   `json:"verified"`
 }
 type Summary struct {
+	IndexID          string   `json:"index_id,omitempty"`
+	ReusedIndex      string   `json:"reused_index,omitempty"`
 	ListOnly         bool     `json:"list_only,omitempty"`
 	AmbiguousObjects []string `json:"ambiguous_objects,omitempty"`
 	Unmatched        []string `json:"unmatched,omitempty"`

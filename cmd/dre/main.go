@@ -20,8 +20,8 @@ import (
 const usage = `dre · Data Recovery Engine (experimental)
   dre capabilities [--details]
   dre plan --source IMAGE --work DIR --output DIR [--read START:LENGTH] [--gap START:LENGTH] [--allow-partial] [--layout | --find-volumes | --partition N]
-  dre plan --source IMAGE --work DIR --driver FS --list-only [--include-live]
-  dre plan --source IMAGE --work DIR --output DIR --driver FS [--object ID | --candidate ID]
+  dre plan --source IMAGE --work DIR --driver FS --list-only [--save-index] [--include-live]
+  dre plan --source IMAGE --work DIR --output DIR --driver FS [--save-index | --from-index KEY] [--object ID | --candidate ID]
   dre plan --storage MEMBERS.json --work DIR --output DIR --inspect-md
   dre plan --storage MEMBERS.json --work DIR --output DIR --inspect-lvm [--lvm-history] [--lvm-backup INPUT_ID]
   dre plan --storage GRAPH.json --work DIR --output DIR [--read START:LENGTH] [--driver NAME]
@@ -160,6 +160,14 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			return nil
 		})
 		fs.Int64Var(&q.SectorSize, "sector-size", 0, "logical sector bytes for partitioning (512 or 4096, default GPT auto / MBR 512)")
+		fs.BoolVar(&q.SaveIndex, "save-index", false, "bind a reusable filesystem index to this job and the full authorized image fingerprint")
+		fs.Func("from-index", "reuse a verified metadata index in the same work root, checking sources before recovery", func(s string) error {
+			if s == "" || q.FromIndex != "" {
+				return dre.ErrRange
+			}
+			q.FromIndex = s
+			return nil
+		})
 		fs.BoolVar(&q.ListOnly, "list-only", false, "enumerate filesystem metadata, no content validation or export")
 		fs.Func("object", "filesystem object ID, all streams of one unambiguous version (repeatable)", func(id string) error { q.ObjectIDs = append(q.ObjectIDs, id); return nil })
 		fs.Func("candidate", "exact filesystem candidate ID including volume, version and stream (repeatable)", func(id string) error { q.CandidateIDs = append(q.CandidateIDs, id); return nil })
