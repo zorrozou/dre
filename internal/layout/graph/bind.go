@@ -76,7 +76,7 @@ func Prepare(spec *c.Storage, work, output string) (*c.Storage, []c.Origin, Resu
 		return fail(e)
 	}
 	g.Views = spec.Views
-	r, e := bind(g, origins, nil, nil, 0)
+	r, e := bind(g, origins, nil, nil, 0, &Resolver{})
 	if e != nil {
 		return fail(e)
 	}
@@ -84,7 +84,7 @@ func Prepare(spec *c.Storage, work, output string) (*c.Storage, []c.Origin, Resu
 	return g, origins, r, nil
 }
 
-func bind(g *c.Storage, origins []c.Origin, files *source.Set, meter *content.Meter, chunk int64) (Result, error) {
+func bind(g *c.Storage, origins []c.Origin, files *source.Set, meter *content.Meter, chunk int64, resolver *Resolver) (Result, error) {
 	inputs := map[string]content.View{}
 	indexed := map[string]c.Origin{}
 	for _, o := range origins {
@@ -116,7 +116,7 @@ func bind(g *c.Storage, origins []c.Origin, files *source.Set, meter *content.Me
 		}
 		inputs[m.ID] = &View{d, sliced}
 	}
-	return compose(inputs, g.Views, g.Target, g.Attachments)
+	return compose(inputs, g.Views, g.Target, g.Attachments, resolver)
 }
 
 func Grant(target content.View, w c.Span, gaps []c.Span) c.ViewDescriptor {
@@ -139,18 +139,39 @@ func Grant(target content.View, w c.Span, gaps []c.Span) c.ViewDescriptor {
 
 // Open binds the freshly validated physical set to the exact approved graph.
 // The outer window never asks a lower layer to read a masked logical range.
-func Open(p c.PlanSpec, files *source.Set, meter *content.Meter) (content.View, error) {
+func Open(p c.PlanSpec, files *source.Set, meter *content.Meter, resolver *Resolver) (content.View, error) {
 	q := p.Request
 	if q.Storage == nil {
 		return content.NewMeteredSource(files.Reader(p.Origin.ID), p.Origin.ID, p.View, q.Gaps, int64(q.Window), meter)
 	}
-	r, e := bind(q.Storage, p.Origins, files, meter, int64(q.Window))
+	r, e := bind(q.Storage, p.Origins, files, meter, int64(q.Window), resolver)
 	if e != nil {
 		return nil, e
 	}
 	d := Grant(r.Target, q.Read, q.Gaps)
 	if !reflect.DeepEqual(p.Views, r.Descriptors) || !reflect.DeepEqual(p.View, d) {
 		return nil, c.ErrIdentity
+	}
+	if r.Target.Descriptor().Kind == "md-ceiling" {
+		if len(resolver.Assemblies) == 0 {
+			return nil, c.ErrIdentity
+		}
+		selected := resolver.Assemblies[len(resolver.Assemblies)-1]
+		if selected.View != q.Storage.Target || q.Read.Offset >= selected.Length {
+			return nil, c.ErrRange
+		}
+		if q.Read.End() == r.Target.Descriptor().Read.End() {
+			q.Read.Length = selected.Length - q.Read.Offset
+		}
+		if !(c.Span{Length: selected.Length}).Contains(q.Read) {
+			return nil, c.ErrRange
+		}
+		for _, gap := range q.Gaps {
+			if !q.Read.Contains(gap) {
+				return nil, c.ErrRange
+			}
+		}
+		d.Read = q.Read
 	}
 	cursor := q.Read.Offset
 	var parts []content.Segment

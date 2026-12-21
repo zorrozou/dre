@@ -73,9 +73,9 @@ type Result struct {
 // Compose accepts already authorized, zero-based views. The order of layer
 // declarations and of the input map is irrelevant. Edge order is significant.
 func Compose(inputs map[string]content.View, layers []c.LayerSpec, target string) (Result, error) {
-	return compose(inputs, layers, target, nil)
+	return compose(inputs, layers, target, nil, nil)
 }
-func compose(inputs map[string]content.View, layers []c.LayerSpec, target string, ports []c.Binding) (Result, error) {
+func compose(inputs map[string]content.View, layers []c.LayerSpec, target string, ports []c.Binding, resolver *Resolver) (Result, error) {
 	var r Result
 	if len(inputs) == 0 || len(inputs) > maxMembers || len(layers) > maxLayers || !validName(target) {
 		return r, c.ErrRange
@@ -112,8 +112,14 @@ func compose(inputs map[string]content.View, layers []c.LayerSpec, target string
 		if edges > 4096 {
 			return Result{}, c.ErrBudget
 		}
-		s.Inputs = slices.Clone(s.Inputs)
-		defs[s.ID] = s
+		if s.Kind == "md" && s.Length == 0 && (s.ID != target || len(ports) > 0) {
+			return Result{}, fmt.Errorf("%w: nested MD view requires length", c.ErrGrant)
+		}
+		owned, err := cloneLayer(s)
+		if err != nil {
+			return Result{}, err
+		}
+		defs[s.ID] = owned
 	}
 	visited := map[string]bool{}
 	active := map[string]bool{}
@@ -157,7 +163,13 @@ func compose(inputs map[string]content.View, layers []c.LayerSpec, target string
 			Spec     c.LayerSpec
 			Versions []string
 		}{s, versions})}
-		v, e := layer(d, s, parents)
+		var v content.View
+		var e error
+		if s.Kind == "md" {
+			v, e = resolver.mdLayer(d, s, parents)
+		} else {
+			v, e = layer(d, s, parents)
+		}
 		if e != nil {
 			return nil, fmt.Errorf("storage view %s: %w", id, e)
 		}

@@ -48,6 +48,7 @@ const (
 )
 
 type Extent struct {
+	Derivation *Derivation `json:"derivation,omitempty"`
 	Span
 	State    State  `json:"state"`
 	SourceID string `json:"source_id,omitempty"`
@@ -176,6 +177,8 @@ type Summary struct {
 	Withheld         int    `json:"withheld"`
 }
 type Report struct {
+	Coverage    *Coverage          `json:"coverage,omitempty"`
+	Assemblies  []Assembly         `json:"assemblies,omitempty"`
 	MD          *MDInventory       `json:"md,omitempty"`
 	Attachments []AttachmentStatus `json:"attachments,omitempty"`
 	Volumes     []LocatedVolume    `json:"volumes,omitempty"`

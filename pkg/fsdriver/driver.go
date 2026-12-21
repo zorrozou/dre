@@ -15,18 +15,20 @@ import (
 )
 
 type (
-	Spec       = c.DriverSpec
-	Probe      = c.Probe
-	Object     = c.Object
-	Key        = c.FileKey
-	Link       = c.Link
-	Run        = c.Run
-	Finding    = c.Finding
-	Span       = c.Span
-	State      = c.State
-	View       = content.View
-	Descriptor = c.ViewDescriptor
-	Piece      = content.Piece
+	Spec         = c.DriverSpec
+	Probe        = c.Probe
+	Object       = c.Object
+	Key          = c.FileKey
+	Link         = c.Link
+	Run          = c.Run
+	Finding      = c.Finding
+	Span         = c.Span
+	State        = c.State
+	View         = content.View
+	Descriptor   = c.ViewDescriptor
+	Piece        = content.Piece
+	Derivation   = c.Derivation
+	Contribution = c.Contribution
 )
 
 const (

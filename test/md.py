@@ -30,14 +30,15 @@ def seal(b, size, offset):
 
 def header(index, version="1.2", events=37, level=5, count=3, roles=None,
            unit=65536, layout=2, ident=UUID, clean=True, flags=0, data=USABLE,
-           span=DEVICE, start=None, generation=1, dev_id=None):
+           span=DEVICE, start=None, generation=1, dev_id=None, component=None):
+    component = data if component is None else component
     b = bytearray(4096)
     roles = list(range(count)) if roles is None else roles
     if version == "0.90":
         at = (span // 65536 - 1) * 65536
         ids = struct.unpack(">4I", ident)
         put(b, 0, "13I", 0xa92b4efc, 0, 90, 3, 0, ids[0], 1700000000+generation,
-            level, data//1024, len(roles), count, 9, 0)
+            level, component//1024, len(roles), count, 9, 0)
         put(b, 52, "3I", *ids[1:])
         put(b, 128, "6I", 1700000010, int(clean), count, count, 0, len(roles)-count)
         put(b, 156, "QQI", events, events, 0xffffffff)
@@ -52,7 +53,7 @@ def header(index, version="1.2", events=37, level=5, count=3, roles=None,
     put(b, 0, "3I", 0xa92b4efc, 1, flags)
     b[16:32] = ident
     b[32:40] = b"dre-test"
-    put(b, 64, "QiiQII", 1700000000+generation, level, layout, data//512, unit//512, count)
+    put(b, 64, "QiiQII", 1700000000+generation, level, layout, component//512, unit//512, count)
     put(b, 128, "4QI", start//512, data//512, at//512, 0, index)
     b[168:184] = (100 + (index if dev_id is None else dev_id)).to_bytes(16, "big")
     put(b, 192, "3QII", 1700000010, events, 2**64-1 if clean else 0, 0, len(roles))

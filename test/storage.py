@@ -69,7 +69,7 @@ def storage_job(exe, root, spec, options, replay=True):
     if replay:
         cli(exe, "resume", *auth)
         again = cli(exe, "query", *query)
-        for k in ("candidates", "receipts", "layout"):
+        for k in ("candidates", "receipts", "layout", "coverage", "assemblies"):
             assert again.get(k) == r.get(k)
     assert all(digest(path.read_bytes()) == expected for path, expected in origin.items())
     bodies = []
@@ -141,7 +141,7 @@ def stripe_records(exe):
     print("Storage 9 striped jobs, two to four inputs, seams and dual gap coordinates passed", flush=True)
 
 
-def layered(exe):
+def gpt_ext4_disk():
     disk, _ = make_table(512, "gpt", "start=2048,size=65536,type=linux\n", 40*MIB)
     body = record()
     with tempfile.TemporaryDirectory() as tmp:
@@ -154,6 +154,11 @@ def layered(exe):
         original.write_bytes(body)
         tool("debugfs", "-w", "-f", "-", path, data=f"write {original} /lost\nrm /lost\n".encode())
         disk[MIB:33*MIB] = path.read_bytes()
+    return disk, body
+
+
+def layered(exe):
+    disk, body = gpt_ext4_disk()
     at = disk.index(body)
     assert disk.count(body) == 1
     flags = ["--driver", "ext4", "--driver", "lucene", "--partition", 1,
