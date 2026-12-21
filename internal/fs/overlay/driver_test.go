@@ -56,6 +56,10 @@ func TestOrderClosedSchemaAndBinding(t *testing.T) {
 		t.Fatal(e)
 	}
 	var invalid = []string{
+		"{" + `"redirect_dir":true,` + strings.Replace(raw[1:], "trusted", "user", 1),
+		"{" + `"redirect_dir":"on",` + raw[1:],
+		"{" + `"redirect_dir":true,"redirect_dir":false,` + raw[1:],
+		"{" + `"redirect_dir":true,` + strings.Replace(raw[1:], `"layers":[`, `"layers":[{"id":"third","member":"back","root":"extra"},`, 1),
 		raw + raw, raw[:len(raw)-1], "{" + `"mode":"trusted",` + raw[1:], "{" + `"extension":{},` + raw[1:],
 		strings.Replace(raw, "format", "FORMAT", 1), strings.Replace(raw, "trusted", "default", 1),
 		strings.Replace(raw, "dre-overlay/1", "dre-overlay/2", 1),

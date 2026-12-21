@@ -169,6 +169,10 @@ func ComposeContext(ctx context.Context, layers []Layer) ([]Resolution, error) {
 	if e != nil {
 		return nil, e
 	}
+	return compose(ctx, all)
+}
+
+func compose(ctx context.Context, all []index) ([]Resolution, error) {
 	var out []Resolution
 	budget := int64(256 << 20)
 	for i, idx := range all {
