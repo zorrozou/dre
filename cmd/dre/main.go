@@ -140,6 +140,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		fs.StringVar(&q.Output, "output", "", "separate existing output root")
 		fs.StringVar(&q.Directory, "directory", "", "restrict delivery to a relative directory with proven attribution")
 		fs.BoolVar(&q.IncludeLive, "include-live", false, "include live files from selected filesystem drivers")
+		fs.BoolVar(&q.OuterOnly, "outer-only", false, "report, without separately exporting, verified carved ranges inside another deliverable verified range")
 		fs.BoolVar(&q.AllowPartial, "allow-partial", false, "export separate known fragments when the footer cannot be verified across a gap")
 		fs.IntVar(&q.Window, "window", 0, "read window in bytes (default 1 MiB)")
 		fs.Int64Var(&q.MaxRecord, "max-record", 0, "maximum record size to inspect (default 256 MiB)")
