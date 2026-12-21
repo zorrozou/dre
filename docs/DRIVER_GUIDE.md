@@ -12,6 +12,7 @@ TinyFS 是教学格式，盘面由测试代码独立写入。它没有注册到�
 | 缺原长、只剩部分直接指针 | [fsdriver.FragmentObject](../pkg/fsdriver/fragment.go) 和[分片示例](../examples/fragments/fragments_test.go) | 位置未知、跨变换单元或有父级版本冲突时 |
 | 按已核实的事务时点查询元数据 | [history.Index](../pkg/history/index.go) 与[外部示例](../examples/history/history_test.go) | 需要应用增量、处理跨卷时钟或重建中断事务时 |
 | 同一驱动内选择不同恢复方法 | [fsdriver.MethodSelector](../pkg/fsdriver/features.go) 和[并发示例](../examples/methods/methods_test.go) | 需要新授权、独立来源或新的交付判据时 |
+| 多个位置都应该是同一段字节 | [完整副本读取](REPLICAS.md)、[独立示例](../examples/replicas/replicas_test.go) | 同代同范围逐份检查，有效内容冲突不按多数决定 |
 | 按位图确定两个版本中哪页有效 | [cluster.PairTable](CLUSTER.md)、[F2FS 地址表与段表](verification/FS-f2fs.md) | 非活动页不能替代当前页，日志增量只在所属检查点内有效 |
 | 按检查点固定对象表 | [选择根和固定视图](CHECKPOINTS.md)、[外部示例](../examples/checkpoints/checkpoints_test.go) | 不同代次和来源不能互相填洞 |
 | 压缩的 inode、目录或索引 | [PageReader](UNITS.md) 和[跨成员读取示例](../examples/metadata/metadata_test.go) | 缺少编解码器、特定页校验或分段条件时 |
