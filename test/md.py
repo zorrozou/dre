@@ -30,7 +30,8 @@ def seal(b, size, offset):
 
 def header(index, version="1.2", events=37, level=5, count=3, roles=None,
            unit=65536, layout=2, ident=UUID, clean=True, flags=0, data=USABLE,
-           span=DEVICE, start=None, generation=1, dev_id=None, component=None):
+           span=DEVICE, start=None, generation=1, dev_id=None, component=None,
+           recovery=None, reshape=None):
     component = data if component is None else component
     b = bytearray(4096)
     roles = list(range(count)) if roles is None else roles
@@ -54,7 +55,10 @@ def header(index, version="1.2", events=37, level=5, count=3, roles=None,
     b[16:32] = ident
     b[32:40] = b"dre-test"
     put(b, 64, "QiiQII", 1700000000+generation, level, layout, component//512, unit//512, count)
-    put(b, 128, "4QI", start//512, data//512, at//512, 0, index)
+    if reshape is not None:
+        level2, pos, delta, layout2, chunk2, shift = reshape
+        put(b, 100, "iQiIIi", level2, pos, delta, layout2, chunk2//512, shift//512)
+    put(b, 128, "4QI", start//512, data//512, at//512, 0 if recovery is None else recovery//512, index)
     b[168:184] = (100 + (index if dev_id is None else dev_id)).to_bytes(16, "big")
     put(b, 192, "3QII", 1700000010, events, 2**64-1 if clean else 0, 0, len(roles))
     put(b, 256, "H"*len(roles), *roles)

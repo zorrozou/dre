@@ -28,23 +28,44 @@ type MDProbe struct {
 // Geometry and all addresses are byte based. The raw event counter must
 // only be compared within the same array incarnation.
 type MDRecord struct {
-	Array     string   `json:"array"`
-	Created   uint64   `json:"created"`
-	Device    string   `json:"device,omitempty"`
-	Number    int      `json:"number"`
-	Slot      int      `json:"slot"`
-	Role      string   `json:"role"`
-	Events    uint64   `json:"events"`
-	Clean     bool     `json:"clean"`
-	Level     int      `json:"level"`
-	Layout    uint32   `json:"layout"`
-	Count     int      `json:"count"`
-	Chunk     int64    `json:"chunk"`
-	Component int64    `json:"component"`
-	Data      Span     `json:"data"`
-	Flags     uint32   `json:"flags,omitempty"`
-	RoleMap   string   `json:"role_map"`
-	Issues    []string `json:"issues,omitempty"`
+	Array     string    `json:"array"`
+	Created   uint64    `json:"created"`
+	Device    string    `json:"device,omitempty"`
+	Number    int       `json:"number"`
+	Slot      int       `json:"slot"`
+	Role      string    `json:"role"`
+	Events    uint64    `json:"events"`
+	Clean     bool      `json:"clean"`
+	Level     int       `json:"level"`
+	Layout    uint32    `json:"layout"`
+	Count     int       `json:"count"`
+	Chunk     int64     `json:"chunk"`
+	Component int64     `json:"component"`
+	Data      Span      `json:"data"`
+	Flags     uint32    `json:"flags,omitempty"`
+	Recovered int64     `json:"recovered_prefix,omitempty"`
+	Change    *MDChange `json:"reshape,omitempty"`
+	RoleMap   string    `json:"role_map"`
+	Issues    []string  `json:"issues,omitempty"`
+}
+
+// MDChange records the in-progress mapping in a 1.x superblock.
+// Position is a logical byte boundary. Shift is per member, in bytes.
+type MDChange struct {
+	Level    int    `json:"level"`
+	Layout   uint32 `json:"layout"`
+	Chunk    int64  `json:"chunk"`
+	Delta    int    `json:"delta_disks"`
+	Backward bool   `json:"backward"`
+	Position int64  `json:"position"`
+	Shift    int64  `json:"data_shift"`
+}
+
+// MDRegion describes one contiguous part of an in-progress reshape.
+// Mapping is "previous", "new", or "uncertain".
+type MDRegion struct {
+	Span
+	Mapping string `json:"mapping"`
 }
 
 // MDArray lists one layout hypothesis and its current best supported slots.
@@ -78,6 +99,7 @@ type Assembly struct {
 	Level     int         `json:"level"`
 	Length    int64       `json:"length"`
 	Inventory MDInventory `json:"inventory"`
+	Regions   []MDRegion  `json:"reshape_regions,omitempty"`
 	Zones     []Zone      `json:"zones,omitempty"`
 }
 type Zone struct {

@@ -12,7 +12,7 @@ import (
 	c "github.com/zorrozou/dre/internal/contracts"
 )
 
-const Algorithm = "md-read/3"
+const Algorithm = "md-read/4"
 
 type slot struct {
 	input content.View
@@ -20,11 +20,12 @@ type slot struct {
 	size  int64
 }
 type array struct {
-	desc   c.ViewDescriptor
-	layout c.MDArray
-	slots  []slot
-	zones  []c.Zone
-	ten    tenGeometry
+	desc       c.ViewDescriptor
+	layout     c.MDArray
+	slots      []slot
+	zones      []c.Zone
+	ten        tenGeometry
+	transition *transition
 }
 
 func (a *array) Descriptor() c.ViewDescriptor {
@@ -38,6 +39,9 @@ func (a *array) Read(ctx context.Context, w c.Span, emit func(content.Piece) err
 	}
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if a.transition != nil {
+		return a.transition.read(ctx, w, emit)
 	}
 	switch a.layout.Level {
 	case 0:
@@ -129,7 +133,7 @@ func Open(ctx context.Context, d c.ViewDescriptor, inputs []Input, opt c.MDOptio
 			continue
 		}
 		rec := records[name]
-		if rec == nil || rec.Slot != i || readers[name] == nil || rec.Role != "active" || len(rec.Issues) > 0 {
+		if rec == nil || rec.Slot != i || readers[name] == nil || !usableMember(rec) || len(rec.Issues) > 0 {
 			return nil, proof, c.ErrIdentity
 		}
 		own := *rec
@@ -139,39 +143,46 @@ func Open(ctx context.Context, d c.ViewDescriptor, inputs []Input, opt c.MDOptio
 		return nil, proof, c.ErrGrant
 	}
 	var size int64
-	switch set.Level {
-	case 0:
-		size, e = a.makeZones(opt.MemberBytes)
+	if a.changing() {
+		size, proof.Regions, e = a.prepareTransition()
 		if e != nil {
 			return nil, proof, e
 		}
-		for _, z := range a.zones {
-			z.Slots = slices.Clone(z.Slots)
-			proof.Zones = append(proof.Zones, z)
+	} else {
+		switch set.Level {
+		case 0:
+			size, e = a.makeZones(opt.MemberBytes)
+			if e != nil {
+				return nil, proof, e
+			}
+			for _, z := range a.zones {
+				z.Slots = slices.Clone(z.Slots)
+				proof.Zones = append(proof.Zones, z)
+			}
+		case 1:
+			if set.Layout != 0 {
+				return nil, proof, fmt.Errorf("%w: unsupported RAID1 layout", c.ErrGrant)
+			}
+			size = set.Component
+		case 10:
+			a.ten, size, e = newTen(*set)
+			if e != nil {
+				return nil, proof, e
+			}
+		case 5, 6:
+			if _, err := parityRow(set.Level, set.Layout, len(a.slots), 0); err != nil {
+				return nil, proof, err
+			}
+			if set.Chunk <= 0 || set.Component%set.Chunk != 0 {
+				return nil, proof, fmt.Errorf("%w: incomplete parity stripe", c.ErrRange)
+			}
+			size, e = checkedSize(set.Component, int64(len(a.slots)-(set.Level-4)))
+			if e != nil {
+				return nil, proof, e
+			}
+		default:
+			return nil, proof, fmt.Errorf("%w: unsupported MD level %d", c.ErrGrant, set.Level)
 		}
-	case 1:
-		if set.Layout != 0 {
-			return nil, proof, fmt.Errorf("%w: unsupported RAID1 layout", c.ErrGrant)
-		}
-		size = set.Component
-	case 10:
-		a.ten, size, e = newTen(*set)
-		if e != nil {
-			return nil, proof, e
-		}
-	case 5, 6:
-		if _, err := parityRow(set.Level, set.Layout, len(a.slots), 0); err != nil {
-			return nil, proof, err
-		}
-		if set.Chunk <= 0 || set.Component%set.Chunk != 0 {
-			return nil, proof, fmt.Errorf("%w: incomplete parity stripe", c.ErrRange)
-		}
-		size, e = checkedSize(set.Component, int64(len(a.slots)-(set.Level-4)))
-		if e != nil {
-			return nil, proof, e
-		}
-	default:
-		return nil, proof, fmt.Errorf("%w: unsupported MD level %d", c.ErrGrant, set.Level)
 	}
 	proof.Length = size
 	if size <= 0 || requiredLength > 0 && size != requiredLength {

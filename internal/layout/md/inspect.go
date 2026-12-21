@@ -144,14 +144,14 @@ func choose(set []candidate) c.MDArray {
 		}
 	}
 	r := ref.r
-	a := c.MDArray{Array: r.Array, Created: r.Created, Version: ref.version, Events: latest, Status: "consistent", Clean: true, Level: r.Level, Layout: r.Layout, Chunk: r.Chunk, Component: r.Component, Members: make([]string, r.Count)}
+	a := c.MDArray{Array: r.Array, Created: r.Created, Version: ref.version, Events: latest, Status: "consistent", Clean: true, Level: r.Level, Layout: r.Layout, Chunk: r.Chunk, Component: r.Component, Members: make([]string, slotCount(r))}
 	flag := func(s string) {
 		if !slices.Contains(a.Issues, s) {
 			a.Issues = append(a.Issues, s)
 		}
 	}
 	ambiguous, unsupported := false, false
-	bySlot := make([][]candidate, r.Count)
+	bySlot := make([][]candidate, len(a.Members))
 	numbers := map[int]int{}
 	devices := map[string]int{}
 	for _, x := range set {
@@ -173,12 +173,28 @@ func choose(set []candidate) c.MDArray {
 			flag(fmt.Sprintf("%s: stale event %d", x.id, z.Events))
 			continue
 		}
-		if z.Role != "active" {
+		if !usableMember(z) {
 			a.Excluded = append(a.Excluded, x.id)
 			if z.Role != "spare" {
 				flag(x.id + ": " + z.Role)
 			}
 			continue
+		}
+		if z.Role == "recovering" {
+			flag(fmt.Sprintf("%s: synchronized prefix %d", x.id, z.Recovered))
+		}
+		if !sameChange(r, z) {
+			if len(r.Issues) == 0 && len(z.Issues) == 0 {
+				ambiguous = true
+			} else {
+				unsupported = true
+			}
+			flag("different reshape geometries")
+			a.Excluded = append(a.Excluded, x.id)
+			continue
+		}
+		if z.Change != nil {
+			flag("reshape in progress")
 		}
 		if x.version != a.Version || z.Level != r.Level || z.Layout != r.Layout || z.Chunk != r.Chunk || z.Component != r.Component || z.Count != r.Count || z.RoleMap != r.RoleMap || z.Flags&4096 != r.Flags&4096 {
 			ambiguous = true
@@ -192,7 +208,7 @@ func choose(set []candidate) c.MDArray {
 				flag(x.id + ": " + s)
 			}
 		}
-		a.Clean = a.Clean && z.Clean
+		a.Clean = a.Clean && z.Clean && z.Change == nil
 		bySlot[z.Slot] = append(bySlot[z.Slot], x)
 		numbers[z.Number]++
 		if z.Device != "" {
@@ -224,7 +240,7 @@ func choose(set []candidate) c.MDArray {
 		a.Status = "ambiguous"
 	case unsupported || count == 0:
 		a.Status = "unsupported"
-	case len(a.Issues) > 0 || count != r.Count:
+	case len(a.Issues) > 0 || count != len(a.Members):
 		a.Status = "degraded"
 	}
 	sort.Strings(a.Excluded)
