@@ -92,7 +92,7 @@ func recoverTiny(ctx context.Context, q dre.Request,
 
 ## 6. 三个容易踩坑的扩展
 
-**多设备写时复制。** 以 Btrfs 为例，卷内的逻辑地址须先通过该文件系统的映射树转换成成员位置。成员身份、树根和事务代次均需验证。同一数据区间可供当前树和历史快照引用。使用 [多成员测试](../pkg/fsdriver/driver_test.go) 检查盘序与缺失，用 [快照测试](../examples/tinyfs/tinyfs_test.go) 检查同号异版。两项通过仍需真实 Btrfs 盘面驱动和实测。见 [Btrfs 磁盘格式](https://btrfs.readthedocs.io/en/latest/dev/On-disk-format.html)。
+**多设备写时复制。** 以 Btrfs 为例，卷内的逻辑地址须先通过该文件系统的映射树转换成成员位置。成员身份、树根和事务代次均需验证。同一数据区间可供当前树和历史快照引用。使用 [多成员测试](../pkg/fsdriver/driver_test.go) 检查盘序与缺失，用 [快照测试](../examples/tinyfs/tinyfs_test.go) 检查同号异版。[真实 Btrfs 接入实验](verification/BT-btrfs.md) 展示了系统块组引导、成员绑定与分代目录映射。见 [Btrfs 磁盘格式](https://btrfs.readthedocs.io/en/latest/dev/On-disk-format.html)。
 
 **分层目录。** 以 [OverlayFS](https://docs.kernel.org/filesystems/overlayfs.html) 为例，各层先独立解析。按优先级从上到下把规范化条目传入 `namespace.Compose`。提供每层完整祖先和可信的层顺序，缺层显式标记 Missing。输出保留被遮蔽项的证据，分开记录 Metadata 和 Data。whiteout 隐藏下层同名项，opaque 隐藏下层子项。仅有上层属性时依据下层同名文件取正文。未解析的 redirect 被拒绝。当前未从原始 xattr、容器元数据自动还原这些条目，不处理数据专用层与跨路径 metacopy。见 [合并测试](../pkg/namespace/layers_test.go)。
 
