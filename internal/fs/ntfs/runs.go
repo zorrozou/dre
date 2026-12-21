@@ -38,18 +38,55 @@ func (g geometry) decodeRuns(a attribute, member string) ([]f.Run, error) {
 // sparse markers beyond initialized data, before selecting file bytes.
 func (g geometry) runList(a attribute, member string, full bool) ([]f.Run, error) {
 	b := a.bytes
-	if g.cluster <= 0 || !a.nonresident || len(b) < 64 || a.flags&0x4000 != 0 || (a.flags&0xff == 1) != full || u64(b, 16) != 0 {
+	if g.cluster <= 0 || !a.nonresident || len(b) < 64 || a.flags&0x4000 != 0 || (a.flags&0xff == 1) != full || u64(b, 16) != 0 || a.size < 0 || a.initialized < 0 || a.initialized > a.size {
 		return nil, f.ErrCorrupt
 	}
 	if a.size == 0 {
 		return nil, nil
 	}
+	parts := a.joined
+	if parts == nil {
+		var err error
+		parts, err = g.segment(a, member, full || a.flags&0x8000 != 0)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if len(parts) == 0 || parts[0].Offset != 0 || parts[len(parts)-1].End() < a.size {
+		return nil, f.ErrCorrupt
+	}
+	if full {
+		return parts, nil
+	}
+	var runs []f.Run
+	for _, part := range parts {
+		if part.Offset >= a.initialized {
+			break
+		}
+		part.Length = min(part.Length, a.initialized-part.Offset)
+		runs = appendRun(runs, part)
+	}
+	if a.size > a.initialized {
+		runs = appendRun(runs, f.Run{Span: f.Span{Offset: a.initialized, Length: a.size - a.initialized}, State: f.Zero, Reason: "beyond initialized data"})
+	}
+	return runs, nil
+}
+
+// Each attribute record starts its own LCN delta chain, even when the
+// first VCN is nonzero. Decode the entire represented allocation before
+// applying the logical sizes from the first record.
+func (g geometry) segment(a attribute, member string, holes bool) ([]f.Run, error) {
+	b := a.bytes
+	if g.cluster <= 0 || !a.nonresident || len(b) < 64 {
+		return nil, f.ErrCorrupt
+	}
 	at := int(u16(b, 32))
-	last := u64(b, 24)
-	if at < 64 || at >= len(b) || last >= uint64(math.MaxInt64/g.cluster) || a.size < 0 || a.initialized < 0 || a.initialized > a.size {
+	first, last := u64(b, 16), u64(b, 24)
+	if at < 64 || at >= len(b) || last >= uint64(math.MaxInt64/g.cluster) || first > last || b[9] != 0 && int(u16(b, 10))+2*int(b[9]) > at {
 		return nil, f.ErrRange
 	}
-	var vcn, lcn int64
+	vcn := int64(first)
+	var lcn int64
 	var runs []f.Run
 	for at < len(b) && b[at] != 0 {
 		n, delta := int(b[at]&15), int(b[at]>>4)
@@ -72,15 +109,12 @@ func (g geometry) runList(a attribute, member string, full bool) ([]f.Run, error
 			if lcn > g.limit/g.cluster || int64(count) > g.limit/g.cluster-lcn {
 				return nil, f.ErrRange
 			}
-		} else if !full && a.flags&0x8000 == 0 {
+		} else if !holes {
 			return nil, f.ErrCorrupt
 		}
 		begin := vcn * g.cluster
 		vcn += int64(count)
 		end := vcn * g.cluster
-		if !full {
-			end = min(end, a.initialized)
-		}
 		if end > begin {
 			r := f.Run{Span: f.Span{Offset: begin, Length: end - begin}, State: f.Data, Member: member, Physical: lcn * g.cluster}
 			if delta == 0 {
@@ -92,11 +126,8 @@ func (g geometry) runList(a attribute, member string, full bool) ([]f.Run, error
 			runs = appendRun(runs, r)
 		}
 	}
-	if at == len(b) || uint64(vcn) != last+1 || vcn*g.cluster < a.size {
+	if at == len(b) || uint64(vcn) != last+1 {
 		return nil, f.ErrCorrupt
-	}
-	if !full && a.size > a.initialized {
-		runs = appendRun(runs, f.Run{Span: f.Span{Offset: a.initialized, Length: a.size - a.initialized}, State: f.Zero, Reason: "beyond initialized data"})
 	}
 	return runs, nil
 }
@@ -171,6 +202,9 @@ func (d *disk) fileRuns(ctx context.Context, r record, a attribute) ([]f.Run, er
 		return nil, f.ErrCorrupt
 	}
 	if !a.nonresident {
+		if a.carrier != nil {
+			return d.resident(*a.carrier, a)
+		}
 		return d.resident(r, a)
 	}
 	if a.flags&1 != 0 {

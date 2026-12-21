@@ -13,6 +13,7 @@ TinyFS 是教学格式，盘面由测试代码独立写入。它没有注册到�
 | 目标 | 写在哪里 | 何时需要补公共能力 |
 | --- | --- | --- |
 | 原始名字节与目录授权 | [names.Path](NAMES.md)、[fsdriver.Named](../pkg/fsdriver/names.go) 和[独立示例](../examples/names/names_test.go) | 需要卷上的码表、规范化或名字比较方法时 |
+| 同一数据流的映射分散在多份记录 | [fsdriver.JoinParts](PARTS.md) 和[独立示例](../examples/parts/parts_test.go) | 后段的身份或逻辑位置要依靠事务、溢出树或分配链才能确定时，先完成相应格式核验 |
 | 缺原长、只剩部分直接指针 | [fsdriver.FragmentObject](../pkg/fsdriver/fragment.go) 和[分片示例](../examples/fragments/fragments_test.go) | 位置未知、跨变换单元或有父级版本冲突时 |
 | 按已核实的事务时点查询元数据 | [history.Index](../pkg/history/index.go) 与[外部示例](../examples/history/history_test.go) | 需要应用增量、处理跨卷时钟或重建中断事务时 |
 | 日志只保存了元数据页的几个区域 | [history.Buffer](../pkg/history/buffer.go) 和[独立示例](../examples/buffer/buffer_test.go) | 需要经过多笔修改才能凑出字段时必须另行证明基线及顺序 |

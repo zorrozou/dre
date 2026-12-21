@@ -64,7 +64,7 @@ def review_matrix(root, docs, methods, info):
         proof = cells[-1].split("](../",1)[1].removesuffix(")")
         assert (root/proof).is_file() and proof in (ext if proof.startswith("examples/") else integ),proof
         exposed.add(label)
-    assert len(exposed)>=22
+    assert len(exposed)>=23
     declared = {row["name"] for row in info if row["kind"]=="filesystem"}
     backed,used,seen = set(),set(),set()
     for cells in rows(between(methods,"逐项对应","如何维护")):

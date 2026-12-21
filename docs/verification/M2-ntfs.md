@@ -1,5 +1,7 @@
 # NT01、NT02、QA03 · NTFS 记录与流
 
+后续 `ntfs/5` 的[属性列表、扩展记录、跨段和内核删除试验](M3-ntlist.md)单独判分。以下为当轮实测边界。
+
 2026-12-21。测试提交 [d599f5e](https://github.com/zorrozou/dre/commit/d599f5e)，Git tree `309776c92133f468d85bfa5783fb1b3422ebdd40`。远端 Linux amd64、Go 1.26.8、ntfs-3g 2022.10.3。纯 Go CLI 的 SHA-256 为 `40470892728b47f40486dd31d1f45141739c04f7a1d42e379985c4f4ccd80827`。
 
 仅在指定远端执行 [文件系统实验](M2-ext4.md) 的复现命令。新增 [NTFS 判分器](../../test/ntfs.py) 调用 `--driver ntfs`，独立记录原始字节并逐件复读实物。用 `go test -fuzz=^FuzzMetadata$ -parallel=4 -fuzztime=8s ./internal/fs/ntfs` 在同一主机补做 2,625,489 次元数据变异执行，本轮未报错。次数反映本机本次运行，不是保证。

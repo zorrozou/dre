@@ -40,7 +40,7 @@
 | `ext4` | `10` | filesystem | multi_device allocation allocation_history live deleted locate aggressive journal normal orphan | [inode、目录、小样本内部日志](verification/M2-ext4.md)、[孤儿名单](verification/M3-orphan.md)和[历史索引页](verification/M3-history.md)、[孤立叶](verification/M3-fragments.md)和[外部日志及小目录历史名](verification/M3-extjournal.md) |
 | `f2fs` | `1` | filesystem | live | [4 KiB 单成员、干净检查点](verification/FS-f2fs.md)，尚无删除和非正常关机回放 |
 | `fat` | `2` | filesystem | allocation allocation_history live deleted | [FAT12/16/32 与 VFAT](verification/FS-fat.md)，已清除后继只记推测。独立历史查询限干净、双表一致的 FAT32 |
-| `ntfs` | `4` | filesystem | allocation allocation_history live deleted locate lznt1 | [单记录与数据流](verification/M2-ntfs.md)，尚未拼接属性列表 |
+| `ntfs` | `5` | filesystem | allocation allocation_history live deleted locate lznt1 | [单记录](verification/M2-ntfs.md)、[多记录数据流和属性列表](verification/M3-ntlist.md)，系统表自身的多段引导未实现 |
 | `overlay` | `2` | filesystem | live multi_device merged_namespace | [授权目录层](OVERLAY.md)，不单独恢复下层被删除的文件 |
 | `squashfs` | `1` | filesystem | live zlib | [4.0 的目录、块表与共享尾片](verification/SQ-squashfs.md)，限 gzip 和明文块 |
 | `xfs` | `6` | filesystem | allocation allocation_history live deleted locate multi_device residue residue-trim standard | [V5、内部日志和共享段](verification/M2-xfs.md)及[外部日志、传统实时区、目录与分片](verification/M3-xfs-devices.md) |
@@ -78,7 +78,7 @@
 | --- | --- | --- | --- |
 | [ext2、ext3、ext4](https://docs.kernel.org/filesystems/ext4/index.html) | 块组、位图、目录松弛区、[间接指针和 extent、内联](https://docs.kernel.org/filesystems/ext4/ifork.html)、[JBD2](https://docs.kernel.org/filesystems/ext4/journal.html) 版本 | inode 复用、未写入 extent、撤销事务、外置日志缺失 | 样本 · [ext4](verification/M2-ext4.md) 覆盖部分家族布局及[独立外置日志](verification/M3-extjournal.md)。完整回放、旧卷和其他变体待补 |
 | [XFS](https://kernel.googlesource.com/pub/scm/fs/xfs/xfs-documentation/+/master/design/XFS_Filesystem_Structure/) | 大端字段、分配组、复合块号、短目录、数据叉、BMBT、反向归属及共享、独立日志或实时设备 | 共享中段无法认领时只输出两端。外部成员缺失不能退回数据设备同一偏移 | 样本 · [XFS v5](verification/M2-xfs.md)。[外部日志、部分目录页和传统实时区](verification/M3-xfs-devices.md) 已验证，分组实时区未接入 |
-| [NTFS](https://learn.microsoft.com/en-us/windows/win32/devnotes/master-file-table) | MFT、扇区修正、序列号、[驻留与非驻留属性](https://learn.microsoft.com/en-us/windows/win32/devnotes/attribute-record-header)、runlist、名字、命名流、稀疏和压缩单元 | 父记录已复用、扩展记录断链、负增量、坏扇区、同名不同流 | 样本 · [单记录、命名流、LZNT1](verification/M2-ntfs.md)。需补按引用序列拼接扩展记录 |
+| [NTFS](https://learn.microsoft.com/en-us/windows/win32/devnotes/master-file-table) | MFT、扇区修正、序列号、[驻留与非驻留属性](https://learn.microsoft.com/en-us/windows/win32/devnotes/attribute-record-header)、runlist、名字、命名流、稀疏和压缩单元 | 父记录已复用、扩展记录断链、负增量、坏扇区、同名不同流 | 样本 · [单记录、命名流、LZNT1](verification/M2-ntfs.md)、[扩展记录和删除后跨段](verification/M3-ntlist.md)。系统表跨段另验 |
 | [FAT12 / FAT16 / FAT32、VFAT](https://academy.cba.mit.edu/classes/networking_communications/SD/FAT.pdf) | 变宽表项、簇链、短名与长名拼接、目录项删除和多个分配表 | 跨扇区 FAT12 表项、链成环、长名校验不符。链被清除后连续性只能推测 | 样本 · [双表、簇链和长短名字](verification/FS-fat.md)。仍需更广泛的代码页、已删目录和重建验证 |
 | [exFAT](https://learn.microsoft.com/en-us/windows/win32/fileio/exfat-specification) | 目录项组、校验、簇位图、NoFatChain、有效长度和文件长度分离 | 连续文件无需 FAT 链，已分配但未初始化的尾部不能泄露旧字节 | 样本 · [主备区、连续及链式分配、位图、有效长度](verification/FS-fat.md)。事务回放与厂商扩展仍需独立验证 |
 | [ReFS](https://learn.microsoft.com/en-us/windows-server/storage/refs/refs-overview) | 副本、完整性流、共享区间、存储空间层分离。具体磁盘版本需要额外证据 | 不由产品功能说明推断页布局。未知版本只报告线索 | 需输入 · 版本化磁盘样本和可验证的页规格。已有区间、共享和修复证据可承接结果 |

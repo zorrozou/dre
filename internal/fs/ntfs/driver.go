@@ -200,9 +200,19 @@ func (d *disk) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, err
 			continue
 		}
 		if !r.unlisted() {
-			note("attribute list requires extension records")
-			attrIndex = 0
-			continue
+			var rejected int
+			r, rejected, e = d.expand(ctx, r)
+			if e != nil {
+				if !isolated(e) {
+					return batch, e
+				}
+				note("attribute list unavailable or inconsistent")
+				attrIndex = 0
+				continue
+			}
+			if rejected > 0 && attrIndex == 0 {
+				note(fmt.Sprintf("%d listed aliases or streams could not be bound", rejected))
+			}
 		}
 		if r.seq == 0 {
 			attrIndex = 0
@@ -240,6 +250,9 @@ func (d *disk) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, err
 				form = "nonresident"
 			}
 			proof := []f.Finding{{Check: "file record", Result: status, Reason: "multi-sector fixup, attribute bounds and MFT bitmap agree"}, {Check: "stream", Result: form, Reason: fmt.Sprintf("size %d, initialized %d", a.size, a.initialized)}}
+			if a.proof != "" {
+				proof = append(proof, f.Finding{Check: "NTFS attribute list", Result: "referenced", Reason: a.proof})
+			}
 			if a.flags&1 != 0 && a.nonresident {
 				proof = append(proof, f.Finding{Check: "NTFS compression", Result: "LZNT1", Reason: "16-cluster units, allocated input checked against volume bitmap, no independent data checksum"})
 			}
@@ -323,6 +336,18 @@ func (d *disk) directories(ctx context.Context) error {
 		}
 		if !r.directory() || !r.live() || r.seq == 0 || r.base != 0 {
 			continue
+		}
+		if !r.unlisted() {
+			r, _, e = d.expand(ctx, r)
+			if e != nil {
+				if !isolated(e) {
+					return e
+				}
+				continue
+			}
+			for _, a := range r.attrs {
+				saved += int64(len(a.bytes))
+			}
 		}
 		saved += int64(len(r.bytes))
 		if saved > 64<<20 {
