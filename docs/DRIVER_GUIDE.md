@@ -238,3 +238,7 @@ func recoverTiny(ctx context.Context, q dre.Request,
 ## 只有离线导出的对象和块
 
 先看[离线清单](INVENTORY.md)。由格式提供授权快照、池、原始键、代次和分段关系。`Manifest.Resolve` 核对整段再交给常规内容映射。可参考[三路轮转与显式版本](../examples/inventory/inventory_test.go)和[HDFS 分块校验](../examples/inventory/hdfs_test.go)。同名但不同代的副本不能替用。
+
+## 驱动交付后如何比较前后两次结果
+
+[交付比较](COMPARE.md) 按候选身份和文件内范围对齐结果，驱动需要保证对象代次、所属树、快照、流和存储版本稳定。不同名字不自动生成多份交付。参考 [TinyFS 的 TestComparePublishedRanges](../examples/tinyfs/tinyfs_test.go)，在同一镜像上逐步补足缺口，并检查快照各自的覆盖变化。
