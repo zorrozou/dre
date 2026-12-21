@@ -74,7 +74,7 @@
 ## 下一批可独立推进
 
 1. CP02、XF07 继续补可浏览的目录导出和别名。尚未证明与旧工具及商业产品功能等价。
-2. IX02、MP01 继续异格式证据、阵列与卷发现、冗余和冲突判断。
+2. ET03 从传统孤儿链和 orphan_file 开始，核对恢复方式选择、无链接记录与交付去重。MP01 继续阵列与卷发现、冗余和冲突判断。
 3. 补齐任务分片、旧格式规则、编码变换、大规模索引和阵列快照。
 
 - [TR01a 压缩单元](docs/UNITS.md) 已核对跨成员切片、七组中断、完整输入追踪和重新交付校验。独立示例增至 7 个。
@@ -91,8 +91,10 @@
 
 - [FS01d exFAT](docs/verification/FS-fat.md) 已验证两种扇区、位图、有效长度、主备引导、连续与碎片分配。两份镜像各 30 件、57859 字节。已登记 `exfat/1`。目录项校验通过仍需验证内容，未覆盖事务恢复。
 
-- [FS01e、IX02 公开占用接口](docs/ALLOCATION.md) 已覆盖五种当前卷读法、19 个作业和[第九个外部示例](examples/allocation/allocation_test.go)。下一步为各驱动接入历史线索，逐一核验当前空闲但有覆盖的反例。
+- [FS01e、IX02 公开占用接口](docs/ALLOCATION.md) 已覆盖五种当前卷读法、19 个作业和[第九个外部示例](examples/allocation/allocation_test.go)。历史证据见下方。
 
-- [IX02 分配历史](docs/ALLOCATION.md) 在 `--allocation-history` 下保留 ext4 JBD2 与 XFS 内部日志事件。以删除前 FIEMAP 复核 1024 和 6144 块，二次占用后又释放的 512 和 3072 块全部定位。对历史未知独立标记。继续 FAT32、exFAT 和 NTFS 遗留记录及异格式冲突。
+- [IX02 分配历史](docs/ALLOCATION.md) 在 `--allocation-history` 下保留 ext4 JBD2 与 XFS 内部日志事件。以删除前 FIEMAP 复核 1024 和 6144 块，二次占用后又释放的 512 和 3072 块全部定位。对历史未知独立标记。
 
-- [IX02 删除项位置](docs/ALLOCATION.md) 已增加 FAT32、exFAT、NTFS 证据，保留时间不可比标记。FAT32 双表及主备结构反例、exFAT 4231 字节有效长度、NTFS 4 个压缩输入簇均通过。接着核对五种新卷与旧文件相交的物理和逻辑区间。
+- [IX02 删除项位置](docs/ALLOCATION.md) 已增加 FAT32、exFAT、NTFS 证据，保留时间不可比标记。FAT32 双表及主备结构反例、exFAT 4231 字节有效长度、NTFS 4 个压缩输入簇均通过。
+
+- [FS01e.3、IX02 旧文件风险定位](docs/ALLOCATION.md) 已在五种重格式化后的新卷上验证。`--prior-file` 接受已知映射，当前空闲但已被写过的 48619 字节独立对照全部命中，保留块级和字节级精度差异。无交付。旧几何、旧名单自主发现与交付按 ET06 继续。
