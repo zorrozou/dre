@@ -12,6 +12,7 @@ TinyFS 是教学格式，盘面由测试代码独立写入。它没有注册到�
 
 | 目标 | 写在哪里 | 何时需要补公共能力 |
 | --- | --- | --- |
+| 要在缺少原卷头的输入中枚举几种可能的页长 | [fsdriver.WalkPages](PAGES.md) 和[独立例子](../examples/pages/pages_test.go) | 先确定历史起点和范围。命中还要交给驱动核实页内结构、地址、身份和关联 |
 | 文件碎片、多个来源或解压后的内容需要格式验证 | [filecheck.Scan](STREAMS.md) 和[独立示例](../examples/streams/streams_test.go) | 驱动负责映射，通用检查器处理单个逻辑视图的匹配、缺口和多解。引擎可按计划执行 |
 | 重叠区间或多个结尾需要 CRC 校验 | [fsdriver.IndexCRC32](CRC.md) 和[独立示例](../examples/checksums/crc_test.go) | 驱动决定覆盖范围、多项式、初值和缺失语义。跨缺口不能给出肯定校验 |
 | 原始名字节与目录授权 | [names.Path](NAMES.md)、[fsdriver.Named](../pkg/fsdriver/names.go) 和[独立示例](../examples/names/names_test.go) | 需要卷上的码表、规范化或名字比较方法时 |
