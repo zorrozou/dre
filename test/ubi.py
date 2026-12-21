@@ -92,6 +92,23 @@ def fault(b,off,fix=None):
 
 
 def basic(exe):
+    from jffs2 import lzo_nodes
+    for endian in ("<",">"):
+        new,body=lzo_nodes(endian)
+        raw=new.image()
+        blocks=image(raw)
+        for seq in (blocks,blocks[::-1]):
+            # Bind a page observation to compressed input bytes through
+            # a relocated UBI entry and a packed NAND capture.
+            k=seq.index(blocks[2])
+            ix=k*(P//512)+(D+new.pos["new"]+68)//512
+            result,out=trial(exe,seq,marks=[mark("main",ix,"corrected")],want=raw)
+            assert sorted(out)==sorted([body,b"Y"*1024])
+            item=next(x for x in result["candidates"] if x["file"]["key"]["object"]=="2")
+            evidence=item["content"][1]["decoding"]
+            assert evidence["codec"]=="lzo1x"
+            assert any(x["condition"]=="corrected" and x["observation"]==f"report-main-{ix}" for x in maps(evidence))
+    print("UBI LZO both byte orders with two block permutations, NAND observations in segment evidence")
     img,expected,n=mini()
     blocks=image()
     for order in ([0,1,2,3,4],[4,3,2,1,0],[3,1,4,0,2]):

@@ -44,7 +44,7 @@
 
 对历史区间先查[截断与覆盖](RANGES.md)，未知页大小先看[多种对齐方式](PAGES.md)。[首次打开](PREPARED.md)的对照需要同一批镜像、优化前后的二进制和退出测试程序。ext4 驱动升级至 `ext4/11`，旧计划与索引重新生成。[多备份恢复](verification/M3-ext-backup.md)由 `test/extbackup.py` 验证，重建前核实日志和分配信息。XFS 驱动升级至 `xfs/7`，旧 XFS 计划和索引重新生成。显式 [backup](verification/M3-xfs-backup.md) 需 `DRE_PRIVATE_MOUNT=1` 执行三种几何、五处中断和冲突反例。跨位置卷头先核对[布局和证据数量](GEOMETRY.md)，远端 `test/geometry.py` 验证 10 个真实镜像。#31 保留框架扩展清单。ET07 复测先看[旧布局的外部树](PRIOR_TREE.md)。在远端运行 `scripts/verify-filesystems.sh`，确认包含 `test/rawtree.py` 的原件与续跑结果，另用获准的旧程序做对照。失去索引页看[无父叶和区间组合](CHAINS.md)，核对缺失与推测能否区分。[显式零假设](HYPOTHESES.md)另测摘要、断点、交付、比较以及不一致的检查点，[候选块长](BLOCK_PROBE.md)另测多解、未完成与旧参数约束。旧布局算法升级到版本 2，版本 1 的历史作业需另建计划。每个新增公共入口同步 `FS_METHODS.md`、仓库外示例及远端检查。增加驱动时再登记专有造样、部分恢复边界和身份冲突行为。
 
-虚拟盘恢复先核对[父镜像授权和表摘要](QCOW2.md)。常规存储回归包含独立造样。临时测试目录可提供 `qemu-img`、`qemu-io` 及 `DRE_QEMU=1` 复现转换对照。额外设置 `DRE_FLASH=1` 并提供 `mkfs.jffs2`、`jffs2dump` 可复核闪存主区大小端镜像。
+虚拟盘恢复先核对[父镜像授权和表摘要](QCOW2.md)。常规存储回归包含独立造样。临时测试目录可提供 `qemu-img`、`qemu-io` 及 `DRE_QEMU=1` 复现转换对照。额外设置 `DRE_FLASH=1` 并提供支持 LZO 的 `mkfs.jffs2` 和 `jffs2dump` 可复核闪存主区大小端镜像。[JFFS2 驱动版本 2](verification/FS-jffs2.md)需重建旧计划和索引。
 
 ## 文件系统扩展评审的验收入口
 

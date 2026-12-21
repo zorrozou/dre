@@ -25,9 +25,9 @@ const (
 
 type Driver struct{}
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "jffs2", Version: "1"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "jffs2", Version: "2"} }
 func (Driver) Features() f.Features {
-	return f.Features{Live: true, Deleted: true, Codecs: []string{"rtime", "zlib"}}
+	return f.Features{Live: true, Deleted: true, Codecs: []string{"lzo1x", "rtime", "zlib"}}
 }
 
 type disk struct {
