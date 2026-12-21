@@ -37,7 +37,7 @@
 | `gzip` | `recovery/5` | carver | — | [流和预算](verification/M2-carving.md)，不等于文件系统压缩 |
 | `btrfs` | `3` | filesystem | live multi_device retained_snapshots zlib | [已提交树、子卷和可达快照](verification/BT-btrfs.md)，未检索释放的旧根 |
 | `ext4` | `3` | filesystem | live deleted locate | [inode、目录、小样本内部日志](verification/M2-ext4.md) |
-| `ntfs` | `2` | filesystem | live deleted locate lznt1 | [单记录与数据流](verification/M2-ntfs.md)，尚未拼接属性列表 |
+| `ntfs` | `3` | filesystem | live deleted locate lznt1 | [单记录与数据流](verification/M2-ntfs.md)，尚未拼接属性列表 |
 | `overlay` | `2` | filesystem | live multi_device merged_namespace | [授权目录层](OVERLAY.md)，不单独恢复下层被删除的文件 |
 | `xfs` | `2` | filesystem | live deleted locate | [V5、内部日志和共享段](verification/M2-xfs.md) |
 

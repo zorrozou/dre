@@ -4,6 +4,8 @@ import (
 	"context"
 	"math"
 
+	"github.com/zorrozou/dre/pkg/cluster"
+
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
 
@@ -147,29 +149,22 @@ func (d *disk) resident(r record, a attribute) ([]f.Run, error) {
 
 type bitmap struct {
 	view f.View
-	buf  []byte
-	base int64
+	bits *cluster.Table
 }
 
 func (b *bitmap) bit(ctx context.Context, n int64) (bool, error) {
-	pos := n / 8
-	if b.view == nil || n < 0 || pos >= b.view.Descriptor().Read.Length {
+	if b.view == nil || n < 0 {
 		return false, f.ErrRange
 	}
-	if pos < b.base || pos >= b.base+int64(len(b.buf)) {
-		b.base = (pos / 4096) * 4096
-		var ok bool
-		var e error
-		b.buf, ok, e = f.Exact(ctx, b.view, b.base, min(4096, b.view.Descriptor().Read.Length-b.base))
-		if e != nil {
-			return false, e
+	if b.bits == nil {
+		table, err := cluster.NewTable(b.view, b.view.Descriptor().Read, 1, cluster.LSB0)
+		if err != nil {
+			return false, err
 		}
-		if !ok {
-			b.buf = nil
-			return false, f.ErrGap
-		}
+		b.bits = table
 	}
-	return b.buf[pos-b.base]&(1<<uint(n%8)) != 0, nil
+	value, err := b.bits.At(ctx, uint64(n))
+	return value == 1, err
 }
 func (d *disk) fileRuns(ctx context.Context, r record, a attribute) ([]f.Run, error) {
 	if a.flags&^uint16(0x8001) != 0 {
