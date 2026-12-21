@@ -45,3 +45,7 @@ ext4、XFS、Btrfs 另各检查 8 条带原始组件的链接。覆盖非法首�
 参考 [Linux 路径名](https://man7.org/linux/man-pages/man7/filename.7.html)、[ext4 目录项](https://docs.kernel.org/filesystems/ext4/directory.html)、[Windows 命名空间](https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file)、[exFAT 文件名条目](https://learn.microsoft.com/en-us/windows/win32/fileio/exfat-specification)、[HFS+ 卷结构](https://developer.apple.com/library/archive/technotes/tn/tn1150.html)。
 
 [驱动与验证代码 0049949](https://github.com/zorrozou/dre/commit/0049949) 的 Linux amd64 程序 SHA-256 为 `1d3827b75d54c32227576538ce5f79d33f9e32c20b8c778ef660948060b54a3f`。
+
+## OSTA 压缩 Unicode
+
+[UDF](verification/UD-udf.md) 在一条路径中可混用 8 位和 16 位名字。把含首字节压缩标志的完整标识符交给 `Path.Append(raw, names.OSTACS0)`。压缩标志 8 表示零扩展的单字节单元，16 表示大端两字节单元。比如 `08 63 61 66 e9` 对应 café。不要先转换为宿主路径再回填盘面证据。原始名字证据的编码名为 `osta-cs0`，每一段的标志都保留。非法分隔符、空组件、点目录和不完整单元被拒绝，不能直接使用的显示字符进入替代标签。该接口只处理单个文件标识符，不负责定长卷标末尾的长度字段，也不决定目录授权。见[独立示例](../examples/names/names_test.go)。
