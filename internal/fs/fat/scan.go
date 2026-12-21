@@ -173,6 +173,13 @@ func (s *scanner) readDirectory(ctx context.Context, n *file) ([]slot, error) {
 	return entries, nil
 }
 func (d *volume) scan(ctx context.Context) (f.Scanner, error) {
+	s, e := d.inventory(ctx)
+	if e != nil {
+		return nil, e
+	}
+	return s, nil
+}
+func (d *volume) inventory(ctx context.Context) (*scanner, error) {
 	s := &scanner{volume: d, owners: map[uint64]*file{}}
 	root := &file{dir: true, first: d.root}
 	if d.ex != nil {
