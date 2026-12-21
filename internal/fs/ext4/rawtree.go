@@ -27,11 +27,11 @@ type rawReference struct {
 }
 
 type rawLayout struct {
-	block, blocks int64
-	nodes         map[int64]*rawNode
-	roots         []int64
-	missing, tail int64
-	decoded       int
+	block, blocks          int64
+	nodes                  map[int64]*rawNode
+	roots                  []int64
+	missing, tail, markers int64
+	decoded                int
 }
 
 const (
@@ -48,7 +48,8 @@ func (l *rawLayout) collect(page f.PageCandidate) error {
 	n := int(u16(b, 2))
 	level := int(u16(b, 6))
 	capacity := (len(b) - 12) / 12
-	if u16(b, 0) != 0xf30a || n == 0 || n > capacity || int(u16(b, 4)) != capacity || level > 5 {
+	declared := int(u16(b, 4))
+	if u16(b, 0) != 0xf30a || n == 0 || n > declared || declared > capacity || level > 5 {
 		return nil
 	}
 	if len(l.nodes) >= maxObservedNodes || n > maxObservedKeys-l.decoded {
@@ -56,7 +57,7 @@ func (l *rawLayout) collect(page f.PageCandidate) error {
 	}
 	item := &rawNode{id: page.Number, first: int64(u32(b, 12)), level: level}
 	if level == 0 {
-		items, err := decodeLeaf(b, page.Number, l.blocks)
+		items, err := readLeaf(b, page.Number, l.blocks, false)
 		if err != nil || len(items) == 0 {
 			return nil
 		}
@@ -98,8 +99,19 @@ func collectLayouts(ctx context.Context, m f.Member, sizes []int64) ([]*rawLayou
 		layouts[b] = &rawLayout{block: b, blocks: m.Size / b, nodes: make(map[int64]*rawNode)}
 	}
 	plan := f.PagePlan{Sizes: sizes, Marker: []byte{10, 243}, MaxHits: 1 << 20}
+	nodes, keys := 0, 0
 	stats, e := f.WalkPages(ctx, m.View, f.Span{Length: m.Size}, plan, func(page f.PageCandidate) error {
-		return layouts[page.Length].collect(page)
+		l := layouts[page.Length]
+		count, decoded := len(l.nodes), l.decoded
+		if e := l.collect(page); e != nil {
+			return e
+		}
+		nodes += len(l.nodes) - count
+		keys += l.decoded - decoded
+		if nodes > maxObservedNodes || keys > maxObservedKeys {
+			return f.ErrBudget
+		}
+		return nil
 	})
 	if e != nil {
 		return nil, e
@@ -107,7 +119,7 @@ func collectLayouts(ctx context.Context, m f.Member, sizes []int64) ([]*rawLayou
 	var result []*rawLayout
 	for _, s := range stats {
 		l := layouts[s.Size]
-		l.missing, l.tail = s.Missing, s.Trailing
+		l.missing, l.tail, l.markers = s.Missing, s.Trailing, s.Hits
 		result = append(result, l)
 	}
 	return result, nil

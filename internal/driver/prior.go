@@ -2,6 +2,7 @@ package driver
 
 import (
 	"fmt"
+	"slices"
 
 	c "github.com/zorrozou/dre/internal/contracts"
 	f "github.com/zorrozou/dre/pkg/fsdriver"
@@ -46,4 +47,25 @@ func BindPrior(systems []Filesystem, q c.Request) error {
 		return fmt.Errorf("%w: prior block size requires a historical method", c.ErrGrant)
 	}
 	return nil
+}
+
+// BlockSizes validates the driver's static declaration for capabilities
+// and planning. Never use a caller-supplied list as the set of valid sizes.
+func (s Filesystem) BlockSizes() ([]int64, error) {
+	d, ok := s.Driver.(f.BlockProber)
+	if !ok {
+		return nil, nil
+	}
+	values := d.BlockSizes()
+	if len(values) < 1 || len(values) > 12 {
+		return nil, c.ErrCorrupt
+	}
+	sizes := slices.Clone(values)
+	slices.Sort(sizes)
+	for i, b := range sizes {
+		if b < 512 || b > 1<<20 || b&(b-1) != 0 || i > 0 && b == sizes[i-1] {
+			return nil, c.ErrCorrupt
+		}
+	}
+	return sizes, nil
 }

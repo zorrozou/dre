@@ -61,6 +61,9 @@ func (r rawDriver) Probe(ctx context.Context, v f.Volume) (f.Probe, error) {
 // A search is private to one Open. Reopening must reproduce the same
 // ordered candidates without relying on a live filesystem or cached pages.
 type rawSearch struct {
+	survey                                              bool
+	positive                                            int
+	examples                                            []f.BlockExample
 	anchors                                             map[int64]map[int]bool
 	saved                                               int
 	options                                             f.PriorOptions
@@ -125,8 +128,15 @@ func (s *rawSearch) scanTrees(ctx context.Context, separateLeaves bool) error {
 		if e != nil {
 			return e
 		}
-		if _, e = s.evaluate(ctx, m); e != nil {
+		found, e := s.evaluate(ctx, m)
+		if e != nil {
 			return e
+		}
+		if s.survey && found {
+			s.positive++
+			if len(s.examples) < 8 {
+				s.examples = append(s.examples, f.BlockExample{Offset: id * s.layout.block, PageSHA256: fmt.Sprintf("%x", s.layout.nodes[id].fingerprint)})
+			}
 		}
 	}
 	return nil

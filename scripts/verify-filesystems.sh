@@ -45,6 +45,7 @@ python3 test/pages.py
 DRE_RESTART_TEST="$temp/restart" python3 test/rawtree.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/rawleaves.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/rawgaps.py "$temp/dre"
+DRE_RESTART_TEST="$temp/restart" python3 test/blockprobe.py "$temp/dre"
 python3 test/restart.py "$temp/dre" "$temp/restart"
 python3 test/restore.py "$temp/dre" "$temp/restart"
 python3 test/oci.py "$temp/dre"
