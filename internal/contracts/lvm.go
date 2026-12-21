@@ -113,6 +113,7 @@ type LVMOptions struct {
 }
 
 type LVMAssembly struct {
+	Thin            *LVMThin     `json:"thin,omitempty"`
 	Version         string       `json:"storage_version"`
 	Snapshot        *LVMSnapshot `json:"snapshot,omitempty"`
 	View            string       `json:"view"`
@@ -123,6 +124,33 @@ type LVMAssembly struct {
 	InventoryDigest string       `json:"inventory_digest"`
 	Group           LVMGroup     `json:"group"`
 	Issues          []string     `json:"issues,omitempty"`
+}
+
+// LVMThin describes the selected thin device. PoolTime and device clocks
+// are logical counters, not wall times or file modification dates.
+type LVMThin struct {
+	Pool        string `json:"pool"`
+	Metadata    string `json:"metadata"`
+	Data        string `json:"data"`
+	Origin      string `json:"origin,omitempty"`
+	External    string `json:"external_origin,omitempty"`
+	Device      uint32 `json:"device_id"`
+	Transaction uint64 `json:"transaction_id"`
+	Created     uint64 `json:"creation_transaction"`
+	PoolTime    uint32 `json:"pool_time"`
+	CreatedAt   uint32 `json:"creation_time"`
+	SnapshotAt  uint32 `json:"snapshot_time"`
+	Chunk       int64  `json:"chunk"`
+	DataBlocks  uint64 `json:"data_blocks"`
+	MetaBlocks  uint64 `json:"metadata_blocks"`
+	Root        uint64 `json:"device_root"`
+	Declared    uint64 `json:"declared_mappings"`
+	Observed    uint64 `json:"observed_mappings"`
+	Unknown     uint64 `json:"unknown_logical_blocks"`
+	Unverified  uint64 `json:"unverified_allocations"`
+	Pages       int    `json:"metadata_pages"`
+	Digest      string `json:"metadata_digest"`
+	Capture     string `json:"capture_consistency"`
 }
 
 type LVMSnapshot struct {

@@ -76,3 +76,53 @@ func MappedRead(ctx context.Context, parent View, m c.Mapping, length int64, emi
 		return emit(p)
 	})
 }
+
+// MappedVirtual reports a range whose mapping establishes an explicit
+// logical zero or an isolated gap. No source bytes are fabricated for gaps.
+func MappedVirtual(ctx context.Context, m c.Mapping, n int64, state c.State, why string, emit func(Piece) error) error {
+	if emit == nil || m.Next != nil || why == "" || !ValidMapping(&m, n) || state != c.Missing && state != c.Unreadable && state != c.Zero || state == c.Zero && m.Parent != "" {
+		return c.ErrRange
+	}
+	return virtual(ctx, c.Span{Offset: m.Logical, Length: n}, state, why, func(p Piece) error {
+		x := m
+		if x.Parent != "" {
+			x.Address += p.Offset - x.Logical
+		}
+		x.Logical = p.Offset
+		p.Mapping = &x
+		return emit(p)
+	})
+}
+
+// HistoricalGap applies only when a file run expects stored data. A
+// filesystem-proven sparse run has no parent, and bypasses this check.
+const HistoricalGap = "current storage fallback cannot establish historical file bytes"
+
+func currentOnly(x c.Extent) bool {
+	if x.State == c.Zero {
+		return true
+	}
+	if x.State != c.Data && x.State != c.Rebuilt && x.State != c.Inferred {
+		return false
+	}
+	if currentMapping(x.Mapping) {
+		return true
+	}
+	if x.Derivation != nil {
+		for _, piece := range x.Derivation.Inputs {
+			if piece.State == c.Zero || piece.State == c.Data && currentMapping(piece.Mapping) {
+				return true
+			}
+		}
+	}
+	return false
+}
+func currentMapping(m *c.Mapping) bool {
+	for depth := 0; m != nil; m = m.Next {
+		depth++
+		if depth > 32 || m.CurrentOnly {
+			return true
+		}
+	}
+	return false
+}

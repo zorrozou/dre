@@ -191,11 +191,12 @@ func sameDerivation(a, b *c.Derivation, n int64) bool {
 // Segment maps a logical extent to a parent view. An absent parent is legal
 // only for a known zero or an explicitly missing range.
 type Segment struct {
-	Logical  c.Span
-	Parent   View
-	Physical int64
-	State    c.State
-	Reason   string
+	Historical bool
+	Logical    c.Span
+	Parent     View
+	Physical   int64
+	State      c.State
+	Reason     string
 }
 type Mapped struct {
 	desc  c.ViewDescriptor
@@ -257,7 +258,11 @@ func (m *Mapped) Read(ctx context.Context, w c.Span, emit func(Piece) error) err
 		}
 		base := s.Physical + (first - s.Logical.Offset)
 		err := forward(ctx, s.Parent, c.Span{Offset: base, Length: n}, first, func(p Piece) error {
-			if (p.State == c.Data || p.State == c.Rebuilt || p.State == c.Zero) && s.State != c.Data {
+			if s.Historical && currentOnly(p.Extent) {
+				p.Bytes = nil
+				p.State = c.Missing
+				p.Reason = HistoricalGap
+			} else if (p.State == c.Data || p.State == c.Rebuilt || p.State == c.Zero) && s.State != c.Data {
 				p.State = s.State
 				p.Reason = s.Reason
 			}

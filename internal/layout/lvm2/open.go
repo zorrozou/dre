@@ -13,7 +13,7 @@ import (
 	c "github.com/zorrozou/dre/internal/contracts"
 )
 
-const Algorithm = "lvm-read/2"
+const Algorithm = "lvm-read/3"
 
 func ValidateOptions(o c.LVMOptions) error {
 	if !validName(o.LV) || o.VG != "" && idText(o.VG) == "" || o.ID != "" && idText(o.ID) == "" {
@@ -138,7 +138,8 @@ func Open(ctx context.Context, d c.ViewDescriptor, inputs map[string]content.Vie
 	identity, err := json.Marshal(struct {
 		VG, LV, Digest string
 		Snapshot       *c.LVMSnapshot
-	}{g.ID, p.ID, g.Digest, p.Snapshot})
+		Thin           *c.LVMThin `json:",omitempty"`
+	}{g.ID, p.ID, g.Digest, p.Snapshot, p.Thin})
 	if err != nil {
 		return nil, p, err
 	}
@@ -207,6 +208,17 @@ func (m *mapper) open(ctx context.Context, lv c.LVMVolume) (content.View, error)
 	}
 	if !lv.Visible {
 		return nil, c.ErrGrant
+	}
+	for _, s := range lv.Segments {
+		if s.Kind == "thin" {
+			if len(lv.Segments) != 1 {
+				return nil, c.ErrGrant
+			}
+			return m.thin(ctx, lv)
+		}
+		if s.Kind == "thin-pool" || s.Kind == "thin-merge" {
+			return nil, c.ErrGrant
+		}
 	}
 	return m.base(ctx, lv, true)
 }

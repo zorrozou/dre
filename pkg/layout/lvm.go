@@ -13,6 +13,7 @@ import (
 
 type (
 	LVMSnapshot       = c.LVMSnapshot
+	LVMThin           = c.LVMThin
 	LVMOptions        = c.LVMOptions
 	LVMAssembly       = c.LVMAssembly
 	LVMInspectOptions = c.LVMInspectOptions

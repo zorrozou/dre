@@ -92,3 +92,63 @@ func TestLimitsAndRebase(t *testing.T) {
 		t.Fatal("guard")
 	}
 }
+
+// The bytes of a present-day thin volume and of an old file can have
+// different availability while covering the very same logical range.
+type temporal struct{ fs.View }
+
+func (v temporal) Read(ctx context.Context, w fs.Span, fn func(fs.Piece) error) error {
+	return v.View.Read(ctx, w, func(p fs.Piece) error {
+		if p.Offset == 0 {
+			p.Mapping = &fs.Mapping{View: "outer", Kind: "selected", Next: &fs.Mapping{View: "base", Kind: "fallback", CurrentOnly: true}}
+		}
+		return fn(p)
+	})
+}
+func TestHistoricalObject(t *testing.T) {
+	a, _ := fs.ReaderView("a", "1", bytes.NewReader([]byte("X\x00")), 2, nil)
+	base, _ := fs.NewVolume("dev", "1", []fs.Member{{ID: "a", Role: "data", Version: "1", Size: 2, View: a}})
+	v, e := base.Map("inner", 3, []fs.Run{
+		{Span: fs.Span{Length: 1}, Member: "a", State: fs.Data},
+		{Span: fs.Span{Offset: 1, Length: 1}, Member: "a", Physical: 1, State: fs.Data},
+		{Span: fs.Span{Offset: 2, Length: 1}, State: fs.Zero, Reason: "currently unallocated"},
+	})
+	if e != nil {
+		t.Fatal(e)
+	}
+	vol, e := fs.NewVolume("volume", "1", []fs.Member{{ID: "d", Role: "data", Version: "1", Size: 3, View: temporal{v}}})
+	if e != nil {
+		t.Fatal(e)
+	}
+	for _, status := range []string{fs.Live, fs.Deleted, fs.Historical, fs.Unknown} {
+		obj := fs.Object{Status: status, Size: 4, Runs: []fs.Run{
+			{Span: fs.Span{Length: 3}, Member: "d", State: fs.Data},
+			{Span: fs.Span{Offset: 3, Length: 1}, State: fs.Zero, Reason: "sparse file"},
+		}}
+		view, e := vol.MapObject("o", obj)
+		if status == fs.Unknown {
+			if e == nil {
+				t.Fatal("unknown status")
+			}
+			continue
+		}
+		if e != nil {
+			t.Fatal(e)
+		}
+		states := []fs.State{fs.Missing, fs.Data, fs.Missing, fs.Zero}
+		if status == fs.Live {
+			states = []fs.State{fs.Data, fs.Data, fs.Zero, fs.Zero}
+		}
+		count := 0
+		e = view.Read(context.Background(), fs.Span{Length: 4}, func(p fs.Piece) error {
+			if p.State != states[count] || p.Length != 1 || len(p.Bytes) == 0 != (p.State == fs.Missing) {
+				t.Fatal(status, p)
+			}
+			count++
+			return nil
+		})
+		if e != nil || count != 4 {
+			t.Fatal(status, e, count)
+		}
+	}
+}

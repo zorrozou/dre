@@ -196,6 +196,20 @@ func Slice(parent View, id string, w Span) (View, error) {
 // Map validates complete logical coverage and member bounds before any read.
 // Zero-length files have no view and no runs. They are handled at object level.
 func (v Volume) Map(id string, size int64, runs []Run) (View, error) {
+	return v.mapRuns(id, size, runs, false)
+}
+
+// MapObject keeps historical file extents separate from current device
+// fallbacks. A sparse run established by this file's own metadata is still
+// an explicit zero. A currently unmapped storage block is not.
+func (v Volume) MapObject(id string, obj Object) (View, error) {
+	if obj.Status != Live && obj.Status != Deleted && obj.Status != Historical {
+		return nil, ErrCorrupt
+	}
+	return v.mapRuns(id, obj.Size, obj.Runs, obj.Status != Live)
+}
+
+func (v Volume) mapRuns(id string, size int64, runs []Run, historical bool) (View, error) {
 	if id == "" || size <= 0 || len(runs) == 0 || len(runs) > 32768 {
 		return nil, ErrRange
 	}
@@ -214,6 +228,7 @@ func (v Volume) Map(id string, size int64, runs []Run) (View, error) {
 				s.Physical = 0
 			} else {
 				s.Parent = m.View
+				s.Historical = historical
 			}
 		case Zero, Missing, Unreadable:
 			if r.Member != "" || r.Physical != 0 || r.Reason == "" {

@@ -50,7 +50,7 @@ func Parts(p c.PlanSpec, x c.Candidate, v content.View) ([]Part, error) {
 			if e != nil {
 				return nil, e
 			}
-			v, e = vol.Map(x.ID, obj.Size, obj.Runs)
+			v, e = vol.MapObject(x.ID, *obj)
 			if e != nil {
 				return nil, e
 			}

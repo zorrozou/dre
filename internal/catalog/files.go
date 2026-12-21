@@ -130,7 +130,7 @@ func File(ctx context.Context, vol f.Volume, q c.Request, driver string, probe c
 		return x, nil
 	}
 	if obj.Size > 0 {
-		view, e := vol.Map(x.ID, obj.Size, obj.Runs)
+		view, e := vol.MapObject(x.ID, obj)
 		if e != nil {
 			return c.Candidate{}, e
 		}
@@ -138,7 +138,11 @@ func File(ctx context.Context, vol f.Volume, q c.Request, driver string, probe c
 			x.Evidence = append(x.Evidence, c.Finding{Check: "size", Result: "skipped", Reason: "file exceeds record limit"})
 			return x, nil
 		}
+		historyGap := false
 		e = view.Read(ctx, x.Region, func(p content.Piece) error {
+			if p.State == c.Missing && p.Reason == content.HistoricalGap {
+				historyGap = true
+			}
 			x.Content = content.AppendExtent(x.Content, p.Extent)
 			if len(x.Content) > 32768 {
 				return c.ErrBudget
@@ -150,6 +154,9 @@ func File(ctx context.Context, vol f.Volume, q c.Request, driver string, probe c
 		})
 		if e != nil {
 			return c.Candidate{}, e
+		}
+		if historyGap {
+			x.Evidence = append(x.Evidence, c.Finding{Check: "allocation-history", Result: "unknown", Reason: content.HistoricalGap})
 		}
 	}
 	if x.Readable == obj.Size {

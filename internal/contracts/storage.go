@@ -64,12 +64,13 @@ type Coverage struct {
 // parity evidence. Logical and Address are the starts of equal-length ranges
 // in the named view and its parent. Record is in the named metadata LV.
 type Mapping struct {
-	View    string   `json:"view"`
-	Kind    string   `json:"kind"`
-	Logical int64    `json:"logical"`
-	Parent  string   `json:"parent,omitempty"`
-	Address int64    `json:"address"`
-	Table   string   `json:"table,omitempty"`
-	Record  int64    `json:"record,omitempty"`
-	Next    *Mapping `json:"next,omitempty"`
+	CurrentOnly bool     `json:"current_only,omitempty"` // fallback describes current read semantics only
+	View        string   `json:"view"`
+	Kind        string   `json:"kind"`
+	Logical     int64    `json:"logical"`
+	Parent      string   `json:"parent,omitempty"`
+	Address     int64    `json:"address"`
+	Table       string   `json:"table,omitempty"`
+	Record      int64    `json:"record,omitempty"`
+	Next        *Mapping `json:"next,omitempty"`
 }

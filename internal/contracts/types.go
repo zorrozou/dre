@@ -8,7 +8,7 @@ import (
 )
 
 const Schema = 2
-const Algorithm = "recovery/4"
+const Algorithm = "recovery/5"
 
 var (
 	ErrRange    = errors.New("outside authorized extent")

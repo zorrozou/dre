@@ -227,11 +227,20 @@ func decodeSegment(t tree, extent int64, pvs map[string]int64) (c.LVMSegment, er
 			if e != nil || num > 0xffffff || !validName(s.Pool) || s.External != "" && !validName(s.External) || s.Origin != "" && !validName(s.Origin) {
 				return s, errValue
 			}
+			for _, field := range []string{"external_origin", "origin"} {
+				if _, present := t[field]; present && !validName(t.str(field)) {
+					return s, errValue
+				}
+			}
 			s.Device = uint32(num)
-			if t.str("merge") != "" {
+			if _, merging := t["merge"]; merging {
 				s.Kind = "thin-merge"
 			}
 		} else {
+			// Pending pool messages would change the selected transaction.
+			if len(t.children()) != 0 {
+				return s, errValue
+			}
 			s.Unit, e = unit(t, "chunk_size")
 			s.Data, s.Metadata = t.str("pool"), t.str("metadata")
 			if e != nil || !validName(s.Data) || !validName(s.Metadata) || s.Data == s.Metadata {
