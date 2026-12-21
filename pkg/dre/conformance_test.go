@@ -74,6 +74,32 @@ func TestDriverFixtures(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
+			if locator, ok := d.(f.LocatingDriver); ok {
+				// The reference extent comes from the fixture, independently
+				// of the driver's locator. ROMFS has external sector padding.
+				size := members[0].Size
+				if name == "romfs" {
+					size = 1984
+				}
+				at := int64(103)
+				wrapped, e := v.Map("test-wrapper", at+members[0].Size+4096, []f.Run{
+					{State: f.Zero, Span: f.Span{Length: at}, Reason: "fixture prefix"},
+					{State: f.Data, Member: "data", Span: f.Span{Offset: at, Length: members[0].Size}},
+					{State: f.Zero, Span: f.Span{Offset: at + members[0].Size, Length: 4096}, Reason: "fixture suffix"},
+				})
+				if e != nil {
+					t.Fatal(e)
+				}
+				located, e := ft.CheckLocator(t.Context(), locator, wrapped, f.Span{Offset: at, Length: size}, 0)
+				if e != nil || !located.AnchorHit || located.Probe.VolumeID != r.Probe.VolumeID {
+					t.Fatal(name, located, e)
+				}
+				miss, e := ft.CheckLocator(t.Context(), locator, wrapped, f.Span{Offset: at + 1}, 0)
+				if e != nil || miss.AnchorHit || miss.Span.Valid() {
+					t.Fatal(name, miss, e)
+				}
+				t.Logf("FS04e %s offset=%d length=%d unit=%d reads=%d", name, at, size, located.Probe.BlockSize, located.ReadBytes)
+			}
 			if r.Objects == 0 || r.Batches != r.Reopens {
 				t.Fatal(r)
 			}

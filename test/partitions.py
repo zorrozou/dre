@@ -155,6 +155,8 @@ def filesystem(exe):
 
 
 def orphan_volumes(exe):
+    import iso9660
+    import romfs
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         image = bytearray(b"!" * (4*MIB-1081))
@@ -172,6 +174,13 @@ def orphan_volumes(exe):
             expected[kind] = (len(image), size*MIB)
             image += path.read_bytes()
             image += b"XFSB" + b"\x53\xef" + b"NTFS    " + b"!" * 1539
+        optical = iso9660.mini()[0]
+        firmware = romfs.mini()[0]
+        # The latter has 64 bytes of outer padding. The false anchors
+        # after both volumes are inside the authorized search range.
+        for name, raw, logical in (("iso9660", optical, len(optical)), ("romfs", firmware, 1984)):
+            expected[name] = (len(image), logical)
+            image += raw + b"-rom1fs-" + b"CD001" + bytes(881)
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp)
         s, c, r = run_job(exe, base, image, ["--find-volumes", "--window", 65537])
@@ -180,7 +189,7 @@ def orphan_volumes(exe):
         assert not c and not r and s["status"] == "partial" and s["scanned"] == len(image)
         assert info["layout"]["status"] == "unknown"
         got = {item["driver"]["name"]: (item["span"]["offset"], item["span"]["length"]) for item in found}
-        assert s.get("volumes") == len(found) == 3 and expected == got, (expected, got)
+        assert s.get("volumes") == len(found) == 5 and expected == got, (expected, got)
         assert all("matching_partitions" not in item for item in found)
     with tempfile.TemporaryDirectory() as tmp:
         # A gap intersecting the signature prevents discovery.
@@ -188,7 +197,7 @@ def orphan_volumes(exe):
         s, c, r = run_job(exe, Path(tmp), data, ["--find-volumes", "--driver", "ext4",
                                                 "--gap", f"{4*MIB-1}:1"])
         assert s["status"] == "partial" and s.get("volumes", 0) == 0 and not c and not r
-    print("Orphan ext4, NTFS, XFS geometries, recovery disabled, false markers rejected", flush=True)
+    print("Orphan ext4, NTFS, XFS, ISO 9660 and ROMFS geometries, recovery disabled, false markers rejected", flush=True)
 
 
 if __name__ == "__main__":

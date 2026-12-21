@@ -93,6 +93,13 @@ type Locator interface {
 	Locate(context.Context, Volume) (int64, error)
 }
 
+// LocatingDriver combines the optional location capability with the
+// driver's exact-slice Probe. Locator remains usable on its own.
+type LocatingDriver interface {
+	Driver
+	Locator
+}
+
 // Scanner.Next must accept its last committed cursor after a fresh Open.
 // A non-final batch must strictly advance Next, even when no objects matched.
 type Scanner interface {

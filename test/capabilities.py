@@ -64,8 +64,9 @@ def review_matrix(root, docs, methods, info):
         proof = cells[-1].split("](../",1)[1].removesuffix(")")
         assert (root/proof).is_file() and proof in (ext if proof.startswith("examples/") else integ),proof
         exposed.add(label)
-    assert len(exposed)>=56
+    assert len(exposed)>=58
     declared = {row["name"] for row in info if row["kind"]=="filesystem"}
+    locators = {row["name"] for row in info if row["kind"]=="filesystem" and row["locate"]}
     backed,used,seen = set(),set(),set()
     for cells in rows(between(methods,"逐项对应","如何维护")):
         if cells[0] in ("输入","---"):
@@ -84,6 +85,8 @@ def review_matrix(root, docs, methods, info):
         assert match is not None,proof
         driver,fixture = match.groups()
         assert driver in declared and fixture in integ and (root/fixture).is_file(),proof
+        for key in ("LocatingDriver", "CheckLocator"):
+            assert (key in labels) == (driver in locators), (driver, key, labels)
         backed.add(driver)
     assert seen==matrix.keys(),set(matrix)-seen
     assert backed==declared,(backed,declared)
@@ -92,7 +95,7 @@ def review_matrix(root, docs, methods, info):
     # A virtual disk, a volume and its filesystem can refer to one image.
     examples = set(re.findall(r"examples/([a-z0-9_-]+)/",ext))
     dirs = {x.name for x in (root/"examples").iterdir() if x.is_dir() and list(x.glob("*.go"))}
-    assert examples==dirs and len(examples)>=41,(examples^dirs)
+    assert examples==dirs and len(examples)>=42,(examples^dirs)
     summary = (root/"README.md").read_text()
     summary_line = next(x for x in summary.splitlines() if "(docs/FS_METHODS.md)" in x)
     for number,unit in ((len(matrix),"项输入"),(len(exposed),"个公开入口"),(len(examples),"个仓库外示例")):

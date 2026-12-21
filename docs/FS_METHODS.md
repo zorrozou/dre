@@ -33,6 +33,8 @@
 | `WalkPages` | [`fsdriver.WalkPages`](../pkg/fsdriver/pages.go) | 一次顺序读取，按历史起点对齐多种页长。缺一个字节就不把该页报告为完整命中 | [仓库外示例](../examples/pages/pages_test.go) |
 | `filecheck.Scan` | [`filecheck.Scan`](../pkg/filecheck/scan.go) | 在单一逻辑视图上检查明确指定的格式。结果不提供新目录、版本或交付授权 | [仓库外示例](../examples/streams/streams_test.go) |
 | `NewXXH64` | [`fsdriver.NewXXH64`](../pkg/fsdriver/xxh64.go) | 分段计算 XXH64，格式层选择种子、覆盖范围及存储字节序 | [仓库外示例](../examples/checksums/xxh64_test.go) |
+| `LocatingDriver` | [`fsdriver.LocatingDriver`](../pkg/fsdriver/driver.go) | 同一驱动提供固定特征、定位及精确切片上的二次探测 | [仓库外示例](../examples/locator/locator_test.go) |
+| `CheckLocator` | [`fsdrivertest.CheckLocator`](../pkg/fsdrivertest/locator.go) | 用已知起点、长度、前后缀及反例独立验收定位 | [仓库外示例](../examples/locator/locator_test.go) |
 | `ObjectList` | [`fsdriver.ObjectList`](../pkg/fsdriver/objectlist.go) | 有界目录清单的分页、独立批次和跨进程续扫 | [仓库外示例](../examples/objectlist/objectlist_test.go) |
 | `CRC16IBM` | [`fsdriver.CRC16IBM`](../pkg/fsdriver/crc16.go) | 低位先入的 0x8005，格式负责初值和跳过的字段 | [仓库外示例](../examples/checksums/crc16_test.go) |
 | `CRC16ITU` | [`fsdriver.CRC16ITU`](../pkg/fsdriver/crc16.go) | 高位先入的 0x1021，描述符正文独立校验 | [仓库外示例](../examples/checksums/crc16_test.go) |
@@ -87,9 +89,9 @@
 
 | 输入 | 优先复用 | 专有工作或前置资料 | 样本驱动 |
 | --- | --- | --- | --- |
-| ext2、ext3、ext4 | `CRC16IBM` `PreparedDriver` `CheckGeometry` `BlockProber` `PriorChains` `WalkChains` `PriorLayout` `WalkPages` `filecheck.Scan` `WalkGuard` `usage.Index` `NewRing` `history.Index` `FragmentObject` `MultiDevice` | 块组、extent 与间接页、JBD2 等 | [`ext4`](../test/ext4.py) |
-| XFS | `CheckGeometry` `WalkChains` `WalkPages` `filecheck.Scan` `MultiDevice` `MemberDigest` `Bitmap` `Buffer` `usage.Index` `FragmentObject` | 分配组、外置日志和传统实时区，按成员分开归属 | [`xfs`](../test/xfs.py) |
-| NTFS | `WalkPages` `filecheck.Scan` `JoinParts` `Key` `Path` `Table` `usage.Index` `Unit` | MFT、属性、流、更新序列和压缩单元 | [`ntfs`](../test/ntfs.py) |
+| ext2、ext3、ext4 | `LocatingDriver` `CheckLocator` `CRC16IBM` `PreparedDriver` `CheckGeometry` `BlockProber` `PriorChains` `WalkChains` `PriorLayout` `WalkPages` `filecheck.Scan` `WalkGuard` `usage.Index` `NewRing` `history.Index` `FragmentObject` `MultiDevice` | 块组、extent 与间接页、JBD2 等 | [`ext4`](../test/ext4.py) |
+| XFS | `LocatingDriver` `CheckLocator` `CheckGeometry` `WalkChains` `WalkPages` `filecheck.Scan` `MultiDevice` `MemberDigest` `Bitmap` `Buffer` `usage.Index` `FragmentObject` | 分配组、外置日志和传统实时区，按成员分开归属 | [`xfs`](../test/xfs.py) |
+| NTFS | `LocatingDriver` `CheckLocator` `WalkPages` `filecheck.Scan` `JoinParts` `Key` `Path` `Table` `usage.Index` `Unit` | MFT、属性、流、更新序列和压缩单元 | [`ntfs`](../test/ntfs.py) |
 | FAT12 / FAT16 / FAT32、VFAT | `Grid` `Table` `Path` `usage.Index` | FAT12 跨字节、长短名字、链终止和副本裁决 | [`fat`](../test/fat.py) |
 | exFAT | `CheckGeometry` `Grid` `Table` `Path` `NewOrder` `usage.Index` | 校验目录项组、连续分配和有效长度 | [`exfat`](../test/fat.py) |
 | ReFS | `OpenGraph` `ReadReplicas` `Key` | 版本化页规格及可靠样本 | — |
@@ -111,9 +113,9 @@
 | EROFS | `ObjectList` `MultiDevice` `MapChunks` `ExtractBits` `FindOverlaps` `Unit` `PageReader` | 数据簇索引、外部设备顺序和合法重复引用 | [`erofs`](../test/erofs.py) |
 | SquashFS | `filecheck.Scan` `Unit` `PageReader` `WalkGuard` | 压缩元数据、内嵌目录与共享尾片 | [`squashfs`](../test/squashfs.py) |
 | CramFS | `ObjectList` `Unit` `IndexCRC32` `WalkGuard` `Path` `FindOverlaps` | 整卷校验、逐页终点、空洞、原始页和压缩页 | [`cramfs`](../test/cramfs.py) |
-| ISO 9660 | `ObjectList` `filecheck.Scan` `FindOverlaps` `JoinParts` `WalkGuard` `Key` `Path` | 两种字节序、多段文件、三种目录来源。多会话待补 | [`iso9660`](../test/iso9660.py) |
+| ISO 9660 | `LocatingDriver` `CheckLocator` `ObjectList` `filecheck.Scan` `FindOverlaps` `JoinParts` `WalkGuard` `Key` `Path` | 两种字节序、多段文件、三种目录来源。多会话待补 | [`iso9660`](../test/iso9660.py) |
 | UDF | `ObjectList` `CRC16ITU` `Bitmap` `FindOverlaps` `Key` `Path` | 主备描述符、物理分区和目录。虚拟表与备用块待补 | [`udf`](../test/udf.py) |
-| ROMFS | `ObjectList` `WalkGuard` `FindOverlaps` `Path` `Key` | 前缀和头部校验、对齐、目录循环和硬链接解析 | [`romfs`](../test/romfs.py) |
+| ROMFS | `LocatingDriver` `CheckLocator` `ObjectList` `WalkGuard` `FindOverlaps` `Path` `Key` | 前缀和头部校验、对齐、目录循环和硬链接解析 | [`romfs`](../test/romfs.py) |
 | QNX6 | `Select` `Table` `WalkGuard` `Path` | 两个根各自的地址树和长名字表 | — |
 | ZoneFS | `MapSections` `Key` | 区域类型、可用容量与固定写指针 | — |
 | OverlayFS | `ObjectList` `BindDirectoryMoves` `filecheck.Scan` `MultiDevice` `Bind` `Path` `Key` | 合并层、删除遮蔽、元数据与下层正文的绑定、来源未决的名字 | [`overlay`](../test/overlay.py) |

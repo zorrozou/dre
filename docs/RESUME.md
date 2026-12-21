@@ -66,3 +66,5 @@
 目录清单类驱动接手先看 [ObjectList 与跨版本验证](OBJECT_LIST.md)。在指定服务器提供同一旧提交的 `DRE_BEFORE_LIST` 和 `DRE_BEFORE_LIST_WORKER` 两个可执行文件，再开 `DRE_FLASH=1` 复查六组双向中断、封存和选取。若改变对象次序或批次边界，应重新评估驱动版本。
 
 [Linux ROMFS](verification/RO-romfs.md) 的基础测试与驱动验收自动生成小镜像。额外设置 `DRE_ROMFS=1 DRE_PRIVATE_MOUNT=1` 并提供系统 genromfs 或匹配 APT 元数据的 `DRE_ROMFS_DEB`，可复核 5 种对齐、内核读取与恢复进程退出。识别依据是 `-rom1fs-` 和校验后的逻辑区间。核对位置时确认 `Probe.BlockSize` 大于零。
+
+[找卷验收](LOCATOR.md)在远端 `test/driverfixtures.py` 中记录 FS04e。每个新增可定位驱动都要提供独立长度、偏移错误和第二次探测样本。`test/partitions.py` 验证混合无分区表镜像，不得额外写出文件。

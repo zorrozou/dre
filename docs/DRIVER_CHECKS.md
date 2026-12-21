@@ -13,6 +13,8 @@ FS04c · [公开包](../pkg/fsdrivertest/check.go) · [可运行示例](../examp
 
 示例的两个快照分别存放 `first` 和 `next`，两个不可读的记录刚好占一整批，还剩一个空文件。期望 3 个对象，2 个问题，3 个断点，3 份原件合计 9 字节。详见[完整代码](../examples/conformance/conformance_test.go)。在单独 Go 模块中替换导入路径和造样过程即可使用。
 
+如果还实现了 `Locator`，单独用 [CheckLocator](LOCATOR.md) 验证已知起点和长度。普通 `Check` 不从单卷样本臆测外层扇区填充、额外备份和偏移。
+
 ## 它检查什么
 
 | 阶段 | 必须成立 | 如何定位失败 |
