@@ -11,7 +11,7 @@ type EncodedRange struct {
 // Unit describes an independently decoded stream. A Run selects Length bytes
 // at Skip in its output. Align gives the stored sector alignment, including
 // zero fill after the stream. Zero means no padding is permitted.
-// PrefixAlign permits leading zero padding only for LZ4 blocks. Inputs
+// PrefixAlign permits leading zero padding only for LZ4 or Zstandard. Inputs
 // include this prefix for digest and physical evidence purposes.
 // MaxWindow optionally tightens the window allowed by a Zstandard
 // container. It is independent of file length and output size.

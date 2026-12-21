@@ -25,6 +25,7 @@ func TestDecodeUnitProofValidation(t *testing.T) {
 		func(x *c.Extent) { x.Decoding.PrefixPadding = 1 },
 		func(x *c.Extent) { x.Decoding.Codec = "lz4"; x.Decoding.PrefixPadding = 20 },
 		func(x *c.Extent) { x.Decoding.Codec = "lz4"; x.Decoding.Padding = 1 },
+		func(x *c.Extent) { x.Decoding.Codec = "zstd"; x.Decoding.Padding = 1; x.Decoding.PrefixPadding = 1 },
 		func(x *c.Extent) { x.Decoding.InputSHA256 = "" }, func(x *c.Extent) { x.Decoding.OutputSHA256 = "xxx" },
 		func(x *c.Extent) { x.Decoding.Codec = "custom" },
 		func(x *c.Extent) { x.Decoding.Inputs[0].Derivation = nil },

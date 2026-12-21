@@ -16,6 +16,7 @@ type zentry struct {
 	offset        uint16
 	block         uint32
 	back, forward uint16
+	count         uint16 // first continuation may carry the stored block count
 }
 
 const (
@@ -24,7 +25,7 @@ const (
 	continuation = 2
 )
 
-func readFull(raw []byte, entries []zentry) error {
+func readFull(raw []byte, entries []zentry, big bool) error {
 	if len(raw) != 8*len(entries) {
 		return f.ErrCorrupt
 	}
@@ -40,6 +41,13 @@ func readFull(raw []byte, entries []zentry) error {
 			}
 			x.back = u16(b[4:])
 			x.forward = u16(b[6:])
+			if big && x.back&2048 != 0 {
+				x.count = x.back &^ 2048
+				if x.count == 0 || x.count > 256 {
+					return f.ErrCorrupt
+				}
+				x.back = 1
+			}
 			if x.back == 0 || x.forward == 0 || x.back >= 2048 {
 				return f.ErrCorrupt
 			}
@@ -51,10 +59,10 @@ func readFull(raw []byte, entries []zentry) error {
 	return nil
 }
 
-// For single-block clusters, the final pointer in each pack precedes
-// its first physical allocation. The last continuation holds a forward
-// distance, while earlier continuations give the distance back to a head.
-func unpackGroup(raw []byte, out []zentry) error {
+// In the original layout, the final pointer precedes the first block
+// in the pack. The large-cluster layout starts on a block boundary.
+// A count in slot zero describes a head in the preceding pack.
+func unpackGroup(raw []byte, out []zentry, big bool) error {
 	if (len(raw) != 8 && len(raw) != 32) || len(out) == 0 {
 		return f.ErrCorrupt
 	}
@@ -65,7 +73,10 @@ func unpackGroup(raw []byte, out []zentry) error {
 	if len(out) > capacity {
 		return f.ErrCorrupt
 	}
-	base := u32(raw[len(raw)-4:])
+	next := uint64(u32(raw[len(raw)-4:]))
+	if !big {
+		next++
+	}
 	bits := raw[:len(raw)-4]
 	for i := range out {
 		n, e := cluster.ExtractBits(bits, uint64(i*width), width, cluster.LSB0)
@@ -76,17 +87,26 @@ func unpackGroup(raw []byte, out []zentry) error {
 		low := uint16(n & 4095)
 		switch x.kind {
 		case plainHead, lzHead:
-			if base == math.MaxUint32 {
+			if next > math.MaxUint32 {
 				return f.ErrCorrupt
 			}
-			base++
-			x.block = base
+			x.block = uint32(next)
+			next++
 			x.offset = low
 		case continuation:
-			if low == 0 || low >= 2048 {
+			if big && low&2048 != 0 {
+				x.count = low &^ 2048
+				if x.count == 0 || x.count > 256 || i > 0 && out[i-1].kind != lzHead {
+					return f.ErrCorrupt
+				}
+				x.back = 1
+				next += uint64(x.count)
+				if i > 0 {
+					next--
+				}
+			} else if low == 0 || low >= 2048 {
 				return f.ErrCorrupt
-			}
-			if i+1 == capacity {
+			} else if i+1 == capacity {
 				x.forward = low
 			} else {
 				x.back = low
@@ -98,7 +118,7 @@ func unpackGroup(raw []byte, out []zentry) error {
 	}
 	return nil
 }
-func (d *disk) index(ctx context.Context, n *inode, at int64, entries []zentry, packed bool) error {
+func (d *disk) index(ctx context.Context, n *inode, at int64, entries []zentry, packed, big bool) error {
 	count := int64(len(entries))
 	if n.layout == 1 {
 		// Full format has eight reserved bytes after its map header.
@@ -110,7 +130,7 @@ func (d *disk) index(ctx context.Context, n *inode, at int64, entries []zentry, 
 			return f.ErrCorrupt
 		}
 		n.end = at + int64(len(raw))
-		return readFull(raw[8:], entries)
+		return readFull(raw[8:], entries, big)
 	}
 	initial := min(count, ((32-at%32)/4)&7)
 	middle := int64(0)
@@ -135,7 +155,7 @@ func (d *disk) index(ctx context.Context, n *inode, at int64, entries []zentry, 
 		if bytes > len(raw) {
 			return f.ErrCorrupt
 		}
-		if e = unpackGroup(raw[:bytes], entries[i:min(i+items, count)]); e != nil {
+		if e = unpackGroup(raw[:bytes], entries[i:min(i+items, count)], big); e != nil {
 			return e
 		}
 		i += items
@@ -147,18 +167,33 @@ func (d *disk) index(ctx context.Context, n *inode, at int64, entries []zentry, 
 	return nil
 }
 
+func storedBlocks(entries []zentry, i int) uint32 {
+	if i+1 < len(entries) && entries[i+1].kind == continuation && entries[i+1].count > 0 {
+		return uint32(entries[i+1].count)
+	}
+	return 1
+}
+
 // validateHeads checks all references in both directions. It only
 // accepts contiguous physical blocks and no partial/shared compression.
-func validateHeads(entries []zentry, size, unit int64, blocks uint32, compact bool) ([]int, error) {
+func validateHeads(entries []zentry, size, unit int64, blocks uint32, compact, big bool) ([]int, error) {
 	if size <= 0 || unit != 4096 || int64(len(entries)) != (size-1)/unit+1 || len(entries) == 0 || entries[0].kind == continuation || entries[0].offset != 0 {
 		return nil, f.ErrCorrupt
 	}
 	heads := make([]int, 0, min(32768, len(entries)))
 	last := -1
 	var first uint32
+	var total uint64
 	for i, x := range entries {
 		if x.kind == continuation {
 			if last < 0 || !compact && x.offset != 0 && x.offset != entries[last].offset || x.back == 0 && x.forward == 0 || x.back > 0 && i-last != int(x.back) {
+				return nil, f.ErrCorrupt
+			}
+			if x.count > 0 {
+				if !big || x.count > 256 || i != last+1 || entries[last].kind != lzHead {
+					return nil, f.ErrCorrupt
+				}
+			} else if big && i == last+1 {
 				return nil, f.ErrCorrupt
 			}
 			continue
@@ -171,7 +206,7 @@ func validateHeads(entries []zentry, size, unit int64, blocks uint32, compact bo
 			if !compact && x.block != 0 {
 				return nil, f.ErrCorrupt
 			}
-			if compact && uint64(first)+uint64(len(heads)) != uint64(x.block) {
+			if compact && uint64(first)+total != uint64(x.block) {
 				return nil, f.ErrCorrupt
 			}
 			break
@@ -182,13 +217,14 @@ func validateHeads(entries []zentry, size, unit int64, blocks uint32, compact bo
 		if i == 0 {
 			first = x.block
 		}
-		if uint64(first)+uint64(len(heads)) != uint64(x.block) {
+		if uint64(first)+total != uint64(x.block) {
 			return nil, f.ErrCorrupt
 		}
+		total += uint64(storedBlocks(entries, i))
 		heads = append(heads, i)
 		last = i
 	}
-	if uint32(len(heads)) != blocks || len(heads) > 32768 {
+	if total != uint64(blocks) || len(heads) > 32768 {
 		return nil, f.ErrCorrupt
 	}
 	next := len(entries)
@@ -215,7 +251,12 @@ func (d *disk) compressed(ctx context.Context, n *inode) error {
 	if e != nil {
 		return e
 	}
-	if !allZero(b[:4]) || u16(b[6:]) != 0 || u16(b[4:]) > 1 || n.layout == 1 && u16(b[4:]) != 0 {
+	advice := u16(b[4:])
+	big := advice&2 != 0
+	algorithm := b[6]
+	if !allZero(b[:4]) || b[7] != 0 || algorithm > algZstd || d.compression.algorithms&(1<<algorithm) == 0 ||
+		advice&^uint16(7) != 0 || n.layout == 1 && advice&^uint16(2) != 0 ||
+		n.layout == 3 && (advice&4 != 0) != big || big && d.flags&2 == 0 {
 		n.unsupported = true
 		return nil
 	}
@@ -224,10 +265,10 @@ func (d *disk) compressed(ctx context.Context, n *inode) error {
 		return f.ErrBudget
 	}
 	entries := make([]zentry, count)
-	if e = d.index(ctx, n, at+8, entries, b[4] == 1); e != nil {
+	if e = d.index(ctx, n, at+8, entries, advice&1 != 0, big); e != nil {
 		return e
 	}
-	heads, e := validateHeads(entries, n.size, d.unit, n.start, n.layout == 3)
+	heads, e := validateHeads(entries, n.size, d.unit, n.start, n.layout == 3, big)
 	if e != nil {
 		return e
 	}
@@ -243,7 +284,9 @@ func (d *disk) compressed(ctx context.Context, n *inode) error {
 		x := entries[i]
 		span := f.Span{Offset: start(i), Length: next - start(i)}
 		physical := int64(x.block) * d.unit
-		if !span.Valid() || physical > d.size-d.unit {
+		blocks := storedBlocks(entries, i)
+		stored := int64(blocks) * d.unit
+		if !span.Valid() || stored > f.MaxUnitBytes || physical > d.size-stored || algorithm == algLZ4 && blocks > uint32(d.compression.lz4Blocks) {
 			return f.ErrCorrupt
 		}
 		r := f.Run{Span: span}
@@ -259,10 +302,15 @@ func (d *disk) compressed(ctx context.Context, n *inode) error {
 				return f.ErrBudget
 			}
 			r.State = f.Decoded
-			r.Unit = &f.Unit{Codec: "lz4", Inputs: []f.EncodedRange{{Member: d.m.ID, Physical: physical, Length: d.unit}}, DecodedSize: r.Length, PrefixAlign: d.unit}
+			u := &f.Unit{Codec: "lz4", Inputs: []f.EncodedRange{{Member: d.m.ID, Physical: physical, Length: stored}}, DecodedSize: r.Length, PrefixAlign: d.unit}
+			if algorithm == algZstd {
+				u.Codec = "zstd"
+				u.MaxWindow = d.compression.zstdWindow
+			}
+			r.Unit = u
 		}
 		n.runs = append(n.runs, r)
-		n.claims = append(n.claims, u.Claim{Member: d.m.ID, Span: f.Span{Offset: physical, Length: d.unit}})
+		n.claims = append(n.claims, u.Claim{Member: d.m.ID, Span: f.Span{Offset: physical, Length: stored}})
 	}
 	return nil
 }

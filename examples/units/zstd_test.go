@@ -132,3 +132,51 @@ func TestZstdWindowPolicy(t *testing.T) {
 		t.Fatal(pages.Stats(), e)
 	}
 }
+
+// EROFS aligns the end of each stream. PrefixAlign bounds the search
+// for the first nonzero byte. Padding is part of the input evidence.
+func TestZstdLeadingFill(t *testing.T) {
+	raw, e := hex.DecodeString("28b52ffd2478550000186162630100d2d40d01e599dbf8")
+	if e != nil {
+		t.Fatal(e)
+	}
+	for _, prefix := range []int{9, 25} {
+		data := append(make([]byte, prefix), raw...)
+		n := int64(len(data))
+		view, e := f.ReaderView("data", "v", bytes.NewReader(data), n, nil)
+		if e != nil {
+			t.Fatal(e)
+		}
+		v, e := f.NewVolume("test", "v", []f.Member{{ID: "data", Role: "data", Version: "v", Size: n, View: view}})
+		if e != nil {
+			t.Fatal(e)
+		}
+		pages, e := f.NewPageReader(v, f.PageLimits{Units: 2, Expansion: 240, Retain: 65536})
+		if e != nil {
+			t.Fatal(e)
+		}
+		unit := f.Unit{Codec: "zstd", DecodedSize: 120, PrefixAlign: 16, Inputs: []f.EncodedRange{{Member: "data", Length: n}}}
+		page, e := pages.Open(t.Context(), "idx", unit, false)
+		if prefix >= 16 {
+			if e != f.ErrCorrupt || page != nil {
+				t.Fatal(e)
+			}
+			continue
+		}
+		if e != nil {
+			t.Fatal(e)
+		}
+		proof, e := layout.Trace(t.Context(), page, f.Span{Length: 120})
+		if e != nil || len(proof.Evidence) != 1 {
+			t.Fatal(e, proof)
+		}
+		d := proof.Evidence[0].Decoding
+		if d == nil || d.PrefixPadding != int64(prefix) || d.EncodedSize != n || d.Padding != 0 {
+			t.Fatal(d)
+		}
+		unit.Align = 16
+		if _, e := pages.Open(t.Context(), "idx", unit, false); e != f.ErrRange {
+			t.Fatal(e)
+		}
+	}
+}
