@@ -11,6 +11,7 @@ import f2fs
 import fat
 import hfsplus
 import iso9660
+import jffs2
 import overlay
 import squashfs
 
@@ -36,6 +37,7 @@ def main():
         write("f2fs", f2fs.kernel("checksummed"))
         write("hfsplus", hfsplus.patched(hfsplus.image("binary"), True))
         write("iso9660", iso9660.mini()[0])
+        write("jffs2", jffs2.mini()[0])
         write("squashfs", squashfs.make({"docs/body": b"abc" * 13000,
                                          **{str(i): bytes([i])*19 for i in range(10)}}))
         first, second = btrfsset.pair(root, "raid1")

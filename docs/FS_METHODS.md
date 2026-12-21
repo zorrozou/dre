@@ -4,12 +4,12 @@
 
 | 当前判断 | 输入数 | 落地动作 |
 | --- | ---: | --- |
-| 样本 | 12 | 确认已有驱动的具体版本、限制和对应试验。合并目录和 OCI 两项共用 `overlay` |
-| 驱动可接 | 12 | 可以着手写专有模块、注册和样本，实际接入中仍可能暴露缺口 |
+| 样本 | 13 | 确认已有驱动的具体版本、限制和对应试验。合并目录和 OCI 两项共用 `overlay` |
+| 驱动可接 | 11 | 可以着手写专有模块、注册和样本，实际接入中仍可能暴露缺口 |
 | 补共用层 | 10 | 先为缺少的通用方法准备跨格式反例，避免将某一种磁盘格式写进公共层 |
 | 需输入 | 21 | 先明确可得的元数据、数据、时点或格式证据，再决定能恢复什么 |
 
-55 项里有 11 个注册的文件系统或目录层驱动覆盖了部分样本。文件雕刻驱动另外计数。主机平台、存储组合、快照和删除恢复能力仍须分别验收。表中的方法是可复用入口，有些驱动尚未改用这些方法。
+55 项里有 12 个注册的文件系统或目录层驱动覆盖了部分样本。文件雕刻驱动另外计数。主机平台、存储组合、快照和删除恢复能力仍须分别验收。表中的方法是可复用入口，有些驱动尚未改用这些方法。
 
 写好模块后可用 [fsdrivertest.Check](DRIVER_CHECKS.md) 复核接口。这个工具也用于内置驱动的验收，不计入下列磁盘方法。
 
@@ -77,7 +77,7 @@
 | VxFS | `Key` `MapSections` | 匹配盘面代别的格式资料与样本 | — |
 | F2FS | `Select` `PairTable` `Table` `WalkGuard` | 检查点内的地址表、段有效位和摘要 | [`f2fs`](../test/f2fs.py) |
 | UBIFS / UBI | `ResolveRanges` `history.Index` `MapSections` `PageReader` | 擦除块版本选择、坏块标签和节点压缩 | — |
-| JFFS2 | `ResolveRanges` `SliceRun` `Unit` `FragmentObject` | 节点和目录校验、压缩标记、版本排序 | — |
+| JFFS2 | `ResolveRanges` `SliceRun` `Unit` `Key` | 节点和目录校验、压缩标记、版本排序 | [`jffs2`](../test/jffs2.py) |
 | YAFFS2 | `ResolveRanges` `history.Index` `Key` `FragmentObject` | 页数据与带外标签、块状态及对象版本 | — |
 | EROFS | `MultiDevice` `Unit` `PageReader` | 外部 blob 与物理簇、格式需要的解码器 | — |
 | SquashFS | `Unit` `PageReader` `WalkGuard` | 压缩元数据、内嵌目录与共享尾片 | [`squashfs`](../test/squashfs.py) |

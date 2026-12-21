@@ -60,7 +60,7 @@ func (r *PageReader) Stats() PageStats {
 	return r.stats
 }
 
-// Open reads a complete zlib or LZNT1 page and returns a zero-based view.
+// Open reads a complete compressed metadata page and returns a zero-based view.
 // Scope distinguishes roots, snapshots and other independent metadata sets.
 // Use a nonzero MinDecoded for a variable-length final page. Skip must be 0.
 // A caller can use Exact or View.Read to access bytes and the input proof.
