@@ -186,3 +186,48 @@ func TestMalformedRecord(t *testing.T) {
 		}
 	}
 }
+
+// Two snapshots share physical bytes but have independent receipts. Here
+// restoring one 3-byte gap covers 6 logical bytes across those snapshots.
+func TestComparePublishedRanges(t *testing.T) {
+	eng, e := dre.New(tinyfs.Driver{})
+	if e != nil {
+		t.Fatal(e)
+	}
+	q := request(t, fixture())
+	q.AllowPartial = true
+	run := func(gaps []dre.Span) string {
+		q.Gaps = gaps
+		p, e := eng.Plan(q)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if _, e = eng.Run(t.Context(), p, dre.Grant{PlanID: p.ID}); e != nil {
+			t.Fatal(e)
+		}
+		return p.ID
+	}
+	first := run([]dre.Span{{Offset: 515, Length: 3}})
+	second := run(nil)
+	if e := os.Rename(q.Source, q.Source+".offline"); e != nil {
+		t.Fatal(e)
+	}
+	page, e := dre.QueryComparison(t.Context(), q.Work, first, second, dre.CompareQuery{Limit: 1})
+	if e != nil || page.Rows != 4 || len(page.Items) != 1 || page.Next != 1 {
+		t.Fatal(e, page)
+	}
+	totals := page.Counts
+	if totals.NewlyWhole != 2 || totals.Before.Whole != 2 || totals.After.Whole != 4 ||
+		totals.Bytes != (dre.CoverageChange{Added: 6, Equal: 5, Unresolved: 10}) {
+		t.Fatal(totals)
+	}
+	reversed, e := dre.QueryComparison(t.Context(), q.Work, second, first, dre.CompareQuery{Summary: true})
+	if e != nil || reversed.Counts.NoLongerWhole != 2 || reversed.Counts.Bytes.Removed != 6 || len(reversed.Items) != 0 {
+		t.Fatal(e, reversed)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, e := dre.QueryComparison(ctx, "", "", "", dre.CompareQuery{}); !errors.Is(e, context.Canceled) {
+		t.Fatal(e)
+	}
+}
