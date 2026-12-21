@@ -1,0 +1,44 @@
+package dre
+
+import (
+	"slices"
+
+	"github.com/zorrozou/dre/pkg/fsdriver"
+)
+
+// DriverInfo records what this particular engine can offer before any
+// input is selected. Absent Features means no declaration is available.
+type DriverInfo struct {
+	Name        string             `json:"name"`
+	Version     string             `json:"version"`
+	Kind        string             `json:"kind"`
+	Locate      bool               `json:"locate"`
+	MultiDevice bool               `json:"multi_device"`
+	Features    *fsdriver.Features `json:"features,omitempty"`
+}
+
+func (e *Engine) Describe() ([]DriverInfo, error) {
+	formats, systems, err := e.registry.Resolve(e.registry.Names())
+	if err != nil {
+		return nil, err
+	}
+	out := make([]DriverInfo, 0, len(formats)+len(systems))
+	for _, carver := range formats {
+		out = append(out, DriverInfo{Name: carver.Name, Version: Algorithm, Kind: "carver"})
+	}
+	for _, entry := range systems {
+		info := DriverInfo{Name: entry.Spec.Name, Version: entry.Spec.Version, Kind: "filesystem"}
+		_, info.Locate = entry.Driver.(fsdriver.Locator)
+		_, info.MultiDevice = entry.Driver.(fsdriver.MultiDevice)
+		if provider, ok := entry.Driver.(fsdriver.Describer); ok {
+			features := provider.Features()
+			features.Codecs = slices.Clone(features.Codecs)
+			info.Features = &features
+		}
+		out = append(out, info)
+	}
+	return out, nil
+}
+
+// Describe returns declarations for the built-in registry only.
+func Describe() ([]DriverInfo, error) { return defaultEngine().Describe() }

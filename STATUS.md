@@ -82,3 +82,5 @@
 - [TR01b Btrfs 压缩](docs/verification/BT-btrfs.md) 已核对单盘 5 件、双盘快照 18 件和两个副本的互补读取。同一坏单元损失快照 131072 字节、当前版 118784 字节，单独改写的片段仍可交付。
 
 - [TR01c / NT04 NTFS 压缩](docs/verification/M2-ntfs.md) 已用四种簇大小、混合分配、138916 字节内核删除、分散输入及复用反例验证。`ntfs/2` 需重新生成计划。多记录属性列表仍未验证。
+
+- [FS01a 适用范围](docs/FILESYSTEMS.md) 逐行核查 31 组文件系统及输入方式。`dre capabilities --details` 和 `eng.Describe()` 可在选盘前查询。远端首次校验 7 个内建驱动的声明与文档一致，覆盖旧注册、第三方未声明、实例隔离和默认格式兼容。

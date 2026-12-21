@@ -18,7 +18,7 @@ import (
 )
 
 const usage = `dre · Data Recovery Engine (experimental)
-  dre capabilities
+  dre capabilities [--details]
   dre plan --source IMAGE --work DIR --output DIR [--read START:LENGTH] [--gap START:LENGTH] [--allow-partial] [--layout | --find-volumes | --partition N]
   dre plan --storage MEMBERS.json --work DIR --output DIR --inspect-md
   dre plan --storage MEMBERS.json --work DIR --output DIR --inspect-lvm [--lvm-history] [--lvm-backup INPUT_ID]
@@ -108,16 +108,26 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		_, e := fmt.Fprintln(out, usage)
 		return e
 	case "capabilities":
+		details := fs.Bool("details", false, "include per-driver versions, interfaces and declared recovery modes")
 		if err := parse(); err != nil {
 			return err
 		}
+		var profiles []dre.DriverInfo
+		if *details {
+			var err error
+			profiles, err = dre.Describe()
+			if err != nil {
+				return err
+			}
+		}
 		return enc.Encode(struct {
-			Schema    int      `json:"schema"`
-			Algorithm string   `json:"algorithm"`
-			Sources   []string `json:"sources"`
-			Drivers   []string `json:"drivers"`
-			Commands  []string `json:"commands"`
-		}{dre.Schema, dre.Algorithm, []string{"regular-file", "storage-graph"}, dre.Drivers(), []string{"plan", "run", "resume", "query", "explain"}})
+			Schema    int              `json:"schema"`
+			Algorithm string           `json:"algorithm"`
+			Sources   []string         `json:"sources"`
+			Drivers   []string         `json:"drivers"`
+			Commands  []string         `json:"commands"`
+			Profiles  []dre.DriverInfo `json:"profiles,omitempty"`
+		}{dre.Schema, dre.Algorithm, []string{"regular-file", "storage-graph"}, dre.Drivers(), []string{"plan", "run", "resume", "query", "explain"}, profiles})
 	case "plan":
 		var q dre.Request
 		fs.BoolVar(&q.InspectLVM, "inspect-lvm", false, "inspect LVM2 PV labels and referenced metadata only, no recovery")

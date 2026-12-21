@@ -28,3 +28,7 @@
 - `DRE_REMOTE_LAB=1 scripts/verify-filesystems.sh` 需要 pvck、mdadm、thin_restore、thin_check、thin_dump、btrfs-progs 和各文件系统造样工具。启用私有挂载时还会生成临时 Btrfs 双成员与 OverlayFS 目录样本。只用普通文件，不激活卷或阵列。内核删除实验的启用条件见上文。
 - 由 `recovery/4` 切换至 `recovery/5` 后，应重新生成计划和作业。之前的报告保留供查阅。复核[精简池与文件历史](verification/M4-lvm.md)时，分别核对当前卷可读字节、历史可交付字节、快照版本和逐段缺口。
 - [压缩单元](UNITS.md)需分别核对输入分片、展开字节和文件切片。引擎反例用 `go test -count=1 -run TestDecodeAndResume ./internal/engine`，真实镜像与变更后的驱动版本另记。
+
+## 扩展驱动的接手检查
+
+每次先查 `dre capabilities --details`，对照[文件系统评审与当前声明](FILESYSTEMS.md)。它不读盘也不证明特定镜像可恢复。选择 [#31](https://github.com/zorrozou/dre/issues/31) 的下一个未决反例，补驱动、共用层或特定输入。新驱动按[指南](DRIVER_GUIDE.md)同步版本、独立样本与适用范围。远端 `DRE_REMOTE_LAB=1 scripts/verify.sh` 会从实际 CLI 复核清单。最后更新当前进度与对应 GitHub 任务。

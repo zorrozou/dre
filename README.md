@@ -51,6 +51,7 @@ mkdir -m 700 "$LAB/work" "$LAB/output"
 
 - [研发路线](docs/ROADMAP.md) 列出 7 个里程碑、87 项任务的依赖、产物与通过条件。
 - [架构与接口约定](docs/ARCHITECTURE.md) 定义授权、只读视图、文件候选、分级与恢复凭据。
+- [文件系统接入矩阵](docs/FILESYSTEMS.md) 逐项列出已有证据、可直接复用的接口和待补的底层方法。`dre capabilities --details` 查询当前构建实际注册的驱动、版本、恢复方式和解码器，不读取源盘。
 - [文件系统驱动开发指南](docs/DRIVER_GUIDE.md) 说明第三方注册、只读视图、批次、目录权限和分层目录，并附 [可运行示例](examples/tinyfs/tinyfs.go)。
 - [文件系统兼容性矩阵](docs/FILESYSTEMS.md) 列出各类文件系统所需的基础方法、分层与反例。
 - [验收清单](docs/ACCEPTANCE.md) 区分 29 组行为、45 组存储用例和 246 个格式登记项。
