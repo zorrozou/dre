@@ -9,7 +9,7 @@ test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 test "$#" = 1
 case "$1" in
   ext4|ext4-reuse) size=48M ;;
-  ntfs) size=64M ;;
+  ntfs|ntfs-lz) size=64M ;;
   xfs|xfs-tree|xfs-join|xfs-reuse) size=384M ;;
   *) exit 2 ;;
 esac
@@ -17,7 +17,7 @@ lab=$(mktemp -d /tmp/dre-lab.XXXXXXXXXX)
 mkdir "$lab/m"
 cleanup() {
   if mountpoint -q "$lab/m"; then umount "$lab/m" || return 1; fi
-  rm -f -- "$lab/disk.img"
+  rm -f -- "$lab/disk.img" "$lab/payload"
   rmdir "$lab/m" "$lab"
 }
 trap cleanup EXIT
@@ -32,6 +32,22 @@ case "$1" in
   xfs|xfs-tree|xfs-join|xfs-reuse)
     mkfs.xfs -f -q -b size=4096 -m crc=1,reflink=1 -d agcount=4 "$lab/disk.img" >&2
     mount -t xfs -o loop,nosuid,nodev,noexec,noatime,nodiscard "$lab/disk.img" "$lab/m" ;;
+  ntfs-lz)
+    mkntfs -Q -C -F -s 512 -c 4096 -p 0 -H 255 -S 63 -L DRE "$lab/disk.img" >&2
+    python3 -I - "$lab/payload" <<'PY'
+import hashlib
+import sys
+from pathlib import Path
+data = b"after unlink, " * 4681 + b"ab"
+assert len(data) == 65536
+data += (hashlib.shake_256(b"entropy").digest(512)*8 + bytes(4096))*8
+data += b"last" * 1961
+Path(sys.argv[1]).write_bytes(data)
+PY
+    ntfscp -q "$lab/disk.img" "$lab/payload" /prior >&2
+    ntfscat "$lab/disk.img" /prior | cmp - "$lab/payload"
+    ntfscluster -F /prior "$lab/disk.img" >&2
+    mount -t ntfs3 -o loop,nosuid,nodev,noexec,noatime "$lab/disk.img" "$lab/m" ;;
   ntfs)
     mkntfs -Q -F -s 512 -c 4096 -p 0 -H 255 -S 63 -L DRE "$lab/disk.img" >&2
     mount -t ntfs3 -o loop,nosuid,nodev,noexec,noatime "$lab/disk.img" "$lab/m" ;;
@@ -48,6 +64,14 @@ libc = ctypes.CDLL(None, use_errno=True)
 def commit():
     if libc.syncfs(fd) != 0:
         raise OSError(ctypes.get_errno(), "syncfs")
+
+if sys.argv[2] == "ntfs-lz":
+    prior = root / "prior"
+    assert prior.read_bytes() == (root.parent / "payload").read_bytes()
+    prior.unlink()
+    commit()
+    os.close(fd)
+    sys.exit(0)
 
 if sys.argv[2] in ("ext4-reuse", "xfs-reuse"):
     import struct

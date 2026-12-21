@@ -1,5 +1,6 @@
 """Independent NTFS CLI oracle for generated regular images."""
 from pathlib import Path
+import hashlib
 import os
 import re
 import sys
@@ -56,6 +57,119 @@ def flat(exe, sector):
         print("NTFS sector", sector, "resident fixups, ADS and MFT mirror passed", flush=True)
 
 
+def compressed(exe, cluster):
+    with tempfile.TemporaryDirectory() as tmp:
+        p = Path(tmp)
+        image = p / "ntfs.img"
+        with image.open("xb") as out:
+            out.truncate(48 << 20)
+        tool("mkntfs", "-F", "-Q", "-C", "-c", cluster, "-s", 512, image)
+        unit = 16*cluster
+        small = b"ok"
+        raw = hashlib.shake_256(b"hi").digest(unit+48)
+        content = b"recover!"*(unit//8) + bytes(unit) + raw + small*100
+        bodies = {"mixed": content, "tiny": small}
+        if cluster == 4096:
+            bodies["tail"] = hashlib.shake_256(b"abc").digest(75331)
+        for name, payload in bodies.items():
+            (p / name).write_bytes(payload)
+            tool("ntfscp", image, p / name, "/" + name)
+            assert tool("ntfscat", image, "/" + name) == payload
+        source = image.read_bytes()
+        results = check(exe, source, bodies.values(), "--include-live")
+        index = {x["file"]["links"][0]["path"]: x for x in results}
+        assert index.keys() == bodies.keys()
+        mixed = index["mixed"]
+        assert [(p["state"], p["length"]) for p in mixed["content"]] == [
+            ("decoded", unit), ("known_zero", unit), ("data", unit), ("decoded", 248)]
+        assert all(p["decoding"]["codec"] == "lznt1" for p in mixed["content"][::3])
+        if cluster == 4096:
+            tail = index["tail"]["content"][-1]["decoding"]
+            assert tail["encoded_size"] == 12288 and tail["actual_size"] == 9795
+            assert tail["output_sha256"] == hashlib.sha256(bodies["tail"][unit:]).hexdigest()
+            direct = mixed["content"][2]["physical"]
+            # A one-byte fault in raw data only affects that byte.
+            results = check(exe, source, [small, bodies["tail"], content[:unit], bytes(unit),
+                                          raw[:21], raw[22:unit], content[3*unit:]], "--include-live", "--allow-partial",
+                            "--gap", f"{direct+21}:1", partial=True)
+            part, = [x for x in results if x["grade"] == "partial"]
+            assert part["readable"] == len(content)-1
+            check(exe, source, [small, bodies["tail"]], "--include-live",
+                  "--max-expanded", str(2*unit-1), partial=True)
+        print("NTFS LZNT1", cluster, "cluster compressed, full sparse, direct, short and resident passed",
+              flush=True)
+
+
+def compressed_unlink(exe):
+    image = kernel_image("ntfs-lz")
+    unit = 65536
+    first = b"after unlink, " * 4681 + b"ab"
+    middle = (hashlib.shake_256(b"entropy").digest(512)*8 + bytes(4096))*8
+    tail = b"last" * 1961
+    full = first + middle + tail
+    obj, = check(exe, image, [full])
+    assert obj["file"]["status"] == "deleted" and obj["readable"] == 138916
+    assert all(p["state"] == "decoded" for p in obj["content"])
+    assert [p["decoding"]["encoded_size"] for p in obj["content"]] == [4096, 8192, 4096]
+    mft, cluster, size = layout(image)
+    rec = mft + int(obj["file"]["key"]["object"]) * size
+    attr = rec + int.from_bytes(image[rec+20:rec+22], "little")
+    while attr < rec+size and image[attr:attr+4] != b"\x80\0\0\0":
+        n = int.from_bytes(image[attr+4:attr+8], "little")
+        assert 24 <= n <= size
+        attr += n
+    assert attr < rec+size and image[attr+32:attr+36] == b"\x48\0\4\0"
+    start = attr + 72
+    base = int.from_bytes(image[start+2:start+4], "little")
+    assert image[start:start+2] == b"\x21\1"
+    assert image[start+4:start+17] == bytes([1, 15, 17, 2, 1, 1, 14, 17, 1, 2, 1, 15, 0])
+    assert int.from_bytes(image[attr+4:attr+8], "little") == 96 and attr+96 < rec+510
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "source.img"
+        path.write_bytes(image)
+        bitmap = tool("ntfscluster", "-I", 6, path).decode()
+        lcn, = re.findall(r"^\s+0\s+(\d+)\s+\d+\s*$", bitmap, re.M)
+    table = int(lcn)*cluster
+    # A synthetic edit moves the second input cluster of the middle unit
+    # away, then uses a negative LCN delta to return for the final unit.
+    moved = base+21
+    assert not image[table+moved//8] & (1 << (moved % 8))
+    changed = bytearray(image)
+    a, b = cluster*(base+2), cluster*moved
+    changed[b:b+cluster] = image[a:a+cluster]
+    changed[a:a+cluster] = bytes(cluster)
+    changed[start+6:start+20] = bytes([17, 1, 1, 17, 1, 20, 1, 14, 17, 1, 238, 1, 15, 0])
+    item, = check(exe, bytes(changed), [full])
+    assert [(s["physical"], s["length"]) for s in item["content"][1]["decoding"]["inputs"]] == [
+        (cluster*(base+1), cluster), (b, cluster)]
+    # The stored bytes no longer determine the original after reuse.
+    used = bytearray(changed)
+    used[table + moved//8] |= 1 << (moved % 8)
+    for payload, opts in ((bytes(used), []), (bytes(changed), ["--gap", f"{b+17}:1"])):
+        item, = check(exe, payload, [first, tail], "--allow-partial", *opts, partial=True)
+        assert [(p["offset"], p["length"]) for p in item["content"]
+                if p["state"] == "missing"] == [(unit, unit)]
+        check(exe, payload, [], *opts, partial=True)
+    # A valid data length shorter than the file must not leak stale bytes.
+    valid = unit+131
+    altered = bytearray(image)
+    altered[attr+56:attr+64] = valid.to_bytes(8, "little")
+    item, = check(exe, bytes(altered), [full[:valid]+bytes(len(full)-valid)])
+    assert item["content"][-1]["reason"] == "beyond initialized data"
+    # A malformed LZNT1 header affects only the corresponding frame.
+    altered = bytearray(image)
+    altered[cluster*(base+1)+1] ^= 0x10
+    item, = check(exe, bytes(altered), [first, tail], "--allow-partial", partial=True)
+    assert item["content"][1]["state"] == "missing"
+    # Exponent, allocated size, compressed length, flags, and impossible alias.
+    for delta, value in ((34, 3), (40, 1), (64, 1), (12, 2), (13, 64), (72+8, 0)):
+        altered = bytearray(image)
+        altered[attr + delta] = value
+        assert not check(exe, bytes(altered), [], partial=True)
+    print("NTFS LZNT1 138916-byte kernel unlink, split clusters, reuse, gap, initialized bound, "
+          "corrupt header and six invalid attributes passed", flush=True)
+
+
 def mounted(exe):
     image = kernel_image("ntfs")
     large = b"DRE-kernel-data\n" * 8192 + b"EndOfRecord"
@@ -104,5 +218,8 @@ if __name__ == "__main__":
     binary = Path(sys.argv[1]).resolve()
     for sector in (512, 4096):
         flat(binary, sector)
+    for cluster in (512, 1024, 2048, 4096):
+        compressed(binary, cluster)
     if os.getenv("DRE_PRIVATE_MOUNT") == "1":
         mounted(binary)
+        compressed_unlink(binary)

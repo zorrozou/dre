@@ -21,7 +21,7 @@ func signed(b []byte) int64 {
 func appendRun(out []f.Run, r f.Run) []f.Run {
 	if n := len(out); n > 0 {
 		last := &out[n-1]
-		if last.End() == r.Offset && last.State == r.State && last.Member == r.Member && last.Reason == r.Reason && (last.State != f.Data || last.Physical+last.Length == r.Physical) {
+		if last.Unit == nil && r.Unit == nil && last.End() == r.Offset && last.State == r.State && last.Member == r.Member && last.Reason == r.Reason && (last.State != f.Data || last.Physical+last.Length == r.Physical) {
 			last.Length += r.Length
 			return out
 		}
@@ -29,8 +29,14 @@ func appendRun(out []f.Run, r f.Run) []f.Run {
 	return append(out, r)
 }
 func (g geometry) decodeRuns(a attribute, member string) ([]f.Run, error) {
+	return g.runList(a, member, false)
+}
+
+// Compressed attributes require the entire allocation map, including
+// sparse markers beyond initialized data, before selecting file bytes.
+func (g geometry) runList(a attribute, member string, full bool) ([]f.Run, error) {
 	b := a.bytes
-	if !a.nonresident || len(b) < 64 || a.flags&0x4001 != 0 || u64(b, 16) != 0 {
+	if g.cluster <= 0 || !a.nonresident || len(b) < 64 || a.flags&0x4000 != 0 || (a.flags&0xff == 1) != full || u64(b, 16) != 0 {
 		return nil, f.ErrCorrupt
 	}
 	if a.size == 0 {
@@ -64,12 +70,15 @@ func (g geometry) decodeRuns(a attribute, member string) ([]f.Run, error) {
 			if lcn > g.limit/g.cluster || int64(count) > g.limit/g.cluster-lcn {
 				return nil, f.ErrRange
 			}
-		} else if a.flags&0x8000 == 0 {
+		} else if !full && a.flags&0x8000 == 0 {
 			return nil, f.ErrCorrupt
 		}
 		begin := vcn * g.cluster
 		vcn += int64(count)
-		end := min(vcn*g.cluster, a.initialized)
+		end := vcn * g.cluster
+		if !full {
+			end = min(end, a.initialized)
+		}
 		if end > begin {
 			r := f.Run{Span: f.Span{Offset: begin, Length: end - begin}, State: f.Data, Member: member, Physical: lcn * g.cluster}
 			if delta == 0 {
@@ -84,7 +93,7 @@ func (g geometry) decodeRuns(a attribute, member string) ([]f.Run, error) {
 	if at == len(b) || uint64(vcn) != last+1 || vcn*g.cluster < a.size {
 		return nil, f.ErrCorrupt
 	}
-	if a.size > a.initialized {
+	if !full && a.size > a.initialized {
 		runs = appendRun(runs, f.Run{Span: f.Span{Offset: a.initialized, Length: a.size - a.initialized}, State: f.Zero, Reason: "beyond initialized data"})
 	}
 	return runs, nil
@@ -163,11 +172,14 @@ func (b *bitmap) bit(ctx context.Context, n int64) (bool, error) {
 	return b.buf[pos-b.base]&(1<<uint(n%8)) != 0, nil
 }
 func (d *disk) fileRuns(ctx context.Context, r record, a attribute) ([]f.Run, error) {
-	if a.flags&0x4001 != 0 {
+	if a.flags&^uint16(0x8001) != 0 {
 		return nil, f.ErrCorrupt
 	}
 	if !a.nonresident {
 		return d.resident(r, a)
+	}
+	if a.flags&1 != 0 {
+		return d.compressed(ctx, r, a)
 	}
 	raw, e := d.decodeRuns(a, d.m.ID)
 	if e != nil {
@@ -179,26 +191,41 @@ func (d *disk) fileRuns(ctx context.Context, r record, a attribute) ([]f.Run, er
 			out = appendRun(out, part)
 			continue
 		}
-		for at := int64(0); at < part.Length; at += d.cluster {
-			if e = ctx.Err(); e != nil {
-				return nil, e
-			}
-			p := part.Physical + at
-			used, e := d.allocated.bit(ctx, p/d.cluster)
-			span := f.Run{Span: f.Span{Offset: part.Offset + at, Length: min(d.cluster, part.Length-at)}, Member: d.m.ID, Physical: p, State: f.Data}
-			if e != nil || used != r.live() || p == 0 {
-				if e != nil && e != f.ErrGap {
-					return nil, e
-				}
-				span.State = f.Missing
-				span.Member = ""
-				span.Physical = 0
-				span.Reason = "cluster allocation conflict or unknown"
-			}
-			out = appendRun(out, span)
-			if len(out) > 32768 {
-				return nil, f.ErrBudget
-			}
+		out, e = d.appendAllocated(ctx, out, r, part)
+		if e != nil {
+			return nil, e
+		}
+	}
+	return out, nil
+}
+
+func (d *disk) clusterUsable(ctx context.Context, r record, p int64) (bool, error) {
+	if e := ctx.Err(); e != nil {
+		return false, e
+	}
+	used, e := d.allocated.bit(ctx, p/d.cluster)
+	if e != nil && e != f.ErrGap {
+		return false, e
+	}
+	return e == nil && used == r.live() && p != 0, nil
+}
+func (d *disk) appendAllocated(ctx context.Context, out []f.Run, r record, part f.Run) ([]f.Run, error) {
+	for at := int64(0); at < part.Length; at += d.cluster {
+		p := part.Physical + at
+		ok, e := d.clusterUsable(ctx, r, p)
+		if e != nil {
+			return nil, e
+		}
+		span := f.Run{Span: f.Span{Offset: part.Offset + at, Length: min(d.cluster, part.Length-at)}, Member: d.m.ID, Physical: p, State: f.Data}
+		if !ok {
+			span.State = f.Missing
+			span.Member = ""
+			span.Physical = 0
+			span.Reason = "cluster allocation conflict or unknown"
+		}
+		out = appendRun(out, span)
+		if len(out) > 32768 {
+			return nil, f.ErrBudget
 		}
 	}
 	return out, nil
