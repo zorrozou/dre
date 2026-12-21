@@ -79,7 +79,7 @@
 
 ## 与块设备层的边界
 
-- [GPT 与 MBR](https://uefi.org/specs/UEFI/2.10/05_GUID_Partition_Table_Format.html)、[Linux MD](https://docs.kernel.org/admin-guide/md.html)、LVM2 [传统快照](https://docs.kernel.org/admin-guide/device-mapper/snapshot.html) 和 [精简池](https://docs.kernel.org/admin-guide/device-mapper/thin-provisioning.html) 在文件系统之前生成只读卷视图。Btrfs 和 ZFS 自身的跨设备布局由专用模块解释，可复用范围和冗余读取。
+- [GPT 与 MBR](https://uefi.org/specs/UEFI/2.10/05_GUID_Partition_Table_Format.html)、[Linux MD](https://docs.kernel.org/admin-guide/md.html)、LVM2 [传统快照](https://docs.kernel.org/admin-guide/device-mapper/snapshot.html) 和 [精简池](https://docs.kernel.org/admin-guide/device-mapper/thin-provisioning.html) 在文件系统之前生成只读卷视图。[Btrfs 接入实验](verification/BT-btrfs.md)和 ZFS 自身的跨设备布局由专用模块解释，可复用范围和冗余读取。
 - [QCOW2](https://www.qemu.org/docs/master/interop/qcow2.html) 等虚拟磁盘由独立视图处理父链、零区间和版本。父文件必须在来源白名单内。镜像内部的路径不能触发任意文件或网络访问。
 - 对 [fscrypt](https://docs.kernel.org/filesystems/fscrypt.html) 等保护层，仅消费经过授权且可用的解密视图。目录名和正文的可读性单独记录。
 - 无论嵌套多少层，读请求只能缩小已授权范围。启用一种驱动不扩大成员集合、目录授权或交付目的地。所有层共享取消、资源上限、缺口和冲突语义。
