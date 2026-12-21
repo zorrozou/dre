@@ -42,6 +42,7 @@ CGO_ENABLED=0 go test -c -o "$temp/restart" ./pkg/dre
 python3 test/dense.py "$temp/dre" "$temp/restart"
 python3 test/streams.py "$temp/dre" "$temp/restart"
 python3 test/pages.py
+python3 test/geometry.py
 DRE_RESTART_TEST="$temp/restart" python3 test/rawtree.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/rawleaves.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/rawgaps.py "$temp/dre"
