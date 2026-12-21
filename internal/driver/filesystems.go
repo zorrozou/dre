@@ -78,3 +78,13 @@ func (r Registry) Locators() []string {
 	}
 	return names
 }
+
+// LocatorAnchor applies the plan's bounds and takes a stable copy of
+// the signature. The driver may reuse its own buffer on a later call.
+func LocatorAnchor(spec fs.Spec, l fs.Locator) (c.Anchor, error) {
+	pattern, offset := l.Anchor()
+	if len(pattern) < 2 || len(pattern) > 256 || offset < 0 || offset > 16<<20 {
+		return c.Anchor{}, c.ErrRange
+	}
+	return c.Anchor{Driver: spec.Name, Offset: offset, Bytes: slices.Clone(pattern)}, nil
+}

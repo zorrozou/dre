@@ -193,7 +193,7 @@ func recoverTiny(ctx context.Context, q dre.Request,
 3. 引擎在精确切片上再次 `Probe`，确认标识和块大小。命中的 `Probe.BlockSize` 必须为正。例如 ROMFS 报告 16 字节的逻辑分配单位，外层对齐填充不纳入文件系统长度。搜索不会调用 `Open`，不会从备份超级块、历史名称或命中数量推导交付权限。
 4. 用 [pkg/layout](../pkg/layout/partition.go) 可以在自有只读视图上检查分区并取得零起点子视图。常规恢复作业通过计划中的分区号选择，避免在驱动内重复解码 GPT 或 MBR。
 
-测试要覆盖假标识、备份副本、越界声明、跨批次特征、缺口、游标续跑及同一卷在包裹镜像中的源地址。
+用 [fsdrivertest.CheckLocator](LOCATOR.md) 先验收单个已知起点。带固定目录的驱动和流式驱动都能使用。参考[仓库外示例](../examples/locator/locator_test.go)。测试要覆盖假标识、备份副本、越界声明、跨批次特征、缺口、游标续跑及同一卷在包裹镜像中的源地址。
 
 ## 按逻辑地址映射分段和条带
 

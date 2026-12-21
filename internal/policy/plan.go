@@ -260,11 +260,11 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 			if !ok {
 				return p, fmt.Errorf("%w: %s has no volume locator", c.ErrGrant, entry.Spec.Name)
 			}
-			pattern, offset := l.Anchor()
-			if len(pattern) < 2 || len(pattern) > 256 || offset < 0 || offset > 16<<20 {
-				return p, c.ErrRange
+			anchor, err := driver.LocatorAnchor(entry.Spec, l)
+			if err != nil {
+				return p, err
 			}
-			p.Anchors = append(p.Anchors, c.Anchor{Driver: entry.Spec.Name, Offset: offset, Bytes: append([]byte(nil), pattern...)})
+			p.Anchors = append(p.Anchors, anchor)
 		}
 		p.Filesystems = append(p.Filesystems, entry.Spec)
 		q.Drivers = append(q.Drivers, entry.Spec.Name)

@@ -5,7 +5,6 @@ import (
 
 	"github.com/zorrozou/dre/internal/carve"
 	"github.com/zorrozou/dre/internal/catalog"
-	"github.com/zorrozou/dre/internal/content"
 	c "github.com/zorrozou/dre/internal/contracts"
 	"github.com/zorrozou/dre/internal/driver"
 	f "github.com/zorrozou/dre/pkg/fsdriver"
@@ -39,7 +38,7 @@ func (x *run) findVolumes() error {
 		}
 		for i, group := range batch.Groups {
 			d := entries[i]
-			locator, ok := d.Driver.(f.Locator)
+			locator, ok := d.Driver.(f.LocatingDriver)
 			if !ok {
 				return c.ErrIdentity
 			}
@@ -51,34 +50,12 @@ func (x *run) findVolumes() error {
 				if origin < bound.Offset {
 					continue
 				}
-				suffix, e := volumeSlice(x.view, c.Span{Offset: origin, Length: bound.End() - origin})
+				region, probe, e := catalog.LocateAt(x.ctx, locator, x.view, p.Anchors[i], origin)
 				if e != nil {
 					return e
 				}
-				size, e := locator.Locate(x.ctx, suffix)
-				if e != nil {
-					return e
-				}
-				if size == 0 {
+				if !region.Valid() {
 					continue
-				}
-				region := c.Span{Offset: origin, Length: size}
-				if !bound.Contains(region) {
-					return c.ErrRange
-				}
-				exact, e := volumeSlice(x.view, region)
-				if e != nil {
-					return e
-				}
-				probe, e := d.Driver.Probe(x.ctx, exact)
-				if e != nil {
-					return e
-				}
-				if !probe.Matched || probe.Unsupported != "" {
-					continue
-				}
-				if probe.BlockSize <= 0 || probe.VolumeID == "" || !f.ValidText(probe.VolumeID, 1024) || !f.ValidText(probe.Reason, 2048) {
-					return c.ErrCorrupt
 				}
 				if len(st.Report.Volumes) >= p.Request.Budget.Candidates {
 					return c.ErrBudget
@@ -109,11 +86,4 @@ func (x *run) findVolumes() error {
 		}
 	}
 	return nil
-}
-func volumeSlice(v content.View, w c.Span) (f.Volume, error) {
-	sub, e := f.Slice(v, fmt.Sprintf("volume-%x-%x", w.Offset, w.Length), w)
-	if e != nil {
-		return f.Volume{}, e
-	}
-	return catalog.Volume(sub)
 }
