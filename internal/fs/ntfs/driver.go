@@ -382,3 +382,7 @@ func (d *disk) links(r record) []f.Link {
 	}
 	return out
 }
+
+func (Driver) Features() f.Features {
+	return f.Features{Live: true, Deleted: true, Codecs: []string{"lznt1"}}
+}

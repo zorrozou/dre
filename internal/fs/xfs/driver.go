@@ -212,3 +212,5 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 	b.Done = cursor == total
 	return b, nil
 }
+
+func (Driver) Features() f.Features { return f.Features{Live: true, Deleted: true} }

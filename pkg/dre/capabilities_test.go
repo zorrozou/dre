@@ -1,0 +1,89 @@
+package dre_test
+
+import (
+	"context"
+	"reflect"
+	"slices"
+	"testing"
+
+	"github.com/zorrozou/dre/pkg/dre"
+	f "github.com/zorrozou/dre/pkg/fsdriver"
+)
+
+type stub struct{ version string }
+
+func (s *stub) Spec() f.Spec                                             { return f.Spec{Name: "stub", Version: s.version} }
+func (*stub) Probe(context.Context, f.Volume) (f.Probe, error)           { panic("unexpected read") }
+func (*stub) Open(context.Context, f.Volume, f.Probe) (f.Scanner, error) { panic("unexpected open") }
+
+type descriptive struct {
+	*stub
+	codecs []string
+}
+
+func (s descriptive) Features() f.Features { return f.Features{Live: true, Codecs: s.codecs} }
+
+func TestDeclaredScope(t *testing.T) {
+	base, err := dre.Describe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, v := range base {
+		names = append(names, v.Name)
+		if v.Version == "" || (v.Kind == "filesystem") != (v.Features != nil) {
+			t.Fatal(v)
+		}
+		switch v.Name {
+		case "btrfs":
+			if !v.MultiDevice || v.Features.Deleted || !v.Features.RetainedSnapshots || !slices.Equal(v.Features.Codecs, []string{"zlib"}) {
+				t.Fatal(v)
+			}
+		case "ntfs":
+			if !v.Locate || !v.Features.Live || !v.Features.Deleted || !slices.Equal(v.Features.Codecs, []string{"lznt1"}) {
+				t.Fatal(v)
+			}
+		case "overlay":
+			if !v.MultiDevice || v.Features.Deleted || !v.Features.MergedNamespace {
+				t.Fatal(v)
+			}
+		}
+	}
+	if !slices.Equal(names, dre.Drivers()) {
+		t.Fatal(names)
+	}
+	raw := &stub{"1"}
+	eng, err := dre.New(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	desc, err := eng.Describe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	index := slices.Index(eng.Drivers(), "stub")
+	if index < 0 || len(desc) != len(base)+1 || desc[index].Features != nil {
+		t.Fatal(desc)
+	}
+	raw.version = "2"
+	if _, err = eng.Describe(); err == nil {
+		t.Fatal("stale registration accepted")
+	}
+	d := descriptive{raw, []string{"zlib"}}
+	eng, err = dre.New(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	desc, err = eng.Describe()
+	if err != nil || !desc[index].Features.Live {
+		t.Fatal(desc, err)
+	}
+	desc[index].Features.Codecs[0] = "changed"
+	if d.codecs[0] != "zlib" {
+		t.Fatal("caller mutated shared driver")
+	}
+	after, err := dre.Describe()
+	if err != nil || !reflect.DeepEqual(base, after) {
+		t.Fatal(err)
+	}
+}

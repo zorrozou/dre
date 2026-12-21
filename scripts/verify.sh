@@ -20,6 +20,7 @@ go test -race -count=1 ./...
 scripts/verify-driver.sh
 CGO_ENABLED=0 go build -trimpath -o "$temp/dre" ./cmd/dre
 sha256sum "$temp/dre"
+python3 test/capabilities.py "$temp/dre"
 python3 test/acceptance.py "$temp/dre" "$@"
 for platform in linux/arm64 darwin/arm64 darwin/amd64 windows/amd64
 do

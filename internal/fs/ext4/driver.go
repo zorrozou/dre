@@ -166,3 +166,5 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 	batch.Next = uint64(pos)
 	return batch, nil
 }
+
+func (Driver) Features() f.Features { return f.Features{Live: true, Deleted: true} }
