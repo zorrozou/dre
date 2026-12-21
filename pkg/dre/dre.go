@@ -12,6 +12,8 @@ import (
 )
 
 type (
+	LVMOptions        = c.LVMOptions
+	LVMAssembly       = c.LVMAssembly
 	LVMInspectOptions = c.LVMInspectOptions
 	Coverage          = c.Coverage
 	MDOptions         = c.MDOptions

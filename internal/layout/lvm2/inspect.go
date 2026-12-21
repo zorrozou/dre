@@ -15,7 +15,7 @@ import (
 	c "github.com/zorrozou/dre/internal/contracts"
 )
 
-const InspectVersion = "lvm-inspect/1"
+const InspectVersion = "lvm-inspect/2"
 const maxHistory = 16 << 20
 const maxObservation = 8 << 20
 

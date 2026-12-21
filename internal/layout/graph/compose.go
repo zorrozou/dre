@@ -112,8 +112,8 @@ func compose(inputs map[string]content.View, layers []c.LayerSpec, target string
 		if edges > 4096 {
 			return Result{}, c.ErrBudget
 		}
-		if s.Kind == "md" && s.Length == 0 && (s.ID != target || len(ports) > 0) {
-			return Result{}, fmt.Errorf("%w: nested MD view requires length", c.ErrGrant)
+		if (s.Kind == "md" || s.Kind == "lvm2") && s.Length == 0 && (s.ID != target || len(ports) > 0) {
+			return Result{}, fmt.Errorf("%w: nested MD or LVM2 view requires length", c.ErrGrant)
 		}
 		owned, err := cloneLayer(s)
 		if err != nil {
@@ -167,6 +167,8 @@ func compose(inputs map[string]content.View, layers []c.LayerSpec, target string
 		var e error
 		if s.Kind == "md" {
 			v, e = resolver.mdLayer(d, s, parents)
+		} else if s.Kind == "lvm2" {
+			v, e = resolver.lvmLayer(d, s, parents)
 		} else {
 			v, e = layer(d, s, parents)
 		}

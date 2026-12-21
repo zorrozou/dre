@@ -142,6 +142,9 @@ func decodeVG(text []byte) (c.LVMGroup, error) {
 			}
 			s, e := decodeSegment(node[id].block, g.ExtentBytes, limits)
 			if e != nil {
+				if s.Kind == "snapshot" || s.Kind == "snapshot-merge" {
+					reason(&g.Issues, "invalid snapshot association")
+				}
 				reason(&lv.Issues, fmt.Sprintf("%s: invalid segment geometry or references", id))
 				continue
 			}
@@ -161,6 +164,7 @@ func decodeVG(text []byte) (c.LVMGroup, error) {
 		}
 		g.LVs = append(g.LVs, lv)
 	}
+	auditClaims(&g)
 	return g, nil
 }
 

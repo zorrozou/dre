@@ -2,12 +2,14 @@ package graph
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"slices"
 
 	"github.com/zorrozou/dre/internal/content"
 	c "github.com/zorrozou/dre/internal/contracts"
+	"github.com/zorrozou/dre/internal/layout/lvm2"
 	"github.com/zorrozou/dre/internal/layout/md"
 )
 
@@ -16,6 +18,8 @@ import (
 type Resolver struct {
 	Context    context.Context
 	Assemblies []c.Assembly
+	LVM        []c.LVMAssembly
+	proofBytes int
 }
 
 func (r *Resolver) mdLayer(d c.ViewDescriptor, s c.LayerSpec, parents []content.View) (content.View, error) {
@@ -95,8 +99,70 @@ func cloneLayer(s c.LayerSpec) (c.LayerSpec, error) {
 		opt.MemberBytes = slices.Clone(opt.MemberBytes)
 		s.MD = &opt
 	}
-	if s.Kind == "md" {
+	if s.LVM != nil {
+		if s.Kind != "lvm2" {
+			return s, c.ErrGrant
+		}
+		opt := *s.LVM
+		s.LVM = &opt
+	}
+	if s.Kind == "md" || s.Kind == "lvm2" {
 		slices.Sort(s.Inputs)
 	}
 	return s, nil
+}
+
+func (r *Resolver) lvmLayer(d c.ViewDescriptor, s c.LayerSpec, parents []content.View) (content.View, error) {
+	if r == nil {
+		return nil, fmt.Errorf("%w: use layout.OpenLVM for already authorized views", c.ErrGrant)
+	}
+	if s.Offset != 0 || s.Length < 0 || s.Chunk != 0 || s.LVM == nil {
+		return nil, c.ErrRange
+	}
+	opt := *s.LVM
+	if err := lvm2.ValidateOptions(opt); err != nil {
+		return nil, err
+	}
+	d.Read = c.Span{Length: s.Length}
+	input := make(map[string]content.View, len(parents))
+	for _, p := range parents {
+		info := p.Descriptor()
+		input[info.ID] = p
+		if s.Length == 0 && info.ID != opt.Backup {
+			if info.Read.Length > math.MaxInt64-d.Read.Length {
+				return nil, c.ErrRange
+			}
+			d.Read.Length += info.Read.Length
+		}
+	}
+	if !d.Read.Valid() || opt.Backup != "" && input[opt.Backup] == nil {
+		return nil, c.ErrGrant
+	}
+	if s.Length == 0 {
+		d.Kind = "lvm-ceiling"
+	}
+	d.Version = version([]string{d.Version, lvm2.Algorithm})
+	if r.Context == nil {
+		return &View{desc: d}, nil
+	}
+	if len(r.LVM) >= 64 {
+		return nil, c.ErrBudget
+	}
+	v, proof, e := lvm2.Open(r.Context, d, input, opt, s.Length)
+	if e != nil {
+		return nil, e
+	}
+	if proof.Length > d.Read.Length {
+		return nil, fmt.Errorf("%w: logical volume exceeds ceiling, supply checked length", c.ErrGrant)
+	}
+	b, e := json.Marshal(proof)
+	if e != nil {
+		return nil, e
+	}
+	r.proofBytes += len(b)
+	if r.proofBytes > 8<<20 {
+		return nil, c.ErrBudget
+	}
+	r.LVM = append(r.LVM, proof)
+	return &View{desc: d, reader: v}, nil
 }

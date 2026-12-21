@@ -36,13 +36,14 @@ type MemberSpec struct {
 // LayerSpec uses named inputs in the specified order. Slice offsets refer to
 // the immediately preceding view. Chunk is the stripe unit of one member.
 type LayerSpec struct {
-	MD     *MDOptions `json:"md,omitempty"`
-	ID     string     `json:"id"`
-	Kind   string     `json:"kind"`
-	Inputs []string   `json:"inputs"`
-	Offset int64      `json:"offset,omitempty"`
-	Length int64      `json:"length,omitempty"`
-	Chunk  int64      `json:"chunk,omitempty"`
+	LVM    *LVMOptions `json:"lvm,omitempty"`
+	MD     *MDOptions  `json:"md,omitempty"`
+	ID     string      `json:"id"`
+	Kind   string      `json:"kind"`
+	Inputs []string    `json:"inputs"`
+	Offset int64       `json:"offset,omitempty"`
+	Length int64       `json:"length,omitempty"`
+	Chunk  int64       `json:"chunk,omitempty"`
 }
 
 // Coverage counts each logical byte once during the source fingerprint.

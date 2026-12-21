@@ -213,14 +213,22 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	p.View = c.ViewDescriptor{ID: "raw-0", Version: "raw/1", Kind: "file", Read: q.Read}
 	if root != nil {
 		p.Algorithm += "+" + graph.Version
+		hasMD, hasLVM := false, false
 		for _, layer := range q.Storage.Views {
-			if layer.Kind == "md" {
-				if q.InspectMD {
-					return c.PlanSpec{}, c.ErrGrant
-				}
-				p.Algorithm += "+" + md.Algorithm
-				break
+			hasMD = hasMD || layer.Kind == "md"
+			hasLVM = hasLVM || layer.Kind == "lvm2"
+		}
+		if hasMD {
+			if q.InspectMD {
+				return c.PlanSpec{}, c.ErrGrant
 			}
+			p.Algorithm += "+" + md.Algorithm
+		}
+		if hasLVM {
+			if q.InspectLVM {
+				return c.PlanSpec{}, c.ErrGrant
+			}
+			p.Algorithm += "+" + lvm2.Algorithm
 		}
 		p.View = graph.Grant(root, q.Read, q.Gaps)
 		if len(q.Storage.Attachments) > 0 {
