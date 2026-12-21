@@ -11,9 +11,10 @@ import (
 )
 
 type directory struct {
-	num   uint32
-	path  names.Path
-	depth int
+	parent uint32
+	num    uint32
+	path   names.Path
+	depth  int
 }
 
 func validName(name string) bool { return !strings.ContainsAny(name, "/\\:\x00") }
@@ -22,6 +23,7 @@ type scanner struct {
 	methods     methodSet
 	orphans     map[uint32]orphanSource
 	history     *history
+	inlineDirs  map[uint64][]inlineDir
 	directories map[uint64]dirLocation
 	d           *disk
 	vol         f.Volume
@@ -77,7 +79,7 @@ func (s *scanner) collect(parent directory, b []byte, queue *[]directory) error 
 			if len(*queue) >= 1<<16 {
 				return f.ErrBudget
 			}
-			*queue = append(*queue, directory{ino, full, parent.depth + 1})
+			*queue = append(*queue, directory{parent: parent.num, num: ino, path: full, depth: parent.depth + 1})
 		}
 		s.nameBytes += full.Cost() + 128
 		if s.nameBytes > 128<<20 || len(s.links[ino]) >= 1024 || s.entries >= 1<<19 {
@@ -127,6 +129,7 @@ func (s *scanner) readDirectory(ctx context.Context, parent directory, in inode,
 		if e != nil {
 			return e
 		}
+		s.rememberInline(parent, in)
 		if e = s.collect(parent, in.bytes[44:100], queue); e != nil {
 			return e
 		}
@@ -191,7 +194,7 @@ func (s *scanner) readDirectory(ctx context.Context, parent directory, in inode,
 	return nil
 }
 func (s *scanner) names(ctx context.Context) error {
-	queue := []directory{{num: 2}}
+	queue := []directory{{num: 2, parent: 2}}
 	seen := make(map[uint32]bool)
 	for i := 0; i < len(queue); i++ {
 		if e := ctx.Err(); e != nil {

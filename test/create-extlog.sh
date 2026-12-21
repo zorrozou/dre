@@ -6,7 +6,11 @@ umask 077
 test "$(id -u)" = 0
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 test "$#" = 1
-case "$1" in 1024|2048|4096) bs=$1 ;; *) exit 2 ;; esac
+case "$1" in
+    1024|2048|4096) bs=$1 ;;
+    names) bs=1024 ;;
+    *) exit 2 ;;
+esac
 lab=$(mktemp -d /tmp/dre-extlog.XXXXXXXXXX)
 mp="$lab/m"
 data="$lab/data.img"
@@ -56,7 +60,17 @@ with (p/"sparse").open("wb") as stream:
     stream.write(b"finish")
 PY
 sync -f "$mp"
-rm -- "$mp/logs/alpha" "$mp/logs/brief" "$mp/logs/sparse"
+if [ "$1" = names ]; then
+    mv "$mp/logs/alpha" "$mp/logs/renamed-after-sync"
+    ln "$mp/logs/renamed-after-sync" "$mp/logs/second-link-to-alpha"
+    sync -f "$mp"
+    chmod 0640 "$mp/logs/renamed-after-sync"
+    sync -f "$mp"
+    rm -- "$mp/logs/renamed-after-sync" "$mp/logs/second-link-to-alpha"
+else
+    rm -- "$mp/logs/alpha"
+fi
+rm -- "$mp/logs/brief" "$mp/logs/sparse"
 sync -f "$mp"
 umount "$mp"
 owned

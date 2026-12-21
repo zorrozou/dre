@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import struct
 import subprocess
@@ -10,7 +11,7 @@ import tempfile
 
 from acceptance import cli
 from allocation import checked
-from extmeta import block_size, crc, fix_super
+from extmeta import block_size, crc, fix_super, fix_inode, inode, inode_seed, put16, put32, u32
 from mdread import graph
 from storage import MIB, storage_job
 
@@ -79,7 +80,7 @@ def job(exe, data, log, *options, **kw):
         return storage_job(exe, root, spec, ["--driver", "ext4", *options])
 
 
-def check_deleted(r, bodies, log, *, sliced=False, raid=False):
+def check_deleted(r, bodies, log, *, sliced=False, raid=False, names=True):
     files = truth()
     del files["live"]
     assert sorted(files.values()) == sorted(bodies), [len(b) for b in bodies]
@@ -90,6 +91,11 @@ def check_deleted(r, bodies, log, *, sliced=False, raid=False):
     for c in r["candidates"]:
         name, = [n for n, b in files.items() if contents[c["id"]] == b]
         found[name] = c
+        if names:
+            link, = c["file"]["links"]
+            assert link["path"] == "logs/"+name, link
+            assert not link["proven"] and link["visibility"] == "deleted"
+            assert link["reason"].startswith("inline directory inode"), link
         assert c["grade"] == "mapped" and c["file"]["status"] == "deleted"
         assert c["file"]["key"]["snapshot"].startswith("jbd2-")
         assert any(e["check"] == "external journal" and e["result"] == "bound" and
@@ -226,7 +232,83 @@ def allocation(exe, data, log, alternate, start):
     print("ET05 primary free block and logged release, mismatch withheld only history")
 
 
+def hints(c):
+    return [x for x in c["file"].get("links", [])
+            if x["reason"].startswith("inline directory inode")]
+
+
+def break_inline(data, log, parent, seq, pos, fault):
+    # The new directory page still has a valid inode checksum and JBD2
+    # data + descriptor checksums. Only directory semantics are wrong.
+    bs = block_size(data)
+    buf = bytearray(log)
+    target, off = divmod(inode(data, parent), bs)
+    base = pos*bs+off
+    assert u32(buf, base+32) & 0x10000000
+    assert u32(buf, base+40) == 2
+    if fault == "parent":
+        put32(buf, base+40, 9)
+    elif fault == "span":
+        put16(buf, base+48, 60)  # first area only contains 56 bytes
+    else:
+        raise AssertionError(fault)
+    put16(buf, base+124, 0)
+    put16(buf, base+130, 0)
+    chk = crc(buf[base:base+512], inode_seed(data, parent))
+    put16(buf, base+124, chk & 65535)
+    put16(buf, base+130, chk >> 16)
+    seed = crc(log[bs*2+48:bs*2+64])
+    desc = max(at for at in range(pos)
+               if be(buf, at*bs) == 0xc03b3998 and be(buf, at*bs+4) == 1 and be(buf, at*bs+8) == seq)
+    tag = desc*bs+12
+    for _ in range(desc+1, pos):
+        tag += 16 if be(buf, tag+4)&2 else 32
+    assert be(buf, tag) == target
+    tag_seed = crc(struct.pack(">I", seq), seed)
+    struct.pack_into(">I", buf, tag+12, crc(buf[pos*bs:(pos+1)*bs], tag_seed))
+    end = (desc+1)*bs
+    struct.pack_into(">I", buf, end-4, 0)
+    struct.pack_into(">I", buf, end-4, crc(buf[desc*bs:end], seed))
+    return bytes(buf)
+
+
+def inline_names(exe):
+    data, log = create("names")
+    r, b = job(exe, data, log, *HISTORY)
+    files = check_deleted(r, b, log, names=False)
+    a = files["alpha"]
+    names = hints(a)
+    assert {x["path"] for x in names} == {"logs/renamed-after-sync", "logs/second-link-to-alpha"}
+    assert len(a["file"]["links"]) == len(names) == 2
+    assert all(not x["proven"] for x in names)
+    assert hints(files["brief"])[0]["path"] == "logs/brief"
+    assert hints(files["sparse"])[0]["path"] == "logs/sparse"
+    parent, seq, pos = map(int, re.findall(r"\d+", names[0]["reason"]))
+    target = int(a["file"]["key"]["snapshot"].split("-")[1], 16)
+    assert target > seq, (target, seq)
+    # The incoming plan can require a proven directory, which these
+    # historical names cannot provide.
+    r, b = job(exe, data, log, *HISTORY, "--directory", "logs")
+    assert not b and r["summary"]["delivered"] == 0
+    for fault in ["parent","span"]:
+        changed = break_inline(data, log, parent, seq, pos, fault)
+        r, b = job(exe, data, changed, *HISTORY)
+        bad = check_deleted(r, b, changed, names=False)
+        assert not hints(bad["alpha"]) and not hints(bad["brief"])
+        # This file is tied to an earlier point in the same journal.
+        assert hints(bad["sparse"])[0]["path"] == "logs/sparse"
+    for shift in [100, 144]:
+        data2 = change(data, inode(data, parent)+shift)
+        fix_inode(data2, parent)
+        r, b = job(exe, data2, log, *HISTORY)
+        bad = check_deleted(r, b, log, names=False)
+        assert not any(hints(c) for c in bad.values())
+    print("ET08 inline directory, two aliases after rename, older name isolated, grant, parent,"
+          " crossing, generation and birth checked")
+
+
 def main(exe):
+    inline_names(exe)
     for bs in (1024, 2048, 4096):
         data, log = create(bs)
         r, b = job(exe, data, log, *HISTORY)
