@@ -106,8 +106,8 @@
 | --- | --- | --- | --- |
 | [Btrfs 磁盘格式](https://btrfs.readthedocs.io/en/latest/dev/On-disk-format.html) 和 [子卷](https://btrfs.readthedocs.io/en/latest/Subvolumes.html) | 先从系统块组引导，再按 chunk tree 映射逻辑地址到设备集合。树根、子卷、事务代次、共享和压缩 extent 独立建模 | 交换盘序、缺一个镜像、同 inode 跨子卷、快照共享部分区间、树块与代次不匹配 | 样本 · [RAID0/1、DUP、子卷、zlib](verification/BT-btrfs.md)和[副本冲突](REPLICAS.md)。仍需旧根筛选、其余编码和自有校验布局 |
 | [OpenZFS](https://openzfs.github.io/openzfs-docs/Basic%20Concepts/index.html) | pool、[vdev 树](https://openzfs.github.io/openzfs-docs/man/master/7/zpoolconcepts.7.html)、一致事务根、数据集、对象、块指针、压缩及校验链 | 摘要相同的克隆保留各自身份。坏副本与可用副本分别记证据，不能假设是 Linux MD | 补共用层 · 可复用成员、版本、区间和证据。已有[元数据页](UNITS.md)和[选根](CHECKPOINTS.md)。仍需块指针、可嵌套副本和 RAID-Z |
-| [APFS](https://developer.apple.com/support/downloads/Apple-File-System-Reference.pdf) | 容器共享空间、检查点、物理和虚拟对象、对象映射与事务号、卷及快照 | 同对象号在两个事务指向不同位置。损坏最新检查点时旧视图须注明时间点 | 补共用层 · 快照键可表达版本。已有[固定时点查表](CHECKPOINTS.md)，仍需专有对象映射、完整检查点及名称规则。加密卷只接授权可读来源 |
-| [NILFS2](https://docs.kernel.org/filesystems/nilfs2.html) | 以检查点和段为入口解析历史映射 | 被回收的旧段不能与最新映射混合 | 补共用层 · 可[固定历史时点](CHECKPOINTS.md)。驱动需实现段摘要、虚实地址转换和专有回放视图 |
+| [APFS](https://developer.apple.com/support/downloads/Apple-File-System-Reference.pdf) | 容器共享空间、检查点、物理和虚拟对象、对象映射与事务号、卷及快照 | 同对象号在两个事务指向不同位置。损坏最新检查点时旧视图须注明时间点 | 驱动可接 · 两份新卷用[对象映射](OBJECTS.md)验证容器和卷两层转换。完整检查点、历史树、名称及文件恢复待做。加密卷只接授权可读来源 |
+| [NILFS2](https://docs.kernel.org/filesystems/nilfs2.html) | 以检查点和段为入口解析历史映射 | 被回收的旧段不能与最新映射混合 | 驱动可接 · 三种块大小的初始 DAT 已用[对象映射](OBJECTS.md)读到根目录。多段、回收重定位、回放与文件恢复待做 |
 | [VMFS](https://developer.broadcom.com/xapis/vmware-storage-policy-api/latest/vim.host.VmfsDatastoreOption.MultipleExtentInfo.html) | 先核实数据存储的成员与 extent，再把其中的虚拟盘交给镜像层 | 虚拟磁盘文件与内部来宾卷混用、成员误序 | 需输入 · 先补版本对应的磁盘规格、卷清单与样本。禁止按输入顺序盲拼 |
 | [VxFS](https://www.veritas.com/content/support/en_US/doc/79662239-159001995-0/v6486505-159001995) | 按版本分离存储卷、文件系统和文件范围 | 版本不明、输入不完整时禁止宣称已解析 | 需输入 · 需要可验证的磁盘布局资料和配套样本，不能以存储产品的功能说明作为解析依据 |
 

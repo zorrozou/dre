@@ -18,6 +18,7 @@ python3 test/memberchecks.py "$temp/dre"
 python3 test/allocation.py "$temp/dre"
 python3 test/storage.py "$temp/dre"
 python3 test/qcow2.py "$temp/dre"
+if [ "${DRE_COW:-}" = 1 ]; then python3 test/objects.py; fi
 if [ "${DRE_JOURNALS:-}" = 1 ]; then
     python3 test/offlinecut.py
 fi
