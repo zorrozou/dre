@@ -181,3 +181,9 @@ func recoverTiny(ctx context.Context, q dre.Request,
 构造文件映射时，真实稀疏孔洞用 `Run.State = fsdriver.Zero` 并说明文件系统内依据。有物理指针的段保留 `Data`。不要把底层的未分配、回读或未知映射自行折算成文件孔洞。读取已有状态的文件对象时可用 `Volume.MapObject(id, object)`。引擎在分级和导出两次使用同一规则。通用 `Map` 继续用于目录、日志等当前逻辑内容。
 
 [精简卷反例](verification/M4-lvm.md)中，一段 64 KiB 正文在删除后被释放。原卷可以确定读值为零，旧文件里该段应为缺口。其他示例包括回读外部原卷、真正存放的全零字节、历史文件本身已知的稀疏孔洞。增加类似存储后端时，用 `Mapping.CurrentOnly` 区分只能支持当前读值的回退依据。
+
+### 环形日志的物理位置
+
+[Ring](../pkg/history/ring.go) 只检验一圈内的连续物理位置。以 `history.NewRing(first, limit, head)` 排除保留前缀，给出首个合法槽、上界和下一空槽。用 `Prepend(start, units)` 从最新记录向前走，参数始终使用同一种单位。每步成功返回新游标，失败保留原游标，用 `Head()` 和 `Remaining()` 报告断点。[独立示例](../examples/history/history_test.go)验证回卷、错位和不能重复使用槽位。
+
+文件系统模块仍需给出提交依据、序号、所有权和占用长度。事务可以跨多页，页长之和必须包含格式规定的头、截断与对齐。节点日志、不同成员、不同历史窗口各自建环。双边证据不足的空提交不能用于跨越损坏。详见 [JBD2 试验](verification/M3-history.md)。

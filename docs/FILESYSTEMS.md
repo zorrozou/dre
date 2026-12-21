@@ -55,7 +55,7 @@
 | --- | --- | --- |
 | 普通镜像、逻辑卷或带缺口的成员 | [Volume、Member、Exact、Block](../pkg/fsdriver/driver.go)，[存储图与来源](verification/M4-graph.md) | 几何边界和来源版本，明确盘面相对地址属于哪个成员 |
 | 多设备、自举块组或分段映射 | [独立成员](../examples/pairfs/pairfs.go)，[地址表](../examples/sections/sections_test.go) | 成员 UUID、角色、代次和副本选择，不能把 Btrfs/ZFS 的冗余一律当作 MD |
-| 磁盘树、对象图或历史索引 | [复合键树](../pkg/btree/tree.go)、[按提交查页](verification/M3-history.md)、`WalkGuard`、`FileKey` | 核实键序、节点所有者、事务根。只有键区间规则一致时才套用现有树遍历 |
+| 磁盘树、对象图或历史索引 | [复合键树](../pkg/btree/tree.go)、[按提交查页](verification/M3-history.md)、[日志环](../pkg/history/ring.go)、`WalkGuard`、`FileKey` | 核实键序、节点所有者、事务根。只有键区间规则一致时才套用现有树遍历 |
 | 位表与簇链 | [cluster.Table、Grid.Walk、Grid.Map](CLUSTER.md) | 给出表宽、位序、终止条件、多个副本裁决和有效长度 |
 | 位图、重新分配和历史写入 | [usage.Index](../pkg/usage/index.go)，[分段限制](../pkg/usage/restrict.go) | 按版本给出当前占用和过去写入。缺证据时禁用历史填补 |
 | 碎片、空洞、尾片段、压缩单元 | [文件映射](../pkg/fsdriver/driver.go)、[原长未知的窗口](../pkg/fsdriver/fragment.go)、[解码预算、元数据和来源](UNITS.md) | 区分分配量、实际写入量、解码量和可交付量 |
