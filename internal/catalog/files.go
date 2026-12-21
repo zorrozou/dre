@@ -48,7 +48,7 @@ func Confirmed(link f.Link) bool {
 // Allowed evaluates links only in the selected object version. An unknown
 // ancestor or a hidden lower-layer name has no directory delivery authority.
 func Allowed(q c.Request, obj c.Object) bool {
-	if q.ListOnly || obj.RequireDigest && len(q.MatchSHA256) == 0 {
+	if q.ListOnly || obj.RequireDigest && len(q.MatchSHA256) == 0 || HasAssumedZero(obj) && !acceptsGap(q, obj) {
 		return false
 	}
 	if obj.Fragment != nil && (!q.AllowPartial || q.Directory != "") {
@@ -164,6 +164,15 @@ func File(ctx context.Context, vol f.Volume, q c.Request, driver string, probe c
 		return x, nil
 	}
 	compare := startComparison(q, Allowed(q, obj) && obj.Fragment == nil, 0)
+	hypothetical := HasAssumedZero(obj)
+	if hypothetical {
+		if !acceptsGap(q, obj) {
+			return c.Candidate{}, c.ErrGrant
+		}
+		// Hash conditional renderings even when the user did not supply a
+		// reference. Recompute this exact hash during publication.
+		compare.h = sha256.New()
+	}
 	if obj.Size > 0 {
 		view, e := vol.MapObjectLimit(x.ID, obj, q.MaxExpanded)
 		if e == c.ErrBudget {
@@ -179,7 +188,14 @@ func File(ctx context.Context, vol f.Volume, q c.Request, driver string, probe c
 		}
 		historyGap := false
 		e = view.Read(ctx, x.Region, func(p content.Piece) error {
-			compare.add(p)
+			rendered, err := content.RenderAssumption(p)
+			if err != nil {
+				return err
+			}
+			if p.State == c.AssumedZero {
+				x.AssumedZero += p.Length
+			}
+			compare.add(rendered)
 			if p.State == c.Missing && p.Reason == content.HistoricalGap {
 				historyGap = true
 			}
@@ -199,7 +215,20 @@ func File(ctx context.Context, vol f.Volume, q c.Request, driver string, probe c
 			x.Evidence = append(x.Evidence, c.Finding{Check: "allocation-history", Result: "unknown", Reason: content.HistoricalGap})
 		}
 	}
-	if obj.Fragment == nil && x.Readable == obj.Size {
+	if hypothetical {
+		x.Grade = "hypothesis"
+		if compare.h == nil || compare.next != obj.Size {
+			return c.Candidate{}, c.ErrIdentity
+		}
+		x.HypothesisSHA256 = hex.EncodeToString(compare.h.Sum(nil))
+		if !ValidHypothesis(q, x) {
+			return c.Candidate{}, c.ErrCorrupt
+		}
+		x.Evidence = append(x.Evidence, c.Finding{Check: "unobserved intervals", Result: "hypothesis", Reason: "candidate digest includes explicitly assumed zero bytes, original layout not established"})
+		if Allowed(q, obj) {
+			x.Disposition = "hypothesis"
+		}
+	} else if obj.Fragment == nil && x.Readable == obj.Size {
 		x.Grade = "mapped"
 		x.Evidence = append(x.Evidence, c.Finding{Check: "mapping", Result: "passed", Reason: "all logical spans accounted for, content not independently authenticated"})
 		if Allowed(q, obj) {

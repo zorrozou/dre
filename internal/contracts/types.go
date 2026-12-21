@@ -39,13 +39,14 @@ func (s Span) String() string { return fmt.Sprintf("[%d,%d)", s.Offset, s.End())
 type State string
 
 const (
-	Data       State = "data"
-	Zero       State = "known_zero"
-	Missing    State = "missing"
-	Unreadable State = "unreadable"
-	Rebuilt    State = "rebuilt"
-	Decoded    State = "decoded"
-	Inferred   State = "inferred"
+	Data        State = "data"
+	Zero        State = "known_zero"
+	Missing     State = "missing"
+	Unreadable  State = "unreadable"
+	Rebuilt     State = "rebuilt"
+	Decoded     State = "decoded"
+	Inferred    State = "inferred"
+	AssumedZero State = "inferred_zero"
 )
 
 type Extent struct {
@@ -79,43 +80,44 @@ type Budget struct {
 	Candidates int   `json:"candidates,omitempty"`
 }
 type Request struct {
-	PriorBlockSize    int64          `json:"prior_block_size,omitempty"`
-	StreamFormats     []string       `json:"stream_formats,omitempty"`
-	MemberSHA256      []MemberDigest `json:"member_sha256,omitempty"`
-	MatchSHA256       []string       `json:"match_sha256,omitempty"`
-	SaveIndex         bool           `json:"save_index,omitempty"`
-	FromIndex         string         `json:"from_index,omitempty"`
-	ListOnly          bool           `json:"list_only,omitempty"`
-	ObjectIDs         []string       `json:"object_ids,omitempty"`
-	CandidateIDs      []string       `json:"candidate_ids,omitempty"`
-	PriorFile         *PriorFile     `json:"prior_file,omitempty"`
-	InspectAllocation Span           `json:"inspect_allocation,omitzero"`
-	AllocationMember  string         `json:"allocation_member,omitempty"`
-	AllocationHistory bool           `json:"allocation_history,omitempty"`
-	InspectLVM        bool           `json:"inspect_lvm,omitempty"`
-	LVMBackup         string         `json:"lvm_backup,omitempty"`
-	LVMHistory        bool           `json:"lvm_history,omitempty"`
-	InspectMD         bool           `json:"inspect_md,omitempty"`
-	Storage           *Storage       `json:"storage,omitempty"`
-	OuterOnly         bool           `json:"outer_only,omitempty"`
-	FindVolumes       bool           `json:"find_volumes,omitempty"`
-	LayoutOnly        bool           `json:"layout_only,omitempty"`
-	Partition         int            `json:"partition,omitempty"`
-	SectorSize        int64          `json:"sector_size,omitempty"`
-	IncludeLive       bool           `json:"include_live,omitempty"`
-	Methods           []string       `json:"methods,omitempty"`
-	Drivers           []string       `json:"drivers"`
-	MaxExpanded       int64          `json:"max_expanded"`
-	Source            string         `json:"source"`
-	Work              string         `json:"work"`
-	Output            string         `json:"output"`
-	Directory         string         `json:"directory,omitempty"`
-	Read              Span           `json:"read"`
-	Gaps              []Span         `json:"gaps,omitempty"`
-	Window            int            `json:"window"`
-	MaxRecord         int64          `json:"max_record"`
-	AllowPartial      bool           `json:"allow_partial"`
-	Budget            Budget         `json:"budget"`
+	PriorChain        *PriorChainOptions `json:"prior_chain,omitempty"`
+	PriorBlockSize    int64              `json:"prior_block_size,omitempty"`
+	StreamFormats     []string           `json:"stream_formats,omitempty"`
+	MemberSHA256      []MemberDigest     `json:"member_sha256,omitempty"`
+	MatchSHA256       []string           `json:"match_sha256,omitempty"`
+	SaveIndex         bool               `json:"save_index,omitempty"`
+	FromIndex         string             `json:"from_index,omitempty"`
+	ListOnly          bool               `json:"list_only,omitempty"`
+	ObjectIDs         []string           `json:"object_ids,omitempty"`
+	CandidateIDs      []string           `json:"candidate_ids,omitempty"`
+	PriorFile         *PriorFile         `json:"prior_file,omitempty"`
+	InspectAllocation Span               `json:"inspect_allocation,omitzero"`
+	AllocationMember  string             `json:"allocation_member,omitempty"`
+	AllocationHistory bool               `json:"allocation_history,omitempty"`
+	InspectLVM        bool               `json:"inspect_lvm,omitempty"`
+	LVMBackup         string             `json:"lvm_backup,omitempty"`
+	LVMHistory        bool               `json:"lvm_history,omitempty"`
+	InspectMD         bool               `json:"inspect_md,omitempty"`
+	Storage           *Storage           `json:"storage,omitempty"`
+	OuterOnly         bool               `json:"outer_only,omitempty"`
+	FindVolumes       bool               `json:"find_volumes,omitempty"`
+	LayoutOnly        bool               `json:"layout_only,omitempty"`
+	Partition         int                `json:"partition,omitempty"`
+	SectorSize        int64              `json:"sector_size,omitempty"`
+	IncludeLive       bool               `json:"include_live,omitempty"`
+	Methods           []string           `json:"methods,omitempty"`
+	Drivers           []string           `json:"drivers"`
+	MaxExpanded       int64              `json:"max_expanded"`
+	Source            string             `json:"source"`
+	Work              string             `json:"work"`
+	Output            string             `json:"output"`
+	Directory         string             `json:"directory,omitempty"`
+	Read              Span               `json:"read"`
+	Gaps              []Span             `json:"gaps,omitempty"`
+	Window            int                `json:"window"`
+	MaxRecord         int64              `json:"max_record"`
+	AllowPartial      bool               `json:"allow_partial"`
+	Budget            Budget             `json:"budget"`
 }
 type PlanSpec struct {
 	Anchors      []Anchor         `json:"anchors,omitempty"`
@@ -161,6 +163,8 @@ type FormatHeader struct {
 }
 
 type Candidate struct {
+	AssumedZero      int64         `json:"inferred_zero_bytes,omitempty"`
+	HypothesisSHA256 string        `json:"hypothesis_sha256,omitempty"`
 	Stream           *StreamReport `json:"stream_check,omitempty"`
 	Header           FormatHeader  `json:"format_header,omitzero"`
 	CheckedSHA256    string        `json:"checked_sha256,omitempty"`
@@ -190,6 +194,7 @@ func (x Candidate) CarvedWhole() bool {
 }
 
 type Receipt struct {
+	AssumedZero int64  `json:"inferred_zero_bytes,omitempty"`
 	CandidateID string `json:"candidate_id"`
 	File        string `json:"file"`
 	Logical     Span   `json:"logical"`
@@ -197,6 +202,8 @@ type Receipt struct {
 	Verified    bool   `json:"verified"`
 }
 type Summary struct {
+	Hypotheses       int      `json:"hypotheses_delivered,omitempty"`
+	AssumedZero      int64    `json:"inferred_zero_bytes,omitempty"`
 	StreamsChecked   int      `json:"streams_checked,omitempty"`
 	StreamRecords    int      `json:"stream_records,omitempty"`
 	DigestChecks     int      `json:"digest_checks,omitempty"`

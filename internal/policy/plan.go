@@ -284,6 +284,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if q.Window < 1 || q.Window > 16<<20 || q.MaxRecord < 25 || q.Budget.Candidates < 1 || q.Budget.Candidates > MaxCandidates || q.Budget.ReadBytes < 0 || q.Budget.WriteBytes < 0 {
 		return c.PlanSpec{}, c.ErrRange
 	}
+	if err = q.NormalizeChain(); err != nil {
+		return p, err
+	}
 	if err = driver.BindPrior(filesystems, q); err != nil {
 		return p, err
 	}
@@ -292,6 +295,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	p.Algorithm = c.Algorithm
 	if q.PriorBlockSize > 0 {
 		p.Algorithm += "+prior-layout/1"
+		if q.PriorChain != nil {
+			p.Algorithm += "+prior-chains/1"
+		}
 	}
 	if len(streamDrivers) > 0 {
 		p.Algorithm += "+filecheck/1"

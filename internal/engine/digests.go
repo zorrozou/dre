@@ -3,6 +3,7 @@ package engine
 import (
 	"slices"
 
+	"github.com/zorrozou/dre/internal/catalog"
 	c "github.com/zorrozou/dre/internal/contracts"
 	"github.com/zorrozou/dre/internal/job"
 )
@@ -20,11 +21,17 @@ func checkDigests(q c.Request, r *c.Report, verify bool) error {
 			}
 			continue
 		}
-		if len(q.MatchSHA256) == 0 || !job.ValidID(a.CheckedSHA256) || a.Readable != a.Region.Length {
+		hypothetical := a.File != nil && catalog.HasAssumedZero(*a.File)
+		if len(q.MatchSHA256) == 0 || !job.ValidID(a.CheckedSHA256) || !hypothetical && a.Readable != a.Region.Length {
 			return c.ErrCorrupt
 		}
 		want := "complete"
-		if a.File != nil {
+		if hypothetical {
+			if !catalog.ValidHypothesis(q, a) {
+				return c.ErrCorrupt
+			}
+			want = "hypothesis"
+		} else if a.File != nil {
 			if a.Grade != "mapped" || a.File.Fragment != nil || a.File.Unresolved != "" {
 				return c.ErrCorrupt
 			}

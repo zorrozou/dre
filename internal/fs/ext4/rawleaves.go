@@ -46,6 +46,8 @@ func (l *rawLayout) merged(c f.Chain) (rawMapping, error) {
 			return rawMapping{}, f.ErrCorrupt
 		}
 		switch x.Kind {
+		case f.ChainAssumedZero:
+			out.assumed = append(out.assumed, x.Span)
 		case f.ChainHole:
 			continue
 		case f.ChainData, f.ChainUnwritten:
@@ -71,7 +73,10 @@ func (s *rawSearch) scanLeaves(ctx context.Context) error {
 		}
 	}
 	s.anchors = make(map[int64]map[int]bool)
-	limits := f.ChainLimits{MaxDepth: 64, MaxStates: 65536, MaxWork: 64 << 20}
+	limits := s.options.Chain
+	if limits == (f.ChainLimits{}) {
+		limits = f.ChainLimits{MaxDepth: 64, MaxStates: 65536, MaxWork: 64 << 20}
+	}
 	stats, e := f.WalkChains(ctx, pages, limits, func(c f.Chain) (bool, error) {
 		cost := len(c.Pages) + len(c.Extents)
 		if cost > s.keys {

@@ -12,6 +12,7 @@ TinyFS 是教学格式，盘面由测试代码独立写入。它没有注册到�
 
 | 目标 | 写在哪里 | 何时需要补公共能力 |
 | --- | --- | --- |
+| 想对未知间隔尝试一种有界解释 | [fsdriver.PriorChains](HYPOTHESES.md) 及[独立示例](../examples/hypotheses/hypotheses_test.go) | 仅在显式选择零假设后返回 `AssumedZero`，缺失、不可读、推测物理地址和确定空洞保持各自语义 |
 | 缺少父索引，只留下多份部分重合的区间表 | [fsdriver.WalkChains](CHAINS.md) 和[独立例子](../examples/chains/chains_test.go) | 先按已知成员、版本及归属分组，再对所有重合部分核对类型与物理地址。完整性和最终长度仍需独立判断 |
 | 已知覆盖前的块长，需要分析旧元数据 | [fsdriver.PriorLayout](PRIOR_TREE.md) 和[独立例子](../examples/prior/prior_test.go) | 仅为显式选择的历史方法绑定参数，默认探测保持独立。原始位置、所属文件和内容分别核对 |
 | 要在缺少原卷头的输入中枚举几种可能的页长 | [fsdriver.WalkPages](PAGES.md) 和[独立例子](../examples/pages/pages_test.go) | 先确定历史起点和范围。命中还要交给驱动核实页内结构、地址、身份和关联 |

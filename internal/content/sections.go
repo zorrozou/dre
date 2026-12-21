@@ -234,7 +234,7 @@ func forward(ctx context.Context, parent View, src c.Span, dst int64, emit func(
 			return failed
 		}
 		switch p.State {
-		case c.Missing, c.Unreadable:
+		case c.Missing, c.Unreadable, c.AssumedZero:
 			if len(p.Bytes) != 0 {
 				failed = c.ErrCorrupt
 			}

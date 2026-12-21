@@ -10,7 +10,7 @@ func Observed(p Piece) (bool, error) {
 		return false, c.ErrCorrupt
 	}
 	switch p.State {
-	case c.Missing, c.Unreadable:
+	case c.Missing, c.Unreadable, c.AssumedZero:
 		if len(p.Bytes) != 0 {
 			return false, c.ErrCorrupt
 		}

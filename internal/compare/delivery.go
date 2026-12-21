@@ -31,11 +31,13 @@ type Bytes struct {
 }
 
 type Totals struct {
-	Candidates int   `json:"candidates"`
-	Delivered  int   `json:"delivered_candidates"`
-	Files      int   `json:"receipts"`
-	Written    int64 `json:"written"`
-	Whole      int   `json:"whole"`
+	Hypotheses  int   `json:"hypotheses,omitempty"`
+	AssumedZero int64 `json:"inferred_zero_bytes,omitempty"`
+	Candidates  int   `json:"candidates"`
+	Delivered   int   `json:"delivered_candidates"`
+	Files       int   `json:"receipts"`
+	Written     int64 `json:"written"`
+	Whole       int   `json:"whole"`
 }
 
 type Counts struct {
@@ -47,6 +49,7 @@ type Counts struct {
 }
 
 type Delivery struct {
+	AssumedZero int64  `json:"inferred_zero_bytes,omitempty"`
 	Grade       string `json:"grade"`
 	Disposition string `json:"disposition"`
 	Receipts    int    `json:"receipts"`
@@ -83,7 +86,7 @@ type entry struct {
 	delivery Delivery
 }
 
-func inventory(ctx context.Context, r c.Report) (map[string]*entry, Totals, error) {
+func inventory(ctx context.Context, r c.Report, q c.Request) (map[string]*entry, Totals, error) {
 	entries := make(map[string]*entry, len(r.Candidates))
 	var zero Totals
 	for i := range r.Candidates {
@@ -95,6 +98,11 @@ func inventory(ctx context.Context, r c.Report) (map[string]*entry, Totals, erro
 			return nil, zero, c.ErrCorrupt
 		}
 		window := c.Span{Length: x.Region.Length}
+		if x.AssumedZero != 0 || x.HypothesisSHA256 != "" || x.Grade == "hypothesis" || x.File != nil && catalog.HasAssumedZero(*x.File) {
+			if !catalog.ValidHypothesis(q, *x) || x.Disposition != "hypothesis" && x.Disposition != "withheld" {
+				return nil, zero, c.ErrCorrupt
+			}
+		}
 		if f := x.File; f != nil {
 			if f.Size < 0 || x.Region.Offset != 0 || x.Region.Length != f.Size || x.StorageVersion != f.Key.StorageVersion || catalog.FileID(x.Driver, f.Key) != x.ID {
 				return nil, zero, c.ErrCorrupt
@@ -117,7 +125,7 @@ func inventory(ctx context.Context, r c.Report) (map[string]*entry, Totals, erro
 			return nil, zero, err
 		}
 		e := entries[rec.CandidateID]
-		if e == nil || !rec.Verified || !job.ValidID(rec.SHA256) || !safefs.Name(rec.File) || seen[rec.File] {
+		if e == nil || rec.AssumedZero != e.x.AssumedZero || !rec.Verified || !job.ValidID(rec.SHA256) || !safefs.Name(rec.File) || seen[rec.File] {
 			return nil, zero, c.ErrCorrupt
 		}
 		seen[rec.File] = true
@@ -128,11 +136,19 @@ func inventory(ctx context.Context, r c.Report) (map[string]*entry, Totals, erro
 			return nil, zero, c.ErrCorrupt
 		}
 		t.Written += rec.Logical.Length
+		if rec.AssumedZero > 0 {
+			if rec.AssumedZero > rec.Logical.Length || rec.SHA256 != e.x.HypothesisSHA256 {
+				return nil, zero, c.ErrCorrupt
+			}
+			t.AssumedZero += rec.AssumedZero
+			t.Hypotheses++
+			e.delivery.AssumedZero += rec.AssumedZero
+		}
 		e.receipts = append(e.receipts, rec)
 		e.delivery.Receipts++
 		e.delivery.Written += rec.Logical.Length
 	}
-	if t.Written != r.Summary.Written {
+	if t.Written != r.Summary.Written || t.Hypotheses != r.Summary.Hypotheses || t.AssumedZero != r.Summary.AssumedZero {
 		return nil, zero, c.ErrCorrupt
 	}
 	for _, e := range entries {
@@ -146,7 +162,7 @@ func inventory(ctx context.Context, r c.Report) (map[string]*entry, Totals, erro
 			}
 			continue
 		}
-		if suppressed || e.delivery.Written != e.x.Readable {
+		if suppressed || e.delivery.Written-e.delivery.AssumedZero != e.x.Readable {
 			return nil, zero, c.ErrCorrupt
 		}
 		t.Delivered++
@@ -170,6 +186,10 @@ func inventory(ctx context.Context, r c.Report) (map[string]*entry, Totals, erro
 			}
 			e.delivery.Whole = true
 			t.Whole++
+		case "hypothesis":
+			if len(e.receipts) != 1 || e.receipts[0].Logical != e.window || e.delivery.AssumedZero == 0 {
+				return nil, zero, c.ErrCorrupt
+			}
 		case "fragments":
 			if e.x.Grade != "partial" || e.window.Length == 0 {
 				return nil, zero, c.ErrCorrupt
@@ -282,11 +302,11 @@ func Build(ctx context.Context, a, b *job.State, q Options) (Page, error) {
 	if err != nil {
 		return empty, err
 	}
-	before, first, err := inventory(ctx, a.Report)
+	before, first, err := inventory(ctx, a.Report, a.Plan.Request)
 	if err != nil {
 		return empty, err
 	}
-	after, last, err := inventory(ctx, b.Report)
+	after, last, err := inventory(ctx, b.Report, b.Plan.Request)
 	if err != nil {
 		return empty, err
 	}

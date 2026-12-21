@@ -59,17 +59,18 @@ type TreeEntry struct {
 }
 
 type TreeTarget struct {
-	ID       string   `json:"candidate_id"`
-	Driver   string   `json:"driver"`
-	Key      *FileKey `json:"key,omitempty"`
-	Status   string   `json:"status,omitempty"`
-	Grade    string   `json:"grade"`
-	Size     int64    `json:"size"`
-	Fragment *Span    `json:"fragment,omitempty"`
-	Receipts int      `json:"receipts"`
-	Written  int64    `json:"written"`
-	Single   *Receipt `json:"single,omitempty"`
-	Via      string   `json:"via,omitempty"`
+	AssumedZero int64    `json:"inferred_zero_bytes,omitempty"`
+	ID          string   `json:"candidate_id"`
+	Driver      string   `json:"driver"`
+	Key         *FileKey `json:"key,omitempty"`
+	Status      string   `json:"status,omitempty"`
+	Grade       string   `json:"grade"`
+	Size        int64    `json:"size"`
+	Fragment    *Span    `json:"fragment,omitempty"`
+	Receipts    int      `json:"receipts"`
+	Written     int64    `json:"written"`
+	Single      *Receipt `json:"single,omitempty"`
+	Via         string   `json:"via,omitempty"`
 }
 
 type treeRow struct {
@@ -239,7 +240,7 @@ func Browse(ctx context.Context, r Report, q TreeQuery) (TreePage, error) {
 			if !found {
 				x := r.Candidates[row.at]
 				d := receipts[x.ID]
-				t := TreeTarget{ID: x.ID, Grade: x.Grade, Size: x.Region.Length, Driver: x.Driver, Receipts: d.count, Written: d.written, Single: d.first}
+				t := TreeTarget{ID: x.ID, AssumedZero: x.AssumedZero, Grade: x.Grade, Size: x.Region.Length, Driver: x.Driver, Receipts: d.count, Written: d.written, Single: d.first}
 				if x.File != nil {
 					t.Key = &x.File.Key
 					t.Status = x.File.Status

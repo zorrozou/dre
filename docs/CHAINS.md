@@ -11,7 +11,7 @@
 | 只剩若干局部区间表 | 使用 [WalkChains](../pkg/fsdriver/chains.go) 和[仓库外示例](../examples/chains/chains_test.go) 搜索可能的映射，独立核对文件格式、边界或原件摘要 |
 | 只有一段，无法确认逻辑开头或结尾 | 用 [FragmentObject](../pkg/fsdriver) 保留已观察到的片段和来源，按分片授权处理 |
 
-ext4 中显式选择 `--driver ext4 --method raw-leaves --prior-block-size 4096`。其余范围、索引、输出和授权参数见[原始树命令](PRIOR_TREE.md)。此方法检查仍有索引的树，也检查失去索引的独立叶。缺少父页时沿所有相容路径复验从 0 开始的 Lucene 封装。当前普通模式和 `raw-tree` 均不会自动组合无父叶。`raw-leaves` 不允许用未知跨叶间隔补零。
+ext4 中显式选择 `--driver ext4 --method raw-leaves --prior-block-size 4096`。其余范围、索引、输出和授权参数见[原始树命令](PRIOR_TREE.md)。此方法检查仍有索引的树，也检查失去索引的独立叶。缺少父页时沿所有相容路径复验从 0 开始的 Lucene 封装。当前普通模式和 `raw-tree` 均不会自动组合无父叶。`raw-leaves` 默认不允许用未知跨叶间隔补零。另有[显式零假设及条件副本](HYPOTHESES.md)。
 
 ## 公共接口的责任边界
 

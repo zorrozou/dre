@@ -18,7 +18,7 @@ func (o *observation) add(p content.Piece) error {
 		return nil
 	}
 	v := o.coverage
-	if p.State == c.Inferred {
+	if p.State == c.Inferred || p.State == c.AssumedZero {
 		return c.ErrCorrupt
 	}
 	special, err := content.Tally(v, p)
