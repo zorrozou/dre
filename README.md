@@ -20,7 +20,7 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [OverlayFS 目录合并](docs/OVERLAY.md) 可用 `--driver overlay --include-live` 读取已知层和目录，分别保留属性来源和正文来源。已测带元数据校验的 ext4 后端以及独立的 OCI 未压缩 tar 变更层。
 
-[Btrfs 接入实验](docs/verification/BT-btrfs.md) 通过 `--driver btrfs --include-live` 访问已提交文件和子卷。数据 RAID1 和 RAID0 的双成员恢复、内核快照已实测。当前不搜索已释放的历史树。用 `--directory` 限制可交付路径。
+[Btrfs 接入实验](docs/verification/BT-btrfs.md) 通过 `--driver btrfs --include-live` 访问已提交文件和子卷。数据 RAID1 和 RAID0 的双成员恢复、内核快照和 zlib 压缩切片已实测。当前不搜索已释放的历史树。用 `--directory` 限制可交付路径。
 
 [XFS 单卷实验](docs/verification/M2-xfs.md) 通过 `--driver xfs` 读取 v5 分配组、内部日志和目录。共享范围冲突时记录具体缺口，`--allow-partial` 可交付两端。
 

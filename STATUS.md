@@ -63,7 +63,7 @@
 
 - [MP02 公开组合和溯源接口](docs/STORAGE.md) 已验证 [OpenGraph、Trace](pkg/layout/graph.go)、分区到成员的完整地址链、校验行及错误回调。见[第五个仓库外示例](examples/trace/trace_test.go)。
 
-- [BT01 多成员根树](docs/verification/BT-btrfs.md) 已在单盘 DUP、双盘 RAID1、子卷与故障样本上验证。[BT02 文件交付](docs/verification/BT-btrfs.md) 通过单盘双校验算法、目录限定与损坏分片实测。[BT03 内核快照](docs/verification/BT-btrfs.md) 已通过双盘 RAID1、RAID0、多级树、缺盘和版本隔离，`btrfs/2` 需要重新计划使用这个驱动的作业。已释放旧根未搜索。后续跟踪 [#31](https://github.com/zorrozou/dre/issues/31)。
+- [BT01 多成员根树](docs/verification/BT-btrfs.md) 已在单盘 DUP、双盘 RAID1、子卷与故障样本上验证。[BT02 文件交付](docs/verification/BT-btrfs.md) 通过单盘双校验算法、目录限定与损坏分片实测。[BT03 内核快照](docs/verification/BT-btrfs.md) 已通过双盘 RAID1、RAID0、多级树、缺盘和版本隔离，`btrfs/3` 需要重新计划使用这个驱动的作业。已释放旧根未搜索。后续跟踪 [#31](https://github.com/zorrozou/dre/issues/31)。
 
 - [OV01a 目录合并](docs/OVERLAY.md) 已验证 Linux 与 OCI 两套标记、隐藏与缺层、元数据和正文分离。[第六个仓库外示例](examples/overlay/overlay_test.go) 通过。
 
@@ -78,3 +78,5 @@
 3. 补齐任务分片、旧格式规则、编码变换、大规模索引和阵列快照。
 
 - [TR01a 压缩单元](docs/UNITS.md) 已核对跨成员切片、七组中断、完整输入追踪和重新交付校验。独立示例增至 7 个。
+
+- [TR01b Btrfs 压缩](docs/verification/BT-btrfs.md) 已核对单盘 5 件、双盘快照 18 件和两个副本的互补读取。同一坏单元损失快照 131072 字节、当前版 118784 字节，单独改写的片段仍可交付。
