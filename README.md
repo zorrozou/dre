@@ -24,6 +24,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [跨文件系统占用查询](docs/ALLOCATION.md) 使用 `--driver ext4 --inspect-allocation 4096:8192` 查卷内一段空间。可选 ext4、XFS、NTFS、FAT 和 exFAT，返回当前占用、空闲、未知、冲突及依据，不交付文件。加 `--allocation-history` 可查询 ext4 与 XFS 的保留事务，以及 FAT32、exFAT 和 NTFS 已删除记录指向的位置。
 
+[目录查询](docs/TREE.md) 用 `dre query --work DIR --job PLAN_ID --tree` 只看一层。`--directory 相对路径` 进入目录，`--unplaced` 单独列出无法确认的名字、无名对象和雕刻结果。可分页，复用已保存作业。
+
 [原名和目录范围](docs/NAMES.md) 将磁盘字节与显示路径分开。标签可能恰好等于另一个文件的真名。需要判断目录关系时，查 `file.links[].proven`、可见性和依据，不能单凭显示名判断。
 
 [FAT 系列实验](docs/verification/FS-fat.md) 通过 `--driver fat` 处理 FAT12、16、32 和 VFAT。删除后簇链断开时，保留首簇和不确定的后续位置。猜测区间不计入恢复成功。`--driver exfat` 使用 exFAT 目录项组、分配位图与有效长度。在删除记录明确指出连续位置时，可以绕过失效的链，分别核验每一簇。

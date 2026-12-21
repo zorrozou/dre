@@ -94,7 +94,7 @@ func recoverTiny(ctx context.Context, q dre.Request,
 
 1. `Key` 用 Volume、Tree、Snapshot、Object、Generation、Stream 区分一个版本中的数据流。Volume 必须与 Probe 一致。目录链接集中放在同一 Object.Links。同一对象不能按硬链接数重复提交。相同摘要和物理地址都不足以合并不同版本。
 2. `Status` 为 Deleted、Historical 或 Live。默认跳过仍在使用的文件，显式 `--include-live` 才纳入。当前回收目标为普通文件流，不创建设备节点、符号链接或镜像里的路径。
-3. 路径用无盘符的规范相对名。父链未知可以不填，磁盘名字无法按原样表示时可用 [原始名字节接口](NAMES.md) 保留路径线索。只有驱动核实每一级父对象、代次和版本，才能将 Link.Proven 设为 true 并写出 Reason。限定目录时还要满足可见或曾在该目录删除的证据，隐藏项、未知项和同名前缀不通过。
+3. 路径用无盘符的规范相对名。父链未知可以不填，磁盘名字无法按原样表示时可用 [原始名字节接口](NAMES.md) 保留路径线索。检查 [目录页和单列线索](TREE.md)，确保未核实的链接不混进确定目录。只有驱动核实每一级父对象、代次和版本，才能将 Link.Proven 设为 true 并写出 Reason。限定目录时还要满足可见或曾在该目录删除的证据，隐藏项、未知项和同名前缀不通过。
 4. `mapped` 表示映射完整，内容仍可能已陈旧。`partial` 表示有缺失或推断区间。只有允许片段才按逻辑偏移分开输出。回执的 Verified 表示复读实物与本次写入摘要相同。格式校验和版本正确性另计。
 5. 在 Probe、Issues 和 Evidence 中只保留结构化的定位和判定理由。禁止把原始正文、密钥或完整原始缓冲放进报告。
 
