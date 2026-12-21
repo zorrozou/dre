@@ -55,6 +55,7 @@ type Run struct {
 }
 
 type Object struct {
+	Unresolved    string    `json:"unresolved,omitempty"`
 	Key           FileKey   `json:"key"`
 	Status        string    `json:"status"`
 	Size          int64     `json:"size"`
