@@ -58,6 +58,15 @@ type Driver interface {
 	Open(context.Context, Volume, Probe) (Scanner, error)
 }
 
+// Locator optionally identifies volume starts without a partition table. The
+// anchor is relative to the volume origin. Locate receives the bounded suffix
+// at a possible origin. Return length zero for a false hit. The engine probes
+// the exact slice again before recording a location. It never calls Open here.
+type Locator interface {
+	Anchor() (pattern []byte, offset int64)
+	Locate(context.Context, Volume) (int64, error)
+}
+
 // Scanner.Next must accept its last committed cursor after a fresh Open.
 // A non-final batch must strictly advance Next, even when no objects matched.
 type Scanner interface {

@@ -99,3 +99,14 @@ func recoverTiny(ctx context.Context, q dre.Request,
 - [ ] 在中间批次停止，重新 Open 后恢复。验证不漏、不重、文件实物和回执一致，驱动版本变化拒绝旧断点。
 - [ ] 运行外部模块测试、完整远端验证，再独立核对每份结果的实际字节。仅构建的平台保持未实测。
 - [ ] 更新 [进度](../STATUS.md) 和 [验收记录](verification/M2-drivers.md)，说明不支持的磁盘特性、失败模式、测试命令和代码版本。
+
+## 可选的无分区表找卷接口
+
+如果只消费已知逻辑卷，原来的三个方法就够用。希望支持从大镜像查找起始位置时，再实现 [fsdriver.Locator](../pkg/fsdriver/driver.go)。参考 [ext](../internal/fs/ext4/locator.go)、[NTFS](../internal/fs/ntfs/locator.go) 与 [XFS](../internal/fs/xfs/locator.go)。
+
+1. `Anchor()` 提供 2 到 256 字节的固定特征和相对卷起点的字节偏移。偏移上限为 16 MiB。特征与驱动版本进入授权计划。
+2. `Locate(ctx, volume)` 收到从可能起点开始直至授权范围末尾的只读视图。验证几何、分组、身份或镜像记录。返回有证据的正长度。误命中返回 `0, nil`，读错和取消要向上传递。
+3. 引擎在精确切片上再次 `Probe`，确认标识和块大小。搜索不会调用 `Open`，不会从备份超级块、历史名称或命中数量推导交付权限。
+4. 用 [pkg/layout](../pkg/layout/partition.go) 可以在自有只读视图上检查分区并取得零起点子视图。常规恢复作业通过计划中的分区号选择，避免在驱动内重复解码 GPT 或 MBR。
+
+测试要覆盖假标识、备份副本、越界声明、跨批次特征、缺口、游标续跑及同一卷在包裹镜像中的源地址。

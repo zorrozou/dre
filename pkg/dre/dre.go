@@ -12,7 +12,12 @@ import (
 )
 
 type (
+	LocatedVolume  = c.LocatedVolume
+	Anchor         = c.Anchor
 	Request        = c.Request
+	Layout         = c.Layout
+	Partition      = c.Partition
+	PartitionTable = c.PartitionTable
 	Progress       = c.Progress
 	Object         = c.Object
 	Span           = c.Span

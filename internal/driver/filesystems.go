@@ -67,3 +67,14 @@ func (r Registry) Resolve(names []string) ([]Driver, []Filesystem, error) {
 	}
 	return formats, filesystems, nil
 }
+
+// Locators lists drivers that can bound and recheck a possible volume start.
+func (r Registry) Locators() []string {
+	var names []string
+	for _, item := range r.entries {
+		if _, ok := item.Driver.(fs.Locator); ok {
+			names = append(names, item.Spec.Name)
+		}
+	}
+	return names
+}
