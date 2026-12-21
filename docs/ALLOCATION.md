@@ -92,7 +92,7 @@
 | --- | --- | --- |
 | [FAT32](../internal/fs/fat/allocation_history.go) | 核对主备引导、FSInfo 签名和计数边界、清洁卸载和错误标志、两张镜像 FAT 全表一致。删除短项只认其直接声明的首簇和相应长度 | 正常主备空闲计数提示允许不同。219 字节短件只标出 219 字节。长件的断链只标 512 字节。破坏三个 FSInfo 签名、备引导、备份 FSInfo、范围外表项、两种标志、表尾缺口共九个反例均不采信。FAT12 与 FAT16 只开放当前分配，历史查询标未知 |
 | [exFAT](../internal/fs/fat/allocation_history.go) | 先核对系统文件、条目组、整组校验和、名称和起始位置。NoFatChain 采用已验证的完整几何与有效长度 | 13319 字节的连续流，缩短有效长度后只标 4231 字节。错误组校验、名称、超大数据长度或脏卷不采信。非连续流只按已知起点标记，不猜历史后继 |
-| [NTFS](../internal/fs/ntfs/allocation_history.go) | 读取已释放 MFT 记录，检查扇区尾、标志、序列号、记录位图、非驻留属性与数据范围。普通流只取初始化部分。压缩流按实际存储簇记录 | 131083 字节非驻留数据截到 4107 字节，坏扇区尾和记录标志冲突拦截。另对 138916 字节 LZNT1 文件核对 4 个物理簇，共 16384 字节，含移走的第二个输入簇。驻留流没有独立外部簇。扩展记录、属性列表及不支持的编码保持未完成 |
+| [NTFS](../internal/fs/ntfs/allocation_history.go) | 读取已释放 MFT 记录，检查扇区尾、标志、序列号、记录位图、非驻留属性与数据范围。普通流只取初始化部分。压缩流按实际存储簇记录 | 131083 字节非驻留数据截到 4107 字节，坏扇区尾和记录标志冲突拦截。另对 138916 字节 LZNT1 文件核对 4 个物理簇，共 16384 字节，含移走的第二个输入簇。驻留流没有独立外部簇。[跨记录扩展](verification/M3-ntlist.md)可按已释放主记录、承载记录和实例回查旧位置。孤立扩展记录及不支持的编码仍有缺口 |
 
 在批准的实验机执行 `DRE_REMOTE_LAB=1 DRE_PRIVATE_MOUNT=1 python3 test/retained.py ./dre` 及同条件的 `python3 test/ntfs.py ./dre`。参见[保留记录反例](../test/retained.py)、[压缩布局对照](../test/ntfs.py)、[Microsoft 记录头定义](https://learn.microsoft.com/en-us/windows/win32/devnotes/file-record-segment-header) 和 [FAT 规格](https://academy.cba.mit.edu/classes/networking_communications/SD/FAT.pdf)。
 

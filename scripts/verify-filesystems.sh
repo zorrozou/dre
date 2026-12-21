@@ -32,6 +32,7 @@ python3 test/squashfs.py "$temp/dre"
 python3 test/btrfs.py "$temp/dre"
 python3 test/ext4.py "$temp/dre"
 python3 test/ntfs.py "$temp/dre"
+python3 test/ntlist.py "$temp/dre"
 if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 test/driverfixtures.py
     python3 test/indexed.py "$temp/dre"

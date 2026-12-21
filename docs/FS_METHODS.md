@@ -28,6 +28,7 @@
 | `MultiDevice` | [`fsdriver.MultiDevice`](../pkg/fsdriver/driver.go) | 同一驱动消费角色、版本和缺失状态各异的成员 | [仓库外示例](../examples/pairfs/pairfs_test.go) |
 | `OpenGraph` | [`layout.OpenGraph`](../pkg/layout/graph.go) | 已授权来源先重组为只读卷。挂载路径或磁盘声明不得增添来源 | [仓库外示例](../examples/trace/trace_test.go) |
 | `MapSections` | [`fsdriver.Volume.MapSections`](../pkg/fsdriver/sections.go) | 切片、分段、条带和非零地址原点。驱动确定几何 | [仓库外示例](../examples/sections/sections_test.go) |
+| `JoinParts` | [`fsdriver.JoinParts`](../pkg/fsdriver/parts.go) | 按对象、版本、流、来源和位置拼接跨记录映射。段长与归属须有独立依据 | [仓库外示例](../examples/parts/parts_test.go) |
 | `ReadReplicas` | [`fsdriver.Volume.ReadReplicas`](../pkg/fsdriver/replicas.go) | 逐份核对同一单元的副本，分歧没有通过多数表决解决 | [仓库外示例](../examples/replicas/replicas_test.go) |
 | `WalkGuard` | [`fsdriver.WalkGuard`](../pkg/fsdriver/driver.go) | 循环检测和节点预算。指针宽度及终止标记留给格式 | [远端用例](../test/historical.py) |
 | `Tree` | [`btree.Tree`](../pkg/btree/tree.go) | 按下界分隔的复合键树，可按键查找。上界或前缀压缩键需适配 | [仓库外示例](../examples/trees/trees_test.go) |
@@ -55,11 +56,11 @@
 | --- | --- | --- | --- |
 | ext2、ext3、ext4 | `WalkGuard` `usage.Index` `NewRing` `history.Index` `FragmentObject` `MultiDevice` | 块组、extent 与间接页、JBD2 等 | [`ext4`](../test/ext4.py) |
 | XFS | `MultiDevice` `MemberDigest` `Bitmap` `Buffer` `usage.Index` `FragmentObject` | 分配组、外置日志和传统实时区，按成员分开归属 | [`xfs`](../test/xfs.py) |
-| NTFS | `Key` `Path` `Table` `usage.Index` `Unit` | MFT、属性、流、更新序列和压缩单元 | [`ntfs`](../test/ntfs.py) |
+| NTFS | `JoinParts` `Key` `Path` `Table` `usage.Index` `Unit` | MFT、属性、流、更新序列和压缩单元 | [`ntfs`](../test/ntfs.py) |
 | FAT12 / FAT16 / FAT32、VFAT | `Grid` `Table` `Path` `usage.Index` | FAT12 跨字节、长短名字、链终止和副本裁决 | [`fat`](../test/fat.py) |
 | exFAT | `Grid` `Table` `Path` `usage.Index` | 校验目录项组、连续分配和有效长度 | [`exfat`](../test/fat.py) |
 | ReFS | `OpenGraph` `ReadReplicas` `Key` | 版本化页规格及可靠样本 | — |
-| HFS+ / HFSX | `Path` `Tree` `Key` | 卷内比较规则、溢出树、数据叉和资源叉 | — |
+| HFS+ / HFSX | `JoinParts` `Path` `Tree` `Key` | 卷内比较规则、溢出树、数据叉和资源叉 | — |
 | UFS1 / UFS2、FFS | `WalkGuard` `Bitmap` `Key` | 按版本和字节序读取块组及多级间接地址 | — |
 | JFS | `Tree` `WalkGuard` `MapSections` | 判别键方向后解析目录和范围树 | — |
 | ReiserFS | `Tree` `WalkGuard` `Key` | 树项、外部块与尾部重叠处理 | — |
@@ -77,8 +78,8 @@
 | EROFS | `MultiDevice` `Unit` `PageReader` | 外部 blob 与物理簇、格式需要的解码器 | — |
 | SquashFS | `Unit` `PageReader` `WalkGuard` | 压缩元数据、内嵌目录与共享尾片 | [`squashfs`](../test/squashfs.py) |
 | CramFS | `Unit` `PageReader` | 逐页终点、空洞、原始页和压缩页 | — |
-| ISO 9660 | `MapSections` `Key` `Path` | 多段文件、会话、目录扩展与别名 | — |
-| UDF | `MapSections` `history.Index` `Key` | 分区描述符、虚拟表和备用块 | — |
+| ISO 9660 | `JoinParts` `MapSections` `Key` `Path` | 多段文件、会话、目录扩展与别名 | — |
+| UDF | `JoinParts` `MapSections` `history.Index` `Key` | 分区描述符、虚拟表和备用块 | — |
 | ROMFS | `WalkGuard` `Path` `Key` | 对齐、条目和硬链接解析 | — |
 | QNX6 | `Select` `Table` `WalkGuard` `Path` | 两个根各自的地址树和长名字表 | — |
 | ZoneFS | `MapSections` `Key` | 区域类型、可用容量与固定写指针 | — |

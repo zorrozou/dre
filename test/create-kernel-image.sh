@@ -9,7 +9,7 @@ test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 test "$#" = 1
 case "$1" in
   ext4|ext4-reuse) size=48M ;;
-  ntfs|ntfs-lz) size=64M ;;
+  ntfs|ntfs-lz|ntfs-list|ntfs-list-deleted) size=64M ;;
   xfs|xfs-tree|xfs-join|xfs-reuse) size=384M ;;
   *) exit 2 ;;
 esac
@@ -48,7 +48,7 @@ PY
     ntfscat "$lab/disk.img" /prior | cmp - "$lab/payload"
     ntfscluster -F /prior "$lab/disk.img" >&2
     mount -t ntfs3 -o loop,nosuid,nodev,noexec,noatime "$lab/disk.img" "$lab/m" ;;
-  ntfs)
+  ntfs|ntfs-list|ntfs-list-deleted)
     mkntfs -Q -F -s 512 -c 4096 -p 0 -H 255 -S 63 -L DRE "$lab/disk.img" >&2
     mount -t ntfs3 -o loop,nosuid,nodev,noexec,noatime "$lab/disk.img" "$lab/m" ;;
 esac
@@ -64,6 +64,28 @@ libc = ctypes.CDLL(None, use_errno=True)
 def commit():
     if libc.syncfs(fd) != 0:
         raise OSError(ctypes.get_errno(), "syncfs")
+
+if sys.argv[2] in ("ntfs-list", "ntfs-list-deleted"):
+    import hashlib
+    import struct
+    path = root / "report"
+    with path.open("xb") as out:
+        os.setxattr(out.fileno(), "system.ntfs_attrib", struct.pack("<I", 0x200))
+        for i in range(416):
+            out.seek(i*8192)
+            out.write(hashlib.shake_256(str(i).encode()).digest(4096))
+    commit()
+    inode = path.stat().st_ino
+    assert path.stat().st_size == 831*4096
+    # NTFS3 can report the logical size in st_blocks. The offline oracle
+    # verifies all 416 written clusters and 415 sparse holes separately.
+    assert int.from_bytes(os.getxattr(path, "system.ntfs_attrib"), "little") & 0x200
+    print("DRE-NTLIST", inode)
+    if sys.argv[2] == "ntfs-list-deleted":
+        path.unlink()
+        commit()
+    os.close(fd)
+    sys.exit(0)
 
 if sys.argv[2] == "ntfs-lz":
     prior = root / "prior"

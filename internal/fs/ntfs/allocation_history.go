@@ -58,9 +58,21 @@ func (Driver) AllocationHistory(ctx context.Context, v f.Volume, p f.Probe, q u.
 		if r.directory() || r.seq == 0 {
 			continue
 		}
-		if r.base != 0 || !r.unlisted() {
+		if r.base != 0 {
 			incomplete++
 			continue
+		}
+		if !r.unlisted() {
+			var rejected int
+			r, rejected, e = d.expand(ctx, r)
+			if e != nil {
+				if !isolated(e) {
+					return e
+				}
+				incomplete++
+				continue
+			}
+			incomplete += rejected
 		}
 		for _, a := range r.attrs {
 			if a.kind != dataAttr || !a.nonresident || a.size == 0 || a.initialized == 0 {
@@ -97,7 +109,13 @@ func (Driver) AllocationHistory(ctx context.Context, v f.Volume, p f.Probe, q u.
 				continue
 			}
 			owner := fmt.Sprintf("%d/%d/%d", n, r.seq, u16(a.bytes, 14))
+			if a.carrier != nil {
+				owner += fmt.Sprintf("/%d/%d", a.carrier.number, a.carrier.seq)
+			}
 			for _, run := range runs {
+				if run.State == f.Missing {
+					incomplete++
+				}
 				if run.State != f.Data {
 					continue
 				}

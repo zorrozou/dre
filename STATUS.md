@@ -81,7 +81,7 @@
 
 - [TR01b Btrfs 压缩](docs/verification/BT-btrfs.md) 已核对单盘 5 件、双盘快照 18 件和两个副本的互补读取。同一坏单元损失快照 131072 字节、当前版 118784 字节，单独改写的片段仍可交付。
 
-- [TR01c / NT04 NTFS 压缩](docs/verification/M2-ntfs.md) 已用四种簇大小、混合分配、138916 字节内核删除、分散输入及复用反例验证。`ntfs/2` 需重新生成计划。多记录属性列表仍未验证。
+- [TR01c / NT04 NTFS 压缩](docs/verification/M2-ntfs.md) 已用四种簇大小、混合分配、138916 字节内核删除、分散输入及复用反例验证。`ntfs/2` 需重新生成计划。该轮未含多记录属性列表，见后续 NT04a。
 
 - [FS01a 适用范围](docs/FILESYSTEMS.md) 首轮逐行核查 31 组文件系统及输入方式。`dre capabilities --details` 和 `eng.Describe()` 可在选盘前查询。远端首次校验 7 个内建驱动的声明与文档一致，覆盖旧注册、第三方未声明、实例隔离和默认格式兼容。
 
@@ -129,4 +129,5 @@
 - [XF06b / FS03e.3b / S28](docs/verification/M3-xfs-devices.md) 传统 XFS 实时区、独立成员的当前占用和历史认领。两成员、三成员和同一卷组的三个 LV 各 40 件 10660820 字节与 40 条路径。混合 16 KiB 实时区缺盘时主卷 9137 字节独立可读。已接入[位图遍历](docs/CLUSTER.md)，第 18 个[外部示例](examples/bitmap/bitmap_test.go)。
 - [FS04a 输入摘要](docs/MEMBER_CHECKS.md) 已在 GPT、双成员条带、非零起点、独立附件和 XFS 实时区验证。32 MiB 卷完整恢复新增读取 0，清单和分配查询指定该成员后增加 32 MiB。等大错误附件在驱动探测前被拦截。
 - [FS04b 方法与样本索引](docs/FS_METHODS.md) 逐项核对 55 项输入和 22 个公开入口。10 项有部分端到端样本，对应 9 个文件系统或叠加驱动。另 12 项可写驱动、12 项需补共用层、21 项需输入或格式资料。检查器核对公开声明、示例、实际注册名称和样本回归入口。
-- [FS04c 驱动验收](docs/DRIVER_CHECKS.md) 九个内置驱动的 152 个对象、25 次游标重开及批量变化通过。第 19 个[独立示例](examples/conformance/conformance_test.go)验证原件、空文件和全缺的批次。22 种故障驱动行为、并发和 50 万次路径输入已验。下一步按 #31 实现记录续段和 NTFS 扩展记录。
+- [FS04c 驱动验收](docs/DRIVER_CHECKS.md) 九个内置驱动的 152 个对象、25 次游标重开及批量变化通过。第 19 个[独立示例](examples/conformance/conformance_test.go)验证原件、空文件和全缺的批次。22 种故障驱动行为、并发和 50 万次路径输入已验。续段见下方 FS04d。
+- [FS04d / NT04a / NT05a / S26](docs/verification/M3-ntlist.md) `ntfs/5` 已验证 45、92、142 条流、五段记录、四条记录的稀疏文件删除前后各 3403776 字节，以及 RAID6 只剩 P 与 Q。第 23 个[公开方法](docs/PARTS.md)与第 20 个[仓库外示例](examples/parts/parts_test.go)。下一步补系统表引导、组合压缩损坏和跨格式的后续记录。

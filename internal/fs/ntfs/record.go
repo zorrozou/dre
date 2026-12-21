@@ -14,7 +14,7 @@ import (
 
 type Driver struct{}
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "ntfs", Version: "4"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "ntfs", Version: "5"} }
 
 var le = binary.LittleEndian
 
@@ -107,7 +107,10 @@ const (
 type attribute struct {
 	kind              uint32
 	name              string
-	flags             uint16
+	flags, instance   uint16
+	carrier           *record
+	joined            []f.Run
+	proof             string
 	nonresident       bool
 	pos, valuePos     int
 	bytes             []byte
@@ -179,7 +182,7 @@ func parseAttribute(b []byte, pos int) (attribute, error) {
 	if len(b) < 24 || len(b)%8 != 0 || b[8] > 1 {
 		return a, f.ErrCorrupt
 	}
-	a = attribute{kind: u32(b, 0), nonresident: b[8] == 1, flags: u16(b, 12), pos: pos, bytes: b}
+	a = attribute{kind: u32(b, 0), instance: u16(b, 14), nonresident: b[8] == 1, flags: u16(b, 12), pos: pos, bytes: b}
 	minHeader := 24
 	if a.nonresident {
 		minHeader = 64
@@ -187,6 +190,7 @@ func parseAttribute(b []byte, pos int) (attribute, error) {
 	if len(b) < minHeader {
 		return a, f.ErrCorrupt
 	}
+	nameEnd := minHeader
 	if b[9] != 0 {
 		i, n := int(u16(b, 10)), int(b[9])*2
 		if i < minHeader || i+n > len(b) {
@@ -197,11 +201,12 @@ func parseAttribute(b []byte, pos int) (attribute, error) {
 			return a, f.ErrCorrupt
 		}
 		a.name = name
+		nameEnd = i + n
 	}
 	if !a.nonresident {
 		off := int(u16(b, 20))
 		n := int64(u32(b, 16))
-		if off < 24 || int64(len(b)-off) < n {
+		if off < nameEnd || int64(len(b)-off) < n {
 			return a, f.ErrCorrupt
 		}
 		a.size = n
@@ -209,6 +214,13 @@ func parseAttribute(b []byte, pos int) (attribute, error) {
 		a.valuePos = pos + off
 		a.bytes = b[off : off+int(n)]
 	} else {
+		if int(u16(b, 32)) < nameEnd {
+			return a, f.ErrCorrupt
+		}
+		// Only the first segment owns the size fields.
+		if u64(b, 16) != 0 {
+			return a, nil
+		}
 		if u64(b, 48) > math.MaxInt64 || u64(b, 56) > u64(b, 48) {
 			return a, f.ErrCorrupt
 		}
