@@ -27,6 +27,7 @@ python3 test/pictures.py "$temp/dre"
 python3 test/ziparchives.py "$temp/dre"
 python3 test/pdfdocs.py "$temp/dre"
 python3 test/elfobjects.py "$temp/dre"
+python3 test/peobjects.py "$temp/dre"
 for platform in linux/arm64 darwin/arm64 darwin/amd64 windows/amd64
 do
     GOOS=${platform%/*} GOARCH=${platform#*/} CGO_ENABLED=0 go build -trimpath -o "$temp/dre-${platform%/*}-${platform#*/}" ./cmd/dre

@@ -48,6 +48,7 @@ var all = []Driver{
 	{Name: "zip", Revision: "zip/1", Header: bin.ZIPEnd, ProbeSize: 22, Accept: bin.ZIPEndHeader, Check: bin.ZIP},
 	{Name: "pdf", Revision: "pdf/1", Header: "%PDF-", ProbeSize: 9, Accept: pdf.Header, Footer: "%%EOF", Check: pdf.Check},
 	{Name: "elf", Revision: "elf/1", Header: "\x7fELF", ProbeSize: 16, Accept: bin.ELFHeader, Check: bin.ELF},
+	{Name: "pe", Revision: "pe/1", Header: "MZ", ProbeSize: 64, Accept: bin.PEHeader, Check: bin.PE},
 }
 
 func defaults() []Driver {
