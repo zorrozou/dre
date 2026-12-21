@@ -661,21 +661,31 @@ func (x *run) cleanup(dir *os.Root, r c.Receipt) error {
 }
 
 func Query(work, id string) (c.Report, error) {
-	dir, object, err := source.Directory(work)
+	st, err := ReadCheckpoint(work, id)
 	if err != nil {
 		return c.Report{}, err
 	}
+	return st.Report, nil
+}
+
+// ReadCheckpoint reads only a committed job record. No path from that
+// record is opened, even if its original image is no longer available.
+func ReadCheckpoint(work, id string) (*job.State, error) {
+	dir, object, err := source.Directory(work)
+	if err != nil {
+		return nil, err
+	}
 	s, err := job.Open(dir, object, id, false, false)
 	if err != nil {
-		return c.Report{}, err
+		return nil, err
 	}
 	defer s.Close()
 	st, err := s.Load(id)
 	if err != nil {
-		return c.Report{}, err
+		return nil, err
 	}
 	if st.Plan.Request.Work != dir || st.Plan.WorkObject != object {
-		return c.Report{}, c.ErrIdentity
+		return nil, c.ErrIdentity
 	}
-	return st.Report, nil
+	return st, nil
 }
