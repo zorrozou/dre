@@ -75,6 +75,7 @@ type disk struct {
 	issues              []f.Finding
 	nodes, items, bytes int64
 	chunkUUID           uuid
+	sums                []checksums
 }
 
 func (d *disk) note(check, result, why string) {
