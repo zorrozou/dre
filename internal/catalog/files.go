@@ -82,7 +82,7 @@ func validateObject(obj c.Object, probe c.Probe) error {
 	if e := f.ValidateFragment(obj); e != nil {
 		return e
 	}
-	if obj.Key.Volume == "" || obj.Key.Volume != probe.VolumeID || obj.Key.Object == "" || obj.Size < 0 || len(obj.Runs) > 32768 || len(obj.Links) > 1024 || len(obj.Evidence) > 256 {
+	if !f.ValidText(obj.Unresolved, 2048) || obj.Key.Volume == "" || obj.Key.Volume != probe.VolumeID || obj.Key.Object == "" || obj.Size < 0 || len(obj.Runs) > 32768 || len(obj.Links) > 1024 || len(obj.Evidence) > 256 {
 		return c.ErrCorrupt
 	}
 	if obj.Status != f.Live && obj.Status != f.Historical && obj.Status != f.Deleted {
@@ -107,12 +107,22 @@ func validateObject(obj c.Object, probe c.Probe) error {
 		}
 	}
 	for _, r := range obj.Runs {
-		if !f.ValidText(r.Reason, 2048) {
+		if !f.ValidText(r.Member, 1024) || !f.ValidText(string(r.State), 64) || !f.ValidText(r.Reason, 2048) {
 			return c.ErrCorrupt
+		}
+		if u := r.Unit; u != nil {
+			if !f.ValidText(u.Codec, 32) || len(u.Inputs) > 256 {
+				return c.ErrCorrupt
+			}
+			for _, part := range u.Inputs {
+				if !f.ValidText(part.Member, 1024) {
+					return c.ErrCorrupt
+				}
+			}
 		}
 	}
 	for _, finding := range obj.Evidence {
-		if !f.ValidText(finding.Reason, 2048) || !f.ValidText(finding.Check, 128) || !f.ValidText(finding.Result, 128) {
+		if !validFinding(finding) {
 			return c.ErrCorrupt
 		}
 	}
@@ -139,9 +149,6 @@ func File(ctx context.Context, vol f.Volume, q c.Request, driver string, probe c
 	}
 	x.Evidence = append(x.Evidence, obj.Evidence...)
 	if q.ListOnly {
-		if !f.ValidText(obj.Unresolved, 2048) {
-			return c.Candidate{}, c.ErrCorrupt
-		}
 		if obj.Size > 0 {
 			if _, e := vol.MapObjectLimit(x.ID, obj, q.MaxExpanded); e != nil && e != c.ErrBudget {
 				return c.Candidate{}, e
@@ -153,9 +160,6 @@ func File(ctx context.Context, vol f.Volume, q c.Request, driver string, probe c
 		return x, nil
 	}
 	if obj.Unresolved != "" {
-		if !f.ValidText(obj.Unresolved, 2048) {
-			return c.Candidate{}, c.ErrCorrupt
-		}
 		x.Evidence = append(x.Evidence, c.Finding{Check: "recovery", Result: "unresolved", Reason: obj.Unresolved})
 		return x, nil
 	}

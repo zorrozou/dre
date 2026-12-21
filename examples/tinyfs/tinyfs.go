@@ -62,6 +62,9 @@ func (Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error
 	}
 	return f.ScanFunc(func(ctx context.Context, cursor uint64, limit int) (f.Batch, error) {
 		var out f.Batch
+		if err := ctx.Err(); err != nil {
+			return out, err
+		}
 		if cursor > count || limit < 1 {
 			return out, f.ErrRange
 		}
