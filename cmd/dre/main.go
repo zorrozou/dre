@@ -130,6 +130,16 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		}{dre.Schema, dre.Algorithm, []string{"regular-file", "storage-graph"}, dre.Drivers(), []string{"plan", "run", "resume", "query", "explain"}, profiles})
 	case "plan":
 		var q dre.Request
+		fs.Func("inspect-allocation", "report allocation for member-relative START:LENGTH, requires one filesystem driver, no export", func(arg string) error {
+			v, e := parseSpan(arg)
+			if e == nil && !v.Valid() {
+				return dre.ErrRange
+			}
+			q.InspectAllocation = v
+			return e
+		})
+		fs.StringVar(&q.AllocationMember, "allocation-member", "", "member name for --inspect-allocation (default data)")
+		fs.BoolVar(&q.AllocationHistory, "allocation-history", false, "request available historical observations as well as current allocation")
 		fs.BoolVar(&q.InspectLVM, "inspect-lvm", false, "inspect LVM2 PV labels and referenced metadata only, no recovery")
 		fs.StringVar(&q.LVMBackup, "lvm-backup", "", "ID of a declared offline LVM2 backup input for --inspect-lvm")
 		fs.BoolVar(&q.LVMHistory, "lvm-history", false, "also search verified LVM2 metadata areas for unreferenced text (requires --inspect-lvm)")

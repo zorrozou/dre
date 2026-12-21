@@ -64,6 +64,16 @@ func (d *disk) metadata(r record, kind uint32, id string) (f.View, error) {
 	return d.v.Map(id, a.size, runs)
 }
 func (Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error) {
+	d, e := openTables(ctx, v, p)
+	if e != nil {
+		return nil, e
+	}
+	if e = d.directories(ctx); e != nil {
+		return nil, e
+	}
+	return d, nil
+}
+func openTables(ctx context.Context, v f.Volume, p f.Probe) (*disk, error) {
 	m, e := v.Single()
 	if e != nil {
 		return nil, e
@@ -130,9 +140,6 @@ func (Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error
 	}
 	if d.allocated.view.Descriptor().Read.Length < (d.limit/d.cluster+7)/8 {
 		return nil, f.ErrCorrupt
-	}
-	if e = d.directories(ctx); e != nil {
-		return nil, e
 	}
 	return d, nil
 }

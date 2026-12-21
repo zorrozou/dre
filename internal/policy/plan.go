@@ -14,6 +14,7 @@ import (
 	"github.com/zorrozou/dre/internal/layout/md"
 	"github.com/zorrozou/dre/internal/source"
 	f "github.com/zorrozou/dre/pkg/fsdriver"
+	"github.com/zorrozou/dre/pkg/usage"
 	"io/fs"
 	"strings"
 )
@@ -27,6 +28,19 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	var err error
 	var root content.View
 	var length int64
+	if q.InspectAllocation != (c.Span{}) {
+		if !q.InspectAllocation.Valid() {
+			return p, c.ErrRange
+		}
+		if q.InspectMD || q.InspectLVM || q.LayoutOnly || q.FindVolumes || q.OuterOnly || q.Directory != "" || q.AllowPartial || q.IncludeLive || len(q.Drivers) != 1 {
+			return p, fmt.Errorf("%w: allocation inspection requires exactly one driver and no recovery", c.ErrGrant)
+		}
+		if q.AllocationMember == "" {
+			q.AllocationMember = "data"
+		}
+	} else if q.AllocationHistory || q.AllocationMember != "" {
+		return p, fmt.Errorf("%w: allocation options require an allocation query", c.ErrGrant)
+	}
 	if q.InspectMD && q.InspectLVM || (q.LVMHistory || q.LVMBackup != "") && !q.InspectLVM {
 		return p, fmt.Errorf("%w: select one inspection, history requires LVM2", c.ErrGrant)
 	}
@@ -121,6 +135,31 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if err != nil {
 		return c.PlanSpec{}, err
 	}
+	if q.InspectAllocation.Valid() {
+		if len(filesystems) != 1 || len(drivers) != 0 {
+			return p, c.ErrGrant
+		}
+		fs := filesystems[0].Driver
+		if _, ok := fs.(usage.Provider); !ok {
+			return p, fmt.Errorf("%w: driver does not report allocation", c.ErrGrant)
+		}
+		if _, ok := fs.(usage.Historian); q.AllocationHistory && !ok {
+			return p, fmt.Errorf("%w: no allocation history provider", c.ErrGrant)
+		}
+		var size int64
+		if q.AllocationMember == "data" {
+			size = q.Read.Length
+		} else {
+			for _, port := range graph.Companions(root) {
+				if port.ID == q.AllocationMember && port.Input.Descriptor().Kind != "missing" {
+					size = port.Input.Descriptor().Read.Length
+				}
+			}
+		}
+		if !(c.Span{Length: size}).Contains(q.InspectAllocation) {
+			return p, c.ErrRange
+		}
+	}
 	if ports := graph.Companions(root); !q.InspectMD && !q.InspectLVM && (len(ports) > 0 || len(filesystems) > 0 && !q.LayoutOnly && q.Partition == 0) {
 		if len(ports) > 0 && (q.LayoutOnly || q.Partition != 0 || len(drivers) > 0 || len(filesystems) == 0) {
 			return p, fmt.Errorf("%w: independent members require filesystem drivers only", c.ErrGrant)
@@ -192,6 +231,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	p.Request = q
 	p.Schema = c.Schema
 	p.Algorithm = c.Algorithm
+	if q.InspectAllocation.Valid() {
+		p.Algorithm += "+allocation/1"
+	}
 	if q.InspectLVM {
 		p.Algorithm += "+" + lvm2.InspectVersion
 		if q.LVMHistory {

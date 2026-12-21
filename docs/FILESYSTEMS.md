@@ -36,13 +36,14 @@
 | `lucene` | `recovery/5` | carver | — | [按格式复核](verification/M1.md)，不证明原路径 |
 | `gzip` | `recovery/5` | carver | — | [流和预算](verification/M2-carving.md)，不等于文件系统压缩 |
 | `btrfs` | `3` | filesystem | live multi_device retained_snapshots zlib | [已提交树、子卷和可达快照](verification/BT-btrfs.md)，未检索释放的旧根 |
-| `exfat` | `1` | filesystem | live deleted | [exFAT 引导区、连续和链式分配](verification/FS-fat.md)。不回放事务 |
-| `ext4` | `3` | filesystem | live deleted locate | [inode、目录、小样本内部日志](verification/M2-ext4.md) |
-| `fat` | `1` | filesystem | live deleted | [FAT12/16/32 与 VFAT](verification/FS-fat.md)，已清除后继只记推测 |
-| `ntfs` | `3` | filesystem | live deleted locate lznt1 | [单记录与数据流](verification/M2-ntfs.md)，尚未拼接属性列表 |
+| `exfat` | `1` | filesystem | allocation live deleted | [exFAT 引导区、连续和链式分配](verification/FS-fat.md)。不回放事务 |
+| `ext4` | `3` | filesystem | allocation live deleted locate | [inode、目录、小样本内部日志](verification/M2-ext4.md) |
+| `fat` | `1` | filesystem | allocation live deleted | [FAT12/16/32 与 VFAT](verification/FS-fat.md)，已清除后继只记推测 |
+| `ntfs` | `3` | filesystem | allocation live deleted locate lznt1 | [单记录与数据流](verification/M2-ntfs.md)，尚未拼接属性列表 |
 | `overlay` | `2` | filesystem | live multi_device merged_namespace | [授权目录层](OVERLAY.md)，不单独恢复下层被删除的文件 |
-| `xfs` | `2` | filesystem | live deleted locate | [V5、内部日志和共享段](verification/M2-xfs.md) |
+| `xfs` | `2` | filesystem | allocation live deleted locate | [V5、内部日志和共享段](verification/M2-xfs.md) |
 
+- `allocation` 由 [usage.Provider](ALLOCATION.md) 接口声明，用 `--driver 名称 --inspect-allocation 起点:长度` 查询当前成员内的字节范围。`allocation_history` 需另外实现 `usage.Historian`。两者均不交付文件。
 - `locate` 和 `multi_device` 分别从 `Locator`、`MultiDevice` 接口判断。前者允许在无分区表时查找卷起点，后者允许驱动声明独立成员需求。任一驱动仍可在允许的已重组逻辑卷上工作。
 - `features` 来自可选的 [Describer](../pkg/fsdriver/features.go)。缺省表示未声明。`deleted` 表示有直接删除记录处理能力。`retained_snapshots` 表示可读保留版本，启用 `--include-live` 才能交付其当前可见对象。`merged_namespace` 表示能重建合并后的名字空间。`codecs` 仅列出该驱动会用的文件内容解码器。
 - [远端校验脚本](../test/capabilities.py) 对照真实二进制的名称、版本、类型、方法及解码器，逐项检查开发文档。本表同步到构建的声明。[各项验证](../STATUS.md)另列成功样本及失败边界。未列为内建驱动的格式不得自动选中。

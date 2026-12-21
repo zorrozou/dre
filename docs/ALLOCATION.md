@@ -1,0 +1,62 @@
+# 查询当前占用与历史证据
+
+旧文件的一个片段位于卷内 `[4096, 12288)`。现在这段空间有一半已重新分配。如果把整个文件按旧指针读回，就有可能把第二个文件的正文交给第一个文件。DRE 允许先向当前卷驱动提问，单独取回每一段的状态、证据来源和未覆盖范围。这个查询不读出旧文件正文供交付。当前空闲也不能证明旧内容还在。
+
+## 使用
+
+只在已授权的隔离实验环境用只读普通文件。令 `DRE` 为实验程序，`IMAGE` 为卷镜像，`WORK`、`OUT` 为两个独立的空目录。使用已有的计划确认流程。
+
+```sh
+"$DRE" capabilities --details
+"$DRE" plan --source "$IMAGE" --work "$WORK" --output "$OUT" \
+  --driver ext4 --inspect-allocation 4096:8192 > "$LAB/plan.json"
+# 核对计划并取得 PLAN_ID 后
+"$DRE" run --plan "$LAB/plan.json" --approve "$PLAN_ID"
+"$DRE" query --work "$WORK" --job "$PLAN_ID"
+```
+
+- `--read` 授权完整的卷或容器范围。`--inspect-allocation` 给出卷内问题的起点和长度，单位为字节。卷起点在镜像 73 时，查询 100 对应镜像 173。加 `--partition 1` 时相对选中的分区起点。也可用 `--storage` 提供已声明的存储图。
+- 只选择一个声明 `allocation` 的文件系统驱动。默认 `--allocation-member data`。有独立成员时，由接受拓扑的驱动解释成员位置。历史查询需要 `--allocation-history` 和额外的 `allocation_history` 接口。未注册实现时计划拒绝。
+- 元数据可能位于被问区间之外。访问仍受整个计划的成员、范围、缺口与预算限制。查询不运行文件恢复或雕刻，不输出文件，`summary.scanned` 为零。`summary.read_bytes` 是实际累计源读取量。`resume` 重新读取元数据，比对源身份、布局和完整分段结果，计入同一读取预算。它不会为整个镜像做内容指纹。
+- 计划绑定 `allocation/1`、成员、查询范围、历史开关、驱动版本和源信息。不能用同一授权追加恢复或变更区间。CLI 每次最多接受 `min(--max-candidates,8192)` 条观察，默认 4096。单次定宽表遍历至多 67108864 个单位。大型查询可按区间拆分，不能把用尽预算当成无冲突。
+
+## 读懂结果
+
+`report.allocation` 记录驱动和探测、成员、版本、范围及状态。`segments` 从问询起点覆盖到终点，每段的 `references` 是 `evidence` 中的零基序号。坐标为左闭右开。可从状态和证据复算四个字节计数。
+
+| 分段结果 | 计数 | 对旧数据的意义 |
+| --- | --- | --- |
+| `used`、`shared`、`reserved` | `occupied_bytes` | 当前占用、共享或保留，不能用作无争议的旧正文。并不证明发生了哪次写入 |
+| `free` | `free_bytes` | 该来源当前显示空闲，仍需独立的旧文件和内容依据 |
+| `unknown` | `unknown_bytes` | 缺少可读证据、超出已知几何或某份必要副本不可用。不能填零或认作空闲 |
+| `conflict` | `conflict_bytes` | 有效来源互斥，保留双方证据 |
+
+历史事件另以 `claim`、`write`、`release` 表达。`unordered` 表示缺乏与查询者可比较的时间顺序，`unconfirmed` 表示证据未确认。即使所有区间都有当前位图，`completed` 也只表示该查询按声明执行。判定旧版可交付还需结合本卷历史、独立摘要、内容校验与权限。文件正文缺失和位图缺失是两个不同的问题。
+
+## 驱动如何接入
+
+[外部模块例子](../examples/allocation/allocation_test.go)只依赖公开包。先在 [fsdriver.Driver](../pkg/fsdriver/driver.go) 上增加 [usage.Provider](../pkg/usage/provider.go) 的 `Allocation` 方法。算法按以下顺序执行。
+
+1. 引擎在计划阶段用接口判断能力，执行后才探测有界卷。`Probe` 无法匹配时返回 `not_matched`，无法安全解释时返回 `unsupported`。这两类查询范围全部保持未知。
+2. 驱动按 `Query.Member` 取得独立的成员视图，核实卷身份和分配几何。用 `Query.Units` 把位表裁成连续区间，树记录用 `Query.Clip` 取交集。区间必须完全落在问题范围内。观察写明来源、可靠性、可选的对象和事务依据。回调报错必须停止。
+3. 有历史能力的驱动另实现 `usage.Historian.AllocationHistory`。事件顺序只在同一时间线内可比。当前查询不得把过去的释放转换为当前空闲。
+4. `usage.Collect` 先验证所有观察，`Index.Assess` 按交集分段并稳定排序。无证据处保留未知。`usage.Inspect` 返回完整报告。项目和驱动之间不传递工作目录或输出句柄。调用方必须在同一成员、同一来源和同一版本内使用索引，不跨作业缓存。普通文件的 `raw/1` 只是读法版本，无法单独标识一张盘。
+5. 新增 [能力声明对照](FILESYSTEMS.md) 和外部原件核验。参照 [回归脚本](../test/allocation.py) 检查非零起点、成员缺失、跨块、重放、取消、无效输入以及对损坏元数据的保守判断。
+
+## FS01e、IX02 第一阶段验证
+
+远端隔离 Linux amd64，合成离线镜像。2026-12-21。运行 `DRE_REMOTE_LAB=1 DRE_PRIVATE_MOUNT=1 python3 test/allocation.py ./dre`，也已经接入 `scripts/verify-filesystems.sh`。额外依赖 dumpe2fs、xfs_db、ntfscat 和 ntfscluster。测试程序以普通用户工作。私有挂载只用于创建 FAT 系列的新样本。
+
+| 格式和实现 | 独立依据 | 对照和故障结果 |
+| --- | --- | --- |
+| [ext4](../internal/fs/ext4/allocation.go) | [内核块位图](https://docs.kernel.org/filesystems/ext4/bitmaps.html)、[组描述符](https://docs.kernel.org/filesystems/ext4/group_descr.html)、dumpe2fs | 8192 块逐项一致。坏校验或缺一字节时相应位图不可用。正文缺口不会把已占位置改成空闲 |
+| [XFS](../internal/fs/xfs/allocation.go) | [分配组](https://kernel.googlesource.com/pub/scm/fs/xfs/xfs-documentation/%2B/refs/heads/master/design/XFS_Filesystem_Structure/allocation_groups.asciidoc)、xfs_db 按组读 BNO 叶 | 98304 块逐项一致。AGF 遗失限制到第 1 组。未列入该空闲树的元数据和备用块一并受保护，不推断文件归属 |
+| [NTFS](../internal/fs/ntfs/allocation.go) | [Microsoft 卷位图](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ns-winioctl-volume_bitmap_buffer)、ntfscat 读取记录 6，ntfscluster 定位 | 12287 簇逐项核对。丢失一字节仅 8 簇未知，未覆盖尾部不能认作空闲 |
+| [FAT32](../internal/fs/fat/allocation.go) | [FAT 规格](https://academy.cba.mit.edu/classes/networking_communications/SD/FAT.pdf)、独立原件和双表偏移 | 存活和删除位置分别核对。单表改空时恰好一个簇冲突。再丢另一份相应条目时该簇未知 |
+| [exFAT](../internal/fs/fat/allocation.go) | [exFAT 规格](https://learn.microsoft.com/en-us/windows/win32/fileio/exfat-specification)、原件及活动位图 | 当前占用和删除后的空闲区分，位图一字节缺失只影响相应 8 簇。系统文件引导失败时范围可能扩大 |
+
+19 个作业均验证了拒绝错误授权、无文件交付和重放。最大单次读取为 97408 字节，受这些固定样本的大小和元数据布局影响。给定条带重组接 GPT 后，4272 字节的已删除文件与直连卷给出相同的分段和证据。对区间裁切执行 `go test -run '^$' -fuzz '^FuzzAllocationGrid$' -fuzztime=20s -parallel=4 ./pkg/usage`，3349065 次变异无失败。
+
+这批样本只验证当前占用及公共扩展点。重格式化后的旧卷定位、历史事件、重新释放、旧 inode 和摘要交付需分别补证。当前 FAT 分配查询未遍历所有目录交叉认领，ext4 组描述符整表不可读可能同时影响其他组。对照结果不能换算成生产恢复率。
+
+全套回归通过，含 9 个仓库外示例、9 个驱动声明、5 个纯 Go 构建和私有挂载实验。Linux amd64 两次 CLI SHA-256 均为 `eb54d9ef1127a349c994fae64e2d2205e942021a7bdaafd435c23221d373c97e`。

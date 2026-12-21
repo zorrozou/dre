@@ -7,10 +7,11 @@ import (
 	"sort"
 	"strings"
 
+	c "github.com/zorrozou/dre/internal/contracts"
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
 
-type Kind string
+type Kind = c.AllocationKind
 
 const (
 	Free     Kind = "free"
@@ -27,18 +28,8 @@ const (
 
 // Stamp is comparable only inside the same nonempty timeline. Drivers order
 // their own committed events, including wraparound, before constructing it.
-type Stamp struct {
-	Timeline string `json:"timeline,omitempty"`
-	Order    uint64 `json:"order,omitempty"`
-}
-type Observation struct {
-	f.Span
-	Kind      Kind   `json:"kind"`
-	Source    string `json:"source"`
-	Owner     string `json:"owner,omitempty"`
-	At        Stamp  `json:"at"`
-	Confirmed bool   `json:"confirmed"`
-}
+type Stamp = c.AllocationStamp
+type Observation = c.AllocationObservation
 type Decision struct {
 	f.Span
 	Allocation   Kind  `json:"allocation"`
@@ -67,6 +58,21 @@ func validStamp(s Stamp) bool {
 	return f.ValidText(s.Timeline, 256) && (s.Timeline != "" || s.Order == 0)
 }
 
+func validObservation(r Observation) bool {
+	if !r.Valid() || r.Source == "" || !f.ValidText(r.Source, 512) || !f.ValidText(r.Owner, 256) || !validStamp(r.At) {
+		return false
+	}
+	switch r.Kind {
+	case Free, Used, Reserved, Shared:
+		return r.At == (Stamp{})
+	case Unknown:
+		return !r.Confirmed && r.At == (Stamp{})
+	case Claimed, Written, Released:
+		return true
+	}
+	return false
+}
+
 // New snapshots the observations. The balanced interval index stores the
 // maximum end per subtree so irrelevant regions can be skipped.
 func New(view f.Descriptor, records []Observation) (*Index, error) {
@@ -81,13 +87,7 @@ func New(view f.Descriptor, records []Observation) (*Index, error) {
 		if !view.Read.Contains(r.Span) || r.Source == "" || !f.ValidText(r.Source, 512) || !f.ValidText(r.Owner, 256) || !validStamp(r.At) {
 			return nil, f.ErrRange
 		}
-		switch r.Kind {
-		case Free, Used, Shared, Reserved:
-			if r.At != (Stamp{}) {
-				return nil, f.ErrCorrupt
-			}
-		case Claimed, Written, Released:
-		default:
+		if !validObservation(r) {
 			return nil, f.ErrCorrupt
 		}
 	}
@@ -193,6 +193,7 @@ func (ix *Index) Assess(ctx context.Context, view f.Descriptor, w f.Span, after 
 			return f.ErrBudget
 		}
 		d := Decision{Span: f.Span{Offset: at, Length: end - at}, Allocation: Unknown}
+		incomplete := false
 		for ref := range active {
 			d.References = append(d.References, ref)
 		}
@@ -201,6 +202,7 @@ func (ix *Index) Assess(ctx context.Context, view f.Descriptor, w f.Span, after 
 			r := ix.items[ref]
 			if !r.Confirmed {
 				d.Unconfirmed = true
+				incomplete = incomplete || r.Kind == Unknown
 				continue
 			}
 			switch r.Kind {
@@ -231,6 +233,10 @@ func (ix *Index) Assess(ctx context.Context, view f.Descriptor, w f.Span, after 
 					d.LaterRelease = true
 				}
 			}
+		}
+		// A broken copy or a dirty allocation map cannot certify freedom.
+		if incomplete && d.Allocation == Free {
+			d.Allocation = Unknown
 		}
 		out = append(out, d)
 		at = end

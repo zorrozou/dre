@@ -58,6 +58,7 @@ def run_job(binary, base, image, extra):
     cli(binary, "explain", *ref, "--candidate", "nonexistent", fail=True)
     cli(binary, "resume", *auth)
     after = cli(binary, "query", *ref)
+    assert after.get("allocation") == report.get("allocation")
     assert after["receipts"] == report["receipts"]
     assert after["candidates"] == report["candidates"]
     assert source.read_bytes() == image

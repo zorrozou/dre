@@ -70,7 +70,7 @@ def storage_job(exe, root, spec, options, replay=True):
     if replay:
         cli(exe, "resume", *auth)
         again = cli(exe, "query", *query)
-        for k in ("candidates", "receipts", "layout", "coverage", "assemblies", "lvm_assemblies"):
+        for k in ("candidates", "receipts", "layout", "coverage", "assemblies", "lvm_assemblies", "allocation"):
             assert again.get(k) == r.get(k)
     assert all(digest(path.read_bytes()) == expected for path, expected in origin.items())
     bodies = []

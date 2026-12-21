@@ -176,7 +176,16 @@ func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, 
 		digest, err = inspectMD(ctx, st, scoped, resume)
 	} else if p.Request.InspectLVM {
 		digest, err = inspectLVM(ctx, st, scoped, resume)
+	} else if p.Request.InspectAllocation.Valid() {
+		if layout == nil || layout.Selected != nil {
+			digest, err = inspectAllocation(ctx, reg, st, scoped, resume, digest)
+		} else if st.Report.Allocation != nil {
+			return empty, c.ErrIdentity
+		}
 	} else {
+		if st.Report.Allocation != nil {
+			return empty, c.ErrCorrupt
+		}
 		digest, err = bindAttachments(ctx, st, scoped, digest, resume)
 	}
 	if err != nil {
@@ -264,6 +273,9 @@ func (x *run) process() error {
 	}
 	if q.InspectLVM {
 		return x.finishLVM()
+	}
+	if q.InspectAllocation.Valid() {
+		return x.finishAllocation()
 	}
 	if layoutReportOnly(st) {
 		if len(st.Report.Candidates) != 0 || len(st.Report.Receipts) != 0 || st.Pending != nil || st.Staging != nil || st.Cleanup != "" {
