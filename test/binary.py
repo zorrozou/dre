@@ -207,7 +207,7 @@ def limits(exe,src):
     print("FC03 weak probes, nested suppression and 4 MiB batch boundaries passed")
 
 
-def baseline(exe,src,legacy,destination):
+def baseline(exe,src,legacy,destination,rules=RULES,suite="FC03"):
     from baseline import store_image,run_one
     directory=Path(destination)
     directory.mkdir(mode=0o700)
@@ -220,10 +220,21 @@ def baseline(exe,src,legacy,destination):
             old=run_one(file,f"old-{size}",[legacy,"$INPUT","--recover","$OUT","--json",*opts],src,lambda _:True)
             assert old["exit"]==0
             union.update(old["confirmed"])
-        new=run_one(file,"dre",[exe,*arguments(RULES)],src,lambda path:path.endswith(".bin"),dre=True)
+            if not size:
+                for entry in old["items"]:
+                    if entry.get("role")!="payload" or entry.get("matches") or "digest" not in entry:
+                        continue
+                    # Never reopen an old output that could be a symbolic link.
+                    # Compare its reported digest against each original prefix.
+                    n=entry["length"]
+                    prefix=[(k,n,len(b)) for k,b in src.items()
+                            if 0<n<len(b) and digest(b[:n])==entry["digest"]]
+                    if prefix:
+                        print(suite,label,"default prefix",prefix)
+        new=run_one(file,"dre",[exe,*arguments(rules)],src,lambda path:path.endswith(".bin"),dre=True)
         assert new["exit"]==0
         assert union<=set(new["confirmed"])==set(src)
-        print("FC03",label,"legacy union",len(union),"DRE",len(new["confirmed"]),
+        print(suite,label,"legacy union",len(union),"DRE",len(new["confirmed"]),
               "known targets",len(src),"legacy misses",sorted(set(src)-union))
 
 

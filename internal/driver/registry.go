@@ -41,6 +41,9 @@ var all = []Driver{
 	{Name: "wav", Revision: "wav/1", Header: "RIFF", ProbeSize: 12, Accept: bin.WaveHeader, Check: bin.Wave},
 	{Name: "sqlite", Revision: "sqlite/1", Header: "SQLite format 3\x00", Check: bin.SQLite},
 	{Name: "iso", Revision: "iso/1", Header: iso9660.Signature, Offset: iso9660.Primary, Check: bin.ISO},
+	{Name: "jpeg", Revision: "jpeg/1", Header: "\xff\xd8\xff", ProbeSize: 4, Accept: bin.JPEGHeader, Check: bin.JPEG},
+	{Name: "png", Revision: "png/1", Header: bin.PNGMagic, Check: bin.PNG},
+	{Name: "gif", Revision: "gif/1", Header: "GIF8", ProbeSize: 6, Accept: bin.GIFHeader, Check: bin.GIF},
 }
 
 func defaults() []Driver {
