@@ -1,0 +1,27 @@
+#!/bin/sh
+# Run from the repository root on the dedicated Linux test host.
+set -eu
+if [ "${DRE_REMOTE_LAB:-}" != 1 ] || [ "$(uname -s)" != Linux ]; then
+    echo "Use the remote Linux lab with DRE_REMOTE_LAB=1" >&2
+    exit 2
+fi
+umask 077
+export GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-buildvcs=false
+temp=$(mktemp -d)
+trap 'rm -rf -- "$temp"' EXIT
+trap 'exit 1' INT TERM
+go version
+python3 --version
+gofmt -l . > "$temp/format"
+if [ -s "$temp/format" ]; then cat "$temp/format" >&2; exit 1; fi
+go vet ./...
+go test -count=1 ./...
+go test -race -count=1 ./...
+CGO_ENABLED=0 go build -trimpath -o "$temp/dre" ./cmd/dre
+sha256sum "$temp/dre"
+python3 test/acceptance.py "$temp/dre" "$@"
+for platform in linux/arm64 darwin/arm64 darwin/amd64 windows/amd64
+do
+    GOOS=${platform%/*} GOARCH=${platform#*/} CGO_ENABLED=0 go build -trimpath -o "$temp/dre-${platform%/*}-${platform#*/}" ./cmd/dre
+    echo "built $platform"
+done
