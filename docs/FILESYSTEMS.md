@@ -38,7 +38,7 @@
 | `btrfs` | `5` | filesystem | live multi_device retained_snapshots zlib | [已提交树、子卷和可达快照](verification/BT-btrfs.md)，未检索释放的旧根 |
 | `exfat` | `2` | filesystem | allocation allocation_history live deleted | [exFAT 引导区、连续和链式分配](verification/FS-fat.md)。不回放事务 |
 | `ext4` | `8` | filesystem | allocation allocation_history live deleted locate aggressive journal normal orphan | [inode、目录、小样本内部日志](verification/M2-ext4.md)、[孤儿名单](verification/M3-orphan.md)和[历史索引页](verification/M3-history.md)、[孤立叶](verification/M3-fragments.md) |
-| `f2fs` | `1` | filesystem | live | [4 KiB 单成员、干净检查点](CHECKPOINTS.md)，尚无删除和非正常关机回放 |
+| `f2fs` | `1` | filesystem | live | [4 KiB 单成员、干净检查点](verification/FS-f2fs.md)，尚无删除和非正常关机回放 |
 | `fat` | `2` | filesystem | allocation allocation_history live deleted | [FAT12/16/32 与 VFAT](verification/FS-fat.md)，已清除后继只记推测。独立历史查询限干净、双表一致的 FAT32 |
 | `ntfs` | `4` | filesystem | allocation allocation_history live deleted locate lznt1 | [单记录与数据流](verification/M2-ntfs.md)，尚未拼接属性列表 |
 | `overlay` | `2` | filesystem | live multi_device merged_namespace | [授权目录层](OVERLAY.md)，不单独恢复下层被删除的文件 |
@@ -57,7 +57,7 @@
 | 普通镜像、逻辑卷或带缺口的成员 | [Volume、Member、Exact、Block](../pkg/fsdriver/driver.go)，[存储图与来源](verification/M4-graph.md) | 几何边界和来源版本，明确盘面相对地址属于哪个成员 |
 | 多设备、自举块组或分段映射 | [独立成员](../examples/pairfs/pairfs.go)，[地址表](../examples/sections/sections_test.go) | 成员 UUID、角色、代次和副本选择，不能把 Btrfs/ZFS 的冗余一律当作 MD |
 | 磁盘树、对象图或历史索引 | [复合键树](../pkg/btree/tree.go)、[按提交查页](verification/M3-history.md)、[选择检查点](CHECKPOINTS.md)、[日志环](../pkg/history/ring.go)、`WalkGuard`、`FileKey` | 核实键序、节点所有者、事务根。只有键区间规则一致时才套用现有树遍历 |
-| 位表与簇链 | [cluster.Table、Grid.Walk、Grid.Map](CLUSTER.md) | 给出表宽、位序、终止条件、多个副本裁决和有效长度 |
+| 位表与簇链 | [cluster.Table、PairTable、Grid.Walk、Grid.Map](CLUSTER.md) | 给出表宽、位序、终止条件、多个副本裁决和有效长度 |
 | 位图、重新分配和历史写入 | [usage.Index](../pkg/usage/index.go)，[分段限制](../pkg/usage/restrict.go) | 按版本给出当前占用和过去写入。缺证据时禁用历史填补 |
 | 碎片、空洞、尾片段、压缩单元 | [文件映射](../pkg/fsdriver/driver.go)、[原长未知的窗口](../pkg/fsdriver/fragment.go)、[解码预算、元数据和来源](UNITS.md) | 区分分配量、实际写入量、解码量和可交付量 |
 | 名字、别名、合并层和授权根 | [原始分量与标签](NAMES.md)、[目录与线索查询](TREE.md)、[组合与绑定](../pkg/namespace/layers.go)，[Linux 与 OCI 适配](../pkg/namespace/adapters.go) | 驱动解出相应编码和父代次，合并层独立核实可见性，交付层单独检查权限 |
@@ -100,7 +100,7 @@
 
 | 文件系统与依据 | 必要的接口 | 必测反例 | 接入判断与缺口 |
 | --- | --- | --- | --- |
-| [F2FS](https://docs.kernel.org/filesystems/f2fs.html) | 检查点、节点地址表、段有效性、日志演进和内联 | 回收后同一节点移位，不跨检查点套用当前表 | 样本 · [选择检查点](CHECKPOINTS.md)、版本位图、节点和段日志、常规文件、内联及空洞。多设备、加密和删除历史未实现 |
+| [F2FS](https://docs.kernel.org/filesystems/f2fs.html) | 检查点、节点地址表、段有效性、日志演进和内联 | 回收后同一节点移位，不跨检查点套用当前表 | 样本 · [F2FS 实测](verification/FS-f2fs.md)包含[选择检查点](CHECKPOINTS.md)、版本位图、节点和段日志、常规文件、内联及空洞。多设备、加密和删除历史未实现 |
 | [UBIFS / UBI](https://docs.kernel.org/filesystems/ubifs.html) | 物理擦除块到逻辑擦除块的独立来源层，再读索引、日志和压缩节点 | 多份逻辑擦除块版本冲突、坏块和缺卷 | 补共用层 · 需擦除块版本裁决与损伤标签。压缩节点须可作为下一级元数据视图 |
 | [JFFS2](https://www.sourceware.org/jffs2/jffs2-html/)、[YAFFS2](https://yaffs.net/sites/yaffs.net/files/HowYaffsWorks.pdf) | 变长日志节点或 NAND 页、标签区、对象版本和覆盖关系 | 缺少页标签或校正状态时限制确定性，旧块不重复认领 | 补共用层 · 需按版本、范围和截断点合并。YAFFS 另需标签与主区的证据关联 |
 | [EROFS](https://docs.kernel.org/filesystems/erofs.html) | 压缩物理簇、尾部合并、块内起点和外部数据源 | 同一簇内的不同逻辑范围，缺外部 blob 时禁止补零 | 补共用层 · 已有成员和正文切片。需补具体压缩格式与布局 |

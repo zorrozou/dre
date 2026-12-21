@@ -20,6 +20,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [OverlayFS 目录合并](docs/OVERLAY.md) 可用 `--driver overlay --include-live` 读取已知层和目录，分别保留属性来源和正文来源。已测带元数据校验的 ext4 后端以及独立的 OCI 未压缩 tar 变更层。
 
+[F2FS 常规文件](docs/verification/FS-f2fs.md) 用 `--driver f2fs --include-live` 读取单设备 4 KiB 镜像，按检查点核对地址和段归属。可用 `--list-only` 仅检查映射。尚未恢复删除和异常关机历史。
+
 [Btrfs 接入实验](docs/verification/BT-btrfs.md) 通过 `--driver btrfs --include-live` 访问已提交文件和子卷。数据 RAID1 和 RAID0 的双成员恢复、内核快照和 zlib 压缩切片已实测。当前不搜索已释放的历史树。用 `--directory` 限制可交付路径。
 
 [跨文件系统占用查询](docs/ALLOCATION.md) 使用 `--driver ext4 --inspect-allocation 4096:8192` 查卷内一段空间。可选 ext4、XFS、NTFS、FAT 和 exFAT，返回当前占用、空闲、未知、冲突及依据，不交付文件。加 `--allocation-history` 可查询 ext4 与 XFS 的保留事务，以及 FAT32、exFAT 和 NTFS 已删除记录指向的位置。

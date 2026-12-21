@@ -40,3 +40,5 @@
 [真实 Btrfs 试验](../internal/fs/btrfs/layout_test.go)使用 `mkfs.btrfs` 建卷。在内存只读适配器中将主超级块或第二个超级块的代次降低一代，同时改根位置并重新计算校验。两种顺序均选择较新的正确位置。同代根冲突拒绝，同位置校验损坏由另一副本接管。双盘 RAID1、RAID0、zlib、快照与缺失范围按[原件清单](verification/BT-btrfs.md)复验。`btrfs/5` 不会搜索释放的历史根，也不通过混用代次修复落后成员。
 
 [实现 d9f06e3](https://github.com/zorrozou/dre/commit/d9f06e3)在指定远端完成构建。Linux amd64 两次 SHA-256 为 `49588918f0faeb930341dd83ef90106b2972d3a889b00bced7aa76c748137546`。
+
+[F2FS 接入](verification/FS-f2fs.md) 使用 `Select` 决定检查点，随后以 [PairTable](CLUSTER.md) 选地址页。检查点自带的位图和日志已提供完整的页选择规则，不需要另外建立跨代对象索引。不能把这些页当成允许任意切换的相同内容副本。
