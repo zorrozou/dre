@@ -106,6 +106,22 @@ func TestOfflineSubvolumes(t *testing.T) {
 	if count < 30 {
 		t.Fatal(count)
 	}
+	// A valid but older primary must not beat a more recent backup.
+	if d.gen <= 1 {
+		t.Fatal("fixture lacks an earlier generation")
+	}
+	for _, at := range []int64{mainSuper, 64 << 20} {
+		stale := patch(t, file, at, superBytes, func(a []byte) {
+			le.PutUint64(a[72:], d.gen-1)
+			le.PutUint64(a[164:], min(d.gen-1, d.chunkGen))
+			le.PutUint64(a[80:], uint64(d.root+d.node))
+			seal(a)
+		})
+		got := openTest(t, stale)
+		if got.gen != d.gen || got.root != d.root || got.layout(ctx) != nil || len(got.issues) != map[bool]int{true: 1, false: 0}[at == mainSuper] {
+			t.Fatal(got.gen, got.root, got.issues)
+		}
+	}
 	corrupt := func(a []byte) { a[0] ^= 255 }
 	for _, at := range []int64{mainSuper, 64 << 20} {
 		h := openTest(t, patch(t, file, at, superBytes, corrupt))
