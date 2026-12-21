@@ -30,3 +30,28 @@
 5. [Go 接口](../pkg/layout/lvm.go) `layout.InspectLVM` 接收已授权的零基视图与 `LVMInspectOptions`，共享命令行的解析和判断。输入即使缺少元数据副本，仍需要有唯一标签和与所选版本相符的数据范围。
 
 依据包括 [LVM2 物理卷格式](https://github.com/lvmteam/lvm2/blob/main/lib/format_text/layout.h)、[元数据提交与回绕规则](https://github.com/lvmteam/lvm2/blob/main/lib/format_text/format-text.c)、[条带格式](https://github.com/lvmteam/lvm2/blob/main/lib/striped/striped.c) 和 [pvck 的只读检查选项](https://man7.org/linux/man-pages/man8/pvck.8.html)。参见[合成介质验证记录](verification/M4-lvm.md)。
+
+## 选择基础逻辑卷
+
+先核对 `--inspect-lvm` 的可用版本。已知输入和逻辑卷名时，下面一份 `logical.json` 即可完成检查及恢复，授权前不会探测标签。示例中的 `home` 为逻辑卷名。
+
+```json
+{
+  "members": [
+    {"id":"east","path":"east.img"},
+    {"id":"west","path":"west.img"}
+  ],
+  "views": [
+    {"id":"selected","kind":"lvm2","inputs":["west","east"],"lvm":{"lv":"home"}}
+  ],
+  "target":"selected"
+}
+```
+
+执行 `dre plan --storage logical.json --work work --output out --driver ext4 >plan.json` 后按同一流程确认。逻辑卷内若有分区表可使用 `--layout` 或 `--partition 1`。库调用方用 `layout.OpenLVM` 获得零基只读视图及组装证据。
+
+- 必需字段 `lvm.lv` 是可见逻辑卷名。可额外给出 `vg` 和 `lv_id`，两者使用检查结果中的带连字符标识。`sequence` 为非零提交序号。`digest` 为检查结果中精确元数据文本的 SHA-256 小写十六进制值，需要同时指定 `vg`。
+- 多个卷组须明确卷组 ID。同一卷组出现不同提交时，自动选择停止。要核对指定版本，应明确指定 `vg`、`sequence` 和 `digest`，报告将标记 `pinned`。只给序号不能消除歧义。与该版本明确冲突的成员不提供数据。
+- 若使用已核实的离线备份，将备份文件作为一个普通成员加入 `inputs`，并在 `lvm` 内以 `backup` 指定这个成员 ID。必须同步提供 `vg`、`sequence` 和该备份的 `digest`。标签、物理范围和现有提交仍须核对。结果标为 `external`，应另行核实正文。未引用历史和预提交文本没有直接恢复入口。
+- 最外层可以省略 `length`。预授权使用成员长度之和作为上限，排除离线配置。识别成功后自动收窄。若成员缺失导致上限不足、用作中间层或附带独立设备，须提供完整的逻辑字节长度。实际长度不符时停下。
+- `lvm_assemblies` 保留选中卷组、版本、逻辑卷、输入关系与观测摘要。条带数量为 1 的 `striped` 段按线性处理，多列按独立条带大小轮转。缺失 PV 仅影响依赖它的部分。显式 `zero` 与 `error` 分别报告逻辑零和不可读。自管 RAID、缓存等未实现的段保留缺口，不能借用隐藏后端填补。无可读段时拒绝组装。
