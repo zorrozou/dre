@@ -16,9 +16,9 @@ import (
 	"github.com/zorrozou/dre/pkg/history"
 )
 
-type Driver struct{}
+type Driver struct{ methods methodSet }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "4"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "5"} }
 
 var be = binary.BigEndian
 var le = binary.LittleEndian
