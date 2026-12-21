@@ -44,3 +44,31 @@ func TestAsOf(t *testing.T) {
 		}
 	}
 }
+
+func TestCircularLog(t *testing.T) {
+	// The first two slots are reserved. The next unused slot is 5.
+	r, e := h.NewRing(2, 12, 5)
+	if e != nil {
+		t.Fatal(e)
+	}
+	newer, e := r.Prepend(10, 5) // 10,11,2,3,4
+	if e != nil || newer.Head() != 10 || newer.Remaining() != 5 {
+		t.Fatal(newer, e)
+	}
+	if changed, e := newer.Prepend(7, 2); e == nil || changed != newer {
+		t.Fatal("gap")
+	}
+	if _, e := newer.Prepend(4, 6); e == nil {
+		t.Fatal("reusing a slot")
+	}
+	full, e := newer.Prepend(5, 5)
+	if e != nil || full.Remaining() != 0 {
+		t.Fatal(full, e)
+	}
+	if _, e := full.Prepend(4, 1); e == nil {
+		t.Fatal("second pass")
+	}
+	if r.Remaining() != 10 {
+		t.Fatal("original cursor changed")
+	}
+}

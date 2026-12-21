@@ -41,6 +41,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 test/former.py "$temp/dre"
     python3 test/orphans.py "$temp/dre"
     python3 test/historical.py "$temp/dre"
+    python3 test/journalring.py "$temp/dre"
     python3 test/fragments.py "$temp/dre"
     python3 test/overlay.py "$temp/dre"
     python3 test/btrfsset.py "$temp/dre"
