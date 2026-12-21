@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 
 import btrfsset
+import cramfs
 import erofs
 import ext4
 import f2fs
@@ -40,6 +41,7 @@ def main():
         write("iso9660", iso9660.mini()[0])
         write("jffs2", jffs2.mini()[0])
         write("erofs", erofs.mini()[0])
+        write("cramfs", cramfs.make(cramfs.originals(4096), 4096, "big", "-z", "-p", "-i", "prefix"))
         write("squashfs", squashfs.make({"docs/body": b"abc" * 13000,
                                          **{str(i): bytes([i])*19 for i in range(10)}}))
         first, second = btrfsset.pair(root, "raid1")

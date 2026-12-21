@@ -12,7 +12,7 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [多来源视图](docs/STORAGE.md) 使用 `--storage graph.json` 一次绑定成员文件、范围与缺口。已支持已知参数的切片、顺序拼接和等宽条带，可继续读取分区、文件系统和格式。
 
-[闪存采集](docs/NAND.md)、[UBI 卷](docs/UBI.md)和[QCOW2 父子镜像](docs/QCOW2.md)分别在卷图构建读取视图。[JFFS2](docs/verification/FS-jffs2.md)、[EROFS](docs/verification/ER-erofs.md)、[SquashFS](docs/verification/SQ-squashfs.md) 的已支持变体和内容范围见各自验证记录。
+[闪存采集](docs/NAND.md)、[UBI 卷](docs/UBI.md)和[QCOW2 父子镜像](docs/QCOW2.md)分别在卷图构建读取视图。[JFFS2](docs/verification/FS-jffs2.md)、[EROFS](docs/verification/ER-erofs.md)、[SquashFS](docs/verification/SQ-squashfs.md) 和 [CramFS](docs/verification/CR-cramfs.md) 的已支持变体和内容范围见各自验证记录。
 
 [ISO 9660](docs/verification/FS-iso9660.md) 用 `--driver iso9660 --include-live` 提取卷内文件。默认读主目录，可显式选择 `--method joliet` 或 `--method rock-ridge`。`--driver iso` 则交付整个镜像。
 
