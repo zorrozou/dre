@@ -62,7 +62,7 @@ func New[K comparable, V any](ctx context.Context, w Window, in []Record[K, V]) 
 		if e := ctx.Err(); e != nil {
 			return nil, e
 		}
-		if r.Order < w.Start || r.Order > w.End || r.State < Present || r.State > Unavailable {
+		if !stable(r.Key) || r.Order < w.Start || r.Order > w.End || r.State < Present || r.State > Unavailable {
 			return nil, f.ErrRange
 		}
 		if r.State != Present {
@@ -90,7 +90,7 @@ func (ix *Index[K, V]) At(ctx context.Context, key K, at Stamp) (Record[K, V], e
 	if e := ctx.Err(); e != nil {
 		return empty, e
 	}
-	if ix == nil || at.Timeline != ix.window.Timeline || at.Order < ix.window.Start || at.Order > ix.window.End {
+	if ix == nil || !stable(key) || at.Timeline != ix.window.Timeline || at.Order < ix.window.Start || at.Order > ix.window.End {
 		return empty, f.ErrRange
 	}
 	items := ix.items[key]

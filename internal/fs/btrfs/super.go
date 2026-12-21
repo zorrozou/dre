@@ -16,6 +16,7 @@ import (
 	"sort"
 
 	f "github.com/zorrozou/dre/pkg/fsdriver"
+	"github.com/zorrozou/dre/pkg/history"
 )
 
 var le = binary.LittleEndian
@@ -167,7 +168,7 @@ func parseSuper(a []byte, at, limit int64) (super, error) {
 
 type Driver struct{}
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "btrfs", Version: "4"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "btrfs", Version: "5"} }
 func (Driver) ValidateMembers(slots []f.Slot) error {
 	if len(slots) == 0 || len(slots) > maxDevices {
 		return f.ErrRange
@@ -196,6 +197,13 @@ func readMember(ctx context.Context, m f.Member) (super, bool, string, error) {
 	var current super
 	var recognizable bool
 	marker := ""
+	type rootCopy struct {
+		format
+		dev device
+	}
+	var records []history.Checkpoint[rootCopy]
+	var positions []int64
+	var line string
 	for _, at := range []int64{mainSuper, 64 << 20, 256 << 30} {
 		if at > m.Size-superBytes {
 			continue
@@ -220,16 +228,32 @@ func readMember(ctx context.Context, m f.Member) (super, bool, string, error) {
 			continue
 		}
 		recognizable = true
-		if current.gen != 0 {
-			if current.id != s.id || current.dev.id != s.dev.id || current.dev.uuid != s.dev.uuid || current.gen == s.gen && (current.format != s.format || current.dev != s.dev) {
-				return current, true, "conflicting superblock identities or roots", nil
-			}
-			if current.gen > s.gen {
-				continue
-			}
-		}
-		if current.gen == 0 || s.gen > current.gen {
+		if len(records) == 0 {
 			current = s
+			line = fmt.Sprintf("btrfs/%s/device/%d/%s", s.id, s.dev.id, s.dev.uuid)
+		} else if current.id != s.id || current.dev.id != s.dev.id || current.dev.uuid != s.dev.uuid {
+			return current, true, "conflicting superblock identities or roots", nil
+		}
+		// Leave the physical location out of equality. Two copies can represent
+		// the same generation even though each carries its own disk address.
+		records = append(records, history.Checkpoint[rootCopy]{At: history.Stamp{Timeline: line, Order: s.gen}, Source: fmt.Sprintf("%016x", at), State: history.Present, Root: rootCopy{s.format, s.dev}})
+		positions = append(positions, at)
+	}
+	if marker == "" && len(records) > 0 {
+		w := history.Window{Timeline: line, Start: 1, End: math.MaxUint64}
+		pin, e := history.Select(ctx, w, history.Stamp{Timeline: line, Order: w.End}, records)
+		if e != nil {
+			return super{}, false, "", e
+		}
+		root, valid := pin.Root()
+		if !valid {
+			return current, true, "conflicting superblock identities or roots", nil
+		}
+		for i, record := range records {
+			if record.At == pin.Stamp() {
+				current = super{format: root.format, dev: root.dev, at: positions[i]}
+				break
+			}
 		}
 	}
 	return current, recognizable, marker, nil

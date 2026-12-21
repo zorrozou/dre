@@ -13,6 +13,8 @@ trap 'rm -rf -- "$dir"' EXIT
 trap 'exit 1' INT TERM
 mkdir "$dir/metadata"
 cp examples/metadata/metadata_test.go "$dir/metadata/"
+mkdir "$dir/checkpoints"
+cp examples/checkpoints/checkpoints_test.go "$dir/checkpoints/"
 mkdir "$dir/names"
 cp examples/names/names_test.go "$dir/names/"
 mkdir "$dir/fragments"
