@@ -1,14 +1,13 @@
 package hfsplus
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"math"
-	"slices"
 
 	"github.com/zorrozou/dre/pkg/cluster"
 	f "github.com/zorrozou/dre/pkg/fsdriver"
+	u "github.com/zorrozou/dre/pkg/usage"
 )
 
 type forkID struct {
@@ -152,23 +151,20 @@ func (d *disk) reserve(x fork) error {
 	return nil
 }
 
-// Non-sharing HFS+ forks may never overlap one another or system files.
-// Sorting and tracking the furthest end also catches nested overlaps.
+// HFS+ forks cannot share blocks with each other or system files.
+// Submit the entire allocation before cropping at the logical EOF.
 func (d *disk) conflicts(ctx context.Context) (map[forkID]bool, error) {
+	claims := make([]u.Claim, len(d.claims))
+	for i, p := range d.claims {
+		claims[i] = u.Claim{Member: "data", Span: f.Span{Offset: p.start, Length: p.end - p.start}}
+	}
+	hits, e := u.FindOverlaps(ctx, []f.Slot{{ID: "data", Size: d.total * d.block}}, claims)
+	if e != nil {
+		return nil, e
+	}
 	bad := map[forkID]bool{}
-	slices.SortFunc(d.claims, func(a, b claim) int { return cmp.Compare(a.start, b.start) })
-	var far claim
-	for _, part := range d.claims {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		if part.start < far.end {
-			bad[part.id] = true
-			bad[far.id] = true
-		}
-		if part.end > far.end {
-			far = part
-		}
+	for _, h := range hits {
+		bad[d.claims[h.Index].id] = true
 	}
 	return bad, nil
 }

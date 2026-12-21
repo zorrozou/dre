@@ -58,7 +58,7 @@ func TestAlternateHeader(t *testing.T) {
 }
 
 func TestOwnership(t *testing.T) {
-	d := disk{claims: []claim{
+	d := disk{block: 1, total: 340, claims: []claim{
 		{1, 200, forkID{1, false}}, {200, 300, forkID{2, false}}, {14, 16, forkID{3, false}},
 		{30, 40, forkID{3, true}}, {60, 300, forkID{4, true}}, {310, 340, forkID{5, false}},
 	}}
