@@ -28,12 +28,13 @@ type Progress struct {
 // FileKey names one stream in one object incarnation. Tree and snapshot are
 // separate even when two logical views share every physical byte.
 type FileKey struct {
-	Volume     string `json:"volume"`
-	Tree       string `json:"tree,omitempty"`
-	Snapshot   string `json:"snapshot,omitempty"`
-	Object     string `json:"object"`
-	Generation string `json:"generation,omitempty"`
-	Stream     string `json:"stream,omitempty"`
+	StorageVersion string `json:"storage_version,omitempty"`
+	Volume         string `json:"volume"`
+	Tree           string `json:"tree,omitempty"`
+	Snapshot       string `json:"snapshot,omitempty"`
+	Object         string `json:"object"`
+	Generation     string `json:"generation,omitempty"`
+	Stream         string `json:"stream,omitempty"`
 }
 
 type Link struct {

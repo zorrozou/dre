@@ -72,7 +72,7 @@ func validateObject(obj c.Object, probe c.Probe) error {
 	if obj.Status != f.Live && obj.Status != f.Historical && obj.Status != f.Deleted {
 		return c.ErrCorrupt
 	}
-	for _, s := range []string{obj.Key.Object, obj.Key.Volume, obj.Key.Stream, obj.Key.Generation, obj.Key.Snapshot, obj.Key.Tree, obj.DataLayer, obj.MetadataLayer} {
+	for _, s := range []string{obj.Key.StorageVersion, obj.Key.Object, obj.Key.Volume, obj.Key.Stream, obj.Key.Generation, obj.Key.Snapshot, obj.Key.Tree, obj.DataLayer, obj.MetadataLayer} {
 		if !f.ValidText(s, 1024) {
 			return c.ErrCorrupt
 		}
@@ -110,7 +110,7 @@ func File(ctx context.Context, vol f.Volume, q c.Request, driver string, probe c
 	if e := validateObject(obj, probe); e != nil {
 		return x, e
 	}
-	x = c.Candidate{ID: FileID(driver, obj.Key), Driver: driver, ViewID: vol.ID(), File: &obj,
+	x = c.Candidate{StorageVersion: obj.Key.StorageVersion, ID: FileID(driver, obj.Key), Driver: driver, ViewID: vol.ID(), File: &obj,
 		Region: c.Span{Length: obj.Size}, Grade: "unverified", Provenance: "unknown", Disposition: "withheld", Version: "unknown"}
 	if obj.Key.Snapshot != "" {
 		x.Version = obj.Key.Snapshot

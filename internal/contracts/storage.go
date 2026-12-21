@@ -59,3 +59,17 @@ type Coverage struct {
 	Evidence  []Extent `json:"evidence,omitempty"`
 	Truncated bool     `json:"truncated,omitempty"`
 }
+
+// Mapping records one address translation without replacing a lower layer's
+// parity evidence. Logical and Address are the starts of equal-length ranges
+// in the named view and its parent. Record is in the named metadata LV.
+type Mapping struct {
+	View    string   `json:"view"`
+	Kind    string   `json:"kind"`
+	Logical int64    `json:"logical"`
+	Parent  string   `json:"parent,omitempty"`
+	Address int64    `json:"address"`
+	Table   string   `json:"table,omitempty"`
+	Record  int64    `json:"record,omitempty"`
+	Next    *Mapping `json:"next,omitempty"`
+}

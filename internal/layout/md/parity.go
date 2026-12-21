@@ -55,7 +55,7 @@ func (a *array) recoverStripe(ctx context.Context, w c.Span, r row, target int, 
 		return emit(content.Piece{Extent: c.Extent{Span: w, State: c.Missing, Reason: reason, Derivation: a.proof("parity-unavailable", cells, 0)}})
 	}
 	intact := func() error {
-		return emit(content.Piece{Extent: c.Extent{Span: w, State: c.Data, SourceID: original.source.SourceID, Physical: original.source.Physical}, Bytes: original.data})
+		return emit(content.Piece{Extent: c.Extent{Span: w, State: c.Data, SourceID: original.source.SourceID, Physical: original.source.Physical, Mapping: original.source.Mapping}, Bytes: original.data})
 	}
 	// Dirty or incompletely synchronized stripes cannot justify reconstructing
 	// a missing data block from parity. Preserve the direct bytes separately.
@@ -215,6 +215,7 @@ func (a *array) recoverStripe(ctx context.Context, w c.Span, r row, target int, 
 			item.Derivation = a.proof("parity-conflict", cells, start)
 		case direct:
 			item.State = c.Data
+			item.Mapping = content.ShiftMapping(original.source.Mapping, start)
 			item.SourceID = original.source.SourceID
 			item.Physical = original.source.Physical + start
 			item.Bytes = original.data[start:end:end]

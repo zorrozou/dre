@@ -13,7 +13,7 @@ import (
 	c "github.com/zorrozou/dre/internal/contracts"
 )
 
-const Algorithm = "lvm-read/1"
+const Algorithm = "lvm-read/2"
 
 func ValidateOptions(o c.LVMOptions) error {
 	if !validName(o.LV) || o.VG != "" && idText(o.VG) == "" || o.ID != "" && idText(o.ID) == "" {
@@ -121,10 +121,10 @@ func Open(ctx context.Context, d c.ViewDescriptor, inputs map[string]content.Vie
 		m.volumes[lv.Name] = lv
 	}
 	lv, ok := m.volumes[o.LV]
-	if !ok || !lv.Visible || len(lv.Issues) != 0 || lv.Size <= 0 {
+	if !ok || len(lv.Issues) != 0 || lv.Size <= 0 {
 		return nil, p, fmt.Errorf("%w: inaccessible or inconsistent logical volume", c.ErrGrant)
 	}
-	if o.ID != "" && lv.ID != o.ID || required != 0 && lv.Size != required {
+	if o.ID != "" && lv.ID != o.ID {
 		return nil, p, c.ErrIdentity
 	}
 	p.LV, p.ID, p.Length = lv.Name, lv.ID, lv.Size
@@ -132,6 +132,17 @@ func Open(ctx context.Context, d c.ViewDescriptor, inputs map[string]content.Vie
 	if e != nil {
 		return nil, p, e
 	}
+	if required != 0 && p.Length != required {
+		return nil, p, c.ErrIdentity
+	}
+	identity, err := json.Marshal(struct {
+		VG, LV, Digest string
+		Snapshot       *c.LVMSnapshot
+	}{g.ID, p.ID, g.Digest, p.Snapshot})
+	if err != nil {
+		return nil, p, err
+	}
+	p.Version = digest(identity)
 	d.Read = c.Span{Length: p.Length}
 	d.Version = v.Descriptor().Version
 	d.Parents = slices.Clone(d.Parents)
@@ -174,14 +185,28 @@ func auditClaims(g *c.LVMGroup) {
 }
 
 func (m *mapper) open(ctx context.Context, lv c.LVMVolume) (content.View, error) {
-	// LVM can expose a user-visible snapshot name on the LV that stores
-	// private copy-on-write data. Never expose that raw LV as the snapshot.
-	for _, other := range m.proof.Group.LVs {
+	// Snapshots are named after a backing LV in the metadata. The public
+	// length belongs to the snapshot relation rather than the private store.
+	var relation *c.LVMVolume
+	for i := range m.proof.Group.LVs {
+		other := &m.proof.Group.LVs[i]
 		for _, s := range other.Segments {
-			if s.Store == lv.Name || s.Metadata == lv.Name || s.Data == lv.Name || s.Pool == lv.Name || s.Kind == "snapshot-merge" && s.Origin == lv.Name {
+			if s.Store == lv.Name {
+				if relation != nil || s.Kind != "snapshot" || len(other.Segments) != 1 || len(other.Issues) != 0 {
+					return nil, c.ErrGrant
+				}
+				relation = other
+			}
+			if s.Metadata == lv.Name || s.Data == lv.Name || s.Pool == lv.Name || s.Kind == "snapshot-merge" && s.Origin == lv.Name {
 				return nil, fmt.Errorf("%w: LV requires a specialized mapping", c.ErrGrant)
 			}
 		}
+	}
+	if relation != nil {
+		return m.snapshot(ctx, lv, *relation)
+	}
+	if !lv.Visible {
+		return nil, c.ErrGrant
 	}
 	return m.base(ctx, lv, true)
 }
@@ -237,7 +262,7 @@ func (m *mapper) base(ctx context.Context, lv c.LVMVolume, partial bool) (conten
 		}
 		sections = append(sections, section)
 	}
-	if !readable {
+	if !readable && partial {
 		return nil, fmt.Errorf("%w: no supported logical volume segments", c.ErrGrant)
 	}
 	d := m.d

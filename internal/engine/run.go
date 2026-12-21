@@ -29,16 +29,17 @@ import (
 // Hook is called synchronously at durable transitions, never with source bytes.
 type Hook func(event string) error
 type run struct {
-	registry driver.Registry
-	ctx      context.Context
-	hook     Hook
-	store    *job.Store
-	state    *job.State
-	file     *source.Set
-	view     content.View
-	meter    *content.Meter
-	losses   []c.Span
-	prior    int64
+	storageVersion string
+	registry       driver.Registry
+	ctx            context.Context
+	hook           Hook
+	store          *job.Store
+	state          *job.State
+	file           *source.Set
+	view           content.View
+	meter          *content.Meter
+	losses         []c.Span
+	prior          int64
 }
 
 // fingerprint is a bounded-memory comparison of the authorized bytes and their
@@ -191,7 +192,7 @@ func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, 
 		return empty, err
 	}
 	st.Digest = digest
-	x := run{registry: reg, ctx: ctx, hook: h, store: s, state: st, file: f, view: scoped, meter: meter, prior: prior, losses: losses}
+	x := run{storageVersion: storageVersion(p.Request, resolver.LVM), registry: reg, ctx: ctx, hook: h, store: s, state: st, file: f, view: scoped, meter: meter, prior: prior, losses: losses}
 	if !resume {
 		if err = x.save("created"); err != nil {
 			return st.Report, err
@@ -346,6 +347,10 @@ func (x *run) process() error {
 				a, e := catalog.Build(x.ctx, x.view, q, d.Name, start, m, len(matches) > 1)
 				if e != nil {
 					return e
+				}
+				if x.storageVersion != "" {
+					a.StorageVersion = x.storageVersion
+					a.ID += "-" + x.storageVersion
 				}
 				if a.Disposition == "withheld" {
 					s.Withheld++

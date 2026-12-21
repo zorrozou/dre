@@ -47,7 +47,7 @@ def encode(width, near, far, offset, groups, runs=4):
     return disks, owners, bytes(media), body, start
 
 
-def compare(root, report, data, losses):
+def compare(root, report, data, losses, *, rebuilt=0, zero=0):
     chunks = []
     gaps = []
     prev = 0
@@ -67,8 +67,8 @@ def compare(root, report, data, losses):
     assert state["source_digest"] == hashlib.sha256(hashed+lost).hexdigest()
     cov = report["coverage"]
     missing = sum(b-a for a,b in gaps)
-    assert cov["missing"] == missing and cov["direct"] == len(data)-missing
-    assert cov.get("rebuilt",0) == 0
+    assert cov["missing"] == missing and cov["direct"] == len(data)-missing-rebuilt-zero
+    assert cov.get("rebuilt",0) == rebuilt and cov.get("known_zero",0) == zero
 
 
 def placements(exe):
