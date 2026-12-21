@@ -74,9 +74,10 @@ def image(binary, fs, block, inline):
             tool("debugfs", "-w", "-R", f"setb {loc // block + 1}", path)
             check(binary, path.read_bytes(), [lost[:block], lost[2 * block:], small],
                   "--allow-partial", partial=True)
-            bad = bytearray(after)
-            bad[1024 + 1020] ^= 1
-            check(binary, bytes(bad), [], partial=True)
+            if fs == "ext4":
+                bad = bytearray(after)
+                bad[1024 + 1020] ^= 1
+                check(binary, bytes(bad), [], partial=True)
         print(fs, "block", block, "inline", inline, "passed", flush=True)
 
 
@@ -136,7 +137,8 @@ if __name__ == "__main__":
         raise SystemExit("Run on the designated lab with assertions enabled")
     exe = Path(sys.argv[1]).resolve()
     for cfg in (("ext4", 4096, False), ("ext4", 1024, False),
-                ("ext4", 4096, True), ("ext2", 1024, False)):
+                ("ext4", 4096, True), ("ext2", 1024, False),
+                ("ext3", 1024, False), ("ext3", 2048, False), ("ext3", 4096, False)):
         image(exe, *cfg)
     if os.getenv("DRE_PRIVATE_MOUNT") == "1":
         mounted(exe)

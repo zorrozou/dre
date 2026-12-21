@@ -33,6 +33,8 @@
 | `WalkPages` | [`fsdriver.WalkPages`](../pkg/fsdriver/pages.go) | 一次顺序读取，按历史起点对齐多种页长。缺一个字节就不把该页报告为完整命中 | [仓库外示例](../examples/pages/pages_test.go) |
 | `filecheck.Scan` | [`filecheck.Scan`](../pkg/filecheck/scan.go) | 在单一逻辑视图上检查明确指定的格式。结果不提供新目录、版本或交付授权 | [仓库外示例](../examples/streams/streams_test.go) |
 | `NewXXH64` | [`fsdriver.NewXXH64`](../pkg/fsdriver/xxh64.go) | 分段计算 XXH64，格式层选择种子、覆盖范围及存储字节序 | [仓库外示例](../examples/checksums/xxh64_test.go) |
+| `CRC16IBM` | [`fsdriver.CRC16IBM`](../pkg/fsdriver/crc16.go) | 低位先入的 0x8005，格式负责初值和跳过的字段 | [仓库外示例](../examples/checksums/crc16_test.go) |
+| `CRC16ITU` | [`fsdriver.CRC16ITU`](../pkg/fsdriver/crc16.go) | 高位先入的 0x1021，描述符正文独立校验 | [仓库外示例](../examples/checksums/crc16_test.go) |
 | `IndexCRC32` | [`fsdriver.IndexCRC32`](../pkg/fsdriver/crc.go) | 一次读取重合的候选范围，核对有界的 CRC32 或 CRC32C，不跨缺口推断 | [仓库外示例](../examples/checksums/crc_test.go) |
 | `MemberDigest` | [`dre.MemberDigest`](../pkg/dre/dre.go) | 在探测前核对已获准的逻辑输入。只对有独立采集摘要的成员启用 | [仓库外示例](../examples/pairfs/pairfs_test.go) |
 | `MultiDevice` | [`fsdriver.MultiDevice`](../pkg/fsdriver/driver.go) | 同一驱动消费角色、版本和缺失状态各异的成员 | [仓库外示例](../examples/pairfs/pairfs_test.go) |
@@ -84,7 +86,7 @@
 
 | 输入 | 优先复用 | 专有工作或前置资料 | 样本驱动 |
 | --- | --- | --- | --- |
-| ext2、ext3、ext4 | `PreparedDriver` `CheckGeometry` `BlockProber` `PriorChains` `WalkChains` `PriorLayout` `WalkPages` `filecheck.Scan` `WalkGuard` `usage.Index` `NewRing` `history.Index` `FragmentObject` `MultiDevice` | 块组、extent 与间接页、JBD2 等 | [`ext4`](../test/ext4.py) |
+| ext2、ext3、ext4 | `CRC16IBM` `PreparedDriver` `CheckGeometry` `BlockProber` `PriorChains` `WalkChains` `PriorLayout` `WalkPages` `filecheck.Scan` `WalkGuard` `usage.Index` `NewRing` `history.Index` `FragmentObject` `MultiDevice` | 块组、extent 与间接页、JBD2 等 | [`ext4`](../test/ext4.py) |
 | XFS | `CheckGeometry` `WalkChains` `WalkPages` `filecheck.Scan` `MultiDevice` `MemberDigest` `Bitmap` `Buffer` `usage.Index` `FragmentObject` | 分配组、外置日志和传统实时区，按成员分开归属 | [`xfs`](../test/xfs.py) |
 | NTFS | `WalkPages` `filecheck.Scan` `JoinParts` `Key` `Path` `Table` `usage.Index` `Unit` | MFT、属性、流、更新序列和压缩单元 | [`ntfs`](../test/ntfs.py) |
 | FAT12 / FAT16 / FAT32、VFAT | `Grid` `Table` `Path` `usage.Index` | FAT12 跨字节、长短名字、链终止和副本裁决 | [`fat`](../test/fat.py) |
@@ -109,7 +111,7 @@
 | SquashFS | `filecheck.Scan` `Unit` `PageReader` `WalkGuard` | 压缩元数据、内嵌目录与共享尾片 | [`squashfs`](../test/squashfs.py) |
 | CramFS | `Unit` `IndexCRC32` `WalkGuard` `Path` `FindOverlaps` | 整卷校验、逐页终点、空洞、原始页和压缩页 | [`cramfs`](../test/cramfs.py) |
 | ISO 9660 | `filecheck.Scan` `FindOverlaps` `JoinParts` `WalkGuard` `Key` `Path` | 两种字节序、多段文件、三种目录来源。多会话待补 | [`iso9660`](../test/iso9660.py) |
-| UDF | `FindOverlaps` `JoinParts` `MapSections` `history.Index` `Key` | 分区描述符、虚拟表和备用块 | — |
+| UDF | `CRC16ITU` `FindOverlaps` `JoinParts` `MapSections` `history.Index` `Key` | 分区描述符、虚拟表和备用块 | — |
 | ROMFS | `WalkGuard` `Path` `Key` | 对齐、条目和硬链接解析 | — |
 | QNX6 | `Select` `Table` `WalkGuard` `Path` | 两个根各自的地址树和长名字表 | — |
 | ZoneFS | `MapSections` `Key` | 区域类型、可用容量与固定写指针 | — |

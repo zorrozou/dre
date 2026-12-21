@@ -20,7 +20,7 @@ type Driver struct {
 	backup  bool
 }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "ext4", Version: "11"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "ext4", Version: "12"} }
 
 var le = binary.LittleEndian
 var castagnoli = crc32.MakeTable(crc32.Castagnoli)
@@ -35,6 +35,8 @@ func numbered(seed uint32, n uint32) uint32 {
 }
 
 type geometry struct {
+	legacyGDT                                                                       bool
+	gdtSeed                                                                         uint16
 	journalUUID                                                                     [16]byte
 	orphanFile, lastOrphan                                                          uint32
 	orphanPresent                                                                   bool
@@ -140,7 +142,9 @@ func decodeSuper(b []byte, limit int64) (geometry, f.Probe, error) {
 		return unsupported("unclean orphan metadata requires replay")
 	}
 	if !g.metadata && ro&0x10 != 0 {
-		return unsupported("legacy group descriptor CRC16")
+		g.legacyGDT = true
+		g.gdtSeed = f.CRC16IBM(0xffff, b[104:120])
+		p.Reason = "ext geometry with legacy group descriptor CRC16"
 	}
 	if u32(b, 24) > 6 {
 		return unsupported("unsupported block size")
@@ -249,6 +253,14 @@ func (cfg Driver) readDisk(ctx context.Context, m f.Member, p f.Probe, at int64)
 			want := u16(b, 30)
 			clear(b[30:32])
 			grp.invalid = uint16(rawCRC(numbered(g.seed, uint32(i)), b)) != want
+		} else if g.legacyGDT {
+			// gdt_csum omits bg_checksum entirely. metadata_csum above
+			// includes two zero bytes. Do not let one authorize the other.
+			var groupNumber [4]byte
+			le.PutUint32(groupNumber[:], uint32(i))
+			sum := f.CRC16IBM(g.gdtSeed, groupNumber[:])
+			sum = f.CRC16IBM(sum, b[:30])
+			grp.invalid = f.CRC16IBM(sum, b[32:]) != u16(b, 30)
 		} else {
 			grp.flags = 0
 		}

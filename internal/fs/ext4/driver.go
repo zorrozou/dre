@@ -109,6 +109,8 @@ func (s *scanner) file(ctx context.Context, in inode, active bool) (f.Object, er
 	o.Evidence = []f.Finding{{Check: "inode allocation", Result: o.Status, Reason: reason}}
 	if s.d.metadata {
 		o.Evidence = append(o.Evidence, f.Finding{Check: "metadata CRC32C", Result: "passed", Reason: "superblock, group descriptor, inode bitmap and inode"})
+	} else if s.d.legacyGDT {
+		o.Evidence = append(o.Evidence, f.Finding{Check: "group descriptor CRC16", Result: "passed", Reason: "inode group descriptor only, no metadata_csum protection for superblock, inode or bitmaps"})
 	}
 	if in.deleted {
 		o.Evidence = append(o.Evidence, f.Finding{Check: "historical ownership", Result: "unknown", Reason: "free blocks can have been modified after deletion"})
