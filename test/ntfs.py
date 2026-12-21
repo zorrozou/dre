@@ -57,6 +57,44 @@ def flat(exe, sector):
         print("NTFS sector", sector, "resident fixups, ADS and MFT mirror passed", flush=True)
 
 
+def bitmap_gaps(exe):
+    with tempfile.TemporaryDirectory() as tmp:
+        p = Path(tmp)
+        image = p / "ntfs.img"
+        with image.open("xb") as out:
+            out.truncate(48 << 20)
+        tool("mkntfs", "-F", "-Q", "-c", 4096, "-s", 512, image)
+        data = {f"n{k}": bytes([k])*113 for k in range(16)}
+        body = hashlib.shake_256(b"bitmap").digest(24*4096)
+        data["n16"] = body
+        for name, payload in data.items():
+            (p / name).write_bytes(payload)
+            tool("ntfscp", image, p / name, "/" + name)
+        raw = image.read_bytes()
+        def lcn(number, attribute):
+            report = tool("ntfscluster", "-I", number, image).decode()
+            last = report.split(attribute + " - non-resident")[1]
+            return int(re.search(r"^\s+0\s+(\d+)\s+\d+\s*$", last, re.M)[1])
+        records = lcn(0, "0xb0")*4096
+        clusters = lcn(6, "0x80")*4096
+        assert lcn(80, "0x80")*4096 == raw.index(body)
+        keep = [data[f"n{i}"] for i in range(17) if not 8 <= i < 16]
+        items = check(exe, raw, keep, "--include-live", "--gap", f"{records+9}:1", partial=True)
+        assert {int(x["file"]["key"]["object"]) for x in items} == set(range(64, 72)) | {80}
+        at = raw.index(body)//4096
+        skip = (at+8)//8
+        lo = (skip*8-at)*4096
+        hi = lo+8*4096
+        expected = list(data.values())[:-1] + [body[:lo], body[hi:]]
+        items = check(exe, raw, expected, "--include-live", "--gap", f"{clusters+skip}:1",
+                      "--allow-partial", partial=True)
+        x, = [i for i in items if i["grade"] == "partial"]
+        assert [(p["offset"], p["length"]) for p in x["content"]
+                if p["state"] == "missing"] == [(lo, hi-lo)]
+        assert x["readable"] == 16*4096
+        print("NTFS isolated one bitmap byte to eight MFT records or eight data clusters", flush=True)
+
+
 def compressed(exe, cluster):
     with tempfile.TemporaryDirectory() as tmp:
         p = Path(tmp)
@@ -216,6 +254,7 @@ if __name__ == "__main__":
     if not __debug__ or os.getenv("DRE_REMOTE_LAB") != "1":
         raise SystemExit("Run on the designated lab with assertions enabled")
     binary = Path(sys.argv[1]).resolve()
+    bitmap_gaps(binary)
     for sector in (512, 4096):
         flat(binary, sector)
     for cluster in (512, 1024, 2048, 4096):

@@ -23,6 +23,8 @@ type disk struct {
 	mirrorUsed         bool
 	hints              map[ref][]name
 	parents            map[uint64]record
+	unavailable        int64
+	firstUnavailable   int64
 }
 
 func (d *disk) read(ctx context.Context, n int64) (record, error) {
@@ -147,6 +149,9 @@ func (d *disk) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, err
 	var batch f.Batch
 	if cursor > uint64(d.count)<<16 || limit < 1 {
 		return batch, f.ErrRange
+	}
+	if cursor == 0 && d.unavailable > 0 {
+		batch.Issues = append(batch.Issues, f.Finding{Check: "MFT record bitmap", Result: "incomplete", Reason: fmt.Sprintf("%d records without readable allocation bits, first %d", d.unavailable, d.firstUnavailable)})
 	}
 	n := max(int64(cursor>>16), int64(24))
 	attrIndex := int(cursor & 0xffff)
@@ -288,6 +293,13 @@ func (d *disk) directories(ctx context.Context) error {
 			}
 		}
 		ok, e := d.records.bit(ctx, i)
+		if errors.Is(e, f.ErrGap) {
+			if d.unavailable == 0 {
+				d.firstUnavailable = i
+			}
+			d.unavailable++
+			continue
+		}
 		if e != nil {
 			return e
 		}

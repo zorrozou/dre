@@ -1,6 +1,6 @@
 # 怎样给 DRE 增加一种文件系统
 
-**读者**　能用 Go 解析磁盘数据，准备增加一个文件系统驱动的开发者。最短路径是复制 [TinyFS 驱动](../examples/tinyfs/tinyfs.go) 和 [外部调用测试](../examples/tinyfs/tinyfs_test.go)，替换探测和遍历，再用自己生成的镜像逐字节对照。基础接口在 `pkg/fsdriver` 与 `pkg/dre`。按需使用 `pkg/btree`、`pkg/usage`、`pkg/layout` 与 `pkg/namespace`。
+**读者**　能用 Go 解析磁盘数据，准备增加一个文件系统驱动的开发者。最短路径是复制 [TinyFS 驱动](../examples/tinyfs/tinyfs.go) 和 [外部调用测试](../examples/tinyfs/tinyfs_test.go)，替换探测和遍历，再用自己生成的镜像逐字节对照。基础接口在 `pkg/fsdriver` 与 `pkg/dre`。簇链、定宽表和有效长度参见 [cluster 指南](CLUSTER.md) 与[独立例子](../examples/chain/chain_test.go)。按需使用 `pkg/btree`、`pkg/usage`、`pkg/layout` 与 `pkg/namespace`。
 
 TinyFS 是教学格式，盘面由测试代码独立写入。它没有注册到发行 CLI。以下接口仍在首版开发期，集成时请固定 Git 提交。
 

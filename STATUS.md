@@ -84,3 +84,5 @@
 - [TR01c / NT04 NTFS 压缩](docs/verification/M2-ntfs.md) 已用四种簇大小、混合分配、138916 字节内核删除、分散输入及复用反例验证。`ntfs/2` 需重新生成计划。多记录属性列表仍未验证。
 
 - [FS01a 适用范围](docs/FILESYSTEMS.md) 逐行核查 31 组文件系统及输入方式。`dre capabilities --details` 和 `eng.Describe()` 可在选盘前查询。远端首次校验 7 个内建驱动的声明与文档一致，覆盖旧注册、第三方未声明、实例隔离和默认格式兼容。
+
+- [FS01b 定宽表与簇链](docs/CLUSTER.md) 已完成 1 至 64 位、两种位序、跨页缺失、循环、分配冲突、有效长度和第 8 个外部示例。[NTFS 位图](docs/verification/M2-ntfs.md) 隔离单个坏字节，`ntfs/3` 需重新计划。
