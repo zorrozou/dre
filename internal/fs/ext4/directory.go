@@ -14,12 +14,17 @@ type directory struct {
 	path  string
 	depth int
 }
+
+func validName(name string) bool { return !strings.ContainsAny(name, "/\\:\x00") }
+
 type scanner struct {
-	d       *disk
-	vol     f.Volume
-	links   map[uint32][]f.Link
-	issues  []f.Finding
-	entries int
+	history     *history
+	directories map[uint64]dirLocation
+	d           *disk
+	vol         f.Volume
+	links       map[uint32][]f.Link
+	issues      []f.Finding
+	entries     int
 }
 
 func note(id uint32, why string) f.Finding {
@@ -131,6 +136,16 @@ func (s *scanner) readDirectory(ctx context.Context, parent directory, in inode,
 	runs, e := s.d.mapping(ctx, in)
 	if e != nil {
 		return e
+	}
+	for _, r := range runs {
+		if r.State == f.Data {
+			for off := int64(0); off+s.d.block <= r.Length; off += s.d.block {
+				if len(s.directories) > 1<<19 {
+					return f.ErrBudget
+				}
+				s.directories[uint64((r.Physical+off)/s.d.block)] = dirLocation{dir: parent, seed: in.seed}
+			}
+		}
 	}
 	view, e := s.vol.Map("directory", in.size, runs)
 	if e != nil {

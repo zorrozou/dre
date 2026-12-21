@@ -1,0 +1,236 @@
+package ext4
+
+import (
+	"bytes"
+	"context"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strconv"
+
+	"github.com/zorrozou/dre/internal/fs/ext4/jbd2"
+	f "github.com/zorrozou/dre/pkg/fsdriver"
+)
+
+type dirLocation struct {
+	dir  directory
+	seed uint32
+}
+type change struct {
+	ref   jbd2.Reference
+	order int
+}
+type history struct {
+	view    f.View
+	mapping []f.Run
+	index   jbd2.Index
+	byBlock map[uint64][]change
+	revoked map[uint64]int
+	problem string
+}
+
+func (s *scanner) journal(ctx context.Context) (*history, error) {
+	if s.history != nil {
+		return s.history, nil
+	}
+	h := &history{byBlock: make(map[uint64][]change), revoked: make(map[uint64]int)}
+	d := s.d
+	if !d.metadata || d.journalInode == 0 {
+		h.problem = "historical recovery requires a checksummed internal journal"
+		s.history = h
+		return h, nil
+	}
+	inode, e := d.inodeAt(ctx, int64(d.journalInode))
+	if e != nil {
+		return nil, e
+	}
+	if inode.kind != modeFile || inode.links == 0 || inode.flags&inlineFlag != 0 || inode.size < d.block {
+		return nil, f.ErrCorrupt
+	}
+	h.mapping, e = d.mapping(ctx, inode)
+	if e != nil {
+		return nil, e
+	}
+	for _, r := range h.mapping {
+		if r.State != f.Data {
+			return nil, f.ErrGap
+		}
+	}
+	h.view, e = s.vol.Map("journal", inode.size, h.mapping)
+	if e != nil {
+		return nil, e
+	}
+	uuid, e := hex.DecodeString(d.id)
+	if e != nil {
+		return nil, e
+	}
+	h.index, e = jbd2.Scan(ctx, h.view, uuid, d.block, uint64(d.blocks))
+	if e != nil {
+		return nil, e
+	}
+	for i, t := range h.index.Transactions {
+		for _, b := range t.Revoked {
+			if _, ok := h.revoked[b]; !ok {
+				h.revoked[b] = i
+			}
+		}
+		for _, r := range t.Blocks {
+			h.byBlock[r.Target] = append(h.byBlock[r.Target], change{ref: r, order: i})
+		}
+	}
+	if h.index.Rejected != 0 {
+		h.problem = "journal transaction chain has a gap or invalid checksum"
+	}
+	s.history = h
+	return h, nil
+}
+func (h *history) read(ctx context.Context, ref jbd2.Reference, block int64) ([]byte, int64, error) {
+	start := int64(ref.LogBlock) * block
+	b, ok, e := f.Exact(ctx, h.view, start, block)
+	if e != nil {
+		return nil, 0, e
+	}
+	if !ok {
+		return nil, 0, f.ErrGap
+	}
+	if ref.Escaped {
+		copy(b, []byte{0xc0, 0x3b, 0x39, 0x98})
+	}
+	for _, r := range h.mapping {
+		if r.Contains(f.Span{Offset: start, Length: block}) {
+			return b, r.Physical + (start - r.Offset), nil
+		}
+	}
+	return nil, 0, f.ErrGap
+}
+func (h *history) blocked(no uint64, order int) bool {
+	barrier, ok := h.revoked[no]
+	return ok && barrier <= order
+}
+
+func (s *scanner) oldLinks(ctx context.Context, h *history, in inode, order int) ([]f.Link, error) {
+	var links []f.Link
+	tx := h.index.Transactions[order]
+	for _, ref := range tx.Blocks {
+		loc, found := s.directories[ref.Target]
+		if !found || h.blocked(ref.Target, order) {
+			continue
+		}
+		b, _, e := h.read(ctx, ref, s.d.block)
+		if e != nil {
+			return nil, e
+		}
+		size := len(b) - 12
+		if b[size+7] != 0xde || rawCRC(loc.seed, b[:size]) != u32(b, size+8) {
+			continue
+		}
+		b = b[:size]
+		for len(b) >= 8 {
+			id, n, name, ok := s.d.entry(b)
+			if !ok {
+				break
+			}
+			if id == in.num && name != "" && name != "." && name != ".." && f.ValidText(name, 255) {
+				if validName(name) {
+					path := name
+					if loc.dir.path != "" {
+						path = loc.dir.path + "/" + name
+					}
+					if len(path) <= 4096 && len(links) < 1024 {
+						links = append(links, f.Link{Path: path, Parent: strconv.FormatUint(uint64(loc.dir.num), 10), Visibility: f.Deleted, Reason: "committed directory record, historical ancestors not proven"})
+					}
+				}
+			}
+			b = b[n:]
+		}
+	}
+	return links, nil
+}
+
+// restore pairs the current tombstone with a deletion in the retained log,
+// then looks backwards for the nearest live inode of that incarnation. It
+// never takes the contents of a presently allocated block for a deleted file.
+func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, error) {
+	h, e := s.journal(ctx)
+	if e != nil {
+		if isolated(e) || errors.Is(e, jbd2.ErrUnsupported) {
+			s.history = &history{problem: "internal journal unavailable or unsupported"}
+			h = s.history
+		} else {
+			return false, e
+		}
+	}
+	if h.problem != "" {
+		obj.Evidence = append(obj.Evidence, f.Finding{Check: "journal", Result: "unknown", Reason: h.problem})
+	}
+	d := s.d
+	block := uint64(now.loc / d.block)
+	offset := now.loc % d.block
+	deleted := false
+	for _, ch := range h.byBlock[block] {
+		if h.blocked(block, ch.order) {
+			break
+		}
+		b, base, e := h.read(ctx, ch.ref, d.block)
+		if e != nil {
+			return false, e
+		}
+		old, e := d.decodeInode(int64(now.num), base+offset, b[offset:offset+d.inodeSize])
+		if e != nil || old.kind != modeFile || old.gen != now.gen {
+			return false, nil
+		}
+		if len(now.bytes) >= 152 && u16(now.bytes, 128) >= 24 {
+			if u16(old.bytes, 128) < 24 || !bytes.Equal(now.bytes[144:152], old.bytes[144:152]) {
+				return false, nil
+			}
+		} else if old.gen == 0 {
+			return false, nil
+		}
+		if old.links == 0 && old.dtime == now.dtime {
+			deleted = true
+			continue
+		}
+		if !deleted || old.links == 0 || old.dtime != 0 {
+			return false, nil
+		}
+		// This version supports inode-local index roots and inline bytes. Restoring
+		// external tree blocks requires a version-specific metadata view.
+		if old.flags&extentFlag != 0 && u16(old.bytes, 46) > 0 {
+			return false, nil
+		}
+		if old.flags&(inlineFlag|extentFlag) == 0 && old.size > 12*d.block {
+			return false, nil
+		}
+		old.deleted = true
+		runs, e := d.mapping(ctx, old)
+		if e != nil {
+			return false, e
+		}
+		if old.flags&inlineFlag == 0 {
+			for _, r := range runs {
+				if r.State != f.Data {
+					continue
+				}
+				for b := r.Physical / d.block; b <= (r.Physical+r.Length-1)/d.block; b++ {
+					if h.blocked(uint64(b), ch.order) {
+						return false, nil
+					}
+				}
+			}
+		}
+		links, e := s.oldLinks(ctx, h, old, ch.order)
+		if e != nil {
+			return false, e
+		}
+		if len(links) > 0 {
+			obj.Links = links
+		}
+		tx := h.index.Transactions[ch.order]
+		obj.Size = old.size
+		obj.Runs = runs
+		obj.Key.Snapshot = fmt.Sprintf("jbd2-%08x", tx.Sequence)
+		obj.Evidence = append(obj.Evidence, f.Finding{Check: "journal", Result: "passed", Reason: fmt.Sprintf("committed transaction %d, journal block %d, inode %d generation %d and deletion matched", tx.Sequence, ch.ref.LogBlock, now.num, now.gen)})
+		return true, nil
+	}
+	return false, nil
+}

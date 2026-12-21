@@ -17,7 +17,7 @@ import (
 
 type Driver struct{}
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "ext4", Version: "1"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "ext4", Version: "2"} }
 
 var le = binary.LittleEndian
 var castagnoli = crc32.MakeTable(crc32.Castagnoli)
@@ -32,6 +32,7 @@ func numbered(seed uint32, n uint32) uint32 {
 }
 
 type geometry struct {
+	journalInode                                                                    uint32
 	id                                                                              string
 	block, blocks, first, bpg, ipg, inodes, inodeSize, firstInode, descSize, groups int64
 	seed                                                                            uint32
@@ -80,6 +81,9 @@ func geometryOf(ctx context.Context, m f.Member) (geometry, f.Probe, error) {
 		return g, p, e
 	}
 	g.id = hex.EncodeToString(b[104:120])
+	if u32(b, 92)&4 != 0 {
+		g.journalInode = u32(b, 224)
+	}
 	p.Matched = true
 	p.VolumeID = g.id
 	p.Reason = "ext magic and bounded geometry"

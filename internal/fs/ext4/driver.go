@@ -20,7 +20,7 @@ func (Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error
 	if e != nil {
 		return nil, e
 	}
-	s := &scanner{d: d, vol: v, links: make(map[uint32][]f.Link)}
+	s := &scanner{d: d, vol: v, directories: make(map[uint64]dirLocation), links: make(map[uint32][]f.Link)}
 	if e = s.names(ctx); e != nil {
 		return nil, e
 	}
@@ -57,6 +57,11 @@ func (s *scanner) file(ctx context.Context, in inode, active bool) (f.Object, er
 		o.Evidence = append(o.Evidence, f.Finding{Check: "historical ownership", Result: "unknown", Reason: "free blocks can have been modified after deletion"})
 	}
 	if in.deleted && in.size == 0 {
+		if restored, e := s.restore(ctx, in, &o); e != nil {
+			return o, e
+		} else if restored {
+			return o, nil
+		}
 		o.Unresolved = "zero-length deletion record does not establish the original size"
 		o.Evidence = append(o.Evidence, f.Finding{Check: "original length", Result: "unknown", Reason: "deleted inode length is zero and may have been truncated"})
 	}
