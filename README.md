@@ -162,6 +162,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [XFS 实时区删除](docs/verification/XF06-rt-retirement.md) 核对分步释放记录与删除前的完整映射。
 
+[历史版本查询](docs/verification/SN01-versions.md) 在多个恢复任务中按确认路径核对同号改写、硬链接和独立副本。
+
 [存储限制](docs/verification/PF01-storage.md) 区分空间、配额和单文件大小，单独提示停止信息保存失败。
 
 [小件读取](docs/verification/PF01-read.md) 优化直接源的 GZIP 首个预读窗口，保留解码边界和实际字节计量。

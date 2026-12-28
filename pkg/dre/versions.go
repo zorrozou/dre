@@ -1,0 +1,238 @@
+package dre
+
+import (
+	"context"
+	"strings"
+
+	"github.com/zorrozou/dre/internal/catalog"
+	"github.com/zorrozou/dre/internal/engine"
+	"github.com/zorrozou/dre/internal/job"
+	"github.com/zorrozou/dre/internal/policy"
+	"github.com/zorrozou/dre/internal/safefs"
+	f "github.com/zorrozou/dre/pkg/fsdriver"
+)
+
+const (
+	MaxVersionJobs  = 8
+	MaxVersionPaths = 16
+)
+
+// VersionRef identifies a saved report, not a caller-supplied chronology.
+// Snapshot identifies the exact report, independently of any storage snapshot.
+type VersionRef struct {
+	JobID    string `json:"job_id"`
+	Snapshot string `json:"snapshot,omitempty"`
+}
+
+// VersionQuery selects exact confirmed relative paths in finished filesystem
+// jobs. Each job is loaded independently, in the supplied order.
+type VersionQuery struct {
+	Jobs    []VersionRef `json:"jobs"`
+	Paths   []string     `json:"paths"`
+	Driver  string       `json:"driver,omitempty"`
+	Offset  int          `json:"offset,omitempty"`
+	Limit   int          `json:"limit,omitempty"`
+	Summary bool         `json:"summary,omitempty"`
+}
+
+type VersionSource struct {
+	VersionRef
+	Mode   string `json:"mode"`
+	Status string `json:"status"`
+	Target string `json:"target,omitempty"`
+	Rows   int    `json:"rows"`
+	Whole  int    `json:"whole"`
+}
+
+// VersionItem identifies one candidate in one job, even if another job has
+// the same file key, candidate ID or matching bytes. Paths contains only
+// selected aliases within the plan's directory. No source path is used as
+// an output path.
+type VersionItem struct {
+	JobID        string        `json:"job_id"`
+	CandidateID  string        `json:"candidate_id"`
+	Driver       string        `json:"driver"`
+	Key          FileKey       `json:"key"`
+	Status       string        `json:"status"`
+	Paths        []string      `json:"paths"`
+	Size         int64         `json:"size"`
+	Delivery     DeliveryState `json:"delivery"`
+	ContentGroup int           `json:"content_group,omitempty"`
+	SHA256       string        `json:"sha256,omitempty"`
+	File         string        `json:"file,omitempty"`
+}
+
+type VersionPage struct {
+	Sources  []VersionSource `json:"sources"`
+	Rows     int             `json:"rows"`
+	Whole    int             `json:"whole"`
+	Contents int             `json:"contents"`
+	Offset   int             `json:"offset"`
+	Next     int             `json:"next,omitempty"`
+	Items    []VersionItem   `json:"items,omitempty"`
+}
+
+type versionContent struct {
+	size   int64
+	digest string
+}
+
+func (q VersionQuery) valid() bool {
+	if len(q.Jobs) == 0 || len(q.Jobs) > MaxVersionJobs || len(q.Paths) == 0 || len(q.Paths) > MaxVersionPaths ||
+		q.Limit < 0 || q.Limit > 64 || q.Offset < 0 || q.Summary && (q.Limit != 0 || q.Offset != 0) || q.Driver != "" && !safefs.Name(q.Driver) {
+		return false
+	}
+	jobs := map[string]bool{}
+	for _, a := range q.Jobs {
+		if !job.ValidID(a.JobID) || a.Snapshot != "" && !job.ValidID(a.Snapshot) || jobs[a.JobID] {
+			return false
+		}
+		jobs[a.JobID] = true
+	}
+	paths := map[string]bool{}
+	total := 0
+	for _, p := range q.Paths {
+		if !catalog.SafePath(p) || paths[p] {
+			return false
+		}
+		paths[p] = true
+		total += len(p)
+	}
+	return total <= 16<<10
+}
+
+// QueryVersions opens trusted checkpoints only. Whole-file grouping uses
+// the original verified receipts, never a listing, a hint or a fragment.
+// Groups are local to the query. They do not imply object identity or time.
+func QueryVersions(ctx context.Context, work string, q VersionQuery) (VersionPage, error) {
+	var empty VersionPage
+	if e := ctx.Err(); e != nil {
+		return empty, e
+	}
+	if work == "" || !q.valid() {
+		return empty, ErrRange
+	}
+	if q.Limit == 0 {
+		q.Limit = 16
+	}
+	groups := make(map[versionContent]int)
+	result := VersionPage{Offset: q.Offset}
+	for _, a := range q.Jobs {
+		if e := ctx.Err(); e != nil {
+			return empty, e
+		}
+		if e := result.readVersion(ctx, work, a, q, groups); e != nil {
+			return empty, e
+		}
+	}
+	result.Contents = len(groups)
+	if !q.Summary && q.Offset < result.Rows && result.Rows-q.Offset > len(result.Items) {
+		result.Next = q.Offset + len(result.Items)
+	}
+	return result, nil
+}
+
+func (v *VersionPage) readVersion(ctx context.Context, work string, ref VersionRef, q VersionQuery, groups map[versionContent]int) error {
+	var seal string
+	st, e := engine.ReadSnapshot(work, ref.JobID, &seal)
+	if e != nil {
+		return e
+	}
+	if ref.Snapshot != "" && ref.Snapshot != seal || !policy.BoundPlan(st.Plan, Grant{PlanID: ref.JobID}) {
+		return ErrIdentity
+	}
+	if len(st.Plan.Filesystems) == 0 {
+		return ErrRange
+	}
+	a, e := summarize(ctx, st, seal)
+	if e != nil {
+		return e
+	}
+	req := st.Plan.Request
+	mode := jobMode(req)
+	if !a.stats.Finished || mode == "inspection" {
+		return ErrRange
+	}
+	if mode == "delivery" && !st.ValidReceiptOrder() {
+		return ErrCorrupt
+	}
+	ref.Snapshot = seal
+	source := VersionSource{VersionRef: ref, Mode: mode, Status: a.stats.Status}
+	if req.Storage != nil {
+		source.Target = req.Storage.Target
+	}
+	receipts := make(map[string]*Receipt)
+	for i := range a.report.Receipts {
+		r := &a.report.Receipts[i]
+		receipts[r.CandidateID] = r
+	}
+	for i := range a.report.Candidates {
+		if e := ctx.Err(); e != nil {
+			return e
+		}
+		x := &a.report.Candidates[i]
+		obj := x.File
+		if obj == nil || q.Driver != "" && q.Driver != x.Driver || obj.Status == f.Live && !req.IncludeLive {
+			continue
+		}
+		links := q.matching(req.Directory, obj.Links)
+		if len(links) == 0 {
+			continue
+		}
+		if !validVersionObject(obj) {
+			return ErrCorrupt
+		}
+		d := a.deliveries[i]
+		row := VersionItem{JobID: ref.JobID, CandidateID: x.ID, Driver: x.Driver, Key: obj.Key, Status: obj.Status, Paths: links, Size: obj.Size, Delivery: d}
+		if d.Whole {
+			r := receipts[x.ID]
+			if mode != "delivery" || r == nil || d.Receipts != 1 || r.Logical.Offset != 0 || r.Logical.Length != obj.Size || !safefs.OutputName(r.File) || !catalog.Allowed(req, *obj) {
+				return ErrCorrupt
+			}
+			key := versionContent{obj.Size, r.SHA256}
+			if groups[key] == 0 {
+				groups[key] = len(groups) + 1
+			}
+			row.ContentGroup = groups[key]
+			row.SHA256 = r.SHA256
+			row.File = r.File
+			source.Whole++
+			v.Whole++
+		}
+		if !q.Summary && v.Rows >= q.Offset && len(v.Items) < q.Limit {
+			v.Items = append(v.Items, row)
+		}
+		v.Rows++
+		source.Rows++
+	}
+	v.Sources = append(v.Sources, source)
+	return nil
+}
+
+func validVersionObject(o *Object) bool {
+	k := o.Key
+	if k.Volume == "" || k.Object == "" || len(o.Links) > 1024 || o.Status != f.Live && o.Status != f.Deleted && o.Status != f.Historical {
+		return false
+	}
+	for _, s := range []string{k.Volume, k.StorageVersion, k.Tree, k.Snapshot, k.Object, k.Generation, k.Stream} {
+		if !f.ValidText(s, 1024) {
+			return false
+		}
+	}
+	return true
+}
+func (q VersionQuery) matching(directory string, links []f.Link) []string {
+	var found []string
+	for _, path := range q.Paths {
+		if directory != "" && !strings.HasPrefix(path, directory+"/") {
+			continue
+		}
+		for _, link := range links {
+			if link.Path == path && catalog.Confirmed(link) {
+				found = append(found, path)
+				break
+			}
+		}
+	}
+	return found
+}

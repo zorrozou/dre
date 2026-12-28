@@ -281,6 +281,8 @@ def exercise(exe, worker, root, driver, originals):
     verify_output(job,main,report,driver)
     from diagnose import verify_driver as verify_diagnosis,blocked
     verify_diagnosis(job,main,report,driver)
+    from versions import verify_driver as verify_versions
+    verify_versions(job,main,report,driver,originals)
     estimate = job.plan(*checks, "--report-only")
     job.call("run", estimate)
     reviewed = job.report(estimate)
