@@ -47,6 +47,7 @@ var all = []Driver{
 	{Name: "zlib", Revision: "zlib/1", Header: "\x78\x01", Alternatives: []string{"\x78\x5e", "\x78\x9c", "\x78\xda"}, ProbeMin: 7, ProbeSize: 25, Accept: bin.ZlibHeader, Check: bin.Zlib},
 	{Name: "bzip2", Revision: "bzip2/1", Header: "BZh", ProbeSize: 10, Accept: bin.BzipHeader, Check: bin.Bzip},
 	{Name: "zstd", Revision: "zstd/1", Header: bin.ZstdMagic, Check: bin.Zstd},
+	{Name: "lz4", Revision: "lz4/1", Header: bin.LZ4Magic, Check: bin.LZ4},
 	{Name: "bmp", Revision: "bmp/1", Header: "BM", ProbeSize: 18, Accept: bin.BMPHeader, Check: bin.BMP},
 	{Name: "webp", Revision: "webp/1", Header: "RIFF", ProbeSize: 12, Accept: bin.WebPHeader, Check: bin.WebP},
 	{Name: "wav", Revision: "wav/1", Header: "RIFF", ProbeSize: 12, Accept: bin.WaveHeader, Check: bin.Wave},
