@@ -100,6 +100,7 @@ def check_deleted(r, bodies, log, *, sliced=False, raid=False, names=True):
         assert c["file"]["key"]["snapshot"].startswith("jbd2-")
         assert any(e["check"] == "external journal" and e["result"] == "bound" and
                    "member wal" in e["reason"] for e in c["evidence"])
+        assert any(e["check"]=="external terminal inode" and e["result"]=="matched" for e in c["evidence"])
         for part in c["file"]["runs"]:
             if part["state"] != "data":
                 assert name == "sparse" and part["state"] == "known_zero"
@@ -307,12 +308,77 @@ def inline_names(exe):
           " crossing, generation and birth checked")
 
 
+
+def terminal(exe, data, log, found):
+    # UUID, generation, timestamps and link count are insufficient to pair
+    # independent members. Keep every inode valid, damage one instance only.
+    samples = truth()
+    del samples["live"]
+    for name in ("alpha","brief","sparse"):
+        key = found[name]["file"]["key"]
+        number = int(key["object"])
+        pos = inode(data,number)
+        size = struct.unpack_from("<H",data,1024+88)[0]
+        assert size == 512
+        body = samples[name]
+        option = f"{number}:{key['generation']}:{len(body)}:{digest(body)}"
+        expected = sorted(v for n,v in samples.items() if n!=name)
+        for byte in (2,152,size-1):
+            changed = change(data,pos+byte)
+            fix_inode(changed,number)
+            r,b = job(exe,changed,log,*HISTORY)
+            assert sorted(b)==expected,(byte,name,list(map(len,b)))
+            rejected, = [c for c in r["candidates"] if c["file"]["key"]["object"]==str(number)]
+            assert any(e["check"]=="external terminal inode" and e["result"]=="conflict"
+                       for e in rejected["evidence"])
+            if name!="brief":
+                rr,x = job(exe,changed,log,*HISTORY,"--expect-extent-sha256",option)
+                assert not x and any(e["check"]=="external terminal inode" and e["result"]=="conflict"
+                                     for e in rr["filesystems"][0]["issues"])
+    print("ET05a.2 terminal slot",block_size(data),"nine individual mismatches, six matching digests excluded",flush=True)
+
+
+
+def terminal_restarts(exe,data,log,found):
+    from restart import Job, compare
+
+    worker = os.getenv("DRE_RESTART_TEST")
+    if not worker:
+        return
+    # An apparently good plaintext digest must never revive an excluded
+    # inode. Exercise the neighbouring slots after a killed scan as well.
+    number = int(found["alpha"]["file"]["key"]["object"])
+    buf = change(data,inode(data,number)+152)
+    fix_inode(buf,number)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        spec = manifest(root,bytes(buf),log,raid=True,sliced=True)
+        ref = None
+        for stage in ("direct","probe","filesystem-batch","validated","writing","published"):
+            j = Job(exe,Path(worker),root/stage,spec,("--driver","ext4"))
+            plan = j.plan(*HISTORY,"--allow-partial")
+            if stage=="direct":
+                j.call("run",plan)
+            else:
+                j.stop(plan,stage)
+                j.call("resume",plan)
+            report = j.report(plan)
+            assert sorted(j.files(plan,report))==sorted(truth()[k] for k in ("brief","sparse"))
+            if ref is None:
+                ref = report
+            compare(report,ref)
+            j.call("resume",plan)
+            compare(j.report(plan),ref)
+    print("ET05a.2 RAID1, sliced journal, conflicting slot isolated across five exits",flush=True)
+
+
 def main(exe):
     inline_names(exe)
     for bs in (1024, 2048, 4096):
         data, log = create(bs)
         r, b = job(exe, data, log, *HISTORY)
         found = check_deleted(r, b, log)
+        terminal(exe,data,log,found)
         assert sum(map(len, b)) == 47966
         for name in ("alpha","sparse","brief"):
             key = found[name]["file"]["key"]
@@ -324,6 +390,7 @@ def main(exe):
                 assert result["receipts"][0]["sha256"]==digest(body)
         print("ET06b.4 external",bs,"two extents, inline excluded")
         print("ET05", bs, "three deletions", sum(map(len,b)), "bytes, inline offsets verified on log")
+    terminal_restarts(exe,data,log,found)
     alternate = create(4096)[1]
     roles(exe, data, log)
     allocation(exe, data, log, alternate, found["alpha"]["file"]["runs"][0]["physical"])

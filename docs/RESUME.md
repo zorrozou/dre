@@ -99,4 +99,6 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 
 [ET06b.7 旧名单日志](verification/M3-orphan-log.md) 在同一环境运行 `test/orphanlog.py`。先从 `committedOrphans` 看同一笔事务内的名单、组表、索引和独立摘要限定。新卷占用和历史不确定仍分别记入 `missing` 和片段限制。
 
-[ET06b.8 末笔缺提交块](verification/M3-orphan-home.md) 用 `test/orphanhome.py` 验证。8 次同图均已核对。先查 `jbd2.CheckUncommitted` 与 `homeOrphans`。未提交的事务只用于发现冲突，不能充当原件或覆盖原位元数据。下一步分别复核旧链式名单和外部日志留存样本。
+[ET06b.8 末笔缺提交块](verification/M3-orphan-home.md) 用 `test/orphanhome.py` 验证。8 次同图均已核对。先查 `jbd2.CheckUncommitted` 与 `homeOrphans`。未提交的事务只用于发现冲突，不能充当原件或覆盖原位元数据。
+
+[ET05a.2 外部终态](verification/M3-extjournal.md) 与 [ET03d 旧链式名单](verification/M3-orphan.md) 运行 `test/extjournal.py`、`test/exttables.py`、`test/orphans.py`。先查 `terminalSlot`。`DRE_BEFORE_TERMINAL` 和 `DRE_BEFORE_GDT_RECOVERY` 指向旧版 CLI，交接时按 ext4/14 重建计划及索引。下一步处理需要恢复标志的内置脏日志，必须显式选择、只读叠加，普通扫描继续拒绝待回放卷。

@@ -196,13 +196,20 @@ func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, 
 	offset := now.loc % d.block
 	deleted := false
 	deletedOrder := -1
-	for _, ch := range h.byBlock[block] {
+	for pos, ch := range h.byBlock[block] {
 		if h.blocked(block, ch.order) {
 			break
 		}
 		b, base, e := h.read(ctx, ch.ref, d.block)
 		if e != nil {
 			return false, e
+		}
+		if pos == 0 && h.external != "" {
+			proof := h.terminalSlot(now, d.block, ch, b)
+			obj.Evidence = append(obj.Evidence, proof)
+			if proof.Result != "matched" {
+				return false, nil
+			}
 		}
 		old, e := d.decodeInode(int64(now.num), base+offset, b[offset:offset+d.inodeSize])
 		if e != nil || old.kind != modeFile || old.gen != now.gen {

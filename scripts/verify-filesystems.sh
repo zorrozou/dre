@@ -88,7 +88,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 test/former.py "$temp/dre"
     python3 test/orphans.py "$temp/dre"
     python3 test/historical.py "$temp/dre"
-    python3 test/extjournal.py "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/extjournal.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/extbackup.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/exttables.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/backups.py "$temp/dre"

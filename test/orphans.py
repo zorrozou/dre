@@ -170,10 +170,48 @@ def legacy(exe, raw, ids):
     print("ET03 legacy cycle, reserved target, released slot, out of bounds and dirty journal passed", flush=True)
 
 
+
+def legacy128(exe):
+    from selectfiles import Job
+
+    data,ids = snapshot("legacy128")
+    assert u16(data,1024+88)==128 and not u32(data,1024+100)&0x400
+    assert u32(data,1024+232)==ids["empty"] and not u32(data,1024+96)&0x44
+    large,short,empty,live,log = [inode(data,ids[k]) for k in ("large","short","empty","stable")]+[inode(data,8)]
+    assert [u32(data,p+20) for p in (empty,short,large)]==[ids["short"],ids["large"],0]
+    def run(expected, edits=(), flags=ORPHAN):
+        buf = bytearray(data)
+        for start,value in edits:
+            buf[start:start+len(value)]=value
+        with tempfile.TemporaryDirectory() as tmp:
+            j = Job(exe,Path(tmp),"ext4",bytes(buf))
+            r,payloads = j.run(*flags)
+            assert sorted(expected)==sorted(payloads),(edits,list(map(len,payloads)),r["filesystems"])
+            for c in r.get("candidates") or []:
+                assert not any(e["check"]=="metadata CRC32C" for e in c["evidence"])
+    def ptr(p):
+        return data[p+40:p+44]
+    run(HELD)
+    run(HELD,flags=())
+    run([],[(large+20,struct.pack("<I",ids["short"]))])
+    run([HELD[0],b""],[(short+26,b"\1\0")])
+    run([HELD[0],b"",b""],[(short+i,bytes(n)) for i,n in ((4,4),(28,4),(40,60),(108,4))])
+    run([b""],[(short+40,ptr(large))])
+    run(HELD[1:],[(large+40,ptr(log))])
+    run(HELD[1:],[(large+44,ptr(large))])
+    run(HELD[1:],[(large+40,ptr(live))])
+    # A data pointer aliases another orphan’s indirect block. Neither
+    # claim is preferred when a legacy table has no inode checksums.
+    run([b""],[(short+40,data[large+88:large+92])])
+    run([],flags=(*ORPHAN,"--gap",f"{short+20}:1"))
+    print("ET03d ext3 128, 3 unlinked files, cycle, truncation, duplicate, journal, stale, indirect and gap",flush=True)
+
+
 if __name__ == "__main__":
     if not __debug__ or os.getenv("DRE_REMOTE_LAB") != "1" or os.getenv("DRE_PRIVATE_MOUNT") != "1":
         raise SystemExit("requires isolated kernel lab")
     exe = Path(sys.argv[1]).resolve()
+    legacy128(exe)
     for kind in CASES:
         raw, ids = snapshot(kind)
         positives(exe, kind, raw, ids)
