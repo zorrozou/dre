@@ -1,0 +1,248 @@
+package xfs
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"fmt"
+	"math"
+
+	f "github.com/zorrozou/dre/pkg/fsdriver"
+)
+
+var _ f.BackupProber = Driver{}
+
+// Primary superblocks may gain XFS_SB_VERSION_ATTRBIT after mkfs.
+// Do not split a layout on that bit. Keep the original page for evidence.
+func groupLayout(b []byte) []byte {
+	header := bytes.Clone(b[:264])
+	header[101] &^= 0x10
+	return stableFields(header)
+}
+
+// A superblock has no self-address. Require both adjoining AG headers to
+// carry its metadata UUID, position, dimensions and valid checksums.
+// This also excludes copies inside files or log transactions.
+func groupHeader(ctx context.Context, m f.Member, hit f.PageCandidate) (geometry, f.BackupHeader, bool, error) {
+	var h f.BackupHeader
+	b := hit.Bytes
+	size := int64(u16(b, 102))
+	if !pow2(size) || size < 512 || size > 32768 || hit.Offset%size != 0 || hit.Offset > m.Size-3*size {
+		return geometry{}, h, false, nil
+	}
+	if size > 512 {
+		all, ok, e := f.Exact(ctx, m.View, hit.Offset, size)
+		if e != nil || !ok {
+			return geometry{}, h, false, e
+		}
+		if !bytes.Equal(all[:512], b) {
+			return geometry{}, h, false, f.ErrCorrupt
+		}
+		b = all
+	}
+	g, p, e := decodeSB(b, m.Size, hit.Offset != 0)
+	if e != nil || !p.Matched || p.Unsupported != "" || [16]byte(g.uuid) == [16]byte{} || [16]byte(g.meta) == [16]byte{} {
+		return geometry{}, h, false, e
+	}
+	if int64(1)<<b[120] != g.block || int64(1)<<b[121] != g.sector || int64(1)<<b[122] != g.inodeSize {
+		return geometry{}, h, false, nil
+	}
+	stride := g.block * g.agblocks
+	i := hit.Offset / stride
+	if hit.Offset%stride != 0 || i >= g.ags || g.agSize(i)*g.block < 3*g.sector {
+		return geometry{}, h, false, nil
+	}
+	d := disk{geometry: g, m: m}
+	for _, space := range []bool{true, false} {
+		if _, e = d.header(ctx, i, space); e != nil {
+			if isolated(e) {
+				return geometry{}, h, false, nil
+			}
+			return geometry{}, h, false, e
+		}
+	}
+	h = f.BackupHeader{
+		VolumeID: g.id, Size: g.blocks * g.block, BlockSize: g.block, Offset: hit.Offset, Slot: uint64(i), Page: b, Stable: groupLayout(b),
+		Fields: map[string]uint64{"groups": uint64(g.ags), "blocks_count": uint64(g.blocks), "blocks_per_group": uint64(g.agblocks), "sector_size": uint64(g.sector), "inode_size": uint64(g.inodeSize), "log_start": u64(b, 48), "log_blocks": uint64(g.logblocks), "feature_incompat": uint64(u32(b, 216)), "feature_ro_compat": uint64(u32(b, 212))}}
+	return g, h, true, nil
+}
+
+func (cfg Driver) ProbeBackups(ctx context.Context, v f.Volume, emit func(f.BackupHeader) error) error {
+	if e := ctx.Err(); e != nil {
+		return e
+	}
+	if emit == nil {
+		return f.ErrRange
+	}
+	m, e := v.Single()
+	if e != nil {
+		return e
+	}
+	if m.Size < 1536 {
+		return nil
+	}
+	plan := f.PagePlan{Sizes: []int64{512}, Marker: []byte("XFSB"), MaxHits: 1 << 18}
+	budget := int64(256 << 20)
+	accept := func(hit f.PageCandidate) error {
+		// Account for up to three extra sector reads per candidate.
+		size := int64(u16(hit.Bytes, 102))
+		if size >= 512 && size <= 32768 && pow2(size) {
+			budget -= 3 * size
+			if budget < 0 {
+				return f.ErrBudget
+			}
+		}
+		_, h, ok, e := groupHeader(ctx, m, hit)
+		if e != nil || !ok {
+			return e
+		}
+		return emit(h)
+	}
+	if cfg.knownStride != 0 {
+		step := cfg.knownStride
+		if !cfg.surviving || step < 512 || step > m.Size || (m.Size-1)/step >= 65536 {
+			return f.ErrRange
+		}
+		for i := int64(0); i <= (m.Size-512)/step; i++ {
+			page, ok, e := f.Exact(ctx, m.View, i*step, 512)
+			if e != nil {
+				return e
+			}
+			if !ok || string(page[:4]) != "XFSB" {
+				continue
+			}
+			if e = accept(f.PageCandidate{Span: f.Span{Offset: i * step, Length: 512}, Bytes: page}); e != nil {
+				return e
+			}
+		}
+		return ctx.Err()
+	}
+	_, e = f.WalkPages(ctx, m.View, f.Span{Length: m.Size}, plan, accept)
+	return e
+}
+
+// A missing primary is different from a still recognizable other layout.
+// Refuse every observed nonzero byte in the first three header sectors.
+func lostOrigin(ctx context.Context, m f.Member, sector int64) (bool, error) {
+	length := 3 * sector
+	var at int64
+	clear := true
+	e := m.View.Read(ctx, f.Span{Length: length}, func(p f.Piece) error {
+		if !p.Span.Valid() || p.Offset != at || p.End() > length {
+			return f.ErrCorrupt
+		}
+		at = p.End()
+		switch p.State {
+		case f.Missing, f.Unreadable:
+			if len(p.Bytes) != 0 {
+				return f.ErrCorrupt
+			}
+		case f.Zero, f.Data, f.Rebuilt, f.Decoded:
+			if int64(len(p.Bytes)) != p.Length {
+				return f.ErrCorrupt
+			}
+			if len(bytes.Trim(p.Bytes, "\x00")) != 0 {
+				clear = false
+			}
+		default:
+			clear = false
+		}
+		return ctx.Err()
+	})
+	return clear && at == length, e
+}
+
+// Unlike backup, this explicit method distrusts all of AG 0, including
+// an apparently intact root. Never promote surviving names to full paths.
+func (cfg Driver) remainingGeometry(ctx context.Context, v f.Volume, m f.Member) (geometry, f.Probe, error) {
+	p := f.Probe{Reason: "no checked XFS allocation groups"}
+	stop := func(why string) (geometry, f.Probe, error) { p.Unsupported = why; return geometry{}, p, nil }
+	if len(v.Members()) != 1 {
+		return geometry{}, p, nil
+	}
+	rows, e := f.SurveyBackups(ctx, cfg, v, 65536)
+	if e != nil || len(rows) == 0 {
+		return geometry{}, p, e
+	}
+	if len(rows) != 1 {
+		p.Reason = "conflicting or multiple XFS group layouts, cannot identify a single volume"
+		return geometry{}, p, nil
+	}
+	p.VolumeID = rows[0].VolumeID
+	p.Matched = true
+	p.Reason = "XFS allocation group headers found"
+	if rows[0].Status != "corroborated" || rows[0].Primary != nil || rows[0].Size != m.Size {
+		return stop("require a single exact XFS layout with two secondary groups and no primary")
+	}
+	row := rows[0]
+	sector := int64(row.Fields["sector_size"])
+	ok, e := lostOrigin(ctx, m, sector)
+	if e != nil {
+		return geometry{}, p, e
+	}
+	if !ok {
+		return stop("occupied group zero header area")
+	}
+	// Check even the secondary slots that could not supply a pair. A
+	// checksummed conflicting layout is never outvoted by other groups.
+	slots := make([]f.GeometryCopy, 0, row.Fields["groups"]-1)
+	stride := int64(row.Fields["blocks_per_group"]) * row.BlockSize
+	for i := int64(1); i < int64(row.Fields["groups"]); i++ {
+		if i*stride > m.Size-sector {
+			return stop("incomplete secondary sector")
+		}
+		slots = append(slots, f.GeometryCopy{Slot: uint64(i), Span: f.Span{Offset: i * stride, Length: sector}})
+	}
+	witness := make([]byte, row.Fields["groups"])
+	for _, c := range row.Copies {
+		witness[c.Slot] = 1
+	}
+	var g geometry
+	var root uint64
+	var seenRoot bool
+	invalid := false
+	result, e := f.CheckGeometry(ctx, m.View, slots, 2, func(_ context.Context, loc f.GeometryCopy, b []byte) ([]byte, string, error) {
+		if string(b[:4]) != "XFSB" || !checked(b, 224) {
+			return nil, "missing or damaged secondary", nil
+		}
+		candidate, h, err := decodeSB(b, m.Size, true)
+		if err != nil {
+			return nil, "", err
+		}
+		if !h.Matched || h.Unsupported != "" || candidate.external || candidate.rtBlocks != 0 || candidate.id != row.VolumeID || candidate.blocks*candidate.block != m.Size || candidate.block*candidate.agblocks != stride || candidate.sector != sector || u16(b, 176) != 0 || u32(b, 208) != 0 || u32(b, 212)&^uint32(15) != 0 {
+			invalid = true
+		} else {
+			if candidate.root != 0 {
+				if root != 0 && root != candidate.root {
+					invalid = true
+				}
+				root = candidate.root
+				if witness[loc.Slot] != 0 {
+					seenRoot = true
+				}
+			}
+			g = candidate
+		}
+		return groupLayout(b), "", nil
+	})
+	if e != nil {
+		return geometry{}, p, e
+	}
+	if invalid || result.Conflict || result.LayoutSHA256 != row.LayoutSHA256 || g.block == 0 || !seenRoot || root == 0 || root>>(g.agbits+g.inobits) != 0 {
+		return stop("inconsistent secondary geometry or missing group zero root number")
+	}
+	g.root = root
+	g.rbm, g.rsum = math.MaxUint64, math.MaxUint64
+	g.quotas = [3]uint64{}
+	g.remaining = make([]bool, g.ags)
+	for _, c := range row.Copies {
+		g.remaining[c.Slot] = true
+	}
+	if !g.remaining[g.logstart/g.agblocks] {
+		return stop("internal log group not independently checked")
+	}
+	p.VolumeID = g.id
+	p.BlockSize = g.block
+	p.Reason = fmt.Sprintf("XFS v5 surviving groups, group zero excluded, %d/%d checked secondary AG pairs, stride %d, sector %d, detached root number %d, layout SHA256 %s, group set SHA256 %x", len(row.Copies), g.ags-1, stride, sector, root, row.LayoutSHA256, sha256.Sum256(witness))
+	return g, p, nil
+}

@@ -280,11 +280,14 @@ func (d *disk) mapping(ctx context.Context, in inode, deleted bool) ([]f.Run, er
 					stop = min(stop, group.extents[i].first)
 				}
 			}
+			stop, system := group.boundary(at, stop)
 			if stop <= at {
 				return nil, f.ErrCorrupt
 			}
 			next := start + (stop-first)*d.block
-			if free == deleted {
+			if system {
+				e = push(next, 0, f.Missing, "reserved XFS allocation metadata")
+			} else if free == deleted {
 				e = push(next, (base+at)*d.block, f.Data, "")
 			} else {
 				e = push(next, 0, f.Missing, "current allocation conflicts with requested version")

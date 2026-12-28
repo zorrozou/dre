@@ -211,6 +211,9 @@ func (s *scanner) link(r entry, name names.Path, parent, lsn uint64) error {
 	live := lsn == 0
 	reason := "allocated directory with verified inode, parent and entry"
 	state := f.Visible
+	if live && s.d.remaining != nil {
+		reason = "entry in a checked surviving directory, root path unavailable"
+	}
 	if !live {
 		reason = fmt.Sprintf("log record %016x, historical ancestors not proven", lsn)
 		state = f.Deleted
@@ -224,18 +227,73 @@ func (s *scanner) link(r entry, name names.Path, parent, lsn uint64) error {
 		return f.ErrBudget
 	}
 	s.nameCost += name.Cost() + len(reason) + 128
-	s.links[r.number] = append(s.links[r.number], f.Named(f.Link{Parent: strconv.FormatUint(parent, 10), Visibility: state, Proven: live, Reason: reason}, name))
+	s.links[r.number] = append(s.links[r.number], f.Named(f.Link{Parent: strconv.FormatUint(parent, 10), Visibility: state, Proven: live && s.d.remaining == nil, Reason: reason}, name))
 	return nil
 }
 
-func (s *scanner) names(ctx context.Context) error {
-	type subdir struct {
-		number, parent uint64
-		prefix         names.Path
-		depth          int
+// Find surviving top-level directories independently, without inventing
+// their names. The root number is corroborated by secondary superblocks.
+// Only a validated parent field can start an unrooted traversal.
+func (s *scanner) detached(ctx context.Context) ([]subdir, error) {
+	d := s.d
+	var list []subdir
+	checked := 0
+	for _, ch := range s.chunks {
+		for i := uint64(0); i < 64; i++ {
+			if e := ctx.Err(); e != nil {
+				return nil, e
+			}
+			n := ch + i
+			if !d.allocated(n) {
+				continue
+			}
+			checked++
+			if checked > 1<<20 {
+				return nil, f.ErrBudget
+			}
+			in, e := d.inodeAt(ctx, n)
+			if e != nil {
+				if !isolated(e) {
+					return nil, e
+				}
+				s.note(n, "unreadable surviving inode")
+				continue
+			}
+			if in.mode != directory || in.links == 0 {
+				continue
+			}
+			if _, e = d.dirEntries(ctx, in, d.root); e != nil {
+				if !isolated(e) {
+					return nil, e
+				}
+				continue
+			}
+			if len(list) >= 1<<17 {
+				return nil, f.ErrBudget
+			}
+			list = append(list, subdir{number: n, parent: d.root})
+		}
 	}
+	return list, nil
+}
+
+type subdir struct {
+	number, parent uint64
+	prefix         names.Path
+	depth          int
+}
+
+func (s *scanner) names(ctx context.Context) error {
 	d := s.d
 	queue := []subdir{{number: d.root, parent: d.root}}
+	if d.remaining != nil {
+		var e error
+		queue, e = s.detached(ctx)
+		if e != nil {
+			return e
+		}
+	}
+
 	guard := f.NewWalkGuard(1 << 17)
 	for len(queue) > 0 {
 		if e := ctx.Err(); e != nil {
