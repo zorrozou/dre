@@ -25,7 +25,7 @@
 运行前可先调用 [SelfTest](verification/RU03-selftest.md)。默认只给内置驱动传入合成内存视图，独立检查驱动清单、识别和退化处理。内存自检不授予任务访问权限。显式提供可信工作目录时，[SelfTestIn](verification/RU03-workspace.md) 仅在新建私有子目录中执行固定的合成任务，通过同一组 Plan、Run、ReadSamples、Resume、Diagnose、Verify 检查目标环境。
 
 1. Plan 标识来源、大小、角色、范围、目标、选项和算法版本。首次读取前由调用者确认具体计划。
-2. Run 生成任务，发现、验证、分级和导出自动推进。中断后 Resume 校验计划与源版本，已发布但尚无回执的文件先复核。
+2. Run 生成任务，发现、验证、分级和导出自动推进。中断后 Resume 校验计划与源版本，已发布但尚无回执的文件先复核。大任务在[交付阶段](verification/PF01-publication.md)复用固定清单和只追加的回执页。保留整个任务目录以便重开。
 3. Query 列出候选与状态。Explain 说明单件来源、范围、证据、缺口及限制。二者只访问已保存的报告。[Diagnose](verification/RU03-diagnose.md) 区分最后保存的位置与实际停止阶段，汇总问题并给出下一步建议。[ReadSamples](verification/RU03-samples.md) 复用已批准的预估计划，检查报告版本、选定范围和整单额度后重开来源。核对输入并生成受限片段，先保存用量，再返回内容。普通报告、索引和进度不保存预览正文。若需复核已交付内容，[Verify](verification/RU03-verify.md) 只重读已批准的输出，用回执检验字节是否仍然一致。
 4. 进度分别记录已扫描字节、未处理区间、有效字节、交付数与失败。读错不能当作零。中断、预算耗尽和未执行不计通过。
 

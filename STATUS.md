@@ -357,3 +357,5 @@
 - [RU03d 可执行文件内置自检](docs/verification/RU03-selftest.md) 16 个文件系统和 42 个雕刻驱动注册及反例，另测 ROMFS、GZIP、Lucene、规则与读取边界。
 
 - [RU03e 工作目录合成试跑](docs/verification/RU03-workspace.md) 显式指定可信目录后自检预览、导出、锁、续跑和离线复核。16 个并发调度的进程结果一致，另测 6 种清理异常。
+
+- [PF01a 批量导出复用检查点](docs/verification/PF01-publication.md) 1024 个合成小件，进程写入量中位数 2101323042 → 32417716 字节。任务目录约增至两倍。15 个退出点、29 组记录异常、旧格式重开。

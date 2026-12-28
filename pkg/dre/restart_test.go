@@ -3,6 +3,7 @@ package dre
 import (
 	"encoding/json"
 	"os"
+	"strconv"
 	"testing"
 
 	"github.com/zorrozou/dre/internal/engine"
@@ -21,10 +22,21 @@ func TestStopAtViewTransition(t *testing.T) {
 	}
 	stage := os.Getenv("DRE_VIEW_STAGE")
 	count := 0
+	at := 1
+	if os.Getenv("DRE_VIEW_SECOND") == "1" {
+		at = 2
+	}
+	if v := os.Getenv("DRE_VIEW_AT"); v != "" {
+		n, e := strconv.Atoi(v)
+		if e != nil || n < 1 || n > 100000 {
+			t.Fatal("invalid event number")
+		}
+		at = n
+	}
 	_, e := engine.RunWith(defaultEngine().registry, t.Context(), p, Grant{PlanID: p.ID}, false, func(name string) error {
 		if name == stage {
 			count++
-			if os.Getenv("DRE_VIEW_SECOND") == "1" && count == 1 {
+			if count < at {
 				return nil
 			}
 			os.Exit(73)

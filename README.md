@@ -162,6 +162,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [XFS 实时区删除](docs/verification/XF06-rt-retirement.md) 核对分步释放记录与删除前的完整映射。
 
+[批量导出与断点](docs/verification/PF01-publication.md) 交付中可复用固定候选与回执页，保留整个任务目录以便续跑。
+
 [工作目录自检](docs/verification/RU03-workspace.md) 显式运行 `dre selftest --work DIR` 验证可信交付存储，自动生成微型合成镜像，避开待恢复源卷。
 
 [内存自检](docs/verification/RU03-selftest.md) 运行 `dre selftest` 可在选盘前检查内置驱动、合成样本和读量限制，无需工作目录。
