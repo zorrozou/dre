@@ -144,3 +144,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC04m XZ 与 LZMA 压缩件](verification/M3-xz.md) 先用服务器的 `test/lzstreams.py` 和 `test/lzcodec.py`，可选 liblzma 无标志造样器。XZ 内容校验与压缩件摘要分别检查，另见 [SquashFS 的 XZ 块](verification/SQ-xz.md)。分支转换过滤器尚待验证。
 
 [SQ05 SquashFS XZ](verification/SQ-xz.md) 重建原有计划和索引。指定服务器运行 `test/squashfs.py`，保留独立解包、旧版不支持对照与双成员缺口检查。
+
+[FC04n Matroska 和 WebM](verification/M3-mkv.md) 测试机使用 `test/matroska.py`，可设 `DRE_MKVTOOLS=1` 调用 mkvmerge、mkvinfo、mkvextract 和 opusenc。未知长度或中断的 Segment 限前缀，未检验播放质量。

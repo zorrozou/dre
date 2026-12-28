@@ -187,6 +187,8 @@ def exercise(exe, fc, standalone, oracle):
     suffix = {k: codec[name] for k,name in names.items()}
     report = compare(exe, originals(), fc)
     report.update(compare(exe, items, fc, standalone, suffix))
+    import matroska
+    report.update(compare(exe, {"F026": ("mkv", matroska.samples()["checksum"])}, fc))
     import lzstreams
     compressed = lzstreams.samples()
     report.update(compare(exe, {"F032": ("xz", compressed["xz"]["crc64"]),
@@ -306,7 +308,7 @@ if __name__ == "__main__":
     if len(sys.argv) == 1:
         rows = recorded()
         assert digest(json.dumps(rows, sort_keys=True, separators=(",", ":")).encode()) == (
-            "866dd98372e30c350e9d84806bd45354769cdadad19f7f3687005f5e39874823")
+            "a443466148ec578f7c2302274c6601c3de9a0059710a85834529c1ee065f3b2d")
         print("CP03b register 29 groups 246 rules, recorded", len(rows))
     else:
         assert len(sys.argv) in (5, 6)
