@@ -266,7 +266,7 @@ class Prefix(Image):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
             job=Job(exe,root,"xfs",self.data)
-            for owner,other,version in ((older,exe,"8"),(exe,older,"9")):
+            for owner,other,version in ((older,exe,"8"),(exe,older,"10")):
                 job.exe=owner
                 report,none=job.run(*args,"--list-only","--save-index")
                 assert not none and report["filesystems"][0]["driver"]["version"]==version
@@ -277,7 +277,7 @@ class Prefix(Image):
                 job.exe=owner
                 _,files=job.run(*args,"--from-index",key)
                 assert sorted(files)==self.outputs(self.survive)
-        print("XF06c.2c XFS 8/9 reject foreign plans and indexes, own index matches intact remainder",flush=True)
+        print("XF06c.2c XFS 8/10 reject foreign plans and indexes, own index matches intact remainder",flush=True)
 
 
 if __name__=="__main__":

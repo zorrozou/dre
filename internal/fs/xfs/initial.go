@@ -2,7 +2,7 @@ package xfs
 
 import (
 	"bytes"
-	"cmp"
+
 	"context"
 	"fmt"
 	"math"
@@ -69,13 +69,7 @@ func (d *disk) initialGroup(ctx context.Context, id int64) (int64, error) {
 			return 0, f.ErrCorrupt
 		}
 		if i == 1 {
-			slices.SortFunc(rows, func(a, b region) int {
-				x, y := a.end-a.first, b.end-b.first
-				if x != y {
-					return cmp.Compare(x, y)
-				}
-				return cmp.Compare(a.first, b.first)
-			})
+			slices.SortFunc(rows, byLength)
 		}
 		for j, r := range rows {
 			if int64(u32(b, 56+8*j)) != r.first || int64(u32(b, 60+8*j)) != r.end-r.first {

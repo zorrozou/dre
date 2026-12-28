@@ -51,7 +51,11 @@ func (d *disk) freeList(ctx context.Context, index int64, a *ag) error {
 	if a.flCount == 0 {
 		return nil
 	}
-	cap := (d.sector - 36) / 4
+	offset := 36
+	if d.v4 {
+		offset = 0
+	}
+	cap := (d.sector - int64(offset)) / 4
 	if cap <= 0 || a.flCount > cap || a.flFirst >= cap || a.flLast != (a.flFirst+a.flCount-1)%cap {
 		return f.ErrCorrupt
 	}
@@ -59,11 +63,11 @@ func (d *disk) freeList(ctx context.Context, index int64, a *ag) error {
 	if e != nil {
 		return e
 	}
-	if string(x[:4]) != "XAFL" || int64(u32(x, 4)) != index || !bytes.Equal(x[8:24], d.meta) || !checked(x, 32) {
+	if !d.v4 && (string(x[:4]) != "XAFL" || int64(u32(x, 4)) != index || !bytes.Equal(x[8:24], d.meta) || !checked(x, 32)) {
 		return f.ErrCorrupt
 	}
 	for i := int64(0); i < a.flCount; i++ {
-		k := int64(u32(x, 36+4*int((a.flFirst+i)%cap)))
+		k := int64(u32(x, offset+4*int((a.flFirst+i)%cap)))
 		if k < 1 || k >= d.agSize(index) {
 			return f.ErrCorrupt
 		}
@@ -89,6 +93,11 @@ func (d *disk) protect(ctx context.Context, index int64) error {
 		a.noteChunk(row, d.inopb)
 		if len(a.system) > 1<<20 {
 			return f.ErrBudget
+		}
+	}
+	if d.v4 {
+		if e := d.checkV4Reservations(index, a); e != nil {
+			return e
 		}
 	}
 	a.normalize()
