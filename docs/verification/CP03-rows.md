@@ -23,7 +23,7 @@
 | X06 | 操作模式 | [部分样本](CP03-replay.md) | 两种旧程序的选择、抢救、上限和续扫未逐参数对齐 |
 | F01 | 二进制规则表 | [下表](#规则) | 逐个补正例并验证冲突、伪头、分值和终止条件 |
 | F02 | 定界和误报 | [部分样本](M3-boundaries.md) | 追加容器与弱签名的相邻、内嵌、损坏和预算样本 |
-| F03 | 文本与业务线索 | [部分样本](M3-lucene.md) | 编码名不代替文本、事务日志与数据库记录的证据 |
+| F03 | 文本与业务线索 | [部分样本](FC06-blocks.md) | 33 类文本已核对片段，仍需混合语料、事务日志和数据库记录差异 |
 | F04 | 原始分片 | [部分样本](FC08-raw.md) | 五档块长和末尾差异有记录，仍需叠加扫描选项 |
 | F05 | 扫描控制 | [部分样本](FC08-raw.md) | 范围与块长已抽查，未逐项核对旧参数和并发输出 |
 | F06 | 目录重建 | [部分样本](ET08-history.md) | 相邻提交的旧名已核，仍需对照多时点改名、复用和断链 |
@@ -41,6 +41,8 @@
 ## 规则
 
 两列旧结果按原件长度和摘要判断。0 是默认配置，A 到 E 是 512、1024、2048、4096、65536 字节档，L 是原有 Lucene 专用程序。X 编号单独用 X、G 表示旧 XFS C 版和 Go 版。短横线表示运行后没有同长同摘要的产物，空白表示未比较。
+
+T 编号只判文本片段。两列分别是密集组及首段前放 73 个空格的错位组。旧工具另开文本开关，任一例原样交付即记录该模式，标签和短例见[文本对照](FC06-text.md)。DRE 需两例及短例均通过。
 
 | 编号 | 登记名称 | DRE 两种布局 | 旧结果对齐 | 旧结果错位 |
 | --- | --- | --- | --- | --- |
@@ -96,16 +98,16 @@
 | F050 | Lucene-fdt | 正例通过 | - | - |
 | F051 | Lucene-fdt-high | 正例通过 | - | - |
 | F052 | Lucene-fdt-zstd | 正例通过 | - | - |
-| F053 | Lucene-fdx | 对应扩展名已核，旧专用标签待证 |  |  |
+| F053 | Lucene-fdx | 正例通过 | - | - |
 | F054 | Lucene-fnm | 正例通过 | - | - |
 | F055 | Lucene-si | 正例通过 | - | - |
 | F056 | Lucene-cfs | 正例通过 | - | - |
 | F057 | Lucene-cfe | 正例通过 | - | - |
-| F058 | Lucene-dvm | 对应扩展名已核，旧专用标签待证 |  |  |
-| F059 | Lucene-tim | 对应扩展名已核，旧专用标签待证 |  |  |
-| F060 | Lucene-tip | 对应扩展名已核，旧专用标签待证 |  |  |
+| F058 | Lucene-dvm | 正例通过 | - | - |
+| F059 | Lucene-tim | 正例通过 | - | - |
+| F060 | Lucene-tip | 正例通过 | - | - |
 | F061 | Lucene-dvd | 正例通过 | - | - |
-| F062 | Lucene-kdd | 对应扩展名已核，旧专用标签待证 |  |  |
+| F062 | Lucene-kdd | 正例通过 | - | - |
 | F063 | ES-translog | 未运行 |  |  |
 | F064 | MySQL-binlog | 正例通过 | - | - |
 | F065 | Lucene | 正例通过 | 0ABCD | - |
@@ -113,39 +115,39 @@
 | F067 | PGPKey | 未运行 |  |  |
 | F068 | PEM | 未运行 |  |  |
 | F069 | DER | 未运行 |  |  |
-| T001 | C/C++ | 文本规则待对照 |  |  |
-| T002 | Python | 文本规则待对照 |  |  |
-| T003 | Java | 文本规则待对照 |  |  |
-| T004 | Go | 文本规则待对照 |  |  |
-| T005 | Rust | 文本规则待对照 |  |  |
-| T006 | JavaScript | 文本规则待对照 |  |  |
-| T007 | TypeScript | 文本规则待对照 |  |  |
-| T008 | Shell | 文本规则待对照 |  |  |
-| T009 | Ruby | 文本规则待对照 |  |  |
-| T010 | PHP | 文本规则待对照 |  |  |
-| T011 | Perl | 文本规则待对照 |  |  |
-| T012 | Makefile | 文本规则待对照 |  |  |
-| T013 | CMake | 文本规则待对照 |  |  |
-| T014 | Dockerfile | 文本规则待对照 |  |  |
-| T015 | SQL | 文本规则待对照 |  |  |
-| T016 | HTML | 文本规则待对照 |  |  |
-| T017 | CSS | 文本规则待对照 |  |  |
-| T018 | Markdown | 文本规则待对照 |  |  |
-| T019 | JSON | 文本规则待对照 |  |  |
-| T020 | YAML | 文本规则待对照 |  |  |
-| T021 | XML | 文本规则待对照 |  |  |
-| T022 | TOML | 文本规则待对照 |  |  |
-| T023 | INI | 文本规则待对照 |  |  |
-| T024 | dotenv | 文本规则待对照 |  |  |
-| T025 | CSV | 文本规则待对照 |  |  |
-| T026 | Lua | 文本规则待对照 |  |  |
-| T027 | Kotlin | 文本规则待对照 |  |  |
-| T028 | Swift | 文本规则待对照 |  |  |
-| T029 | Scala | 文本规则待对照 |  |  |
-| T030 | Haskell | 文本规则待对照 |  |  |
-| T031 | R | 文本规则待对照 |  |  |
-| T032 | TeX/LaTeX | 文本规则待对照 |  |  |
-| T033 | GraphQL | 文本规则待对照 |  |  |
+| T001 | C/C++ | 片段样本通过 | 0ABCDE | 0ABCDE |
+| T002 | Python | 片段样本通过 | 0ABCDE | 0ABCDE |
+| T003 | Java | 片段样本通过 | 0ABCDE | 0ABCDE |
+| T004 | Go | 片段样本通过 | 0ABCDE | 0ABCDE |
+| T005 | Rust | 片段样本通过 | 0ABCDE | 0ABCDE |
+| T006 | JavaScript | 片段样本通过 | 0ABCDE | 0ABCDE |
+| T007 | TypeScript | 片段样本通过 | 0ABCDE | 0ABCDE |
+| T008 | Shell | 片段样本通过 | 0ABCDE | 0ABCDE |
+| T009 | Ruby | 片段样本通过 | 0ABCDE | 0ABCDE |
+| T010 | PHP | 片段样本通过 | 0ABCDE | 0ABCDE |
+| T011 | Perl | 片段样本通过 | 0ABCDE | 0ABCDE |
+| T012 | Makefile | 片段样本通过 | - | - |
+| T013 | CMake | 片段样本通过 | 0ABCDE | 0ABCDE |
+| T014 | Dockerfile | 片段样本通过 | 0ABCDE | 0ABCDE |
+| T015 | SQL | 片段样本通过 | - | - |
+| T016 | HTML | 片段样本通过 | 0ABCDE | 0ABCDE |
+| T017 | CSS | 片段样本通过 | 0ABCDE | 0ABCDE |
+| T018 | Markdown | 片段样本通过 | 0ABCDE | 0ABCDE |
+| T019 | JSON | 片段样本通过 | 0ABCDE | 0ABCDE |
+| T020 | YAML | 片段样本通过 | 0ABCDE | 0ABCDE |
+| T021 | XML | 片段样本通过 | 0ABCDE | 0ABCDE |
+| T022 | TOML | 片段样本通过 | 0ABCDE | 0ABCDE |
+| T023 | INI | 片段样本通过 | 0ABCDE | 0ABCDE |
+| T024 | dotenv | 片段样本通过 | - | - |
+| T025 | CSV | 片段样本通过 | 0ABCDE | 0ABCDE |
+| T026 | Lua | 片段样本通过 | 0ABCDE | 0ABCDE |
+| T027 | Kotlin | 片段样本通过 | 0ABCDE | 0ABCDE |
+| T028 | Swift | 片段样本通过 | 0ABCDE | 0ABCDE |
+| T029 | Scala | 片段样本通过 | 0ABCDE | 0ABCDE |
+| T030 | Haskell | 片段样本通过 | 0ABCDE | 0ABCDE |
+| T031 | R | 片段样本通过 | 0ABCDE | 0ABCDE |
+| T032 | TeX/LaTeX | 片段样本通过 | 0ABCDE | 0ABCDE |
+| T033 | GraphQL | 片段样本通过 | 0ABCDE | 0ABCDE |
 | X001 | elf | 正例通过 | - | - |
 | X002 | png | 正例通过 | X | - |
 | X003 | jpg | 正例通过 | X | - |

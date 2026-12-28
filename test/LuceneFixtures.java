@@ -120,10 +120,43 @@ public class LuceneFixtures {
         }
     }
 
+    // Distinct user codec names with independent, positive version fields.
+    // Do not treat these as a real posting list or index file.
+    static void variants(Path source, Path target) throws Exception {
+        var rows = Files.readAllLines(source);
+        if (rows.size() != 5) throw new IllegalArgumentException("expected five variants");
+        try (var dir = FSDirectory.open(Files.createDirectory(target))) {
+            int i = 0;
+            for (var row : rows) {
+                String[] fields = row.split(" ", 2);
+                int version = Integer.parseInt(fields[0]);
+                String name = fields[1];
+                String file = "V" + (++i);
+                byte[] payload = new byte[6021];
+                Arrays.fill(payload, (byte) i);
+                try (var stream = dir.createOutput(file, IOContext.DEFAULT)) {
+                    CodecUtil.writeHeader(stream, name, version);
+                    stream.writeBytes(payload, payload.length);
+                    CodecUtil.writeFooter(stream);
+                }
+                try (var in = dir.openChecksumInput(file, IOContext.DEFAULT)) {
+                    CodecUtil.checkHeader(in, name, version, version);
+                    byte[] check = new byte[payload.length];
+                    in.readBytes(check, 0, check.length);
+                    if (!Arrays.equals(payload, check)) throw new AssertionError(file);
+                    CodecUtil.checkFooter(in);
+                }
+            }
+            System.out.println("Lucene independent variants " + i);
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         if (!"1".equals(System.getenv("DRE_REMOTE_LAB"))) throw new IllegalStateException("remote lab only");
         if (args.length == 3 && args[0].equals("envelopes")) {
             envelopes(Path.of(args[1]), Path.of(args[2]));
+        } else if (args.length == 3 && args[0].equals("variants")) {
+            variants(Path.of(args[1]), Path.of(args[2]));
         } else if (args.length == 2 && args[0].equals("create")) {
             Path root = Files.createDirectory(Path.of(args[1]));
             protocol(root);
@@ -131,6 +164,6 @@ public class LuceneFixtures {
             write(root, true);
         } else if (args.length > 1 && args[0].equals("check")) {
             for (int i = 1; i < args.length; i++) inspect(Path.of(args[i]));
-        } else throw new IllegalArgumentException("create, check or envelopes");
+        } else throw new IllegalArgumentException("create, check, envelopes or variants");
     }
 }
