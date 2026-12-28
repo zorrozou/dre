@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	c "github.com/zorrozou/dre/internal/contracts"
+	"github.com/zorrozou/dre/internal/job"
 )
 
 func TestRecordedLimit(t *testing.T) {
@@ -22,6 +23,7 @@ func TestRecordedLimit(t *testing.T) {
 		{limitWrite, true, "budget_exhausted", "write_bytes"},
 		{limitMatches, true, "budget_exhausted", "candidates"},
 		{limitStreams, true, "budget_exhausted", "stream_records"},
+		{job.ErrCheckpointSize, true, "budget_exhausted", "checkpoint_size"},
 		{limitState, true, "budget_exhausted", "listing_size"},
 		{context.Canceled, true, "interrupted", "cancelled"},
 		{context.DeadlineExceeded, false, "interrupted", "deadline"},

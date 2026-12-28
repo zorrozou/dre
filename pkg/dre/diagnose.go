@@ -255,7 +255,7 @@ func (d JobDiagnosis) suggestion() string {
 			return "resume_with_original_plan"
 		case "read_bytes", "write_bytes", "markers", "candidates", "stream_records":
 			return "review_limit_and_replan"
-		case "listing_size", "other_limit":
+		case "checkpoint_size", "listing_size", "other_limit":
 			return "review_resource_limits"
 		case "identity_mismatch":
 			return "check_original_inputs"
