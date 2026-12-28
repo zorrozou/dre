@@ -56,7 +56,9 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [ext4 主超级块失效](docs/verification/M3-ext-backup.md)时用 `--driver ext4 --method backup` 检查独立备份、根目录和内部日志。主组描述符表也有损坏时，另用 `--driver ext4 --method backup-gdt` 在内存中核对副本和已提交的日志页。两种方法都只读源卷。
 
-[ext4 外部日志](docs/verification/M3-extjournal.md) 用 `--storage pair.json --driver ext4 --method journal` 读取主卷和单独的日志卷。支持三种块大小的正常卸载样本。无法从待回放的脏卷推断删除历史。
+[ext4 外部日志](docs/verification/M3-extjournal.md) 用 `--storage pair.json --driver ext4 --method journal` 读取主卷和单独的日志卷。支持三种块大小的正常卸载样本。外置日志尚不处理异常关机后的回放。
+
+[ext4 异常关机](docs/verification/M3-active.md) 用 `--driver ext4 --method replay` 只读检查内部 JBD2 的已提交记录，找回删除、截断前和名单中的文件。`replay-empty` 单独核对空件。不会挂载或修改源卷。
 
 [F2FS 常规文件](docs/verification/FS-f2fs.md) 用 `--driver f2fs --include-live` 读取单设备 4 KiB 镜像，按检查点核对地址和段归属。可用 `--list-only` 仅检查映射。尚未恢复删除和异常关机历史。
 

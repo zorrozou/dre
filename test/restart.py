@@ -50,7 +50,7 @@ class Job:
     def output(self, p):
         return self.out/("job-"+p["id"])
 
-    def stop(self, p, stage, second=False):
+    def stop(self, p, stage, second=False, *, after_empty=False):
         env = dict(os.environ, DRE_VIEW_CHILD="1", DRE_VIEW_PLAN=json.dumps(p), DRE_VIEW_APPROVE=p["id"],
                    DRE_VIEW_STAGE=stage, DRE_VIEW_SECOND=str(int(second)))
         proc = subprocess.run([self.worker, "-test.run=^TestStopAtViewTransition$"],
@@ -58,7 +58,13 @@ class Job:
         assert proc.returncode == 73, (stage, proc.returncode, proc.stdout[-500:], proc.stderr[-500:])
         before = self.report(p)
         if stage in ("published", "intent", "writing", "reserved") and not second:
-            assert not before.get("receipts")
+            if after_empty and stage=="writing":
+                # A zero-byte file has no payload write. Its publication
+                # precedes the first write event for a subsequent file.
+                entry, = before["receipts"]
+                assert entry["logical"]["length"]==0 and entry["sha256"]==digest(b"") and entry["verified"]
+            else:
+                assert not before.get("receipts"),(stage,before.get("receipts"))
         if stage in ("listing-batch", "index-ready", "index-loaded"):
             assert not before["summary"].get("index_id")
         if stage == "published":

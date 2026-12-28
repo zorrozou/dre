@@ -22,7 +22,10 @@ func (Driver) AcceptAllocation(slot f.Slot) bool { return !slot.Missing && slot.
 
 // Advertise the topology without opening a member. The host device number
 // s_journal_dev is never interpreted as a path or an index in this set.
-func (Driver) ValidateMembers(slots []f.Slot) error {
+func (cfg Driver) ValidateMembers(slots []f.Slot) error {
+	if cfg.replay && len(slots) != 1 {
+		return f.ErrRange
+	}
 	if len(slots) < 1 || len(slots) > 2 {
 		return f.ErrRange
 	}

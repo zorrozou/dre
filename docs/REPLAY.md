@@ -25,3 +25,5 @@
 - 指定 Linux 测试机运行[故障与变异](../pkg/fsdriver/replay_test.go)及[独立驱动测试](../scripts/verify-driver.sh)。固定用例覆盖输入次序、调用方随后修改列表、局部缺口、上下界、预算、取消和不支持的状态。30 万次变异把回放视图和翻译后从原始成员复读的字节分别与独立数组比较。
 
 该接口不会从磁盘推断提交次序，也不自行启动任何恢复方式。ext4、XFS、NTFS 各自的日志语义必须单独验证。目录叠加请使用 [OverlayFS](OVERLAY.md)。
+
+[ext4 的应用与限制](verification/M3-active.md)展示了驱动如何筛选已提交的写入、隔离撤销和未提交记录，最后用 `Translate` 还原文件各段的物理来源。

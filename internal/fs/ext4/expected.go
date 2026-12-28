@@ -35,7 +35,7 @@ func parseExpected(t f.ExpectedFile) (*extentTarget, error) {
 }
 
 func (cfg Driver) WithExpectedFile(t f.ExpectedFile) (f.Driver, error) {
-	if cfg.backup || cfg.methods != 0 && cfg.methods != journalMethod {
+	if cfg.emptyOnly || cfg.backup || cfg.methods != 0 && cfg.methods != journalMethod {
 		return nil, f.ErrRange
 	}
 	v, e := parseExpected(t)
@@ -62,6 +62,9 @@ func (cfg formerDriver) WithExpectedFile(t f.ExpectedFile) (f.Driver, error) {
 // A native request must agree with the released inode on disk as well as
 // its committed history. Do not visit other files to obtain alternatives.
 func (s *scanner) openExpected(ctx context.Context, t extentTarget) (f.Scanner, error) {
+	return s.checkedExpected(ctx, t, false)
+}
+func (s *scanner) checkedExpected(ctx context.Context, t extentTarget, emptyVerified bool) (f.Scanner, error) {
 	d := s.d
 	list := &f.ObjectList{}
 	stop := func(why string, e error) (f.Scanner, error) {
@@ -73,7 +76,7 @@ func (s *scanner) openExpected(ctx context.Context, t extentTarget) (f.Scanner, 
 		return list, nil
 	}
 	n := int64(t.num)
-	if !d.metadata || n < d.firstInode || n > d.inodes || d.lastOrphan != 0 || d.orphanPresent {
+	if !d.metadata || n < d.firstInode || n > d.inodes || d.lastOrphan != 0 || d.orphanPresent && !emptyVerified {
 		return stop("native inode geometry or orphan state", nil)
 	}
 	active, e := d.allocation(ctx, (n-1)/d.ipg, (n-1)%d.ipg, true)
