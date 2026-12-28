@@ -115,14 +115,7 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		return c.PlanSpec{}, c.ErrUnsafe
 	}
 	if q.Storage == nil {
-		if q.Device {
-			if !source.BlockSupported() {
-				return p, fmt.Errorf("%w: block input unavailable for this host", c.ErrUnsafe)
-			}
-			p.Origin, err = source.BlockMetadata(q.Source)
-		} else {
-			p.Origin, err = source.Metadata(q.Source)
-		}
+		p.Origin, err = source.InputMetadata(q.Source, q.Device)
 		if err != nil {
 			return c.PlanSpec{}, err
 		}

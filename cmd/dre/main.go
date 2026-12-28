@@ -219,7 +219,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		fs.StringVar(&q.LVMBackup, "lvm-backup", "", "ID of a declared offline LVM2 backup input for --inspect-lvm")
 		fs.BoolVar(&q.LVMHistory, "lvm-history", false, "also search verified LVM2 metadata areas for unreferenced text (requires --inspect-lvm)")
 		fs.BoolVar(&q.InspectMD, "inspect-md", false, "inspect Linux MD member metadata only, no recovery")
-		storage := fs.String("storage", "", "JSON graph of member images and read-only views (instead of --source)")
+		storage := fs.String("storage", "", "JSON graph of images, explicit read-only devices and derived views")
 		fs.BoolVar(&q.FindVolumes, "find-volumes", false, "inspect tables and search for volume starts, no recovery (optionally select a filesystem driver)")
 		fs.BoolVar(&q.LayoutOnly, "layout", false, "inspect partition tables only, without scanning or exporting files")
 		fs.Func("partition", "select an unambiguous one-based partition number (logical MBR starts at 5)", func(arg string) error {
