@@ -187,6 +187,11 @@ def exercise(exe, fc, standalone, oracle):
     suffix = {k: codec[name] for k,name in names.items()}
     report = compare(exe, originals(), fc)
     report.update(compare(exe, items, fc, standalone, suffix))
+    import lzstreams
+    compressed = lzstreams.samples()
+    report.update(compare(exe, {"F032": ("xz", compressed["xz"]["crc64"]),
+                                "F035": ("lzma", compressed["lzma"]["8"]),
+                                "F036": ("lzma", compressed["lzma"]["16"])}, fc))
     import flvtags
     report.update(compare(exe, {"F024": ("flv", flvtags.samples()["metadata"])}, fc))
     import oggpages
@@ -301,7 +306,7 @@ if __name__ == "__main__":
     if len(sys.argv) == 1:
         rows = recorded()
         assert digest(json.dumps(rows, sort_keys=True, separators=(",", ":")).encode()) == (
-            "46b9238eeac87bc788f8018b0a952859281910aba3c475dfcca747475f34d907")
+            "866dd98372e30c350e9d84806bd45354769cdadad19f7f3687005f5e39874823")
         print("CP03b register 29 groups 246 rules, recorded", len(rows))
     else:
         assert len(sys.argv) in (5, 6)
