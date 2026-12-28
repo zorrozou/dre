@@ -80,6 +80,7 @@ type Budget struct {
 	Candidates int   `json:"candidates,omitempty"`
 }
 type Request struct {
+	ExpectedFile      *ExpectedFile      `json:"expected_file,omitempty"`
 	PriorVolume       string             `json:"prior_volume,omitempty"`
 	CurrentDriver     string             `json:"current_driver,omitempty"`
 	ProbeBackups      bool               `json:"probe_backups,omitempty"`

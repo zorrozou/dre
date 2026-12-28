@@ -22,6 +22,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre plan --source IMAGE --work DIR --output DIR [--read START:LENGTH] [--gap START:LENGTH] [--allow-partial] [--layout | --find-volumes | --partition N]
   dre plan --source IMAGE --work DIR --driver FS --probe-block-sizes BYTES,...
   dre plan --source IMAGE --work DIR --driver FS --probe-backups
+  dre plan --source IMAGE --work DIR --output DIR --driver ext4 --method journal --expect-extent-sha256 INODE:GENERATION:SIZE:HEX
   dre plan --source IMAGE --work DIR --driver ext4 --method prior-journal --prior-volume UUID --current-driver FS --list-only
   dre plan --source IMAGE --work DIR --driver FS --list-only [--save-index] [--include-live]
   dre plan --source IMAGE --work DIR --output DIR --driver FS [--check-stream FORMAT] [--save-index | --from-index KEY] [--object ID | --candidate ID]
@@ -191,6 +192,18 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			return nil
 		})
 		fs.Func("check-stream", "report format observations within selected filesystem objects (repeatable, no additional files)", func(name string) error { q.StreamFormats = append(q.StreamFormats, name); return nil })
+		fs.Func("expect-extent-sha256", "one deleted extent file, OBJECT:GENERATION:SIZE:SHA256", func(s string) error {
+			p := strings.Split(s, ":")
+			if q.ExpectedFile != nil || len(p) != 4 {
+				return errors.New("expected one OBJECT:GENERATION:SIZE:SHA256")
+			}
+			size, e := strconv.ParseInt(p[2], 10, 64)
+			if e != nil || size < 1 || strconv.FormatInt(size, 10) != p[2] {
+				return errors.New("invalid expected size")
+			}
+			q.ExpectedFile = &dre.ExpectedFile{Object: p[0], Generation: p[1], Size: size, SHA256: p[3]}
+			return nil
+		})
 		fs.Func("match-sha256", "only deliver complete objects matching a known SHA-256 (repeatable)", func(s string) error { q.MatchSHA256 = append(q.MatchSHA256, s); return nil })
 		fs.Func("object", "filesystem object ID, all streams of one unambiguous version (repeatable)", func(id string) error { q.ObjectIDs = append(q.ObjectIDs, id); return nil })
 		fs.Func("candidate", "exact filesystem candidate ID including volume, version and stream (repeatable)", func(id string) error { q.CandidateIDs = append(q.CandidateIDs, id); return nil })
@@ -236,6 +249,9 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 				return e
 			}
 			q.Storage = &spec
+		}
+		if q.ExpectedFile != nil && (q.Selecting() || len(q.MatchSHA256) > 0) {
+			return errors.New("use one expected file without additional object or SHA256 filters")
 		}
 		p, err := dre.Plan(q)
 		if err != nil {

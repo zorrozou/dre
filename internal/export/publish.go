@@ -167,12 +167,35 @@ func Stage(ctx context.Context, dir *os.Root, v content.View, part Part, reserve
 	h := sha256.New()
 	out := io.MultiWriter(f, h)
 	var written int64
+	var lastHole bool
 	if part.Source.Length > 0 {
 		err = v.Read(ctx, part.Source, func(p content.Piece) error {
 			if (p.State != c.Data && p.State != c.Zero && !content.Reconstructed(p.Extent) && !content.Decoded(p.Extent)) || int64(len(p.Bytes)) != p.Length {
 				return c.ErrIdentity
 			}
-			n, e := out.Write(p.Bytes)
+			// The temporary file is new. Preserve explicitly mapped zero
+			// runs as sparse holes when the destination supports them.
+			// Hash and charge the full logical length, including the tail.
+			var n int
+			var e error
+			lastHole = p.State == c.Zero
+			if lastHole {
+				for _, b := range p.Bytes {
+					if b != 0 {
+						return c.ErrIdentity
+					}
+				}
+				at, err := f.Seek(p.Length, io.SeekCurrent)
+				if err != nil {
+					return err
+				}
+				if at != written+p.Length {
+					return c.ErrIdentity
+				}
+				n, e = h.Write(p.Bytes)
+			} else {
+				n, e = out.Write(p.Bytes)
+			}
 			if e == nil && written == 0 {
 				e = started()
 			}
@@ -185,6 +208,11 @@ func Stage(ctx context.Context, dir *os.Root, v content.View, part Part, reserve
 	}
 	if written != part.Logical.Length {
 		return nil, io.ErrShortWrite
+	}
+	if lastHole {
+		if err = f.Truncate(written); err != nil {
+			return nil, err
+		}
 	}
 	if err = f.Sync(); err != nil {
 		return nil, err

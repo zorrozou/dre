@@ -16,6 +16,9 @@ import (
 // inode tables and bitmaps at their home addresses can now belong to an
 // entirely different filesystem. No fallback to those addresses is safe.
 type formerFiles struct {
+	vol       f.Volume
+	target    *extentTarget
+	local     *inode
 	d         *disk
 	h         *history
 	bytes     int64
@@ -143,6 +146,9 @@ func (s *formerFiles) deletions(ctx context.Context, gi int64, tx jbd2.Transacti
 	for i := int64(0); i < d.block/d.inodeSize; i++ {
 		idx := offset + i
 		num := gi*d.ipg + idx + 1
+		if s.target != nil && int64(s.target.num) != num {
+			continue
+		}
 		if idx >= d.ipg || num > d.inodes {
 			break
 		}
@@ -168,6 +174,14 @@ func (s *formerFiles) deletions(ctx context.Context, gi int64, tx jbd2.Transacti
 		dead, e := d.decodeInode(num, last+at, now[at:at+d.inodeSize])
 		if e != nil || dead.kind != modeFile || dead.links != 0 || dead.dtime == 0 || !identity(old).matches(dead) || dead.flags&(encryptedFlag|eaInodeFlag|4) != 0 {
 			continue
+		}
+		if t := s.target; t != nil {
+			if old.gen != t.generation || old.size != t.File.Size || old.flags&(extentFlag|inlineFlag) != extentFlag {
+				continue
+			}
+			if s.local != nil && (!identity(dead).matches(*s.local) || dead.dtime != s.local.dtime) {
+				continue
+			}
 		}
 		proof := f.Finding{Check: "previous allocation", Result: "deleted", Reason: fmt.Sprintf("inode %d generation %d, checked inode and bitmap, live transaction %d log %d at %d, deletion transaction %d log %d at %d", num, old.gen, sourceTx.Sequence, a.Value.LogBlock, loc+at, tx.Sequence, ref.LogBlock, last+at)}
 		obj := f.Object{Key: f.Key{Object: strconv.FormatInt(num, 10), Volume: d.id, Generation: strconv.FormatUint(uint64(old.gen), 10), Snapshot: fmt.Sprintf("prior-jbd2-%d-%d", sourceTx.Sequence, tx.Sequence)}, Status: f.Historical, Size: old.size, Evidence: []f.Finding{proof}}
@@ -206,6 +220,14 @@ func (s *formerFiles) deletions(ctx context.Context, gi int64, tx jbd2.Transacti
 			}
 		} else {
 			obj.Evidence = append(obj.Evidence, f.Finding{Check: "release continuity", Result: "checked", Reason: "no conflicting inode or bitmap update through the end of the retained history"})
+			if s.target != nil {
+				if err := s.verifyExtent(ctx, old, a.Order, order, &obj); err != nil {
+					if !isolated(err) {
+						return nil, err
+					}
+					obj.Evidence = append(obj.Evidence, f.Finding{Check: "expected extent", Result: "unavailable", Reason: "invalid or incomplete historical mapping"})
+				}
+			}
 		}
 		found = append(found, obj)
 	}
@@ -232,7 +254,13 @@ func sameInlineBody(a, b inode) bool {
 }
 
 func (o *formerVolume) enumerateFormer(ctx context.Context, d *disk, h *history, list *f.ObjectList) error {
-	s := &formerFiles{d: d, h: h, changes: map[uint64][]uint64{}}
+	s := &formerFiles{d: d, h: h, target: o.target, vol: o.vol}
+	return s.enumerate(ctx, list)
+}
+
+func (s *formerFiles) enumerate(ctx context.Context, list *f.ObjectList) error {
+	d, h := s.d, s.h
+	s.changes = map[uint64][]uint64{}
 	for order, tx := range h.index.Transactions {
 		if e := ctx.Err(); e != nil {
 			return e
@@ -263,6 +291,12 @@ func (o *formerVolume) enumerateFormer(ctx context.Context, d *disk, h *history,
 			i := sort.Search(len(d.tables), func(i int) bool { return d.tables[i] > target }) - 1
 			if i < 0 || target-d.tables[i] >= width {
 				continue
+			}
+			if s.target != nil {
+				n := int64(s.target.num) - 1
+				if n/d.ipg != groupAt[d.tables[i]] || target-d.tables[i] != (n%d.ipg)*d.inodeSize/d.block {
+					continue
+				}
 			}
 			s.inspected++
 			if s.inspected > 131072 {

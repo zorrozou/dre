@@ -49,6 +49,7 @@ func (h *history) buildPages(ctx context.Context, id string) error {
 }
 
 type priorTree struct {
+	verify         *extentTarget
 	log            *history
 	when           versions.Stamp
 	indirect       bool

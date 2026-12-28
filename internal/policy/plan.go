@@ -161,6 +161,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if err = normalizeMemberDigests(&q, root); err != nil {
 		return p, err
 	}
+	if err = normalizeTarget(&q, len(drivers), filesystems); err != nil {
+		return p, err
+	}
 	if err = normalizeSelection(&q, len(drivers), filesystems); err != nil {
 		return p, err
 	}
@@ -297,9 +300,18 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if err != nil {
 		return p, err
 	}
+	if q.ExpectedFile != nil && q.ExpectedFile.Size > q.MaxRecord {
+		return p, fmt.Errorf("%w: expected file exceeds max-record", c.ErrBudget)
+	}
+	if err = driver.BindTarget(filesystems, q); err != nil {
+		return p, err
+	}
 	p.Request = q
 	p.Schema = c.Schema
 	p.Algorithm = c.Algorithm
+	if q.ExpectedFile != nil {
+		p.Algorithm += "+expected-file/1"
+	}
 	if p.CurrentFilesystem != nil {
 		p.Algorithm += "+prior-volume/1"
 	}

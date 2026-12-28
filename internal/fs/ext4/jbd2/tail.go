@@ -17,6 +17,17 @@ type Tail struct {
 // of two. That observation does not prove an unmount. Require an explicit
 // opt-in and verify every unused slot rather than inferring its contents.
 func CheckClosedTail(ctx context.Context, v f.View, block int64, sequence uint32, idx Index, assume bool) (Tail, error) {
+	return inspectTail(ctx, v, block, sequence, idx, assume, false)
+}
+
+// CheckMissingHead is limited to an explicit salvage request with an
+// independent external digest. The normal method never infers a head from
+// a sequence number alone.
+func CheckMissingHead(ctx context.Context, v f.View, block int64, sequence uint32, idx Index) (Tail, error) {
+	return inspectTail(ctx, v, block, sequence, idx, false, true)
+}
+
+func inspectTail(ctx context.Context, v f.View, block int64, sequence uint32, idx Index, assume, missing bool) (Tail, error) {
 	if e := ctx.Err(); e != nil {
 		return Tail{}, e
 	}
@@ -28,24 +39,27 @@ func CheckClosedTail(ctx context.Context, v f.View, block int64, sequence uint32
 		return Tail{}, f.ErrCorrupt
 	}
 	last := uint32(n / block)
-	next := func(i uint32) uint32 {
-		if i == last-1 {
-			return 1
-		}
-		return i + 1
-	}
 	top := idx.Transactions[0]
-	inferred := next(top.Commit)
+	inferred := top.Commit%(last-1) + 1
 	if top.Commit < 1 || top.Commit >= last || idx.Head != 0 && idx.Head != inferred {
 		return Tail{}, f.ErrCorrupt
 	}
 	delta := sequence - top.Sequence
-	if delta == 1 && idx.Head != 0 {
+	switch {
+	case missing && delta == 1 && idx.Head == 0:
+		return checkUnused(ctx, v, block, idx, "inferred_missing_head", inferred, last)
+	case !missing && delta == 1 && idx.Head != 0:
 		return Tail{Basis: "anchored", Next: inferred}, nil
-	}
-	if !assume || delta != 2 {
+	case assume && delta == 2:
+		return checkUnused(ctx, v, block, idx, "assumed_clean_unmount", inferred, last)
+	default:
 		return Tail{}, f.ErrCorrupt
 	}
+}
+
+func checkUnused(ctx context.Context, v f.View, block int64, idx Index, basis string, inferred, last uint32) (Tail, error) {
+	top := idx.Transactions[0]
+	next := func(i uint32) uint32 { return i%(last-1) + 1 }
 	used := make([]bool, last)
 	after := inferred
 	for i, t := range idx.Transactions {
@@ -90,5 +104,5 @@ func CheckClosedTail(ctx context.Context, v f.View, block int64, sequence uint32
 	if empty == 0 {
 		return Tail{}, f.ErrCorrupt
 	}
-	return Tail{Basis: "assumed_clean_unmount", Next: inferred, Empty: empty}, nil
+	return Tail{Basis: basis, Next: inferred, Empty: empty}, nil
 }

@@ -48,6 +48,9 @@ func Confirmed(link f.Link) bool {
 // Allowed evaluates links only in the selected object version. An unknown
 // ancestor or a hidden lower-layer name has no directory delivery authority.
 func Allowed(q c.Request, obj c.Object) bool {
+	if t := q.ExpectedFile; t != nil && (!t.Matches(obj) || HasAssumedZero(obj)) {
+		return false
+	}
 	if q.ListOnly || obj.RequireDigest && len(q.MatchSHA256) == 0 || HasAssumedZero(obj) && !acceptsGap(q, obj) {
 		return false
 	}

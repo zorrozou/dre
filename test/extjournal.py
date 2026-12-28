@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 
-from acceptance import cli
+from acceptance import cli, digest
 from allocation import checked
 from extmeta import block_size, crc, fix_super, fix_inode, inode, inode_seed, put16, put32, u32
 from mdread import graph
@@ -314,6 +314,15 @@ def main(exe):
         r, b = job(exe, data, log, *HISTORY)
         found = check_deleted(r, b, log)
         assert sum(map(len, b)) == 47966
+        for name in ("alpha","sparse","brief"):
+            key = found[name]["file"]["key"]
+            body = truth()[name]
+            option = f"{key['object']}:{key['generation']}:{len(body)}:{digest(body)}"
+            result,files = job(exe,data,log,*HISTORY,"--expect-extent-sha256",option)
+            assert files==([] if name=="brief" else [body])
+            if files:
+                assert result["receipts"][0]["sha256"]==digest(body)
+        print("ET06b.4 external",bs,"two extents, inline excluded")
         print("ET05", bs, "three deletions", sum(map(len,b)), "bytes, inline offsets verified on log")
     alternate = create(4096)[1]
     roles(exe, data, log)
