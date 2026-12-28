@@ -45,6 +45,7 @@
 | `zlib` | `zlib/1` | carver | — | [四类 32 KiB 窗口无字典流](verification/M3-packed.md) |
 | `bzip2` | `bzip2/1` | carver | — | [单流多块与非字节对齐结尾](verification/M3-packed.md) |
 | `gzip` | `recovery/5` | carver | — | [流和预算](verification/M2-carving.md)，不等于文件系统压缩 |
+| `tiff` | `tiff/1` | carver | — | [TIFF 与 BigTIFF 的目录、条带与图块](verification/M3-tiff.md) |
 | `bmp` | `bmp/1` | carver | — | [非压缩 DIB 的行宽和长度](verification/M3-lengths.md) |
 | `webp` | `webp/1` | carver | — | [RIFF 与静态 VP8、VP8L](verification/M3-lengths.md) |
 | `wav` | `wav/1` | carver | — | [RIFF 与 PCM 帧](verification/M3-lengths.md) |

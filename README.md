@@ -40,6 +40,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [ZIP 与 ZIP64](docs/verification/M3-zip.md) 用 `--driver zip`，按目录反推整个包的范围。STORE 和 DEFLATE 在预算内复核每个成员的 CRC。只交付原始归档。
 
+[TIFF 与 BigTIFF](docs/verification/M3-tiff.md) 用 `--driver tiff`。依据多页目录、条带和图块确定范围，另选 `jpeg` 可提取独立的缩略图。
+
 [图片雕刻](docs/verification/M3-images.md) 用 `--driver jpeg --driver png --driver gif`。支持按完整结构判断结束位置，另外逐块校验 PNG。需要嵌入图片时保留默认交付方式。
 
 [按内部长度雕刻](docs/verification/M3-lengths.md) 可显式选择 `--driver bmp`、`webp`、`wav`、`sqlite` 与 `iso`，多项重复写 `--driver`。`structured` 表示整个区间可读且格式边界相符，正文完整性仍需验证。默认只选择 `lucene` 和 `gzip`。
