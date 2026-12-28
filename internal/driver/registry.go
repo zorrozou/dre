@@ -69,6 +69,7 @@ var all = []Driver{
 	{Name: "pdf", Revision: "pdf/1", Header: "%PDF-", ProbeSize: 9, Accept: pdf.Header, Footer: "%%EOF", Check: pdf.Check},
 	{Name: "elf", Revision: "elf/1", Header: "\x7fELF", ProbeSize: 16, Accept: bin.ELFHeader, Check: bin.ELF},
 	{Name: "pe", Revision: "pe/1", Header: "MZ", ProbeSize: 64, Accept: bin.PEHeader, Check: bin.PE},
+	{Name: "class", Revision: "class/1", Header: bin.ClassMagic, ProbeSize: 10, Accept: bin.ClassHeader, Check: bin.JavaClass},
 	{Name: "macho", Revision: "macho/1", Header: "\xcf\xfa\xed\xfe", Alternatives: []string{"\xfe\xed\xfa\xcf", "\xce\xfa\xed\xfe", "\xfe\xed\xfa\xce", "\xca\xfe\xba\xbe", "\xca\xfe\xba\xbf"}, ProbeSize: 8, Accept: bin.MachHeader, Check: bin.Mach},
 }
 

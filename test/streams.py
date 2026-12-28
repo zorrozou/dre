@@ -282,6 +282,7 @@ def framed_archives(exe):
     import ararchives
     import cpioarchives
     import containers
+    import javaclasses
     import lz4frames
     import lzopframes as lzo
     import tararchives
@@ -291,6 +292,7 @@ def framed_archives(exe):
     suites={"tar":tararchives.files(),"cpio":cpioarchives.originals(),"lz4":lz4frames.BASIC,
             "lzop":lzop,"zstd":zstandard.basic(),"ar":ararchives.samples()}
     suites.update(containers.samples())
+    suites["class"] = javaclasses.samples()
     inputs={(driver,k):raw for driver,group in suites.items() for k,raw in group.items()}
     data,positions=packed(inputs,False)
     prefix=b"pre"*21844
@@ -310,7 +312,7 @@ def framed_archives(exe):
     records=obj["stream_check"]["records"]
     found={(r["region"]["offset"],r["region"]["length"],r["driver"],r["grade"]) for r in records}
     assert found==expected and len(records)==len(found)
-    print("FC04h",len(suites),"formats",len(found),"raw and logical boundaries, one SquashFS delivery",len(data),flush=True)
+    print("FC04i",len(suites),"formats",len(found),"raw and logical boundaries, one SquashFS delivery",len(data),flush=True)
 
 
 def kernel(exe):
