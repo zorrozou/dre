@@ -156,3 +156,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC04q MySQL 二进制日志](verification/M3-binlog.md) 在实验机运行 `test/binlog.py`。可选 `DRE_MYSQL_BASE` 生成独立样本，`DRE_BINLOG_STRESS=1` 验证事件数限制。没有做事务回放。
 
 [FC07a 空闲雕刻交付](verification/FC07-free.md) 在指定服务器运行 `test/freecarves.py` 和文件系统回归。核对 `carve_space` 状态与 blocker，继续以 XFS 专用入口对照 21 个 X 编号。
+
+[FC07b XFS 双入口逐项对照](verification/FC07-xfs.md) 运行 test/xfscases.py 和 ruleledger.py 对照两种旧入口，继续 X017、X019～X021、残留 inode 及共享区间。

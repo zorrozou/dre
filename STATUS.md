@@ -289,3 +289,5 @@
 - [FC04q MySQL 二进制日志](docs/verification/M3-binlog.md) 12 份构造和 6 份 MySQL 原件按三种布局交付，2 份使用中快照只取完整事件前缀。F064 补正例，累计 181 项。
 
 - [FC07a 空闲雕刻交付](docs/verification/FC07-free.md) `--free-carves-only` 同时核对当前分配和对象认领。六个驱动、错位簇、文件尾、目录、缺口和四成员中断单独验收。
+
+- [FC07b XFS 双入口逐项对照](docs/verification/FC07-xfs.md) X001～X016 和 X018 在 XFS 空闲区两种位置各 17/17 同长同摘要，保留两种旧入口原始差异。在用文件正常和裁短两轮均无重复雕刻。累计 198/246 个编号有逐项正例。
