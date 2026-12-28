@@ -46,6 +46,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre query --work DIR --job PLAN_ID --directory-tree [--summary | --offset N --limit N]
   dre query --work DIR --job PLAN_ID --tree [--directory PATH | --unplaced] [--driver NAME] [--object ID] [--offset N] [--limit N]
   dre explain --work DIR --job PLAN_ID --candidate ID
+  dre versions --work DIR --job ID[@CHECKSUM] [--job ...] --path PATH [--path ...] [--driver NAME] [--summary | --offset N --limit N]
   dre diagnose --work DIR --job PLAN_ID [--snapshot CHECKSUM]
   dre verify --plan FILE --approve PLAN_ID --snapshot CHECKSUM [--offset N --limit N --max-bytes N --details]
   dre preview --plan FILE --approve PLAN_ID --snapshot CHECKSUM --take ID@START:LENGTH [--take ...]
@@ -139,6 +140,8 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 	case "-h", "--help", "help":
 		_, e := fmt.Fprintln(out, usage)
 		return e
+	case "versions":
+		return versions(ctx, fs, parse, enc)
 	case "selftest":
 		work := fs.String("work", "", "optional trusted scratch directory for an isolated synthetic job")
 		if e := parse(); e != nil {
@@ -178,7 +181,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			Drivers   []string         `json:"drivers"`
 			Commands  []string         `json:"commands"`
 			Profiles  []dre.DriverInfo `json:"profiles,omitempty"`
-		}{dre.Schema, dre.Algorithm, []string{"regular-file", "storage-graph"}, dre.Drivers(), []string{"plan", "run", "resume", "query", "explain", "preview", "verify", "diagnose"}, profiles})
+		}{dre.Schema, dre.Algorithm, []string{"regular-file", "storage-graph"}, dre.Drivers(), []string{"plan", "run", "resume", "query", "explain", "preview", "verify", "diagnose", "versions"}, profiles})
 	case "plan":
 		var q dre.Request
 		var ruleFiles, streamFiles []string

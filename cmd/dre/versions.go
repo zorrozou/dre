@@ -1,0 +1,51 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"strings"
+
+	"github.com/zorrozou/dre/pkg/dre"
+)
+
+func versions(ctx context.Context, fs *flag.FlagSet, parse func() error, enc *json.Encoder) error {
+	var q dre.VersionQuery
+	work := fs.String("work", "", "trusted job directory")
+	fs.Func("job", "completed filesystem job ID, optionally pinned as ID@CHECKSUM (repeatable)", func(s string) error {
+		id, seal, pinned := strings.Cut(s, "@")
+		if pinned && seal == "" || len(q.Jobs) >= dre.MaxVersionJobs {
+			return dre.ErrRange
+		}
+		q.Jobs = append(q.Jobs, dre.VersionRef{JobID: id, Snapshot: seal})
+		return nil
+	})
+	fs.Func("path", "exact confirmed relative path (repeatable)", func(path string) error {
+		if len(q.Paths) >= dre.MaxVersionPaths {
+			return dre.ErrRange
+		}
+		q.Paths = append(q.Paths, path)
+		return nil
+	})
+	fs.StringVar(&q.Driver, "driver", "", "exact filesystem driver")
+	fs.BoolVar(&q.Summary, "summary", false, "return counts only")
+	fs.IntVar(&q.Limit, "limit", 0, "page size (default 16, maximum 64)")
+	fs.IntVar(&q.Offset, "offset", 0, "first row")
+	if e := parse(); e != nil {
+		return e
+	}
+	var conflict bool
+	fs.Visit(func(f *flag.Flag) {
+		if q.Summary && (f.Name == "offset" || f.Name == "limit") || f.Name == "driver" && q.Driver == "" {
+			conflict = true
+		}
+	})
+	if conflict {
+		return dre.ErrRange
+	}
+	result, e := dre.QueryVersions(ctx, *work, q)
+	if e != nil {
+		return e
+	}
+	return enc.Encode(result)
+}

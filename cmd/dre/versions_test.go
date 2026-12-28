@@ -1,0 +1,98 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+
+	"github.com/zorrozou/dre/internal/selfcheck"
+	"github.com/zorrozou/dre/pkg/dre"
+)
+
+func TestVersionsParity(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	work := filepath.Join(root, "work")
+	if err = os.Mkdir(work, 0700); err != nil {
+		t.Fatal(err)
+	}
+	q := dre.VersionQuery{Paths: []string{"member", "alias", "empty"}}
+	args := []string{"versions", "--work", work}
+	for i, body := range []string{"first", "other"} {
+		src, out := filepath.Join(root, body), filepath.Join(root, body+"-out")
+		if err = os.WriteFile(src, selfcheck.Image([]byte(body)), 0400); err != nil {
+			t.Fatal(err)
+		}
+		if err = os.Mkdir(out, 0700); err != nil {
+			t.Fatal(err)
+		}
+		p, e := dre.Plan(dre.Request{Source: src, Work: work, Output: out, Drivers: []string{"romfs"}, IncludeLive: true})
+		if e != nil {
+			t.Fatal(e)
+		}
+		if _, e = dre.Run(ctx, p, dre.Grant{PlanID: p.ID}); e != nil {
+			t.Fatal(e)
+		}
+		st, e := dre.QueryStats(ctx, work, p.ID)
+		if e != nil || !st.Finished || st.Whole != 2 {
+			t.Fatal(i, e, st)
+		}
+		if e = os.Rename(src, src+".absent"); e != nil {
+			t.Fatal(e)
+		}
+		if e = os.Rename(out, out+".absent"); e != nil {
+			t.Fatal(e)
+		}
+		q.Jobs = append(q.Jobs, dre.VersionRef{JobID: p.ID, Snapshot: st.Snapshot})
+		args = append(args, "--job", p.ID+"@"+st.Snapshot)
+	}
+	for _, p := range q.Paths {
+		args = append(args, "--path", p)
+	}
+	result, e := dre.QueryVersions(ctx, work, q)
+	if e != nil || result.Rows != 4 || result.Whole != 4 || result.Contents != 3 {
+		t.Fatal(e, result)
+	}
+	var n int
+	for _, r := range result.Items {
+		if r.Size == 0 {
+			if len(r.Paths) != 1 || r.Paths[0] != "empty" {
+				t.Fatal(r)
+			}
+			n++
+		} else if r.Size != 5 || !reflect.DeepEqual(r.Paths, q.Paths[:2]) {
+			t.Fatal(r)
+		}
+	}
+	if n != 2 {
+		t.Fatal(n)
+	}
+	var b bytes.Buffer
+	if e = execute(ctx, args, &b, io.Discard); e != nil {
+		t.Fatal(e)
+	}
+	var v dre.VersionPage
+	if e = json.Unmarshal(b.Bytes(), &v); e != nil || !reflect.DeepEqual(result, v) {
+		t.Fatal(v, e, result)
+	}
+	cancel, stop := context.WithCancel(ctx)
+	stop()
+	b.Reset()
+	if e = execute(cancel, args, &b, io.Discard); !errors.Is(e, context.Canceled) || b.Len() != 0 {
+		t.Fatal(e)
+	}
+	q.Jobs[1].Snapshot = q.Jobs[0].Snapshot
+	v, e = dre.QueryVersions(ctx, work, q)
+	if !errors.Is(e, dre.ErrIdentity) || len(v.Sources) != 0 || len(v.Items) != 0 {
+		t.Fatal(v, e)
+	}
+}
