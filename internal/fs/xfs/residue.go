@@ -16,12 +16,15 @@ const (
 	standard methodSet = 1 << iota
 	rawResidue
 	estimatedResidue
+	currentOnly
+	journalOnly
+	withoutLog
 )
 
 var _ f.MethodSelector = Driver{}
 
 func (Driver) Methods() []string {
-	return []string{"backup", "residue", "residue-trim", "standard", "surviving-groups", "truncated", "v4"}
+	return []string{"backup", "current", "journal", "no-log", "residue", "residue-trim", "standard", "surviving-groups", "truncated", "v4"}
 }
 func (Driver) SelectMethods(names []string) (f.Driver, error) {
 	if len(names) == 1 && names[0] == "v4" {
@@ -36,10 +39,20 @@ func (Driver) SelectMethods(names []string) (f.Driver, error) {
 	if len(names) == 1 && names[0] == "backup" {
 		return Driver{methods: standard, backup: true}, nil
 	}
+	if len(names) == 1 {
+		switch names[0] {
+		case "no-log":
+			return Driver{methods: withoutLog}, nil
+		case "current":
+			return Driver{methods: currentOnly}, nil
+		}
+	}
 	var m methodSet
 	for _, name := range names {
 		var add methodSet
 		switch name {
+		case "journal":
+			add = journalOnly
 		case "standard":
 			add = standard
 		case "residue":
@@ -54,7 +67,7 @@ func (Driver) SelectMethods(names []string) (f.Driver, error) {
 		}
 		m |= add
 	}
-	if m == 0 || m&rawResidue != 0 && m&estimatedResidue != 0 {
+	if m == 0 || m&journalOnly != 0 && m&standard != 0 || m&rawResidue != 0 && m&estimatedResidue != 0 {
 		return nil, f.ErrRange
 	}
 	return Driver{methods: m}, nil

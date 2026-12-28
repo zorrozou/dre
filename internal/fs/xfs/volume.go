@@ -67,6 +67,7 @@ type disk struct {
 	vol                 f.Volume
 	groups              []ag
 	logHead, activeTail uint64
+	cleanEndpoint       bool
 	secondary           bool
 	v4History           map[uint64][]inode
 	dirPages            map[dirVersion]*history.Buffer
