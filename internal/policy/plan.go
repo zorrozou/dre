@@ -158,9 +158,30 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if q.LayoutOnly && (q.OuterOnly || q.Partition != 0 || !q.FindVolumes && len(q.Drivers) != 0 || q.Directory != "" || q.AllowPartial || q.IncludeLive) {
 		return p, fmt.Errorf("%w: layout inspection cannot select recovery", c.ErrGrant)
 	}
-	drivers, filesystems, err := reg.Resolve(q.Drivers)
+	if (len(q.Rules) > 0 || len(q.StreamRules) > 0) && (q.ListOnly || q.InspectDirectories || q.LayoutOnly || q.FindVolumes || q.InspectMD || q.InspectLVM || q.InspectAllocation.Valid() || q.ProbeBackups || len(q.ProbeBlockSizes) != 0) {
+		return p, fmt.Errorf("%w: custom signatures require a recovery or report request", c.ErrGrant)
+	}
+	drivers, filesystems, rules, err := reg.ResolveWithRules(q.Drivers, q.Rules)
 	if err != nil {
 		return c.PlanSpec{}, err
+	}
+	q.Rules = rules
+	var streamDrivers []driver.Driver
+	if len(q.StreamFormats) > 0 || len(q.StreamRules) > 0 {
+		streamDrivers, q.StreamRules, err = reg.StreamDrivers(q.StreamFormats, q.StreamRules)
+		if err != nil {
+			return p, err
+		}
+		if err = driver.SameRuleNames(q.Rules, q.StreamRules); err != nil {
+			return p, err
+		}
+		q.StreamFormats = nil
+		for _, d := range streamDrivers {
+			q.StreamFormats = append(q.StreamFormats, d.Name)
+		}
+	} else {
+		q.StreamFormats = nil
+		q.StreamRules = nil
 	}
 	if q.DirectoryHistory && !q.InspectDirectories {
 		return p, fmt.Errorf("%w: directory history requires a directory inspection", c.ErrGrant)
@@ -196,21 +217,10 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if err = normalizeSelection(&q, len(drivers), filesystems); err != nil {
 		return p, err
 	}
-	var streamDrivers []driver.Driver
 	if len(q.StreamFormats) > 0 {
 		if len(filesystems) == 0 || q.ListOnly || q.InspectAllocation.Valid() || q.LayoutOnly || q.FindVolumes || q.InspectMD || q.InspectLVM {
 			return p, fmt.Errorf("%w: stream checks require filesystem recovery", c.ErrGrant)
 		}
-		streamDrivers, err = driver.Select(q.StreamFormats)
-		if err != nil {
-			return p, err
-		}
-		q.StreamFormats = nil
-		for _, d := range streamDrivers {
-			q.StreamFormats = append(q.StreamFormats, d.Name)
-		}
-	} else {
-		q.StreamFormats = nil
 	}
 	if len(q.Methods) != 0 {
 		if q.InspectAllocation.Valid() || q.LayoutOnly || q.InspectMD || q.InspectLVM {

@@ -101,6 +101,14 @@ func Parts(p c.PlanSpec, x c.Candidate, v content.View) ([]Part, error) {
 	} else if p.Request.Directory != "" || !p.View.Read.Contains(x.Region) {
 		return nil, c.ErrGrant
 	}
+	if x.File == nil && strings.HasPrefix(x.Driver, "custom-") {
+		if !slices.Contains(p.Request.Drivers, x.Driver) || x.Grade != "partial" || x.Disposition != "fragments" || x.Driver != x.Codec ||
+			x.Region.Length > p.Request.MaxRecord || !slices.ContainsFunc(p.Request.Rules, func(r c.FileRule) bool {
+			return x.Driver == "custom-"+r.Name && (r.Fixed > 0 && x.Region.Length == r.Fixed || r.Fixed == 0 && x.Region.Length >= r.Min && x.Region.Length <= r.Max)
+		}) {
+			return nil, c.ErrGrant
+		}
+	}
 	text := x.File == nil && x.Driver == "text"
 	if text && (!slices.Contains(p.Request.Drivers, "text") || x.Disposition != "fragments" ||
 		x.Readable != x.Region.Length || x.Region.Length > p.Request.MaxRecord) {

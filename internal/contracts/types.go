@@ -80,6 +80,8 @@ type Budget struct {
 	Candidates int   `json:"candidates,omitempty"`
 }
 type Request struct {
+	Rules              []FileRule         `json:"rules,omitempty"`
+	StreamRules        []FileRule         `json:"stream_rules,omitempty"`
 	InspectDirectories bool               `json:"inspect_directories,omitempty"`
 	DirectoryHistory   bool               `json:"directory_history,omitempty"`
 	RawBlockSize       int64              `json:"raw_block_size,omitempty"`

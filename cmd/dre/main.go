@@ -25,6 +25,8 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre plan --source IMAGE --work DIR --output DIR --driver ext4 --method journal --expect-extent-sha256 INODE:GENERATION:SIZE:HEX
   dre plan --source IMAGE --work DIR --driver ext4 --method prior-journal --prior-volume UUID --current-driver FS --list-only
   dre plan --source IMAGE --work DIR --driver NAME --report-only [--allow-partial]
+  dre plan --source IMAGE --work DIR --rule RULE.json [--report-only | --output DIR --allow-partial]
+  dre plan --source IMAGE --work DIR --driver FS --stream-rule RULE.json [--report-only | --output DIR]
   dre plan --source IMAGE --work DIR --driver FS --list-only [--save-index] [--include-live]
   dre plan --source IMAGE --work DIR --output DIR --driver FS [--check-stream FORMAT] [--save-index | --from-index KEY] [--object ID | --candidate ID]
   dre plan --storage MEMBERS.json --work DIR --output DIR --inspect-md
@@ -144,6 +146,9 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		}{dre.Schema, dre.Algorithm, []string{"regular-file", "storage-graph"}, dre.Drivers(), []string{"plan", "run", "resume", "query", "explain"}, profiles})
 	case "plan":
 		var q dre.Request
+		var ruleFiles, streamFiles []string
+		fs.Func("rule", "custom signature JSON for a tentative extent (repeatable)", func(s string) error { ruleFiles = append(ruleFiles, s); return nil })
+		fs.Func("stream-rule", "custom signature JSON for logical body checks only (repeatable)", func(s string) error { streamFiles = append(streamFiles, s); return nil })
 		rawMode := fs.Bool("carve-raw-fragments", false, "export every nonzero block in the selected area, including system and live data (alone unless drivers are selected)")
 		blockSize := fs.Int64("blocksize", 0, "raw fragment block size, power of two from 512 to 65536 (default 4096)")
 		prior := fs.String("prior-file", "", "inspect physical overlap with a pre-format file map in JSON, no export")
@@ -244,6 +249,21 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		})
 		if err := parse(); err != nil {
 			return err
+		}
+		if len(ruleFiles) > dre.MaxRules || len(streamFiles) > dre.MaxRules {
+			return dre.ErrBudget
+		}
+		for _, group := range []struct {
+			files []string
+			rules *[]dre.FileRule
+		}{{ruleFiles, &q.Rules}, {streamFiles, &q.StreamRules}} {
+			for _, path := range group.files {
+				rule, e := readSpec[dre.FileRule](path)
+				if e != nil {
+					return e
+				}
+				*group.rules = append(*group.rules, rule)
+			}
 		}
 		supplied := false
 		fs.Visit(func(f *flag.Flag) {

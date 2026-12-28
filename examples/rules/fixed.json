@@ -1,0 +1,6 @@
+{
+  "name": "sample",
+  "header_hex": "44726554",
+  "offset": 2,
+  "fixed_bytes": 32
+}
