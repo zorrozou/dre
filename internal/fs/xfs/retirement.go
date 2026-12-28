@@ -70,7 +70,7 @@ func rtStrictPrefix(before, after []extent) bool {
 	return len(after) < len(before) || after[len(after)-1].length < before[len(before)-1].length
 }
 
-func (d *disk) checkedRelease(ctx context.Context, steps []inode, old inode, original []extent) bool {
+func (d *disk) completeRealtimeFork(old inode, original []extent) bool {
 	if len(original) == 0 || original[0].logical != 0 || original[0].unwritten {
 		return false
 	}
@@ -87,6 +87,12 @@ func (d *disk) checkedRelease(ctx context.Context, steps []inode, old inode, ori
 		}
 	}
 	if dataEnd != (old.size-1)/d.block+1 {
+		return false
+	}
+	return true
+}
+func (d *disk) checkedRelease(ctx context.Context, steps []inode, old inode, original []extent) bool {
+	if !d.completeRealtimeFork(old, original) {
 		return false
 	}
 	prior := original

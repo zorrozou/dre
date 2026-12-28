@@ -93,6 +93,11 @@ func (d *disk) logItems(r logRecord, tx uint32, regions [][]byte) (logRecord, er
 		if parts < 1 || parts > len(regions)-i {
 			return r, f.ErrCorrupt
 		}
+		if d.releases != nil {
+			if e := d.releaseItem(header, parts, r.lsn); e != nil {
+				return r, e
+			}
+		}
 		if le.Uint16(header) == 0x123c {
 			// Preserve the region grouping for optional allocation observations.
 			// These buffers have already passed the containing log record CRC.
@@ -138,6 +143,9 @@ func (d *disk) logItems(r logRecord, tx uint32, regions [][]byte) (logRecord, er
 					}
 				}
 				core.body = bytes.Clone(regions[i+2][:bodySize])
+			}
+			if d.releases != nil {
+				core.releaseMapped = releasedItemOK(header, parts, off, core)
 			}
 			r.inodes = append(r.inodes, core)
 		}
@@ -241,6 +249,15 @@ func (d *disk) walkLog(ctx context.Context, visit func(logRecord) error) (map[ui
 				}
 			} else {
 				anchored = u32(h, 4) == 1 && u32(h, 8) == 2 && u32(h, 12) == 512 && u32(h, 40) == 1 && childSector == 2
+				if d.releases != nil && anchored {
+					b, err := read(ctx, base+512, 512)
+					if err != nil {
+						return nil, err
+					}
+					if !d.releasedAnchor(h, b) {
+						d.releases.invalid = true
+					}
+				}
 			}
 			break
 		}
@@ -256,6 +273,9 @@ func (d *disk) walkLog(ctx context.Context, visit func(logRecord) error) (map[ui
 		record := frame.logRecord
 		if e != nil {
 			return history, fmt.Errorf("%w: unsupported or corrupt transaction at sector %d", e, current)
+		}
+		if d.releases != nil && record.unmount && (childLSN != 0 || len(b) != 512 || u32(b, 4) != 0 || u32(b, 8) != 0xaa200000 || le.Uint16(b[12:]) != 0x556e) {
+			d.releases.invalid = true
 		}
 		if childLSN == 0 {
 			if !record.unmount {
@@ -314,6 +334,9 @@ func (d *disk) walkLog(ctx context.Context, visit func(logRecord) error) (map[ui
 	}
 	if chain.unfinished() {
 		return history, fmt.Errorf("%w: incomplete XFS log transaction", f.ErrGap)
+	}
+	if d.releases != nil {
+		d.releases.complete = anchored && latest>>32 == 1 && tail == 0 && seenCount > 0 && len(entries) == seenCount+1
 	}
 	if d.v4 && (!anchored || latest>>32 != 1 || len(entries) != seenCount+1) {
 		return nil, fmt.Errorf("%w: incomplete V4 transaction chain", f.ErrGap)

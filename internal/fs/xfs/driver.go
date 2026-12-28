@@ -15,6 +15,7 @@ import (
 var _ f.Driver = Driver{}
 
 type scanner struct {
+	released []releaseRange
 	rtUsage  *u.Index
 	methods  methodSet
 	usage    *u.Index
@@ -92,6 +93,9 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 	if e = s.loadGroups(ctx, true); e != nil {
 		return nil, e
 	}
+	if cfg.methods&released != 0 && !d.v4 && !d.secondary && !d.external && d.block == 4096 && d.inodeSize == 512 && d.rtBlocks > 0 && d.rtUnit > 1 && d.agblocks%8 == 0 {
+		d.releases = newReleaseIndex()
+	}
 	if cfg.backup && !d.detached() && !d.v4 {
 		if ready, err := s.confirmRoot(ctx); !ready {
 			return s, err
@@ -154,6 +158,12 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 		if e != nil {
 			return nil, e
 		}
+	}
+	if e = s.prepareReleased(ctx); e != nil {
+		return nil, e
+	}
+	if s.methods == released {
+		return s, nil
 	}
 	if e = s.names(ctx); e != nil {
 		return nil, e
@@ -279,7 +289,8 @@ func (s *scanner) file(ctx context.Context, in inode, free, pending bool) (f.Obj
 // A damaged group's inode tree is excluded as a whole and reported.
 func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, error) {
 	var b f.Batch
-	total := uint64(len(s.chunks)) * 64
+	ordinary := uint64(len(s.chunks)) * 64
+	total := ordinary + uint64(len(s.released))
 	if cursor > total || limit < 1 {
 		return b, f.ErrRange
 	}
@@ -296,6 +307,22 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 	for cursor < stop && len(b.Objects) < limit {
 		if e := ctx.Err(); e != nil {
 			return b, e
+		}
+		if cursor >= ordinary {
+			entry := s.released[cursor-ordinary]
+			cursor++
+			o, ok, e := s.releasedObject(ctx, entry)
+			if e != nil {
+				if !isolated(e) {
+					return b, e
+				}
+				note(entry.number, e.Error())
+				continue
+			}
+			if ok {
+				b.Objects = append(b.Objects, o)
+			}
+			continue
 		}
 		n := s.chunks[cursor/64] + cursor%64
 		cursor++

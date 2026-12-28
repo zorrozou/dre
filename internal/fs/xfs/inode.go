@@ -19,6 +19,7 @@ const (
 )
 
 type inode struct {
+	releaseMapped      bool
 	frames             uint16
 	realtime           bool
 	number, lsn, birth uint64

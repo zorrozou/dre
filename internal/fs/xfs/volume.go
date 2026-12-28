@@ -59,6 +59,7 @@ type geometry struct {
 	id                                                               string
 }
 type disk struct {
+	releases *releaseIndex
 	geometry
 	rt                  f.Member
 	rtSpace             ag

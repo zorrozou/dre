@@ -150,6 +150,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     CGO_ENABLED=0 go test -c -o "$temp/rt-releases" ./internal/fs/xfs
     python3 test/xfsretirements.py "$temp/dre" "$temp/rt-releases"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfslogspan.py "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/xfsreleased.py "$temp/dre"
     python3 test/join.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/freecarves.py "$temp/dre"
     python3 test/stack.py "$temp/dre"

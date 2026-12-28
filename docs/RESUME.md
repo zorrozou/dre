@@ -208,3 +208,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [CP01d 核实 ext4 已分配索引页](verification/CP01-allocated.md) test/allocatedleaves.py 已覆盖已分配页交叉核实与目标块隔离。继续验证异常续跑与 XFS 各入口。
 
 [CP02c 按阶段选择 XFS 记录](verification/CP02-methods.md) test/xfsphases.py 核对日志阶段、现存授权、索引、缺口、读写预算及恢复。继续对齐复制上限与并发交付。
+
+[XF06f XFS 整组释放后提取历史片段](verification/XF06-released.md) test/xfsreleased.py 核对整组释放场景、12 组冲突、索引和 5 个中断点。限完整第一轮内置日志和已核对的经典实时区。普通数据区对照待做。
