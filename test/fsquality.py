@@ -250,6 +250,27 @@ def fragments(job, key, data, expected_gaps):
         assert x["disposition"] == ("fragments" if flags and pieces else "withheld")
         outputs.append(x["content"])
     assert outputs[0] == outputs[1]
+    joined=job.plan(*scope,"--allow-partial","--join-fragments","--jobs",3)
+    job.call("run",joined)
+    merged=job.report(joined)
+    focus=target(merged,key)
+    assert focus==x
+    after=[(t["logical"]["offset"],t["logical"]["length"],v)
+           for t,v in zip(merged.get("receipts") or [],job.files(joined,merged),strict=True)
+           if t["candidate_id"]==x["id"]]
+    # Expected ranges come from the independently specified missing bytes.
+    intervals=[]
+    cursor=0
+    for start,n in [*expected_gaps,(len(data),0)]:
+        assert cursor<=start
+        if cursor<start:intervals.append((cursor,start-cursor,data[cursor:start]))
+        cursor=start+n
+    assert after==intervals
+    assert merged["summary"]["written"]==report["summary"]["written"]
+    before=snapshot(job.output(joined))
+    job.call("resume",joined)
+    assert before==snapshot(job.output(joined))
+    print("CP02f FS05",x["driver"],len(pieces),len(after),x["readable"],flush=True)
     return len(pieces), x["readable"]
 
 

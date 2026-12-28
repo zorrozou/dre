@@ -22,6 +22,9 @@ func (st *State) ValidBatch() bool {
 	q := st.Plan.Request
 	r := &st.Report
 	b := st.Batch
+	if q.JoinFragments != strings.Contains(st.Plan.Algorithm, c.JoinVersion) || q.JoinFragments && !q.ValidJoinScope() {
+		return false
+	}
 	if q.Jobs < 0 || q.Jobs > c.MaxExportWorkers || (q.Jobs > 0) != strings.Contains(st.Plan.Algorithm, c.ExportVersion) || q.ExportWidth() != r.Summary.ExportWorkers {
 		return false
 	}
@@ -171,7 +174,7 @@ func (st *State) validOrder(complete bool) bool {
 			if x.File != nil && x.File.Fragment != nil {
 				base = x.File.Fragment.Offset
 			}
-			spans, e := catalog.FragmentRanges(x, base)
+			spans, e := catalog.FragmentRanges(x, base, q.JoinFragments)
 			if e != nil {
 				return false
 			}

@@ -27,7 +27,7 @@ def opts(inner):
     return ["--method","backup-boot","--include-live","--allow-partial","--read",f"{SHIFT}:{len(inner)}"]
 
 
-def parity(exe,cells,inner,where=None):
+def parity(exe,cells,inner,where=None,extra=()):
     with TemporaryDirectory() as d:
         folder=Path(d)
         holes=None
@@ -40,7 +40,7 @@ def parity(exe,cells,inner,where=None):
             losses=[(left,left+1),(left+UNIT,left+UNIT+1)]
         spec=graph(folder,cells,len(wrap(inner)),level=6,layout=5,unit=UNIT,absent=(0,1),
                    holes=holes,span=len(cells[0])+(2<<20))
-        r,b=storage_job(exe,folder,spec,["--driver","ntfs",*opts(inner)])
+        r,b=storage_job(exe,folder,spec,["--driver","ntfs",*opts(inner),*extra])
         compare(folder,r,inner,losses,read_offset=SHIFT,rebuilt=len(inner)-len(losses))
         assert r["coverage"]["offset"]==SHIFT and r["coverage"]["length"]==len(inner)
         assert r["coverage"]["direct"]==0 and not r["coverage"].get("fallback")
@@ -121,6 +121,15 @@ def exercise(exe):
         left=represented(flat,files,truth,hidden,faults,named,False)
         right=represented(r,out,truth,hidden,faults,named,True)
         assert left==right
+        if mode=="data":
+            extra=("--join-fragments","--jobs",4)
+            merged,chunks,repeated=parity(exe,cells,inner,where,extra)
+            simple,joined=job(exe,wrap(inner),*opts(inner),*extra,*damage)
+            assert repeated==gaps and len(chunks)==len(joined)==20
+            assert chunks==joined and merged["candidates"]==r["candidates"]
+            assert represented(merged,chunks,truth,hidden,faults,named,True)==left
+            assert represented(simple,joined,truth,hidden,faults,named,False)==left
+            print("CP02f array",len(files),len(out),len(joined),len(chunks),sum(map(len,chunks)),flush=True)
         print("NT05c",mode,len(right),len(files),len(out),sum(len(v) for v in right.values()),
               sum(map(len,out)),r["coverage"]["rebuilt"],flush=True)
 

@@ -21,7 +21,7 @@ import (
 const usage = `dre · Data Recovery Engine (experimental)
   dre capabilities [--details]
   dre selftest [--work DIR]
-  dre plan --source IMAGE --work DIR --output DIR [--max-checkpoint-bytes N] [--read START:LENGTH] [--gap START:LENGTH] [--allow-partial] [--layout | --find-volumes | --partition N]
+  dre plan --source IMAGE --work DIR --output DIR [--max-checkpoint-bytes N] [--read START:LENGTH] [--gap START:LENGTH] [--allow-partial [--join-fragments]] [--layout | --find-volumes | --partition N]
   dre plan --source IMAGE --work DIR --driver FORMAT [--blocksize N] [--scan-block N | --scan-from N --scan-to N --limit N] [--min-size N] [--max-size N] [--max-file-blocks N] [--max-stream-blocks N] [--max-footer-search-blocks N] [--max-scan-seconds S] [--scan-workers N] [--min-grade GRADE] [--min-conf N] [--report-only | --output DIR]
   dre plan --source IMAGE --work DIR --driver FS --probe-block-sizes BYTES,...
   dre plan --source IMAGE --work DIR --driver FS --probe-backups
@@ -286,6 +286,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		fs.BoolVar(&q.IncludeLive, "include-live", false, "include live files from selected filesystem drivers")
 		fs.BoolVar(&q.FreeCarvesOnly, "free-carves-only", false, "export carved ranges only when confirmed free and unclaimed by mapped files; still scans all authorized bytes")
 		fs.BoolVar(&q.OuterOnly, "outer-only", false, "report, without separately exporting, complete carved ranges inside another deliverable complete range")
+		fs.BoolVar(&q.JoinFragments, "join-fragments", false, "combine adjacent readable ranges of the same partial candidate, requires --allow-partial")
 		fs.BoolVar(&q.AllowPartial, "allow-partial", false, "export known fragments, including complete records before a lost archive ending")
 		fs.IntVar(&q.Window, "window", 0, "read window in bytes (default 1 MiB)")
 		fs.Int64Var(&q.HintBlockSize, "hint-block-size", 0, "translog-hint: legacy fragment width in bytes (default 4096, power of two 512..65536)")

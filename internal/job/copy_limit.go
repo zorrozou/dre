@@ -71,7 +71,7 @@ func BuildCopyPlan(q c.Request, items []c.Candidate) (CopyPlan, error) {
 				return out, c.ErrCorrupt
 			}
 			var err error
-			spans, err = catalog.FragmentRanges(x, base)
+			spans, err = catalog.FragmentRanges(x, base, q.JoinFragments)
 			if err != nil {
 				return out, err
 			}

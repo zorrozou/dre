@@ -130,7 +130,7 @@ func Parts(p c.PlanSpec, x c.Candidate, v content.View) ([]Part, error) {
 	if x.Disposition != "fragments" || !p.Request.AllowPartial || x.Grade != "partial" {
 		return nil, c.ErrGrant
 	}
-	spans, err := catalog.FragmentRanges(&x, base)
+	spans, err := catalog.FragmentRanges(&x, base, p.Request.JoinFragments)
 	if err != nil {
 		return nil, err
 	}
