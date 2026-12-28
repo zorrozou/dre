@@ -223,11 +223,23 @@ def replay(exe,raw,old,target,body):
                 r,data = j.run(*opts)
                 assert data==([body] if owner==exe else [])
                 cli(other,"resume","--plan",root/"plan","--approve",r["summary"]["job_id"],fail=True)
-            # No initial-state inference is requested on ordinary jobs.
+            # The algorithm for non-target jobs did not change in ET06b.5.
+            # ET05a.2 subsequently bumped both ext4 driver references.
             current = j.plan(*opts[:-2])
             j.exe = prior
-            assert current==j.plan(*opts[:-2])
-        print("ET06b.5 digest plans rejected both ways, original non-target plan stable",flush=True)
+            original = j.plan(*opts[:-2])
+            if os.getenv("DRE_BEFORE_TERMINAL"):
+                j.exe = Path(os.environ["DRE_BEFORE_TERMINAL"])
+                assert original==j.plan(*opts[:-2])
+            assert original["filesystems"]==[dict(name="ext4",version="13")]
+            assert current["filesystems"]==[dict(name="ext4",version="14")]
+            assert original["current_filesystem"]==original["filesystems"][0]
+            assert current["current_filesystem"]==current["filesystems"][0]
+            assert original.pop("id")!=current.pop("id")
+            for field in ("filesystems","current_filesystem"):
+                original[field]=current[field]
+            assert original==current
+        print("ET06b.5 digest plans rejected both ways, only driver versions and plan ID changed for ordinary jobs",flush=True)
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         spec = striped(root,b"!"*513+image+b"!"*((4<<20)-513),1<<20,4)
