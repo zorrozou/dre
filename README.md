@@ -44,6 +44,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [ZIP 与 ZIP64](docs/verification/M3-zip.md) 用 `--driver zip`，按目录反推整个包的范围。STORE 和 DEFLATE 在预算内复核每个成员的 CRC。只交付原始归档。
 
+[RPM 软件包](docs/verification/FC07-rpm.md) 用 `--driver rpm`，只核包头与存储正文摘要，不安装或执行内容。
+
 [MySQL 二进制日志](docs/verification/M3-binlog.md) 用 `--driver binlog`。按完整事件边界和校验范围分级，使用中的日志只提取片段。
 
 [MP3 连续帧](docs/verification/M3-mp3.md) 用 `--driver mp3`。带校验的帧也只确认结构。长文件若每帧都可独立开头，需按标记数量设置 `--max-candidates`。

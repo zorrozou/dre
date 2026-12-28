@@ -24,7 +24,11 @@ def originals():
 
 
 def free_data(items,shift=0):
-    image,_,base=xfs_files({"regular":b"ordinary unrelated data"},need=1024*len(items))
+    # Additional batches start after the initial 17 positions. Even when
+    # an old program reads to the end, keep output under the scoring cap.
+    first=0 if "X001" in items else 17
+    image,_,base=xfs_files({"regular":b"ordinary unrelated data"},need=1024*(first+len(items)))
+    base+=first*(4<<20)
     positions={}
     for i,(key,b) in enumerate(items.items()):
         at=base+(4<<20)*i+shift
@@ -76,8 +80,9 @@ def legacy(root,image,src,old,*,aligned=False,live=False):
     return exact
 
 
-def report(exe,old):
-    cases=originals()
+def report(exe,old,cases=None):
+    if cases is None:
+        cases=originals()
     src={k:b for k,(_,b) in cases.items()}
     assert len(src)==len(set(map(digest,src.values())))
     rules=sorted(set(driver for driver,_ in cases.values()))
@@ -152,7 +157,7 @@ def mapped(exe,old,cases,src,rules,cut):
                 complete.add(k)
     assert mapped==carved==set(items)
     # Dropping the final newline still leaves a complete PDF at %%EOF.
-    assert complete==({"X006"} if cut else set(items)),complete
+    assert complete==({"X006"} & set(items) if cut else set(items)),complete
     print("FC07b mapped",len(mapped),"cut",cut,"complete streams",len(complete),"separate raw",0,flush=True)
 
 
