@@ -9,7 +9,7 @@
 
 新接文件系统时，按[方法索引](FS_METHODS.md)与[驱动指南](DRIVER_GUIDE.md)核对同类输入。修改能力声明、公开入口或样本时，应在远端运行公开符号检查与注册表对照。`go test ./internal/driver` 核对方法声明和文档链接，`DRE_REMOTE_LAB=1 python3 test/capabilities.py "$DRE"` 比较构建产物、格式清单、输入判断和测试入口。
 
-新增或修改文件系统时，按 [FS05 六项标准](FS_ACCEPTANCE.md)复测全部登记驱动。先查[分项记录](verification/FS05.md)。核对程序输出的 `FS05 all` 汇总、各格式实际跑过的脚本和未覆盖范围。不要把跳过私有挂载的基础检查登记为通过。
+新增或修改文件系统时，按 [FS05 六项标准](FS_ACCEPTANCE.md)复测全部登记驱动。先查[分项记录](verification/FS05.md)。核对程序输出的 `QA06 all`、`FS05 all` 汇总、各格式实际跑过的脚本和未覆盖范围。不要把跳过私有挂载的基础检查登记为通过。
 
 有新驱动时，按[一致性检查](DRIVER_CHECKS.md)增加独立原件与负例，包括 `test/driverfixtures.py` 的卷样本。默认回归不做私有挂载，完整环境另外设置 `DRE_PRIVATE_MOUNT=1`。
 
