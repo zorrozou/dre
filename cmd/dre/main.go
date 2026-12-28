@@ -20,7 +20,7 @@ import (
 const usage = `dre · Data Recovery Engine (experimental)
   dre capabilities [--details]
   dre plan --source IMAGE --work DIR --output DIR [--read START:LENGTH] [--gap START:LENGTH] [--allow-partial] [--layout | --find-volumes | --partition N]
-  dre plan --source IMAGE --work DIR --driver FORMAT [--blocksize N] [--scan-block N | --scan-from N --scan-to N --limit N] [--min-size N] [--max-size N] [--max-file-blocks N] [--max-scan-seconds S] [--scan-workers N] [--min-grade GRADE] [--min-conf N] [--report-only | --output DIR]
+  dre plan --source IMAGE --work DIR --driver FORMAT [--blocksize N] [--scan-block N | --scan-from N --scan-to N --limit N] [--min-size N] [--max-size N] [--max-file-blocks N] [--max-stream-blocks N] [--max-footer-search-blocks N] [--max-scan-seconds S] [--scan-workers N] [--min-grade GRADE] [--min-conf N] [--report-only | --output DIR]
   dre plan --source IMAGE --work DIR --driver FS --probe-block-sizes BYTES,...
   dre plan --source IMAGE --work DIR --driver FS --probe-backups
   dre plan --source IMAGE --work DIR --output DIR --driver ext4 --method journal --expect-extent-sha256 INODE:GENERATION:SIZE:HEX
@@ -160,6 +160,8 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		fs.Int64Var(&carve.MinSize, "min-size", 0, "minimum proposed length of a carved candidate, inclusive")
 		fs.Int64Var(&carve.MaxSize, "max-size", 0, "maximum proposed length of a carved candidate, inclusive (0 = no maximum)")
 		fs.Int64Var(&carve.MaxFileBlocks, "max-file-blocks", 0, "maximum logical output prefix in blocks, requires --allow-partial to deliver shortened files")
+		fs.Int64Var(&carve.MaxStreamBlocks, "max-stream-blocks", 0, "forward validation window in blocks per stream")
+		fs.Int64Var(&carve.MaxFooterSearchBlocks, "max-footer-search-blocks", 0, "validation window in blocks per start for trailer-based formats")
 		fs.StringVar(&carve.MinGrade, "min-grade", "", "minimum evidence grade for carved files: partial, structured, verified")
 		confidence := fs.Int("min-conf", 0, "minimum reference signature points (0-100); 0 displays known scores")
 		prior := fs.String("prior-file", "", "inspect physical overlap with a pre-format file map in JSON, no export")
@@ -298,9 +300,13 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		if used["max-file-blocks"] && carve.MaxFileBlocks <= 0 {
 			return dre.ErrRange
 		}
-		if used["max-file-blocks"] || many || used["scan-block"] || used["min-size"] || used["max-size"] || used["min-grade"] || used["min-conf"] {
+		if used["max-stream-blocks"] && carve.MaxStreamBlocks <= 0 || used["max-footer-search-blocks"] && carve.MaxFooterSearchBlocks <= 0 {
+			return dre.ErrRange
+		}
+		hasWindow := used["max-stream-blocks"] || used["max-footer-search-blocks"]
+		if hasWindow || used["max-file-blocks"] || many || used["scan-block"] || used["min-size"] || used["max-size"] || used["min-grade"] || used["min-conf"] {
 			if supplied {
-				if *blockSize <= 0 || !(many || used["scan-block"] || used["max-file-blocks"]) {
+				if *blockSize <= 0 || !(many || used["scan-block"] || used["max-file-blocks"] || hasWindow) {
 					return dre.ErrRange
 				}
 				carve.BlockSize = *blockSize
@@ -316,7 +322,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 				return dre.ErrRange
 			}
 		} else if supplied && q.CarveFilter == nil {
-			return errors.New("--blocksize needs a start filter or --carve-raw-fragments")
+			return errors.New("--blocksize requires a block selection, validation window, output ceiling or raw fragments")
 		}
 		if *prior != "" {
 			spec, e := readSpec[dre.PriorFile](*prior)

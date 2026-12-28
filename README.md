@@ -120,6 +120,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [Lucene 编码与索引](docs/verification/M3-lucene.md) 给出 123 项精确名称、35 种后缀及 88 和 91 份原件对照。格式版本、名称证据和文件校验分别报告。
 
+[两类校验窗口](docs/verification/FC09-window.md) 可分别限制压缩流和依靠尾部定界的格式，默认沿用各格式原有校验范围。
+
 [单件输出上限](docs/verification/FC09-prefix.md) 可用 `--max-file-blocks N` 取每个候选的开头。发生截短只允许以片段交付，需启用 `--allow-partial`。
 
 [证据等级和签名参考分](docs/verification/FC09-thresholds.md) 使用 `--min-grade verified` 筛选通过校验的雕刻候选。需要查看历史签名参考分可显式指定 `--min-conf 0`。
