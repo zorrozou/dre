@@ -3,6 +3,7 @@ package binary
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/zorrozou/dre/internal/content"
 	c "github.com/zorrozou/dre/internal/contracts"
@@ -80,3 +81,57 @@ func (s scope) interrupted(prefix, seen int64, result, why string) ([]validate.M
 }
 
 var errUnavailable = errors.New("unavailable archive metadata")
+
+// memberLimits keeps the nearest enclosing end for each marker. A range
+// minimum update touches O(log n) nodes even when many archives nest.
+// No storage is sized from the offsets or lengths in the image.
+type memberLimits struct {
+	starts []int64
+	tree   []int64
+}
+
+func (m *memberLimits) include(lo, hi int64) {
+	if m == nil || lo >= hi {
+		return
+	}
+	a, _ := slices.BinarySearch(m.starts, lo)
+	if a >= len(m.starts) || m.starts[a] >= hi {
+		return
+	}
+	b, _ := slices.BinarySearch(m.starts, hi)
+	n := len(m.starts)
+	if m.tree == nil {
+		m.tree = make([]int64, 2*n)
+	}
+	set := func(i int) {
+		if m.tree[i] == 0 || hi < m.tree[i] {
+			m.tree[i] = hi
+		}
+	}
+	for a, b = a+n, b+n; a < b; a, b = a/2, b/2 {
+		if a&1 != 0 {
+			set(a)
+			a++
+		}
+		if b&1 != 0 {
+			b--
+			set(b)
+		}
+	}
+}
+
+func (m *memberLimits) end(at, defaultEnd int64) int64 {
+	if m == nil || m.tree == nil {
+		return defaultEnd
+	}
+	i, ok := slices.BinarySearch(m.starts, at)
+	if !ok {
+		return defaultEnd
+	}
+	for i += len(m.starts); i > 0; i /= 2 {
+		if m.tree[i] != 0 {
+			defaultEnd = min(defaultEnd, m.tree[i])
+		}
+	}
+	return defaultEnd
+}
