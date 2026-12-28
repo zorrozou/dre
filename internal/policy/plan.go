@@ -26,6 +26,9 @@ import (
 const MaxCandidates = 100000
 const DefaultCandidates = 4096
 
+// ReportVersion must stay last when rebuilding a compatible file index.
+const ReportVersion = "+report-only/1"
+
 func Plan(q c.Request) (c.PlanSpec, error) { return PlanWith(driver.Registry{}, q) }
 func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	var p c.PlanSpec
@@ -68,11 +71,14 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if q.Storage != nil && q.Source != "" {
 		return p, fmt.Errorf("%w: choose one source or a storage graph", c.ErrGrant)
 	}
+	if q.ReportOnly && (q.Output != "" || q.Budget.WriteBytes != 0 || q.ListOnly || q.InspectMD || q.InspectLVM || q.LayoutOnly || q.FindVolumes || q.InspectDirectories || q.InspectAllocation.Valid() || q.ProbeBackups || len(q.ProbeBlockSizes) != 0) {
+		return p, fmt.Errorf("%w: report-only validates recovery content without output, write budget, listing or inspection", c.ErrGrant)
+	}
 	q.Work, p.WorkObject, err = source.Directory(q.Work)
 	if err != nil {
 		return c.PlanSpec{}, err
 	}
-	if q.Output != "" || !q.ListOnly && !q.ProbeBackups && len(q.ProbeBlockSizes) == 0 {
+	if q.Output != "" || !q.ReportOnly && !q.ListOnly && !q.ProbeBackups && len(q.ProbeBlockSizes) == 0 {
 		if q.Output == "" {
 			return p, c.ErrUnsafe
 		}
@@ -480,6 +486,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 				p.Algorithm += "+lvm-siblings/1"
 			}
 		}
+	}
+	if q.ReportOnly {
+		p.Algorithm += ReportVersion
 	}
 	b, err := json.Marshal(p)
 	if err != nil {

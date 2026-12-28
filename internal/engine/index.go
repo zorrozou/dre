@@ -56,6 +56,14 @@ func (x *run) compatibleIndex(old c.PlanSpec) error {
 	if q.PriorBlockSize != 0 && q.MaxRecord != old.Request.MaxRecord {
 		return fmt.Errorf("%w: incompatible historical record limit", c.ErrIdentity)
 	}
+	// A report may inspect an existing index without requiring access to the
+	// old output path. Compare approved input scope, never delivery authority.
+	if q.ReportOnly && !old.Request.ReportOnly && !old.Request.ListOnly {
+		old.Request.ReportOnly = true
+		old.Request.Budget.WriteBytes = 0
+		old.Algorithm += policy.ReportVersion
+	}
+	q.ReportOnly = old.Request.ReportOnly
 	q.ListOnly = old.Request.ListOnly
 	q.MatchSHA256 = old.Request.MatchSHA256
 	q.StreamFormats = old.Request.StreamFormats
@@ -64,7 +72,7 @@ func (x *run) compatibleIndex(old c.PlanSpec) error {
 	q.ObjectIDs = nil
 	q.CandidateIDs = nil
 	q.Directory = ""
-	if q.ListOnly {
+	if q.ListOnly || q.ReportOnly {
 		q.Output = ""
 	}
 	q.AllowPartial = false
@@ -104,7 +112,7 @@ func (x *run) fromIndex() (c.Report, error) {
 		return c.Report{}, e
 	}
 	r := before.Report
-	if !before.Plan.Request.SaveIndex || before.Phase != "done" || r.Summary.ListOnly != before.Plan.Request.ListOnly ||
+	if !before.ValidPreviewState() || !before.Plan.Request.SaveIndex || before.Phase != "done" || r.Summary.ListOnly != before.Plan.Request.ListOnly ||
 		(r.Summary.Status != "completed" && r.Summary.Status != "partial") || r.Summary.IndexID != q.FromIndex ||
 		r.Summary.ListOnly && (len(r.Receipts) != 0 || r.Summary.Written != 0) || before.Pending != nil || before.Staging != nil || before.Cleanup != "" || len(r.Filesystems) == 0 {
 		return c.Report{}, c.ErrCorrupt

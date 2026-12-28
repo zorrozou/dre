@@ -36,6 +36,7 @@ type TreeCounts struct {
 
 type TreePage struct {
 	AmbiguousObjects []string     `json:"ambiguous_objects,omitempty"`
+	ReportOnly       bool         `json:"report_only,omitempty"`
 	ListOnly         bool         `json:"list_only,omitempty"`
 	JobID            string       `json:"job_id"`
 	Status           string       `json:"status"`
@@ -160,7 +161,7 @@ func Browse(ctx context.Context, r Report, q TreeQuery) (TreePage, error) {
 	if q.Limit == 0 {
 		q.Limit = 64
 	}
-	result := TreePage{AmbiguousObjects: r.Summary.AmbiguousObjects, ListOnly: r.Summary.ListOnly, JobID: r.Summary.JobID, Status: r.Summary.Status, Selection: q}
+	result := TreePage{AmbiguousObjects: r.Summary.AmbiguousObjects, ReportOnly: r.Summary.ReportOnly, ListOnly: r.Summary.ListOnly, JobID: r.Summary.JobID, Status: r.Summary.Status, Selection: q}
 	counts := &result.Counts
 	receipts := make(map[string]delivered)
 	for i := range r.Receipts {

@@ -35,7 +35,7 @@ class Job:
         self.spec.write_text(json.dumps(spec))
 
     def plan(self, *opts):
-        target = [] if "--list-only" in opts else ["--output", self.out]
+        target = [] if "--list-only" in opts or "--report-only" in opts else ["--output", self.out]
         p = cli(self.exe, "plan", "--storage", self.spec, "--work", self.work, *target, *self.args, *opts)
         path = self.root/(p["id"]+".json")
         path.write_text(json.dumps(p))

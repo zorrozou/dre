@@ -44,6 +44,7 @@ DRE_TEXT_FULL=1 DRE_RESTART_TEST="$temp/restart" python3 test/textcarves.py "$te
 DRE_RESTART_TEST="$temp/restart" python3 test/translogs.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/transloghint.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/queryreports.py "$temp/dre"
+DRE_RESTART_TEST="$temp/restart" python3 test/preview.py "$temp/dre"
 python3 test/streams.py "$temp/dre" "$temp/restart"
 python3 test/pages.py
 python3 test/geometry.py
