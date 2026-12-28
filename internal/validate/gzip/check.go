@@ -30,7 +30,7 @@ func Check(ctx context.Context, v content.View, off, limit, expanded int64) ([]v
 	if !ok || h[0] != 0x1f || h[1] != 0x8b || h[2] != 8 {
 		return nil, nil
 	}
-	s, err := content.NewStream(ctx, v, span)
+	s, err := content.NewProbingStream(ctx, v, span)
 	if err != nil {
 		return nil, err
 	}
