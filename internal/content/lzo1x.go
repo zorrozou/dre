@@ -15,6 +15,34 @@ func decodeLZO1X(ctx context.Context, src []byte, limit int64) ([]byte, error) {
 	if ctx == nil || len(src) == 0 || len(src) > MaxUnit || limit < 1 || limit > MaxUnit {
 		return nil, c.ErrRange
 	}
+	return decodeLZO1XBounded(ctx, src, limit)
+}
+
+// LZO1XBlock decodes a compressed lzop block with an exact declared size.
+// File system callers retain their smaller, independent MaxUnit limit.
+func LZO1XBlock(ctx context.Context, src []byte, size int64) ([]byte, error) {
+	if ctx == nil || len(src) < 1 || len(src) > 64<<20 || size < 1 || size > 64<<20 {
+		return nil, c.ErrRange
+	}
+	if e := ctx.Err(); e != nil {
+		return nil, e
+	}
+	// Every length extension adds at most 255 output bytes. A small
+	// malformed block must not trigger a declared-size allocation.
+	if size > int64(len(src))*256+32 {
+		return nil, c.ErrCorrupt
+	}
+	p, e := decodeLZO1XBounded(ctx, src, size)
+	if e != nil {
+		return nil, e
+	}
+	if int64(len(p)) != size {
+		return nil, c.ErrCorrupt
+	}
+	return p, nil
+}
+
+func decodeLZO1XBounded(ctx context.Context, src []byte, limit int64) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
