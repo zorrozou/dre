@@ -52,6 +52,7 @@
 | `rpm` | `rpm/1` | carver | — | [RPM v4、v6 包边界与正文摘要](verification/FC07-rpm.md) |
 | `pgheap` | `pgheap/1` | carver | — | [PostgreSQL 堆页与页校验](verification/FC07-pgheap.md) |
 | `pgwal` | `pgwal/1` | carver | — | [PostgreSQL 日志段与跨页记录](verification/FC07-pgwal.md) |
+| `innodb` | `innodb/1` | carver | — | [InnoDB 独立表空间](verification/FC07-innodb.md) |
 | `binlog` | `binlog/1` | carver | — | [MySQL 二进制日志与事件校验](verification/M3-binlog.md) |
 | `mp3` | `mp3/1` | carver | — | [MP3 音频帧、ID3 与校验](verification/M3-mp3.md) |
 | `flv` | `flv/1` | carver | — | [FLV 标签、元数据长度和前缀](verification/M3-flv.md) |
