@@ -44,7 +44,7 @@
 
 每次先查 `dre capabilities --details`，对照[文件系统评审与当前声明](FILESYSTEMS.md)。它不读盘也不证明特定镜像可恢复。选择 [#31](https://github.com/zorrozou/dre/issues/31) 的下一个未决反例，补驱动、共用层或特定输入。新驱动按[指南](DRIVER_GUIDE.md)同步版本、独立样本与适用范围。远端 `DRE_REMOTE_LAB=1 scripts/verify.sh` 会从实际 CLI 复核清单。最后更新当前进度与对应 GitHub 任务。
 
-对历史区间先查[截断与覆盖](RANGES.md)，未知页大小先看[多种对齐方式](PAGES.md)。[首次打开](PREPARED.md)的对照需要同一批镜像、优化前后的二进制和退出测试程序。ext4 驱动升级至 `ext4/12`，旧计划与索引重新生成。[旧式组校验](verification/ET-gdt.md) 的测试依赖 e2fsprogs 与 libext2fs.so.2。[多备份恢复](verification/M3-ext-backup.md)由 `test/extbackup.py` 验证，重建前核实日志和分配信息。XFS 驱动升级至 `xfs/7`，旧 XFS 计划和索引重新生成。显式 [backup](verification/M3-xfs-backup.md) 需 `DRE_PRIVATE_MOUNT=1` 执行三种几何、五处中断和冲突反例。跨位置卷头先核对[布局和证据数量](GEOMETRY.md)，远端 `test/geometry.py` 验证 10 个真实镜像。#31 保留框架扩展清单。ET07 复测先看[旧布局的外部树](PRIOR_TREE.md)。在远端运行 `scripts/verify-filesystems.sh`，确认包含 `test/rawtree.py` 的原件与续跑结果，另用获准的旧程序做对照。失去索引页看[无父叶和区间组合](CHAINS.md)，核对缺失与推测能否区分。[显式零假设](HYPOTHESES.md)另测摘要、断点、交付、比较以及不一致的检查点，[候选块长](BLOCK_PROBE.md)另测多解、未完成与旧参数约束。旧布局算法升级到版本 2，版本 1 的历史作业需另建计划。每个新增公共入口同步 `FS_METHODS.md`、仓库外示例及远端检查。增加驱动时再登记专有造样、部分恢复边界和身份冲突行为。
+对历史区间先查[截断与覆盖](RANGES.md)，未知页大小先看[多种对齐方式](PAGES.md)。[首次打开](PREPARED.md)的对照需要同一批镜像、优化前后的二进制和退出测试程序。ext4 驱动升级至 `ext4/13`，旧计划与索引重新生成。[旧式组校验](verification/ET-gdt.md) 的测试依赖 e2fsprogs 与 libext2fs.so.2。[多备份恢复](verification/M3-ext-backup.md)由 `test/extbackup.py` 验证，重建前核实日志和分配信息。XFS 驱动升级至 `xfs/7`，旧 XFS 计划和索引重新生成。显式 [backup](verification/M3-xfs-backup.md) 需 `DRE_PRIVATE_MOUNT=1` 执行三种几何、五处中断和冲突反例。跨位置卷头先核对[布局和证据数量](GEOMETRY.md)，远端 `test/geometry.py` 验证 10 个真实镜像。#31 保留框架扩展清单。ET07 复测先看[旧布局的外部树](PRIOR_TREE.md)。在远端运行 `scripts/verify-filesystems.sh`，确认包含 `test/rawtree.py` 的原件与续跑结果，另用获准的旧程序做对照。失去索引页看[无父叶和区间组合](CHAINS.md)，核对缺失与推测能否区分。[显式零假设](HYPOTHESES.md)另测摘要、断点、交付、比较以及不一致的检查点，[候选块长](BLOCK_PROBE.md)另测多解、未完成与旧参数约束。旧布局算法升级到版本 2，版本 1 的历史作业需另建计划。每个新增公共入口同步 `FS_METHODS.md`、仓库外示例及远端检查。增加驱动时再登记专有造样、部分恢复边界和身份冲突行为。
 
 虚拟盘恢复先核对[父镜像授权和表摘要](QCOW2.md)。常规存储回归包含独立造样。临时测试目录可提供 `qemu-img`、`qemu-io` 及 `DRE_QEMU=1` 复现转换对照。额外设置 `DRE_FLASH=1` 并提供支持 LZO 的 `mkfs.jffs2` 和 `jffs2dump` 可复核闪存主区大小端镜像。[JFFS2 驱动版本 2](verification/FS-jffs2.md)需重建旧计划和索引。
 
@@ -84,3 +84,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC04f ar](verification/M3-records.md) 使用 `test/ararchives.py`。`DRE_ARCHIVE=1` 准备 GNU ar、gcc、bsdtar、dpkg-deb。只构建与列出合成数据，不安装包或执行恢复出的程序。单独设置 `DRE_RESTART_TEST` 复测 74 份内嵌归档的边界。
 
 [FC04g lzop](verification/M3-packed.md) 的独立程序测试使用 `DRE_LZOP=1`，需 lzop 和 liblzo2。另跑 `python3 test/lzo1x.py`、SquashFS、Btrfs LZO 与 `test/streams.py`。归档实物可增设 `DRE_ARCHIVE=1`。对照库与程序仅供造样，不随 DRE 分发。
+
+[ET06b.1 主组描述符表重建](verification/M3-ext-backup.md) 使用 `test/exttables.py` 和 `DRE_PRIVATE_MOUNT=1`。需要与当前代码配套的 `DRE_RESTART_TEST`。选择 `DRE_BEFORE_GDT_RECOVERY` 指向 `be68bf8` 的 CLI，双向复测计划和索引。后续重格式化场景须独立区分旧 UUID、旧日志与新卷分配证据，不要解除 `backup-gdt` 的同卷限制。

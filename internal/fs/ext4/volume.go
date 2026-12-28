@@ -16,11 +16,12 @@ import (
 )
 
 type Driver struct {
-	methods methodSet
-	backup  bool
+	methods    methodSet
+	backup     bool
+	recoverGDT bool
 }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "ext4", Version: "12"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "ext4", Version: "13"} }
 
 var le = binary.LittleEndian
 var castagnoli = crc32.MakeTable(crc32.Castagnoli)
@@ -35,6 +36,7 @@ func numbered(seed uint32, n uint32) uint32 {
 }
 
 type geometry struct {
+	tablesBackup                                                                    *tableGeometry
 	legacyGDT                                                                       bool
 	gdtSeed                                                                         uint16
 	journalUUID                                                                     [16]byte
@@ -54,7 +56,10 @@ type group struct {
 	invalid                   bool
 }
 type disk struct {
-	tables []int64
+	// A private, transient copy used only to locate inode 8 before current
+	// descriptor checksums are available. Never attached to a serving scanner.
+	locatingJournal bool
+	tables          []int64
 	geometry
 	member         f.Member
 	groupsData     []group
@@ -204,7 +209,7 @@ func (cfg Driver) Probe(ctx context.Context, v f.Volume) (f.Probe, error) {
 		if len(v.Members()) != 1 {
 			return f.Probe{Reason: "secondary geometry requires one ext4 data volume"}, nil
 		}
-		_, p, e := secondaryGeometry(ctx, m)
+		_, p, e := cfg.checkSecondary(ctx, m, 0, nil)
 		return p, e
 	}
 	_, p, e := geometryOf(ctx, m)
@@ -218,7 +223,7 @@ func (cfg Driver) readDisk(ctx context.Context, m f.Member, p f.Probe, at int64)
 	var current f.Probe
 	var e error
 	if cfg.backup {
-		g, current, e = checkSecondary(ctx, m, at, nil)
+		g, current, e = cfg.checkSecondary(ctx, m, at, nil)
 	} else {
 		g, current, e = geometryOf(ctx, m)
 	}
@@ -229,6 +234,9 @@ func (cfg Driver) readDisk(ctx context.Context, m f.Member, p f.Probe, at int64)
 		return nil, f.ErrCorrupt
 	}
 	d := &disk{geometry: g, member: m, cache: make(map[int64][]byte), reservedBlocks: make(map[int64]bool)}
+	if cfg.recoverGDT {
+		return d, nil
+	}
 	offset := (g.first + 1) * g.block
 	buf, ok, e := f.Exact(ctx, m.View, offset, g.groups*g.descSize)
 	if e != nil {
@@ -237,37 +245,58 @@ func (cfg Driver) readDisk(ctx context.Context, m f.Member, p f.Probe, at int64)
 	if !ok {
 		return nil, f.ErrGap
 	}
-	d.groupsData = make([]group, g.groups)
-	tableBlocks := (g.ipg*g.inodeSize + g.block - 1) / g.block
+	rows := make([]group, g.groups)
 	for i := int64(0); i < g.groups; i++ {
-		b := buf[i*g.descSize : (i+1)*g.descSize]
-		grp := group{blockMap: int64(u32(b, 0)), inodeMap: int64(u32(b, 4)), table: int64(u32(b, 8)), flags: u16(b, 18), blockCRC: uint32(u16(b, 24)), inodeCRC: uint32(u16(b, 26))}
-		if g.descSize >= 64 {
-			grp.blockMap |= int64(u32(b, 32)) << 32
-			grp.inodeMap |= int64(u32(b, 36)) << 32
-			grp.table |= int64(u32(b, 40)) << 32
-			grp.blockCRC |= uint32(u16(b, 56)) << 16
-			grp.inodeCRC |= uint32(u16(b, 58)) << 16
-		}
-		if g.metadata {
-			want := u16(b, 30)
-			clear(b[30:32])
-			grp.invalid = uint16(rawCRC(numbered(g.seed, uint32(i)), b)) != want
-		} else if g.legacyGDT {
-			// gdt_csum omits bg_checksum entirely. metadata_csum above
-			// includes two zero bytes. Do not let one authorize the other.
-			var groupNumber [4]byte
-			le.PutUint32(groupNumber[:], uint32(i))
-			sum := f.CRC16IBM(g.gdtSeed, groupNumber[:])
-			sum = f.CRC16IBM(sum, b[:30])
-			grp.invalid = f.CRC16IBM(sum, b[32:]) != u16(b, 30)
-		} else {
-			grp.flags = 0
-		}
-		if grp.blockMap <= 0 || grp.blockMap >= g.blocks || grp.inodeMap <= 0 || grp.inodeMap >= g.blocks || grp.table <= 0 || grp.table > g.blocks-tableBlocks || grp.inodeMap == grp.blockMap {
-			grp.invalid = true
-		}
-		d.groupsData[i] = grp
+		rows[i], _ = g.descriptor(i, buf[i*g.descSize:(i+1)*g.descSize])
+	}
+	d.installGroups(rows)
+	return d, nil
+}
+
+// The second return value distinguishes a checksummed but impossible
+// location from a corrupt row. A checked conflict is never voted away.
+func (g geometry) descriptor(i int64, b []byte) (group, bool) {
+	if i < 0 || i >= g.groups || int64(len(b)) != g.descSize || g.descSize < 32 {
+		return group{invalid: true}, false
+	}
+	tableBlocks := (g.ipg*g.inodeSize + g.block - 1) / g.block
+	grp := group{blockMap: int64(u32(b, 0)), inodeMap: int64(u32(b, 4)), table: int64(u32(b, 8)), flags: u16(b, 18), blockCRC: uint32(u16(b, 24)), inodeCRC: uint32(u16(b, 26))}
+	if g.descSize >= 64 {
+		grp.blockMap |= int64(u32(b, 32)) << 32
+		grp.inodeMap |= int64(u32(b, 36)) << 32
+		grp.table |= int64(u32(b, 40)) << 32
+		grp.blockCRC |= uint32(u16(b, 56)) << 16
+		grp.inodeCRC |= uint32(u16(b, 58)) << 16
+	}
+	if g.metadata {
+		sum := rawCRC(numbered(g.seed, uint32(i)), b[:30])
+		sum = rawCRC(sum, []byte{0, 0})
+		grp.invalid = uint16(rawCRC(sum, b[32:])) != u16(b, 30)
+	} else if g.legacyGDT {
+		// gdt_csum omits bg_checksum entirely. metadata_csum above
+		// includes two zero bytes. Do not let one authorize the other.
+		var groupNumber [4]byte
+		le.PutUint32(groupNumber[:], uint32(i))
+		sum := f.CRC16IBM(g.gdtSeed, groupNumber[:])
+		sum = f.CRC16IBM(sum, b[:30])
+		grp.invalid = f.CRC16IBM(sum, b[32:]) != u16(b, 30)
+	} else {
+		grp.flags = 0
+	}
+	checked := (g.metadata || g.legacyGDT) && !grp.invalid
+	if grp.blockMap <= 0 || grp.blockMap >= g.blocks || grp.inodeMap <= 0 || grp.inodeMap >= g.blocks || grp.table <= 0 || grp.table > g.blocks-tableBlocks || grp.inodeMap == grp.blockMap {
+		grp.invalid = true
+	}
+
+	return grp, checked
+}
+
+func (d *disk) installGroups(rows []group) {
+	d.groupsData = rows
+	d.tables = nil
+	clear(d.reservedBlocks)
+	clear(d.cache)
+	for _, grp := range rows {
 		if !grp.invalid {
 			d.tables = append(d.tables, grp.table)
 			d.reservedBlocks[grp.inodeMap] = true
@@ -275,8 +304,8 @@ func (cfg Driver) readDisk(ctx context.Context, m f.Member, p f.Probe, at int64)
 		}
 	}
 	sort.Slice(d.tables, func(i, j int) bool { return d.tables[i] < d.tables[j] })
-	return d, nil
 }
+
 func (d *disk) read(ctx context.Context, off, n int64) ([]byte, error) {
 	b, ok, e := f.Exact(ctx, d.member.View, off, n)
 	if e != nil {

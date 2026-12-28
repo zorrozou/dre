@@ -20,19 +20,21 @@ type directory struct {
 func validName(name string) bool { return !strings.ContainsAny(name, "/\\:\x00") }
 
 type scanner struct {
-	backup      string
-	withhold    bool
-	methods     methodSet
-	orphans     map[uint32]orphanSource
-	history     *history
-	inlineDirs  map[uint64][]inlineDir
-	directories map[uint64]dirLocation
-	d           *disk
-	vol         f.Volume
-	links       map[uint32][]f.Link
-	issues      []f.Finding
-	entries     int
-	nameBytes   int
+	tableJournal       []f.Run
+	backup             string
+	descriptorEvidence string
+	withhold           bool
+	methods            methodSet
+	orphans            map[uint32]orphanSource
+	history            *history
+	inlineDirs         map[uint64][]inlineDir
+	directories        map[uint64]dirLocation
+	d                  *disk
+	vol                f.Volume
+	links              map[uint32][]f.Link
+	issues             []f.Finding
+	entries            int
+	nameBytes          int
 }
 
 func note(id uint32, why string) f.Finding {

@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
+	"strings"
 
 	"github.com/zorrozou/dre/internal/fs/ext4/jbd2"
 	f "github.com/zorrozou/dre/pkg/fsdriver"
@@ -48,9 +50,9 @@ func checkedSuper(b []byte) bool {
 }
 
 func secondaryGeometry(ctx context.Context, m f.Member) (geometry, f.Probe, error) {
-	return checkSecondary(ctx, m, 0, nil)
+	return (Driver{}).checkSecondary(ctx, m, 0, nil)
 }
-func checkSecondary(ctx context.Context, m f.Member, at int64, save *int64) (geometry, f.Probe, error) {
+func (cfg Driver) checkSecondary(ctx context.Context, m f.Member, at int64, save *int64) (geometry, f.Probe, error) {
 	var g geometry
 	p := f.Probe{Reason: "no self-locating checksummed ext4 backup"}
 	stop := func(reason string) (geometry, f.Probe, error) {
@@ -69,7 +71,18 @@ func checkSecondary(ctx context.Context, m f.Member, at int64, save *int64) (geo
 	if e != nil {
 		return fail(e)
 	}
-	if ok {
+	var primaryKey []byte
+	if ok && cfg.recoverGDT && checkedSuper(primary) {
+		_, pp, err := decodeSuper(primary, m.Size)
+		if err != nil {
+			return fail(err)
+		}
+		p = pp
+		if pp.Unsupported != "" || u16(primary, 90) != 0 || u16(primary, 58)&3 != 1 || u32(primary, 232) != 0 || u32(primary, 100)&0x10000 != 0 {
+			return stop("primary ext4 header is not a supported clean geometry")
+		}
+		primaryKey = fixedGeometry(primary)
+	} else if ok {
 		if u16(primary, 56) == 0xef53 {
 			if checkedSuper(primary) || u32(primary, 100)&0x400 == 0 || primary[0x175] != 1 {
 				_, p, e = decodeSuper(primary, m.Size)
@@ -135,6 +148,9 @@ func checkSecondary(ctx context.Context, m f.Member, at int64, save *int64) (geo
 	if key == nil {
 		return stop(p.Reason)
 	}
+	if primaryKey != nil && !bytes.Equal(key, primaryKey) {
+		return stop("primary and backup ext4 geometries conflict")
+	}
 	if conflict {
 		return stop("conflicting ext4 backup identities or layouts")
 	}
@@ -180,6 +196,24 @@ func checkSecondary(ctx context.Context, m f.Member, at int64, save *int64) (geo
 	if result.LayoutSHA256 == "" {
 		return stop("fewer than two corroborating ext4 backup groups")
 	}
+	if cfg.recoverGDT {
+		if g.descSize != 32 && g.descSize != 64 {
+			return stop("unsupported group descriptor width")
+		}
+		t := &tableGeometry{reserved: int64(u16(seed, 206)), slots: map[int64]bool{0: true}}
+		for _, pos := range positions {
+			t.slots[int64(pos.Slot)] = true
+		}
+		for _, proof := range result.Proofs {
+			if proof.Verdict == f.ReplicaChecked {
+				t.copies = append(t.copies, int64(proof.Copy.Slot))
+			}
+		}
+		if len(t.copies) < 2 || int64(len(t.copies))*g.groups*g.descSize > 128<<20 {
+			return stop("insufficient or excessive group table copies")
+		}
+		g.tablesBackup = t
+	}
 	var groups []uint64
 	for _, proof := range result.Proofs {
 		if proof.Verdict == f.ReplicaChecked && len(groups) < 16 {
@@ -187,6 +221,13 @@ func checkSecondary(ctx context.Context, m f.Member, at int64, save *int64) (geo
 		}
 	}
 	p.Reason = fmt.Sprintf("ext4 backup geometry, %d/%d checked, groups include %v, blocks %d, first %d, blocks per group %d, inodes %d, inodes per group %d, inode size %d, layout SHA256 %s, primary state unknown", result.Usable, len(positions), groups, g.blocks, g.first, g.bpg, g.inodes, g.ipg, g.inodeSize, result.LayoutSHA256)
+	if cfg.recoverGDT {
+		state := "unknown"
+		if primaryKey != nil {
+			state = "clean, agrees with copies"
+		}
+		p.Reason = strings.TrimSuffix(p.Reason, ", primary state unknown") + ", primary state " + state + ", group table recovery requested"
+	}
 	return g, p, nil
 }
 
@@ -244,6 +285,9 @@ func (s *scanner) secondaryReady(ctx context.Context) (string, error) {
 	}
 	if e != nil || h == nil || h.view == nil || h.problem != "" {
 		return "unavailable or inconsistent internal journal", nil
+	}
+	if s.tableJournal != nil && !slices.Equal(s.tableJournal, h.mapping) {
+		return "final journal mapping conflicts with descriptor evidence", nil
 	}
 	header, available, e := f.Exact(ctx, h.view, 0, 1024)
 	if e != nil {
