@@ -23,3 +23,13 @@
 - [格式测试](../../internal/validate/binary/packed_test.go)和[扫描边界](../../internal/carve/probe_test.go)另有模糊测试。以上为受控样本，不计作生产恢复率。未覆盖字典、所有压缩格式或任意碎片重组。
 
 在指定服务器按[接手步骤](../RESUME.md)设置环境，运行 `scripts/verify.sh` 和 `scripts/verify-filesystems.sh`。附加旧工具对照使用 `python3 test/compressed.py "$DRE" "$LEGACY_FILE_CARVER"`，两程序均用绝对路径，保留 Python 断言。
+
+## FC04b　Zstandard 独立帧 F034
+
+`--driver zstd` 查找 [RFC 8878](https://www.rfc-editor.org/rfc/rfc8878.html) 标准帧，`--check-stream zstd` 使用相同判断。与 Btrfs、EROFS、SquashFS 共用[头和数据块解码](../../internal/zstd/frame.go)。文件系统单元仍限 1 MiB，独立帧用[流式检查](../../internal/zstd/stream.go)分块处理。保留最多 8 MiB 引用窗口，另外按约 1 MiB 一批清理历史。解码内存还包括当前块、临时表和 Go 切片容量。块数上限为 1048576。不会按磁盘自报的解压总长度直接分配内存。
+
+- 有内容校验时，比对所有解码块的 XXH64 低 32 位，符合才标为 `verified`。没有内容校验时，需要解码到最后一块，并检查可用的声明长度，只标为 `structured`。可用原件摘要另加筛选。
+- 在单帧末尾停止。相邻的标准帧分别计数。非零外部字典、超过窗口限制、授权末端截断、缺字节和展开预算不足时均不交付。未拼接多帧文件，也未恢复可跳过帧。
+- [样本](../../test/zstandard.py)为 11 份手工结构和 11 份 libzstd 1.5.7 独立编码，全部用参考库解回预设原件。合计 2556747 字节。含空帧、无长度、全部长度宽度、多块、远距离引用，以及两份展开到 21562380 字节的帧。两个布局的旧工具六配置精确并集均为 0。对齐默认配置实际有 22 份输出，但长度与原件不一致。不能据此判断输出是否仍可部分使用。DRE 对齐、错位、紧邻各核对 22 份，8 份带内容校验、14 份只有结构依据。
+- [独立对照](../../test/zstd.py)在 1482 帧、44408974 原字节上比较两套入口。16384 份单比特变异中，小单元入口接受 6620 份。其中正文改变且未带内容校验的有 6559 份，正文改变且带校验的为 0。参考库能解、该入口拒绝或未耗尽输入的另有 333 份。样本是人工变异统计，不能外推到真实盘。
+- 常规 `scripts/verify.sh` 跑手工结构。指定远端提供 libzstd.so.1 并设置 `DRE_FRAME_LIBS=1` 后可扩展到全部 22 份。旧程序对照用 `DRE_FRAME_LIBS=1 python3 test/zstandard.py "$DRE" "$LEGACY_FILE_CARVER"`。仅造样与对照依赖外部库。
