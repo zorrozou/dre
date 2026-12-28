@@ -53,7 +53,10 @@ python3 test/pdfdocs.py "$temp/dre"
 python3 test/elfobjects.py "$temp/dre"
 python3 test/peobjects.py "$temp/dre"
 python3 test/machobjects.py "$temp/dre"
-if [ "${DRE_MIXED:-}" = 1 ]; then python3 test/mixedformats.py "$temp/dre"; fi
+if [ "${DRE_MIXED:-}" = 1 ]; then
+    python3 test/mixedformats.py "$temp/dre"
+    python3 test/crosssources.py "$temp/dre"
+fi
 for platform in linux/arm64 darwin/arm64 darwin/amd64 windows/amd64
 do
     GOOS=${platform%/*} GOARCH=${platform#*/} CGO_ENABLED=0 go build -trimpath -o "$temp/dre-${platform%/*}-${platform#*/}" ./cmd/dre
