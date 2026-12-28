@@ -60,6 +60,39 @@ def stream(j,p,r):
     return result
 
 
+def check_shared(exe,work,jobs,old,recent,checked):
+    from queryreports import audit as audit_query
+    from acceptance import cli
+    for index,pin in enumerate(jobs):
+        ref=["--work",work,"--job",pin.split("@")[0]]
+        stats,events=audit_query(exe,ref,page=2)
+        shared=[v["candidate_id"] for v in events if v.get("ntfs_shared_mapping")]
+        assert len(shared)==stats.get("ntfs_overlap_candidates",0)==(2 if index==5 else 0)
+        assert not stats.get("ntfs_overlap_incomplete")
+        page=cli(exe,"query",*ref,"--tree","--unplaced","--limit",32)
+        assert not page.get("ntfs_overlap_incomplete")
+        assert set(shared)=={v["candidate_id"] for v in page.get("targets",[]) if v.get("ntfs_shared_mapping")}
+        if index!=5:continue
+        for key in (old,recent):
+            result=versions(exe,work,[pin],[],"--object",key)
+            assert result["rows"]==result["whole"]==result["ntfs_overlap_candidates"]==1
+            assert result["sources"][0]["ntfs_overlap_candidates"]==1
+            row,=result["items"]
+            assert row["ntfs_shared_mapping"] and row["candidate_id"] in shared
+            assert all(x==row["candidate_id"] or x not in str(result) for x in shared)
+            assert row["sha256"]==sha256(body(4)).hexdigest()
+    by=versions(exe,work,jobs,[],"--object",old,"--summary")
+    assert by["ntfs_overlap_candidates"]==1 and not by.get("ntfs_overlap_incomplete")
+    rows=versions(exe,work,jobs,[],"--object",old,"--offset",0,"--limit",1)
+    assert rows["ntfs_overlap_candidates"]==1 and not rows["items"][0].get("ntfs_shared_mapping")
+    assert versions(exe,work,jobs,[],"--object",old,"--offset",5)["items"][0]["ntfs_shared_mapping"]
+    # A candidate-only job has no second claim to compare. Its independent
+    # digest comparison still records a mismatch for the oldest object.
+    focused=versions(exe,work,[checked[-1]],[],"--object",old)
+    assert focused["by_original"]=={"different":1} and not focused.get("ntfs_overlap_candidates")
+    print("NT03b overlap 2 deleted records, 1 per object, 5 other views separate",flush=True)
+
+
 def audit(exe,root):
     slots,raw=captures()
     work=root/"jobs"
@@ -142,6 +175,7 @@ def audit(exe,root):
         checked.append(k)
         assert v[old][1]==([(0,body(0))] if i==1 else [])
     saved=snapshot(work)
+    check_shared(exe,work,jobs,old,recent,checked)
     def find(n,*opts,pins=jobs):
         return versions(exe,work,pins,[],"--object",n,*opts)
     current=versions(exe,work,jobs,[PATH])

@@ -44,6 +44,7 @@ type VersionQuery struct {
 }
 
 type VersionSource struct {
+	NTFSOverlapStats
 	// ByOriginal counts original-file reference outcomes across all rows.
 	ByOriginal     map[string]int  `json:"by_original,omitempty"`
 	Unplaced       int             `json:"unplaced,omitempty"`
@@ -63,6 +64,8 @@ type VersionSource struct {
 // selected aliases within the plan's directory. No source path is used as
 // an output path.
 type VersionItem struct {
+	// True only for observed overlap with another deleted NTFS file key.
+	NTFSOverlap bool `json:"ntfs_shared_mapping,omitempty"`
 	// OriginalSHA256Result reports a supplied original-file check separately
 	// from receipt verification and grouping by matching delivered bytes.
 	OriginalSHA256Result string `json:"original_sha256_result"`
@@ -84,6 +87,7 @@ type VersionItem struct {
 }
 
 type VersionPage struct {
+	NTFSOverlapStats
 	// ByOriginal counts original-file reference outcomes across all rows.
 	ByOriginal map[string]int `json:"by_original,omitempty"`
 	// Unplaced counts returned objects without a confirmed name, across pages.
@@ -245,6 +249,15 @@ func (v *VersionPage) readVersion(ctx context.Context, work string, ref VersionR
 		}
 		d := a.deliveries[i]
 		row := VersionItem{OriginalSHA256Result: originalResult(a.report.Summary, *x), NameUnconfirmed: len(links) == 0, PathsTruncated: cut, JobID: ref.JobID, CandidateID: x.ID, Driver: x.Driver, Key: obj.Key, Status: obj.Status, Paths: links, Size: obj.Size, Delivery: d}
+		if !source.NTFSOverlapIncomplete && a.deleted.NTFSOverlapIncomplete && x.Driver == "ntfs" && obj.Status == f.Deleted {
+			source.NTFSOverlapIncomplete = true
+			v.NTFSOverlapIncomplete = true
+		}
+		if a.deleted.overlaps(i) {
+			row.NTFSOverlap = true
+			source.NTFSOverlap++
+			v.NTFSOverlap++
+		}
 		if source.ByOriginal == nil {
 			source.ByOriginal = make(map[string]int)
 		}

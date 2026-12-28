@@ -90,6 +90,9 @@ def proof(job, plan, key, state, *, delivered, level):
     counterpart,=[v for v in by["items"] if v["candidate_id"]==x["id"]]
     assert counterpart["original_sha256_result"]==state and counterpart["key"]==k
     assert counterpart["delivery"]["whole"]==delivered
+    assert not any(r.get("ntfs_shared_mapping") for r in (row,t,counterpart))
+    assert not by.get("ntfs_overlap_incomplete") and not by.get("ntfs_overlap_candidates")
+    print("NT03b FS05",x["driver"],state,flush=True)
     assert by["by_original"]==dict(Counter(v["original_sha256_result"] for v in by["items"]))
     assert by["sources"][0]["by_original"]==by["by_original"]
     print("NT03a FS05",x["driver"],state,level,int(delivered),flush=True)

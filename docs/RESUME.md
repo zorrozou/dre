@@ -244,3 +244,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [SN02b 按对象号查找失名版本](verification/SN02-objects.md) test/versionobjects.py、pkg/dre/version_objects_test.go。接续验证 NTFS 同名重建、父目录与簇复用。
 
 [NT03a 同名文件重建、记录复用与再释放](verification/NT03-history.md) test/nthistory.py、test/fsquality.py。继续检查两个已删除对象指向同一段可读内容的风险。
+
+[NT03b 已删除 NTFS 记录映射重叠提示](verification/NT03-overlap.md) pkg/dre/ntfs_overlap.go、test/nthistory.py。继续核对属性列表、命名流、稀疏区和压缩单元的联合缺口。
