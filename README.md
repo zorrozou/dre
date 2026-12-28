@@ -94,7 +94,7 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [XFS 单卷实验](docs/verification/M2-xfs.md) 通过 `--driver xfs` 读取 v5 分配组、内部日志和目录。[主卷头受损](docs/verification/M3-xfs-backup.md)时，可用 `--method backup` 检查多个次级卷头、分配组和根目录。整组 0 不可读时先用 `--driver xfs --probe-backups` 盘点，再由 `--method surviving-groups` 核对剩余组，名称仅保留相对线索。只有[卷前段](docs/verification/M3-xfs-truncated.md)时，可显式用 `--method truncated` 在完整日志和两个次级组相互印证后按实际字节边界恢复。旧版 [XFS V4](docs/verification/M3-xfs-v4.md) 用显式 `--method v4` 核对两个次级卷头、完整日志和末次 inode 状态，支持短目录和直接 extent。[XFS 外部日志](docs/verification/M3-xfs-devices.md) 使用 `xfs-log` 角色，核对正常卸载及已提交但未更新盘面的删除。传统实时区用 `xfs-rt` 单独寻址，可与外部日志组合，成员配对依赖调用方。原长未知时，显式 `--method residue` 保留块尾，`--method residue-trim` 估算尾零，两者只允许分片交付。共享范围冲突时记录具体缺口，`--allow-partial` 可交付两端。
 
-[NTFS 单卷实验](docs/verification/M2-ntfs.md) 可通过 `--driver ntfs` 单独运行，读取驻留属性、非驻留属性、[跨记录数据流与命名流](docs/verification/M3-ntlist.md)，检查记录与簇分配。已测 Linux NTFS3 删除样本，Windows 原生仍待验证。
+[NTFS 单卷实验](docs/verification/M2-ntfs.md) 可通过 `--driver ntfs` 单独运行，读取驻留属性、非驻留属性、[跨记录数据流与命名流](docs/verification/M3-ntlist.md)，检查记录与簇分配。主引导缺失且已知卷尾时，可用 [备用引导与系统区域核对](docs/verification/M3-ntboot.md) 的 `--method backup-boot`。已测 Linux NTFS3 删除样本，Windows 原生仍待验证。
 
 [ext4 单卷实验](docs/verification/M2-ext4.md) 已支持普通镜像内的删除对象、部分 JBD2 历史与缺段交付。用 `--driver ext4` 单独启用。带 `--include-live` 才包含现存文件。`mapped` 表示有映射和可读字节，不保证删除后内容没有变化。
 

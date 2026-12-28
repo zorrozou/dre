@@ -21,6 +21,9 @@ type disk struct {
 	count              int64
 	records, allocated bitmap
 	mirrorUsed         bool
+	alternate          string
+	system, lists      reservedRanges
+	unknownMetadata    int64
 	hints              map[ref][]name
 	parents            map[uint64]record
 	unavailable        int64
@@ -85,6 +88,9 @@ func openTables(ctx context.Context, v f.Volume, p f.Probe) (*disk, error) {
 	if !probe.Matched || p != probe || probe.Unsupported != "" {
 		return nil, f.ErrCorrupt
 	}
+	return bootstrap(ctx, v, m, g)
+}
+func bootstrap(ctx context.Context, v f.Volume, m f.Member, g geometry) (*disk, error) {
 	d := &disk{geometry: g, m: m, v: v, parents: map[uint64]record{}, hints: map[ref][]name{}}
 	var root record
 	for _, off := range []int64{g.mft, g.mirror} {
@@ -123,6 +129,7 @@ func openTables(ctx context.Context, v f.Volume, p f.Probe) (*disk, error) {
 	if d.count > 1<<24 {
 		return nil, f.ErrBudget
 	}
+	var e error
 	d.records.view, e = d.metadata(root, bitmapAttr, "record-bitmap")
 	if e != nil {
 		return nil, e
@@ -156,6 +163,12 @@ func (d *disk) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, err
 	var batch f.Batch
 	if cursor > uint64(d.count)<<16 || limit < 1 {
 		return batch, f.ErrRange
+	}
+	if cursor == 0 && d.alternate != "" {
+		batch.Issues = append(batch.Issues, f.Finding{Check: "NTFS backup boot", Result: "incomplete", Reason: d.alternate})
+	}
+	if cursor == 0 && d.unknownMetadata > 0 {
+		batch.Issues = append(batch.Issues, f.Finding{Check: "NTFS metadata coverage", Result: "incomplete", Reason: fmt.Sprintf("%d system records or metadata mappings could not be checked", d.unknownMetadata)})
 	}
 	if cursor == 0 && d.unavailable > 0 {
 		batch.Issues = append(batch.Issues, f.Finding{Check: "MFT record bitmap", Result: "incomplete", Reason: fmt.Sprintf("%d records without readable allocation bits, first %d", d.unavailable, d.firstUnavailable)})
@@ -214,7 +227,7 @@ func (d *disk) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, err
 				note(fmt.Sprintf("%d listed aliases or streams could not be bound", rejected))
 			}
 		}
-		if r.seq == 0 {
+		if r.seq == 0 || extended(r) {
 			attrIndex = 0
 			continue
 		}
@@ -255,6 +268,9 @@ func (d *disk) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, err
 			}
 			if a.flags&1 != 0 && a.nonresident {
 				proof = append(proof, f.Finding{Check: "NTFS compression", Result: "LZNT1", Reason: "16-cluster units, allocated input checked against volume bitmap, no independent data checksum"})
+			}
+			if d.alternate != "" {
+				proof = append(proof, f.Finding{Check: "NTFS backup boot", Result: "corroborated", Reason: d.alternate})
 			}
 			if d.mirrorUsed {
 				proof = append(proof, f.Finding{Check: "bootstrap", Result: "mirror", Reason: "MFT bootstrap used the mirror record"})
@@ -304,9 +320,13 @@ func names(r record) []name {
 	return out
 }
 func (d *disk) directories(ctx context.Context) error {
+	if e := d.reserveSystem(ctx); e != nil {
+		return e
+	}
 	// Scan the MFT allocation bitmap first. Only live directories can prove a
 	// parent. Index entries in record slack are retained strictly as hints.
 	var saved int64
+	var listed []uint64
 	for i := int64(5); i < d.count; i++ {
 		if i%256 == 0 {
 			if e := ctx.Err(); e != nil {
@@ -334,41 +354,71 @@ func (d *disk) directories(ctx context.Context) error {
 			}
 			return e
 		}
+		if i >= 16 {
+			if e = d.reserveRecord(ctx, r); e != nil {
+				return e
+			}
+		}
 		if !r.directory() || !r.live() || r.seq == 0 || r.base != 0 {
 			continue
 		}
 		if !r.unlisted() {
-			r, _, e = d.expand(ctx, r)
-			if e != nil {
-				if !isolated(e) {
-					return e
-				}
-				continue
-			}
-			for _, a := range r.attrs {
-				saved += int64(len(a.bytes))
-			}
+			listed = append(listed, r.number)
 		}
 		saved += int64(len(r.bytes))
 		if saved > 64<<20 {
 			return f.ErrBudget
 		}
 		d.parents[r.number] = r
-		for at := (r.used + 7) &^ 7; at+82 <= len(r.bytes); at += 8 {
-			b := r.bytes[at:]
-			id := reference(u64(b, 0))
-			n, k := int(u16(b, 8)), int(u16(b, 10))
-			if id.index < 24 || id.index >= uint64(d.count) || id.seq == 0 || n < 82 || n%8 != 0 || n > len(b) || k < 66 || 16+k > n || u16(b, 12)&^uint16(1) != 0 {
-				continue
-			}
-			name, ok := parseName(b[16 : 16+k])
-			if ok && name.parent == (ref{r.number, r.seq}) && len(d.hints[id]) < 128 {
-				d.hints[id] = append(d.hints[id], name)
-			}
+		if r.unlisted() {
+			d.directoryHints(r)
 		}
+	}
+
+	// A list can refer to metadata anywhere on the volume. Defer all
+	// lookups until both interval sets have been sorted and coalesced.
+	d.system.normalize()
+	d.lists.normalize()
+	for _, id := range listed {
+		if e := ctx.Err(); e != nil {
+			return e
+		}
+		r, _, e := d.expand(ctx, d.parents[id])
+		if e != nil {
+			if !isolated(e) {
+				return e
+			}
+			delete(d.parents, id)
+			d.unknownMetadata++
+			continue
+		}
+		for _, a := range r.attrs {
+			saved += int64(len(a.bytes))
+		}
+		if saved > 64<<20 {
+			return f.ErrBudget
+		}
+		d.parents[id] = r
+		d.directoryHints(r)
 	}
 	return nil
 }
+
+func (d *disk) directoryHints(r record) {
+	for at := (r.used + 7) &^ 7; at+82 <= len(r.bytes); at += 8 {
+		b := r.bytes[at:]
+		id := reference(u64(b, 0))
+		n, k := int(u16(b, 8)), int(u16(b, 10))
+		if id.index < 24 || id.index >= uint64(d.count) || id.seq == 0 || n < 82 || n%8 != 0 || n > len(b) || k < 66 || 16+k > n || u16(b, 12)&^uint16(1) != 0 {
+			continue
+		}
+		name, ok := parseName(b[16 : 16+k])
+		if ok && name.parent == (ref{r.number, r.seq}) && len(d.hints[id]) < 128 {
+			d.hints[id] = append(d.hints[id], name)
+		}
+	}
+}
+
 func (d *disk) path(n name) (dn.Path, bool) {
 	base, _ := (dn.Path{}).Append(n.raw, dn.UTF16LE)
 	chain := []string{n.raw}

@@ -112,31 +112,31 @@ func (d *disk) compressed(ctx context.Context, r record, a attribute) ([]f.Run, 
 				}
 				var e error
 				piece := f.Run{Span: f.Span{Offset: pos, Length: min(w.End()-pos, p.Length)}, State: f.Data, Member: p.Member, Physical: p.Physical}
-				out, e = d.appendAllocated(ctx, out, r, piece)
+				out, e = d.appendAllocated(ctx, out, r, dataAttr, piece)
 				if e != nil {
 					return nil, e
 				}
 				pos += p.Length
 			}
 		} else {
-			blocked := false
+			blocked := ""
 			for _, p := range inputs {
 				for k := int64(0); k < p.Length; k += d.cluster {
-					ok, e := d.clusterUsable(ctx, r, p.Physical+k)
+					reason, e := d.clusterIssue(ctx, r, dataAttr, p.Physical+k)
 					if e != nil {
 						return nil, e
 					}
-					if !ok {
-						blocked = true
+					if reason != "" {
+						blocked = reason
 						break
 					}
 				}
-				if blocked {
+				if blocked != "" {
 					break
 				}
 			}
-			if blocked {
-				out = appendRun(out, f.Run{Span: w, State: f.Missing, Reason: "NTFS compressed input allocation conflict or unknown"})
+			if blocked != "" {
+				out = appendRun(out, f.Run{Span: w, State: f.Missing, Reason: "NTFS compressed input: " + blocked})
 			} else {
 				u := &f.Unit{Codec: "lznt1", Inputs: inputs, DecodedSize: frame, Align: d.cluster}
 				if w.Length < frame {

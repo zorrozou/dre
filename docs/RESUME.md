@@ -32,6 +32,10 @@
 
 无源写入、无越权交付、无静默漏报缺口、无错误版本冒领、无已验证能力丢失。恢复率以已知原件为分母，保留未尝试、重复与误报，商业软件的候选数量不能替代正确性。
 
+## NTFS 任务重开
+
+涉及 NTFS 的旧作业须按版本 6 重建计划和索引，保留旧交付供核对。先复核授权范围和来源，再分别核对文件内容、路径、版本和原件摘要。只有主引导缺失且知道准确卷尾时才考虑备用引导。见[专项记录和复测步骤](verification/M3-ntboot.md)。未验证 Windows 原生磁盘。
+
 ## 存储层验证补充
 
 - `DRE_REMOTE_LAB=1 scripts/verify-filesystems.sh` 需要 dosfstools、exfatprogs、内核 vfat 与 exfat、[分配对照](ALLOCATION.md)所用的 dumpe2fs、xfs_db、ntfscat、ntfscluster、pvck、mdadm、thin_restore、thin_check、thin_dump、带 LZO、Zstd 和 XXH64 的 btrfs-progs、测试用 liblzo2.so.2、libxxhash.so.0、libzstd.so.1 和各文件系统造样工具。[Btrfs 多副本、LZO、XXH64 和 Zstandard](verification/BT-btrfs.md) 为 `btrfs/11`，增加成员定位和身份信息，须重建计划和索引。启用私有挂载时还会生成临时 Btrfs 一至四成员与 [OverlayFS 目录改名样本](OVERLAY.md)。`overlay/4` 须重建旧计划与索引，含 OCI。用 `DRE_BEFORE_USERXATTR` 指向 #128 构建的旧程序可复查 5 字节误交付与版本拒绝。只用普通文件，不激活卷或阵列。内核删除实验的启用条件见上文。

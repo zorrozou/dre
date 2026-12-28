@@ -1,6 +1,6 @@
 # NT01、NT02、QA03 · NTFS 记录与流
 
-后续 `ntfs/5` 的[属性列表、扩展记录、跨段和内核删除试验](M3-ntlist.md)单独判分。以下为当轮实测边界。
+后续 `ntfs/5` 的[属性列表、扩展记录、跨段和内核删除试验](M3-ntlist.md)单独判分。版本 6 的[备用引导、保留区域与交付核对](M3-ntboot.md)另列。以下为当轮实测边界。
 
 2026-12-21。测试提交 [d599f5e](https://github.com/zorrozou/dre/commit/d599f5e)，Git tree `309776c92133f468d85bfa5783fb1b3422ebdd40`。远端 Linux amd64、Go 1.26.8、ntfs-3g 2022.10.3。纯 Go CLI 的 SHA-256 为 `40470892728b47f40486dd31d1f45141739c04f7a1d42e379985c4f4ccd80827`。
 
