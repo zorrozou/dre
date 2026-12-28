@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 
+	"github.com/zorrozou/dre/internal/carve/raw"
 	c "github.com/zorrozou/dre/internal/contracts"
 )
 
@@ -11,12 +12,15 @@ import (
 // driver sees any unverified view requested by a caller. Missing data must
 // never hash as the concatenation of the surviving bytes.
 type memberChecks struct {
+	block    int64
+	partial  bool
+	raw      *raw.Plan
 	expected map[string]string
 	verified []c.VerifiedMember
 }
 
 func newMemberChecks(q c.Request) *memberChecks {
-	x := &memberChecks{}
+	x := &memberChecks{block: q.RawBlockSize, partial: q.AllowPartial}
 	if len(q.MemberSHA256) != 0 {
 		x.expected = make(map[string]string, len(q.MemberSHA256))
 		for _, v := range q.MemberSHA256 {

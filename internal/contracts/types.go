@@ -80,6 +80,7 @@ type Budget struct {
 	Candidates int   `json:"candidates,omitempty"`
 }
 type Request struct {
+	RawBlockSize      int64              `json:"raw_block_size,omitempty"`
 	ExpectedFile      *ExpectedFile      `json:"expected_file,omitempty"`
 	PriorVolume       string             `json:"prior_volume,omitempty"`
 	CurrentDriver     string             `json:"current_driver,omitempty"`
@@ -208,6 +209,8 @@ type Receipt struct {
 	Verified    bool   `json:"verified"` // Output read-back only. A reference digest is a separate candidate check.
 }
 type Summary struct {
+	RawWritten       int64          `json:"raw_written,omitempty"`
+	RawFiles         int            `json:"raw_files,omitempty"`
 	BackupSurvey     *BackupSurvey  `json:"backup_survey,omitempty"`
 	BlockProbe       *BlockDecision `json:"block_probe,omitempty"`
 	Hypotheses       int            `json:"hypotheses_delivered,omitempty"`
@@ -247,6 +250,7 @@ type Summary struct {
 	Withheld         int            `json:"withheld"`
 }
 type Report struct {
+	RawFragments    *RawReport         `json:"raw_fragments,omitempty"`
 	BackupLayouts   []BackupLayout     `json:"backup_layouts,omitempty"`
 	BlockSizes      []BlockEvidence    `json:"block_sizes,omitempty"`
 	VerifiedMembers []VerifiedMember   `json:"verified_members,omitempty"`

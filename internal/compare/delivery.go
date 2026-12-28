@@ -87,6 +87,11 @@ type entry struct {
 }
 
 func inventory(ctx context.Context, r c.Report, q c.Request) (map[string]*entry, Totals, error) {
+	// A block map has no object identity. Do not present two block
+	// collections as equivalent empty sets of recovered files.
+	if q.RawBlockSize != 0 || r.RawFragments != nil {
+		return nil, Totals{}, c.ErrGrant
+	}
 	entries := make(map[string]*entry, len(r.Candidates))
 	var zero Totals
 	for i := range r.Candidates {

@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/zorrozou/dre/internal/carve"
+	"github.com/zorrozou/dre/internal/carve/raw"
 	"github.com/zorrozou/dre/internal/catalog"
 	"github.com/zorrozou/dre/internal/content"
 	c "github.com/zorrozou/dre/internal/contracts"
@@ -31,6 +32,7 @@ import (
 // without source bytes. Production entry points leave it unset.
 type Hook func(event string) error
 type run struct {
+	raw            *raw.Plan
 	storageVersion string
 	registry       driver.Registry
 	ctx            context.Context
@@ -48,6 +50,17 @@ type run struct {
 // separate loss map. Chunk boundaries do not enter either digest.
 func (checks *memberChecks) fingerprint(ctx context.Context, id string, v content.View, losses *[]c.Span, obs *observation) (string, error) {
 	var observed int64
+	var blocks *raw.Builder
+	if id == "data" && checks.block != 0 {
+		if checks.raw != nil {
+			return "", c.ErrCorrupt
+		}
+		var e error
+		blocks, e = raw.New(v, checks.block, checks.partial)
+		if e != nil {
+			return "", e
+		}
+	}
 	if obs != nil {
 		obs.coverage = &c.Coverage{Span: v.Descriptor().Read}
 	}
@@ -65,6 +78,11 @@ func (checks *memberChecks) fingerprint(ctx context.Context, id string, v conten
 		}
 	}
 	e := v.Read(ctx, v.Descriptor().Read, func(p content.Piece) error {
+		if blocks != nil {
+			if e := blocks.Add(p); e != nil {
+				return e
+			}
+		}
 		if e := obs.add(p); e != nil {
 			return e
 		}
@@ -88,6 +106,12 @@ func (checks *memberChecks) fingerprint(ctx context.Context, id string, v conten
 		return "", e
 	}
 	flush()
+	if blocks != nil {
+		checks.raw, e = blocks.Finish()
+		if e != nil {
+			return "", e
+		}
+	}
 	raw := body.Sum(nil)
 	if checks.wanted(id) {
 		if err := checks.record(id, observed, len(*losses) != 0 || observed != v.Descriptor().Read.Length, hex.EncodeToString(raw)); err != nil {
@@ -233,7 +257,10 @@ func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, 
 		return empty, err
 	}
 	st.Digest = digest
-	x := run{storageVersion: storageVersion(p.Request, resolver.LVM), registry: reg, ctx: ctx, hook: h, store: s, state: st, file: f, view: scoped, meter: meter, prior: prior, losses: losses}
+	x := run{raw: checks.raw, storageVersion: storageVersion(p.Request, resolver.LVM), registry: reg, ctx: ctx, hook: h, store: s, state: st, file: f, view: scoped, meter: meter, prior: prior, losses: losses}
+	if err = x.bindRaw(resume); err != nil {
+		return empty, err
+	}
 	if !resume {
 		if err = x.save("created"); err != nil {
 			return st.Report, err
@@ -288,7 +315,9 @@ func (x *run) save(kind string) error {
 	s.Scanned = st.Cursor - bound.Offset
 	s.Unscanned = bound.End() - st.Cursor
 	s.Gaps = st.Markers.Gaps
-	if !st.Plan.Request.FindVolumes && len(st.Plan.Filesystems) == len(st.Plan.Request.Drivers) {
+	if x.raw != nil && len(st.Plan.Request.Drivers) == 0 {
+		s.Gaps = x.losses
+	} else if !st.Plan.Request.FindVolumes && len(st.Plan.Filesystems) == len(st.Plan.Request.Drivers) {
 		s.Scanned = 0
 		s.Unscanned = 0
 		s.Gaps = x.losses
@@ -358,6 +387,9 @@ func (x *run) process() error {
 	drivers, filesystems, err := x.registry.Resolve(q.Drivers)
 	if err != nil {
 		return err
+	}
+	if q.RawBlockSize > 0 && len(q.Drivers) == 0 {
+		drivers = nil
 	}
 	if _, err = driver.SelectMethods(filesystems, q.Methods); err != nil {
 		return err
@@ -512,6 +544,9 @@ func (x *run) process() error {
 			s.Status = "partial"
 		}
 	}
+	if st.Report.RawFragments != nil && st.Report.RawFragments.MissingBytes > 0 {
+		s.Status = "partial"
+	}
 	if len(s.UnmatchedSHA256) > 0 || len(s.AmbiguousObjects) > 0 || len(s.Unmatched) != 0 || s.Conflicts > 0 || len(s.Gaps) > 0 || st.Report.Layout != nil && st.Report.Layout.Status != "consistent" {
 		s.Status = "partial"
 	}
@@ -567,7 +602,12 @@ func (x *run) publish() error {
 		}
 		parts = append(parts, more...)
 	}
-	if len(parts) < len(st.Report.Receipts) {
+	ordinary := len(parts)
+	parts, receipts, err := x.withRaw(parts)
+	if err != nil {
+		return err
+	}
+	if len(parts) < len(receipts) {
 		return c.ErrCorrupt
 	}
 	if len(parts) == 0 {
@@ -582,7 +622,7 @@ func (x *run) publish() error {
 	}
 	defer root.Close()
 	folder := job.Folder(p.ID)
-	dir, err := source.Subdir(root, folder, st.Pending == nil && st.Staging == nil && len(st.Report.Receipts) == 0)
+	dir, err := source.Subdir(root, folder, st.Pending == nil && st.Staging == nil && len(receipts) == 0)
 	if err != nil {
 		return err
 	}
@@ -597,15 +637,15 @@ func (x *run) publish() error {
 		if err = x.file.Check(); err != nil {
 			return err
 		}
-		if i < len(st.Report.Receipts) {
-			rec := st.Report.Receipts[i]
+		if i < len(receipts) {
+			rec := receipts[i]
 			if !matches(part, rec) || !rec.Verified {
 				return c.ErrCorrupt
 			}
 			if err = export.Verify(x.ctx, dir, rec.File, rec); err != nil {
 				return fmt.Errorf("%w: receipt %s: %w", c.ErrConflict, rec.File, err)
 			}
-			if i == len(st.Report.Receipts)-1 && st.Cleanup != "" {
+			if i == len(receipts)-1 && st.Cleanup != "" {
 				if err = x.cleanup(dir, rec); err != nil {
 					return err
 				}
@@ -663,7 +703,14 @@ func (x *run) publish() error {
 			return err
 		}
 		r.Verified = true
-		st.Report.Receipts = append(st.Report.Receipts, r)
+		if i >= ordinary {
+			a := st.Report.RawFragments
+			a.Receipts = append(a.Receipts, r)
+			st.Report.Summary.RawFiles++
+			st.Report.Summary.RawWritten += r.Logical.Length
+		} else {
+			st.Report.Receipts = append(st.Report.Receipts, r)
+		}
 		st.Report.Summary.Written += r.Logical.Length
 		if r.AssumedZero > 0 {
 			st.Report.Summary.Hypotheses++

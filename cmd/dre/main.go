@@ -141,6 +141,8 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		}{dre.Schema, dre.Algorithm, []string{"regular-file", "storage-graph"}, dre.Drivers(), []string{"plan", "run", "resume", "query", "explain"}, profiles})
 	case "plan":
 		var q dre.Request
+		rawMode := fs.Bool("carve-raw-fragments", false, "export every nonzero block in the selected area, including system and live data (alone unless drivers are selected)")
+		blockSize := fs.Int64("blocksize", 0, "raw fragment block size, power of two from 512 to 65536 (default 4096)")
 		prior := fs.String("prior-file", "", "inspect physical overlap with a pre-format file map in JSON, no export")
 		fs.Func("inspect-allocation", "report allocation for member-relative START:LENGTH, requires one filesystem driver, no export", func(arg string) error {
 			v, e := parseSpan(arg)
@@ -232,6 +234,23 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		})
 		if err := parse(); err != nil {
 			return err
+		}
+		supplied := false
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name == "blocksize" {
+				supplied = true
+			}
+		})
+		if *rawMode {
+			q.RawBlockSize = 4096
+			if supplied {
+				q.RawBlockSize = *blockSize
+			}
+			if q.RawBlockSize <= 0 {
+				return dre.ErrRange
+			}
+		} else if supplied {
+			return errors.New("--blocksize requires --carve-raw-fragments")
 		}
 		if *prior != "" {
 			spec, e := readSpec[dre.PriorFile](*prior)

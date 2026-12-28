@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/zorrozou/dre/internal/carve/raw"
 	"github.com/zorrozou/dre/internal/content"
 	c "github.com/zorrozou/dre/internal/contracts"
 	"github.com/zorrozou/dre/internal/driver"
@@ -154,6 +155,10 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	drivers, filesystems, err := reg.Resolve(q.Drivers)
 	if err != nil {
 		return c.PlanSpec{}, err
+	}
+	drivers, err = rawDrivers(q, drivers, filesystems)
+	if err != nil {
+		return p, err
 	}
 	if err = normalizeProbe(&q, filesystems, len(drivers), len(graph.Companions(root)) != 0); err != nil {
 		return p, err
@@ -309,6 +314,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	p.Request = q
 	p.Schema = c.Schema
 	p.Algorithm = c.Algorithm
+	if q.RawBlockSize > 0 {
+		p.Algorithm += "+" + raw.Version
+	}
 	if q.ExpectedFile != nil {
 		p.Algorithm += "+expected-file/1"
 	}

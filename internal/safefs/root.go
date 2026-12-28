@@ -24,6 +24,17 @@ func Name(s string) bool {
 	}
 	return true
 }
+
+// OutputName permits just the four fixed uppercase delivery names in
+// addition to the normal lowercase names. Job records and candidate
+// identifiers keep their original, narrower grammar.
+func OutputName(s string) bool {
+	switch s {
+	case c.RawDataFile, c.RawIndexFile, c.RawPartFile, c.RawMapFile:
+		return true
+	}
+	return Name(s)
+}
 func Temp(r *os.Root) (*os.File, string, error) {
 	var buf [16]byte
 	if _, err := rand.Read(buf[:]); err != nil {
@@ -34,7 +45,7 @@ func Temp(r *os.Root) (*os.File, string, error) {
 	return f, name, e
 }
 func OpenRegular(r *os.Root, name string) (*os.File, error) {
-	if !Name(name) {
+	if !OutputName(name) {
 		return nil, c.ErrUnsafe
 	}
 	st, err := r.Lstat(name)
@@ -56,7 +67,7 @@ func OpenRegular(r *os.Root, name string) (*os.File, error) {
 	return f, nil
 }
 func Absent(r *os.Root, name string) error {
-	if !Name(name) {
+	if !OutputName(name) {
 		return c.ErrUnsafe
 	}
 	_, e := r.Lstat(name)
