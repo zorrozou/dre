@@ -13,15 +13,16 @@ import (
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
 
-func replayGeometry(ctx context.Context, m f.Member) (geometry, f.Probe, error) {
+func replayGeometry(ctx context.Context, m f.Member, fast bool) (geometry, f.Probe, error) {
 	b, ok, e := f.Exact(ctx, m.View, 1024, 1024)
 	if e != nil || !ok {
 		return geometry{}, f.Probe{Reason: "incomplete ext4 header"}, e
 	}
-	return decodeState(b, m.Size, false, true)
+	return decodeState(b, m.Size, false, true, fast)
 }
 
 type replayState struct {
+	window  *jbd2.FastWindow
 	before  *disk
 	h       *history
 	log     jbd2.Active
@@ -85,7 +86,12 @@ func (r *replayState) build(ctx context.Context, v f.Volume) error {
 	if e != nil {
 		return f.ErrCorrupt
 	}
-	log, e := jbd2.ActiveLog(ctx, h.view, id, d.block, uint64(d.blocks))
+	var log jbd2.Active
+	if r.window == nil {
+		log, e = jbd2.ActiveLog(ctx, h.view, id, d.block, uint64(d.blocks))
+	} else {
+		log, *r.window, e = jbd2.FastLog(ctx, h.view, id, d.block, uint64(d.blocks))
+	}
 	if e != nil {
 		return e
 	}
@@ -267,6 +273,9 @@ func (cfg Driver) openReplay(ctx context.Context, v f.Volume, p f.Probe) (f.Scan
 		return stop("original geometry", e)
 	}
 	r := &replayState{before: before}
+	if cfg.fastCommit {
+		r.window = &jbd2.FastWindow{}
+	}
 	if e = r.build(ctx, v); e != nil {
 		return stop("invalid or unsupported active chain", e)
 	}
@@ -303,6 +312,13 @@ func (cfg Driver) openReplay(ctx context.Context, v f.Volume, p f.Probe) (f.Scan
 		for i := int64(0); i < run.Length; i += d.block {
 			d.reservedBlocks[(run.Physical+i)/d.block] = true
 		}
+	}
+	if cfg.fastCommit {
+		list, e := r.fastFiles(ctx, s, cfg.target)
+		if e != nil {
+			return stop("fast commit", e)
+		}
+		return r.project(list), nil
 	}
 	var result f.Scanner = s
 	if cfg.target == nil && cfg.methods&journalMethod != 0 {
