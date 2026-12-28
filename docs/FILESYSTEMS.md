@@ -41,6 +41,8 @@
 | `tar` | `tar/1` | carver | — | [多成员、局部扩展和已知前段](verification/M3-records.md) |
 | `lzop` | `lzop/1` | carver | — | [LZO1X 数据块、差分与可选校验](verification/M3-packed.md) |
 | `lz4` | `lz4/1` | carver | — | [块校验和整帧校验](verification/M3-packed.md) |
+| `xz` | `xz/1` | carver | — | [LZMA2、差分、校验和索引](verification/M3-xz.md) |
+| `lzma` | `lzma/1` | carver | — | [LZMA 原始长度和结束标志](verification/M3-xz.md) |
 | `zstd` | `zstd/1` | carver | — | [单帧、窗口和可选校验](verification/M3-packed.md) |
 | `zlib` | `zlib/1` | carver | — | [四类 32 KiB 窗口无字典流](verification/M3-packed.md) |
 | `bzip2` | `bzip2/1` | carver | — | [单流多块与非字节对齐结尾](verification/M3-packed.md) |

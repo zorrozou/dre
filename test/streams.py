@@ -286,6 +286,7 @@ def framed_archives(exe):
     import tiffimages
     import oggpages
     import flvtags
+    import lzstreams
     import lz4frames
     import lzopframes as lzo
     import tararchives
@@ -299,6 +300,7 @@ def framed_archives(exe):
     suites["tiff"] = tiffimages.samples()
     suites["ogg"] = oggpages.samples()
     suites["flv"] = flvtags.samples()
+    suites.update(lzstreams.samples())
     inputs={(driver,k):raw for driver,group in suites.items() for k,raw in group.items()}
     data,positions=packed(inputs,False)
     prefix=b"pre"*21844
@@ -318,7 +320,7 @@ def framed_archives(exe):
     records=obj["stream_check"]["records"]
     found={(r["region"]["offset"],r["region"]["length"],r["driver"],r["grade"]) for r in records}
     assert found==expected and len(records)==len(found)
-    print("FC04l",len(suites),"formats",len(found),"raw and logical boundaries, one SquashFS delivery",len(data),flush=True)
+    print("FC04m",len(suites),"formats",len(found),"raw and logical boundaries, one SquashFS delivery",len(data),flush=True)
 
 
 def kernel(exe):
