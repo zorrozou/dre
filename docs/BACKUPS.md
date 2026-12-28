@@ -57,4 +57,4 @@ dre query --work "$WORK" --job "$PLAN_ID"
 
 使用 `--driver xfs --probe-backups`。XFS v5 的卷头没有可直接读取的分配组号。驱动核对每个头的块长、扇区、原始位置与相邻的 AGF、AGI。二者都须给出正确组号、长度、元数据 UUID 和 CRC。单独复制到日志或普通文件的卷头不算新副本。主位置不计入备份数。原始卷头与次级卷头的根编号、计数和初始化状态可能不同，盘点不确认根目录或文件。恢复前还要核实时间点和卷归属。
 
-[三种布局与整组损坏复验](verification/M3-xfs-backup.md)覆盖十个次级位置。主扇区坏而第 0 组仍可用时用 `backup`。第 0 组头部清零或缺失、其余组可相互印证时用 `surviving-groups`。二者均需单独制定恢复计划。
+[三种布局与整组损坏复验](verification/M3-xfs-backup.md)覆盖十个次级位置。主扇区坏而第 0 组仍可用时用 `backup`。第 0 组头部清零或缺失、其余组可相互印证时用 `surviving-groups`。二者均需单独制定恢复计划。两种方法均要求足长。[卷尾缺失](verification/M3-xfs-truncated.md)时另用 `--method truncated`。

@@ -69,6 +69,10 @@ func (cfg Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, e
 	if !p.Matched || p.Unsupported != "" || actual != p {
 		return nil, f.ErrCorrupt
 	}
+	return cfg.openChecked(ctx, v, m, g, p)
+}
+func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geometry, p f.Probe) (f.Scanner, error) {
+	var e error
 	d := &disk{geometry: g, m: m, vol: v, groups: make([]ag, g.ags)}
 	if cfg.methods == 0 {
 		cfg.methods = standard
@@ -82,8 +86,17 @@ func (cfg Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, e
 	if e = s.loadGroups(ctx, true); e != nil {
 		return nil, e
 	}
-	if cfg.backup && !cfg.surviving {
-		in, err := d.inodeAt(ctx, d.root)
+	if cfg.backup && !d.detached() {
+		var in inode
+		var err error
+		if !d.allocated(d.root) {
+			err = f.ErrGap
+		} else {
+			in, err = d.inodeAt(ctx, d.root)
+		}
+		if err == nil && (in.mode != directory || in.links == 0) {
+			err = f.ErrCorrupt
+		}
 		if err == nil {
 			_, err = d.dirEntries(ctx, in, d.root)
 		}
@@ -161,7 +174,7 @@ func (s *scanner) file(ctx context.Context, in inode, free, pending bool) (f.Obj
 	if s.backup != "" {
 		o.Evidence = append(o.Evidence, f.Finding{Check: "XFS secondary geometry", Result: "corroborated", Reason: s.backup})
 	}
-	if s.d.remaining != nil {
+	if s.d.detached() {
 		o.Evidence = append(o.Evidence, f.Finding{Check: "XFS namespace", Result: "incomplete", Reason: "group zero unavailable, surviving names are relative hints only"})
 	}
 	if s.d.external {
@@ -300,7 +313,7 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 			note(n, e.Error())
 			continue
 		}
-		if s.backup != "" && o.Status == f.Live && !slices.ContainsFunc(o.Links, func(l f.Link) bool { return (l.Proven || d.remaining != nil) && l.Visibility == f.Visible }) {
+		if s.backup != "" && o.Status == f.Live && !slices.ContainsFunc(o.Links, func(l f.Link) bool { return (l.Proven || d.detached()) && l.Visibility == f.Visible }) {
 			// Historical secondary copies may omit internal inode numbers.
 			note(n, "unnamed live inode on secondary geometry withheld")
 			continue

@@ -21,9 +21,12 @@ const (
 var _ f.MethodSelector = Driver{}
 
 func (Driver) Methods() []string {
-	return []string{"backup", "residue", "residue-trim", "standard", "surviving-groups"}
+	return []string{"backup", "residue", "residue-trim", "standard", "surviving-groups", "truncated"}
 }
 func (Driver) SelectMethods(names []string) (f.Driver, error) {
+	if len(names) == 1 && names[0] == "truncated" {
+		return truncatedDriver{Driver{methods: standard, backup: true, surviving: true, truncated: true}}, nil
+	}
 	if len(names) == 1 && names[0] == "surviving-groups" {
 		return survivingDriver{Driver{methods: standard, backup: true, surviving: true}}, nil
 	}
