@@ -60,6 +60,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [ext4 异常关机](docs/verification/M3-active.md) 用 `--driver ext4 --method replay` 只读检查内部 JBD2 的已提交记录，找回删除、截断前和名单中的文件。`replay-empty` 单独核对空件。不会挂载或修改源卷。
 
+[ext4 快速提交](docs/verification/M3-fast-commit.md) 用 `--driver ext4 --method fast-commit` 核对在同一轮快速提交中创建后删除的根目录文件。日志能证明映射，外部数据块内容仍须原件摘要另验。
+
 [F2FS 常规文件](docs/verification/FS-f2fs.md) 用 `--driver f2fs --include-live` 读取单设备 4 KiB 镜像，按检查点核对地址和段归属。可用 `--list-only` 仅检查映射。尚未恢复删除和异常关机历史。
 
 [Btrfs 接入实验](docs/verification/BT-btrfs.md) 通过 `--driver btrfs --include-live` 访问已提交文件和子卷。单至四成员 RAID0、RAID1、RAID10、RAID1C3 和 RAID1C4 的分组恢复、内核快照、zlib、LZO 和 Zstandard 压缩切片已实测。支持 CRC32C、XXH64 和 SHA-256 校验。当前不搜索已释放的历史树。用 `--directory` 限制可交付路径。

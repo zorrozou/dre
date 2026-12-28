@@ -103,4 +103,4 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 
 [ET05a.2 外部终态](verification/M3-extjournal.md) 与 [ET03d 旧链式名单](verification/M3-orphan.md) 运行 `test/extjournal.py`、`test/exttables.py`、`test/orphans.py`。先查 `terminalSlot`。`DRE_BEFORE_TERMINAL` 和 `DRE_BEFORE_GDT_RECOVERY` 指向旧版 CLI，交接时按 ext4/14 重建计划及索引。下一步处理需要恢复标志的内置脏日志，必须显式选择、只读叠加，普通扫描继续拒绝待回放卷。
 
-[ET05b.1 回放视图](REPLAY.md) 先看 `examples/replay`。[ET05b.2 内部 JBD2](verification/M3-active.md) 查 `jbd2.ActiveLog`、`replayState.build` 和 `check`，运行 `test/active.py` 与 `test/active_names.py`。保留原始物理来源，默认禁止自动回放。[ET05b.3 快速提交区](verification/M3-fast-commit.md) 从 `jbd2.FastLog` 取得普通提交及快速提交窗口，再调 `fast.Read`。不可根据快速提交头推断当前序号。接下来按文件核对删除、链接、复用和多轮改写。
+[ET05b.1 回放视图](REPLAY.md) 先看 `examples/replay`。[ET05b.2 内部 JBD2](verification/M3-active.md) 查 `jbd2.ActiveLog`、`replayState.build` 和 `check`，运行 `test/active.py` 与 `test/active_names.py`。保留原始物理来源，默认禁止自动回放。[ET05b.3 快速提交区](verification/M3-fast-commit.md) 从 `jbd2.FastLog` 取得普通提交及快速提交窗口，再调 `fast.Read`。不可根据快速提交头推断当前序号。ET05b.4 用 `test/fastcommit.py` 核对 `--method fast-commit` 在同轮内新建、改名、复用和释放。后续须分开检查普通提交已有的文件、链接及多轮改写。
