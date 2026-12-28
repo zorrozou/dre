@@ -630,6 +630,12 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		}
 		p.Algorithm += c.CopyLimitVersion
 	}
+	if q.PortableNames {
+		if !q.ValidNameScope() || len(filesystems) == 0 {
+			return p, fmt.Errorf("%w: portable names require file system recovery", c.ErrGrant)
+		}
+		p.Algorithm += c.PortableNamesVersion
+	}
 	if q.JoinFragments {
 		if len(drivers)+len(filesystems) == 0 {
 			return p, c.ErrGrant

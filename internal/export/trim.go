@@ -18,7 +18,7 @@ import (
 func TrimCopy(ctx context.Context, original Part) (Part, string, error) {
 	var empty Part
 	n := original.Logical.Length
-	if original.AssumedZero != 0 || original.View == nil || n <= 0 || n != original.Source.Length || !original.Source.Valid() || !original.Logical.Valid() || !safefs.Name(original.Name+".trimmed") {
+	if original.AssumedZero != 0 || original.View == nil || n <= 0 || n != original.Source.Length || !original.Source.Valid() || !original.Logical.Valid() || !safefs.DeliveryName(original.Name+".trimmed") {
 		return empty, "", c.ErrGrant
 	}
 	full, kept := sha256.New(), sha256.New()

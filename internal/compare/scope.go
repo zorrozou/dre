@@ -53,6 +53,7 @@ func normalized(q c.Request) c.Request {
 	q.Storage = nil
 	q.Output = ""
 	q.Budget = c.Budget{}
+	q.PortableNames = false
 	q.JoinFragments = false
 	q.CopyToLimit = false
 	q.Jobs = 0
@@ -194,6 +195,7 @@ func scope(a, b *job.State) ([]Addition, error) {
 			{p.Request.Budget.CheckpointBytes > 0, c.CheckpointVersion},
 			{p.Request.Jobs > 0, c.ExportVersion},
 			{p.Request.JoinFragments, c.JoinVersion},
+			{p.Request.PortableNames, c.PortableNamesVersion},
 			{p.Request.CopyToLimit, c.CopyLimitVersion},
 		} {
 			if !v.enabled {

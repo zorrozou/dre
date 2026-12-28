@@ -176,7 +176,7 @@ func Browse(ctx context.Context, r Report, q TreeQuery) (TreePage, error) {
 	for i := range r.Receipts {
 		rec := &r.Receipts[i]
 		d := receipts[rec.CandidateID]
-		if rec.CandidateID == "" || !safefs.Name(rec.File) || !rec.Verified || rec.Logical.Length < 0 || d.written > math.MaxInt64-rec.Logical.Length {
+		if rec.CandidateID == "" || !safefs.DeliveryName(rec.File) || !rec.Verified || rec.Logical.Length < 0 || d.written > math.MaxInt64-rec.Logical.Length {
 			return TreePage{}, ErrCorrupt
 		}
 		d.count++

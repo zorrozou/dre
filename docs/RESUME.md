@@ -268,3 +268,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [OS01g 设备中断与重新挂接](verification/OS01-restart.md) test/blockrestart.py、test/blockmount.sh。下一步组合 MD、LVM 与文件系统读取。
 
 [OS01h 阵列、卷组与快照的设备对照](verification/OS01-stacks.md) test/blockstack.py、test/stack.py、test/siblings.py、test/versionlvm.py。复测保留窗口两端留白，防止宿主自动激活。下一步做跨平台可读文件名。
+
+[OS02a 可读交付名与目录授权](verification/OS02-names.md) test/portable.py、test/fsquality.py。复核跨目录硬链接、命名流、复制限额、并发恢复与离线复核。下一步校验设备计划跨输出盘复用索引。

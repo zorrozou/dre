@@ -92,7 +92,7 @@ func BuildCopyPlan(q c.Request, items []c.Candidate) (CopyPlan, error) {
 				continue
 			}
 			left := s.Limit - s.PlannedBytes
-			u := CopyUnit{ID: x.ID, Name: x.ID + ".bin", Logical: v}
+			u := CopyUnit{ID: x.ID, Name: catalog.WholeName(q, x), Logical: v}
 			if x.Disposition == "fragments" {
 				u.Name = fmt.Sprintf("%s.at-%016x.part", x.ID, v.Offset)
 			}

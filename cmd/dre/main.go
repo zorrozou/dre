@@ -30,7 +30,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre plan --source IMAGE --work DIR --output DIR --driver ext4 --method journal --expect-extent-sha256 INODE:GENERATION:SIZE:HEX
   dre plan --source IMAGE --work DIR --driver ext4 --method prior-journal --prior-volume UUID --current-driver FS --list-only
   dre plan --source IMAGE --work DIR --driver NAME --report-only [--allow-partial] [--trim]
-  dre plan --source IMAGE --work DIR --driver NAME --output DIR [--trim | --no-trim] [--jobs N]
+  dre plan --source IMAGE --work DIR --driver NAME --output DIR [--trim | --no-trim] [--jobs N] [--portable-names]
   dre plan --source IMAGE --work DIR --driver NAME --allow-partial --max-write N --copy-to-limit [--output DIR | --report-only]
   dre plan --source IMAGE --work DIR --rule RULE.json [--report-only | --output DIR --allow-partial]
   dre plan --source IMAGE --work DIR --driver FS --stream-rule RULE.json [--report-only | --output DIR]
@@ -295,6 +295,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		fs.BoolVar(&q.IncludeLive, "include-live", false, "include live files from selected filesystem drivers")
 		fs.BoolVar(&q.FreeCarvesOnly, "free-carves-only", false, "export carved ranges only when confirmed free and unclaimed by mapped files; still scans all authorized bytes")
 		fs.BoolVar(&q.OuterOnly, "outer-only", false, "report, without separately exporting, complete carved ranges inside another deliverable complete range")
+		fs.BoolVar(&q.PortableNames, "portable-names", false, "add a confirmed basename to whole file outputs, retaining unique IDs")
 		fs.BoolVar(&q.JoinFragments, "join-fragments", false, "combine adjacent readable ranges of the same partial candidate, requires --allow-partial")
 		fs.BoolVar(&q.AllowPartial, "allow-partial", false, "export known fragments, including complete records before a lost archive ending")
 		fs.IntVar(&q.Window, "window", 0, "read window in bytes (default 1 MiB)")

@@ -100,6 +100,7 @@ type Budget struct {
 	Candidates      int   `json:"candidates,omitempty"`
 }
 type Request struct {
+	PortableNames      bool               `json:"portable_names,omitempty"`
 	JoinFragments      bool               `json:"join_fragments,omitempty"`
 	PreviewBudget      int64              `json:"preview_budget,omitempty"`
 	Jobs               int                `json:"jobs,omitempty"`

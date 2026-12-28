@@ -22,6 +22,14 @@ func (st *State) ValidBatch() bool {
 	q := st.Plan.Request
 	r := &st.Report
 	b := st.Batch
+	if q.PortableNames != strings.Contains(st.Plan.Algorithm, c.PortableNamesVersion) || q.PortableNames && (!q.ValidNameScope() || len(st.Plan.Filesystems) == 0) {
+		return false
+	}
+	// Reject inconsistent labels as part of loading a finished delivery.
+	// A failed resume must not turn a malformed label into a new stop record.
+	if q.PortableNames && !q.ReportOnly && st.Phase == "done" && !st.ValidReceiptOrder() {
+		return false
+	}
 	if q.JoinFragments != strings.Contains(st.Plan.Algorithm, c.JoinVersion) || q.JoinFragments && !q.ValidJoinScope() {
 		return false
 	}
@@ -155,7 +163,7 @@ func (st *State) validOrder(complete bool) bool {
 		if !q.Selects(*x) || !catalog.ValidPrefix(q.CarveFilter, x) || x.File != nil && !catalog.Allowed(q, *x.File) {
 			return false
 		}
-		u := CopyUnit{ID: x.ID, Name: x.ID + ".bin", Logical: c.Span{Length: x.Region.Length}}
+		u := CopyUnit{ID: x.ID, Name: catalog.WholeName(q, x), Logical: c.Span{Length: x.Region.Length}}
 		switch x.Disposition {
 		case "complete", "mapped":
 			if x.Readable != x.Region.Length || x.File == nil && (x.Disposition != "complete" || !x.CarvedWhole()) || x.File != nil && (x.Disposition != "mapped" || x.Grade != "mapped" || x.File.Fragment != nil) || !next(u, 0, x.CheckedSHA256) {

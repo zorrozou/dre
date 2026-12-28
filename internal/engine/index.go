@@ -69,6 +69,7 @@ func (x *run) compatibleIndex(old c.PlanSpec) error {
 	q.ListOnly = old.Request.ListOnly
 	// The current delivery grant, not the index, selects any extra copy.
 	q.Trim = old.Request.Trim
+	q.PortableNames = old.Request.PortableNames
 	q.JoinFragments = old.Request.JoinFragments
 	q.CopyToLimit = old.Request.CopyToLimit
 	q.Jobs = old.Request.Jobs
