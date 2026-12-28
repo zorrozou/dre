@@ -13,8 +13,9 @@ type EncodedRange struct {
 // zero fill after the stream. Zero means no padding is permitted.
 // PrefixAlign permits leading zero padding only for LZ4, Zstandard or raw DEFLATE. Inputs
 // include this prefix for digest and physical evidence purposes.
-// MaxWindow optionally tightens the window allowed by a Zstandard
-// container. It is independent of file length and output size.
+// MaxWindow optionally limits the Zstandard window or XZ dictionary.
+// It is independent of file length and output size. XZ containers
+// carry a single unpadded stream and may not use either alignment.
 // MinDecoded is optional. Set it only when the on-disk size is rounded
 // up. It must cover the complete referenced slice. No bytes are fabricated.
 // ZeroTail permits only exactly MinDecoded bytes or the full DecodedSize

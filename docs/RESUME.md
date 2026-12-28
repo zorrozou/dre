@@ -23,7 +23,7 @@
 - 首轮使用普通文件及合成数据，不依赖裸设备、挂载、格式化和管理员权限。新目录按运行批次隔离。保留输入摘要、程序版本、命令、输出和失败信息。
 - [文件系统实验](verification/M2-ext4.md) 的内核删除样本额外使用私有挂载命名空间，仅处理脚本刚创建的普通文件。不得传入真实设备。未启用该实验时记录跳过。
 - 设备专项另行核对稳定标识、授权、独占锁和工作盘。不可默认使用任何固定盘符。严格分离源、造样、报告和交付。
-- 文件系统实验所需的 `hfsprogs`、`f2fs-tools`、支持 gzip、LZ4、LZO 和 Zstandard 的 `squashfs-tools`（[驱动版本 4](verification/SQ-squashfs.md)需重建索引与计划）、`dosfstools`、`exfatprogs` 等工具只用于指定实验环境。核对[各格式实测记录](../STATUS.md)的版本与边界。
+- 文件系统实验所需的 `hfsprogs`、`f2fs-tools`、支持 gzip、LZ4、LZO、XZ 和 Zstandard 的 `squashfs-tools`（[驱动版本 5](verification/SQ-xz.md)需重建索引与计划）、`dosfstools`、`exfatprogs` 等工具只用于指定实验环境。核对[各格式实测记录](../STATUS.md)的版本与边界。
 - 发布包要求纯 Go。竞态检测可以在远端使用专门的开发工具链，不能把开发依赖引入发行包。
 
 ## 每次交接
@@ -141,4 +141,6 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 
 [ET08e 日志核对已删除目录名](verification/ET08-history.md) `test/directoryhistory.py` 以两次相邻提交、位图、父子 inode 和根页相互印证。继续验证不同提交的改名及多页父目录，不能按当前编号直接补名。
 
-[FC04m XZ 与 LZMA 压缩件](verification/M3-xz.md) 先用服务器的 `test/lzstreams.py` 和 `test/lzcodec.py`，可选 liblzma 无标志造样器。XZ 内容校验与压缩件摘要分别检查，后续验证 SquashFS 的 XZ 块和分支转换过滤器。
+[FC04m XZ 与 LZMA 压缩件](verification/M3-xz.md) 先用服务器的 `test/lzstreams.py` 和 `test/lzcodec.py`，可选 liblzma 无标志造样器。XZ 内容校验与压缩件摘要分别检查，另见 [SquashFS 的 XZ 块](verification/SQ-xz.md)。分支转换过滤器尚待验证。
+
+[SQ05 SquashFS XZ](verification/SQ-xz.md) 重建原有计划和索引。指定服务器运行 `test/squashfs.py`，保留独立解包、旧版不支持对照与双成员缺口检查。

@@ -84,9 +84,17 @@ actual := page.Descriptor().Read.Length
 - [物理区间对照](../pkg/fsdriver/encoded_test.go)按逐字节位置核对 10000 组随机跨成员区间，检查无效尾段、越界和返回值独立性。[外部驱动示例](../examples/units/lzo1x_test.go)把 9 字节流拆在 8 种位置，再逐字节制造缺口或损坏结尾。文件和元数据证据均按整流判断，失败不缓存。
 - 在指定服务器执行 `DRE_REMOTE_LAB=1 python3 test/lzo1x.py` 和 `go test -run '^$' -fuzz '^FuzzLZO1X$' -fuzztime=500000x -parallel=4 ./internal/content`。独立库只用于测试。各文件系统接受哪些封装，以[实际驱动声明](FILESYSTEMS.md)和对应验收记录为准。
 
+## XZ 的压缩单元
+
+`Codec: "xz"` 只接收一个完整 XZ 流，不能带前缀、尾部填充或相邻流。输入和展开各限 1 MiB。选择局部范围也要核对所有块、可选内容校验、索引、页尾和实际长度。见[压缩件边界](verification/M3-xz.md)。格式未提供内容校验时，单独核对交付摘要及来源，仍需外部依据确认版本。
+
+- `MaxWindow` 为 0 时使用[解码器](../internal/lzma/window.go)的默认历史预算。驱动若提供窗口，取 4096 到 1048576 字节，逐块核对 LZMA2 字典声明。收紧窗口后重新判定，不能复用旧页缓存。
+- [双成员示例](../examples/units/xz_test.go)在 79 个边界拆分压缩流，从偏移 71 读取 17 字节。源输入任一字节缺失均不能交付这个切片。失败页不进缓存，成功页也要核对窗口。
+- [SquashFS](verification/SQ-xz.md)负责计算上限、核对表位置与输入区间、区分未压缩块和带依据的零区间。元数据页和文件尾片都通过相同解码入口。
+
 ## Zstandard 的单帧边界
 
-`Codec: "zstd"` 使用[纯 Go 解码器](../internal/zstd/frame.go)。格式依据为 [RFC 8878](https://www.rfc-editor.org/rfc/rfc8878.html) 和 [Zstandard 格式说明](https://github.com/facebook/zstd/blob/dev/doc/zstd_compression_format.md)。驱动只提交一个独立、非空、无需字典的标准帧。输入和展开各限 1 MiB，声明窗口最多 8 MiB，每帧最多 4096 个块，单块不超过窗口和 128 KiB 中的较小值。禁止非零字典编号、跳过帧和串接帧。若容器明确允许末尾零填充，用 `Align` 提交。若格式限制历史窗口，用 `MaxWindow` 收紧上限，单位为字节。该字段为 0 时使用默认 8 MiB。窗口、展开尺寸和存储对齐各自核验，调整窗口后不能复用旧元数据页。[窗口限制示例](../examples/units/zstd_test.go)对同一帧验证 131072 与 131071 字节两种策略。其他编码不允许设置这一字段。没有外部字典时不能借用另一个文件或上一帧的状态。
+`Codec: "zstd"` 使用[纯 Go 解码器](../internal/zstd/frame.go)。格式依据为 [RFC 8878](https://www.rfc-editor.org/rfc/rfc8878.html) 和 [Zstandard 格式说明](https://github.com/facebook/zstd/blob/dev/doc/zstd_compression_format.md)。驱动只提交一个独立、非空、无需字典的标准帧。输入和展开各限 1 MiB，声明窗口最多 8 MiB，每帧最多 4096 个块，单块不超过窗口和 128 KiB 中的较小值。禁止非零字典编号、跳过帧和串接帧。若容器明确允许末尾零填充，用 `Align` 提交。若格式限制历史窗口，用 `MaxWindow` 收紧上限，单位为字节。该字段为 0 时使用默认 8 MiB。窗口、展开尺寸和存储对齐各自核验，调整窗口后不能复用旧元数据页。[窗口限制示例](../examples/units/zstd_test.go)对同一帧验证 131072 与 131071 字节两种策略。仅 Zstandard 和 XZ 允许设置这一字段。没有外部字典时不能借用另一个文件或上一帧的状态。
 
 - 检查内容长度、块边界、字面量、Huffman 权重、熵编码表、回指距离、重叠复制和每条反向位流的结束位置。若帧声明内容校验则核对 XXH64 低 32 位。未声明内容校验的帧仍可解码。驱动须单列盘面校验范围、缺失和冲突情况。重新计算输出摘要可以检查重放，不能证明原始版本正确。
 - [仓库外示例](../examples/units/zstd_test.go)将 23 字节帧按 16 字节对齐到 32 字节，遍历 31 个成员分界。分别检查从偏移 17 取 7 字节、元数据页读取、成功缓存、任意单字节缺失、尾部校验损坏和非零填充。即使只有填充处缺读，也不交付受影响单元。
