@@ -112,10 +112,13 @@ func (cfg Driver) InspectInodes(ctx context.Context, vol f.Volume, probe f.Probe
 			case info.TableCheck != "checked":
 				row.State = "unsafe_layout"
 			default:
-				if e = d.inspectOne(ctx, &row, opts.IncludeLive, opts.Details); e != nil {
+				if e = d.inspectOne(ctx, &row, opts); e != nil {
 					return r, e
 				}
 			}
+		}
+		if row.Fields != nil && row.Fields.Map != nil && row.Fields.Map.Partial() {
+			r.Status = "partial"
 		}
 		if row.Fields != nil && row.Fields.Details != nil && row.Fields.Details.State != "decoded" {
 			r.Status = "partial"
@@ -130,7 +133,7 @@ func (cfg Driver) InspectInodes(ctx context.Context, vol f.Volume, probe f.Probe
 
 // The allocation decision precedes the record read. Never follow data,
 // indirect block, symlink, journal, ACL or external attribute pointers.
-func (d *disk) inspectOne(ctx context.Context, row *f.InodeObservation, live, details bool) error {
+func (d *disk) inspectOne(ctx context.Context, row *f.InodeObservation, opts f.InodeOptions) error {
 	group := *row.Group
 	g := d.groupsData[group]
 	if g.flags&1 != 0 {
@@ -157,7 +160,7 @@ func (d *disk) inspectOne(ctx context.Context, row *f.InodeObservation, live, de
 	row.Allocation = "free"
 	if used {
 		row.Allocation = "allocated"
-		if !live {
+		if !opts.IncludeLive {
 			row.State = "live_not_requested"
 			return nil
 		}
@@ -210,7 +213,10 @@ func (d *disk) inspectOne(ctx context.Context, row *f.InodeObservation, live, de
 	}
 	row.Fields = &f.InodeFields{Kind: kind, Mode: u16(b, 0), Links: in.links, Size: size, Flags: in.flags, Generation: in.gen,
 		ATimeLow: u32(b, 8), CTimeLow: u32(b, 12), MTimeLow: u32(b, 16), DTimeRaw: in.dtime, BlocksLow: u32(b, 28)}
-	if details {
+	if opts.Map {
+		row.Fields.Map = d.inspectRoot(b, row.Fields.Flags)
+	}
+	if opts.Details {
 		row.Fields.Details = d.details(b, row.Fields)
 	}
 	row.State = "observed"

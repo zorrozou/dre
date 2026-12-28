@@ -46,6 +46,17 @@ func ValidInodeReport(r *c.InodeReport, w c.Span, q c.Request) bool {
 			return false
 		}
 		if o.Fields != nil {
+			if q.InodeMap != (o.Fields.Map != nil) {
+				return false
+			}
+			if m := o.Fields.Map; m != nil {
+				if !validInodeMap(m, o.Fields.Flags, g) {
+					return false
+				}
+				if m.Partial() {
+					partial = true
+				}
+			}
 			if q.InodeDetails != (o.Fields.Details != nil) {
 				return false
 			}
@@ -199,7 +210,7 @@ func (st *State) validInodes() bool {
 	if !q.InodeInspection() {
 		return r.Inodes == nil
 	}
-	if q.InodeDetails != strings.Contains(p.Algorithm, "+inode-details/1") || !strings.Contains(p.Algorithm, "+inode-inspection/1") || !policy.BoundPlan(p, c.Grant{PlanID: p.ID}) || len(p.Filesystems) != 1 ||
+	if q.InodeMap != strings.Contains(p.Algorithm, "+inode-map/1") || q.InodeDetails != strings.Contains(p.Algorithm, "+inode-details/1") || !strings.Contains(p.Algorithm, "+inode-inspection/1") || !policy.BoundPlan(p, c.Grant{PlanID: p.ID}) || len(p.Filesystems) != 1 ||
 		st.Phase != "scan" && st.Phase != "done" || st.Batch != nil || st.Staging != nil || st.Pending != nil || st.Cleanup != "" || len(r.Candidates) != 0 || len(r.Receipts) != 0 || len(r.Trimmed) != 0 || len(r.Filesystems) != 0 || len(r.Volumes) != 0 || len(r.BackupLayouts) != 0 || len(r.BlockSizes) != 0 || r.Coverage != nil || r.Directories != nil || r.Allocation != nil || r.MD != nil || r.LVM != nil || r.RawFragments != nil || r.Summary.Written != 0 || r.Summary.Delivered != 0 || r.Summary.Candidates != 0 {
 		return false
 	}

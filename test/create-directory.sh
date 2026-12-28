@@ -7,7 +7,7 @@ test "$(id -u)" = 0
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 test "$#" = 2
 case "$1" in 1024|2048|4096) ;; *) exit 2 ;; esac
-case "$2" in small|indexed|legacy|inline|inline-old|inline-large) ;; *) exit 2 ;; esac
+case "$2" in small|indexed|legacy|inline|inline-old|inline-large|slots) ;; *) exit 2 ;; esac
 lab=$(mktemp -d /tmp/dre-dirs.XXXXXXXX)
 mkdir "$lab/m"
 cleanup(){
@@ -55,6 +55,46 @@ def add(path, data=None):
             f.write(data)
     remember(path)
 
+
+if sys.argv[2]=="slots":
+    # Private synthetic files only. Compare the later inode roots with
+    # the original mappings from the Linux amd64 fixture kernel.
+    import fcntl
+    import struct
+    unit=os.statvfs(".").f_frsize
+    assert unit in (1024,2048,4096)
+    maps={}
+    for path,total in (("keep",4),("cut",4),("gone",4),("tree",7),("reserved",1)):
+        with open(path,"xb") as f:
+            fd=f.fileno()
+            if path=="reserved":
+                os.posix_fallocate(fd,0,unit*3)
+            else:
+                for i in range(total):
+                    assert os.pwrite(fd,bytes([i+1])*unit,i*4*unit)==unit
+            os.fsync(fd)
+            st=os.fstat(fd)
+            v=bytearray(32+16*56)
+            struct.pack_into("=QQIIII",v,0,0,st.st_size,1,0,16,0)
+            fcntl.ioctl(fd,0xc020660b,v,True)
+            count=struct.unpack_from("=I",v,20)[0]
+            assert count==total
+            runs=[]
+            for k in range(count):
+                at=32+56*k
+                start,physical,length=struct.unpack_from("=QQQ",v,at)
+                flags=struct.unpack_from("=I",v,at+40)[0]
+                assert not flags&~0x801 and bool(flags&0x800)==(path=="reserved")
+                assert not any(x%unit for x in (start,physical,length))
+                runs.append([start//unit,physical//unit,length//unit,bool(flags&0x800)])
+            assert flags&1
+            maps[path]=[st.st_ino,runs]
+    os.sync()
+    print("DRE_ROOTS",json.dumps(maps),flush=True)
+    os.truncate("cut",unit)
+    os.unlink("gone")
+    os.sync()
+    sys.exit(0)
 
 if sys.argv[2].startswith("inline"):
     add(b"box")

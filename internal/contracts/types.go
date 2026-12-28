@@ -100,6 +100,7 @@ type Budget struct {
 	Candidates      int   `json:"candidates,omitempty"`
 }
 type Request struct {
+	InodeMap           bool               `json:"inode_map,omitempty"`
 	InodeDetails       bool               `json:"inode_details,omitempty"`
 	InspectGeometry    bool               `json:"inspect_geometry,omitempty"`
 	InspectInodes      []uint64           `json:"inspect_inodes,omitempty"`

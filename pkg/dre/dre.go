@@ -39,6 +39,9 @@ type (
 	InodeGeometry         = c.InodeGeometry
 	InodeObservation      = c.InodeObservation
 	InodeFields           = c.InodeFields
+	InodeMap              = c.InodeMap
+	InodeMapHeader        = c.InodeMapHeader
+	InodeSlot             = c.InodeSlot
 	InodeDetails          = c.InodeDetails
 	LinuxInode            = c.LinuxInode
 	InodeTime             = c.InodeTime

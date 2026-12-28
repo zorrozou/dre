@@ -43,6 +43,7 @@ func numbered(seed uint32, n uint32) uint32 {
 }
 
 type geometry struct {
+	extentMaps                                                                      bool
 	hugeEnabled, wideAddress                                                        bool
 	creatorOS                                                                       uint32
 	placement                                                                       superPlacement
@@ -139,6 +140,7 @@ func decodeState(b []byte, limit int64, allocationOnly, recovery, fast, replayed
 	incompat, ro := u32(b, 96), u32(b, 100)
 	g.creatorOS = u32(b, 72)
 	g.hugeEnabled = ro&8 != 0
+	g.extentMaps = incompat&0x40 != 0
 	g.wideAddress = incompat&0x80 != 0
 	g.metadata = ro&0x400 != 0
 	if g.metadata {
