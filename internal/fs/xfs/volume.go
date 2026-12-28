@@ -17,11 +17,13 @@ import (
 )
 
 type Driver struct {
-	methods methodSet
-	backup  bool
+	methods     methodSet
+	backup      bool
+	surviving   bool
+	knownStride int64
 }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "7"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "8"} }
 
 var be = binary.BigEndian
 var le = binary.LittleEndian
@@ -41,6 +43,7 @@ func checked(b []byte, pos int) bool {
 func pow2(n int64) bool { return n > 0 && n&(n-1) == 0 }
 
 type geometry struct {
+	remaining []bool // only the allocation groups verified after root loss
 	rtGeometry
 	block, sector, blocks, agblocks, ags, inodeSize, inopb, dirBlock int64
 	agbits, inobits                                                  uint

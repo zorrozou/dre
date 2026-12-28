@@ -82,7 +82,7 @@ func (cfg Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, e
 	if e = s.loadGroups(ctx, true); e != nil {
 		return nil, e
 	}
-	if cfg.backup {
+	if cfg.backup && !cfg.surviving {
 		in, err := d.inodeAt(ctx, d.root)
 		if err == nil {
 			_, err = d.dirEntries(ctx, in, d.root)
@@ -160,6 +160,9 @@ func (s *scanner) file(ctx context.Context, in inode, free, pending bool) (f.Obj
 		{Check: "inode allocation", Result: o.Status, Reason: fmt.Sprintf("inode %d generation %d, birth stamp %016x, links %d", in.number, in.gen, in.birth, in.links)}}
 	if s.backup != "" {
 		o.Evidence = append(o.Evidence, f.Finding{Check: "XFS secondary geometry", Result: "corroborated", Reason: s.backup})
+	}
+	if s.d.remaining != nil {
+		o.Evidence = append(o.Evidence, f.Finding{Check: "XFS namespace", Result: "incomplete", Reason: "group zero unavailable, surviving names are relative hints only"})
 	}
 	if s.d.external {
 		observation := f.Finding{Check: "external XFS log", Result: "unavailable", Reason: "on-disk allocation only, updates may be missing"}
@@ -297,7 +300,7 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 			note(n, e.Error())
 			continue
 		}
-		if s.backup != "" && o.Status == f.Live && !slices.ContainsFunc(o.Links, func(l f.Link) bool { return l.Proven && l.Visibility == f.Visible }) {
+		if s.backup != "" && o.Status == f.Live && !slices.ContainsFunc(o.Links, func(l f.Link) bool { return (l.Proven || d.remaining != nil) && l.Visibility == f.Visible }) {
 			// Historical secondary copies may omit internal inode numbers.
 			note(n, "unnamed live inode on secondary geometry withheld")
 			continue
@@ -315,6 +318,12 @@ func (s *scanner) loadGroups(ctx context.Context, chunks bool) error {
 	d := s.d
 	total := 0
 	for i := int64(0); i < d.ags; i++ {
+		if d.remaining != nil && !d.remaining[i] {
+			if i != 0 && len(s.issues) < 96 {
+				s.issues = append(s.issues, f.Finding{Check: "XFS secondary group", Result: "incomplete", Reason: fmt.Sprintf("group %d lacks matching superblock, AGF or AGI", i)})
+			}
+			continue
+		}
 		for _, space := range []bool{true, false} {
 			if e := d.tree(ctx, i, space); e != nil {
 				if !isolated(e) {
@@ -325,8 +334,21 @@ func (s *scanner) loadGroups(ctx context.Context, chunks bool) error {
 				}
 			}
 		}
+		if e := d.protect(ctx, i); e != nil {
+			if !isolated(e) {
+				return e
+			}
+			d.groups[i].spaceOK = false
+			if len(s.issues) < 96 {
+				s.issues = append(s.issues, f.Finding{Check: "XFS metadata reservations", Result: "incomplete", Reason: fmt.Sprintf("group %d invalid or unavailable freelist, allocation unknown", i)})
+			}
+		}
+		if d.remaining != nil && (!d.groups[i].spaceOK || !d.groups[i].filesOK) {
+			d.groups[i] = ag{}
+			continue
+		}
 		a := d.groups[i]
-		total += len(a.extents) + len(a.inodes)
+		total += len(a.extents) + len(a.inodes) + len(a.system)
 		if total > 1<<22 {
 			return f.ErrBudget
 		}

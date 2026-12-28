@@ -80,6 +80,9 @@ func stableFields(b []byte) []byte {
 }
 
 func (cfg Driver) geometryFor(ctx context.Context, v f.Volume, m f.Member) (geometry, f.Probe, error) {
+	if cfg.surviving {
+		return cfg.remainingGeometry(ctx, v, m)
+	}
 	if !cfg.backup {
 		return detect(ctx, m)
 	}

@@ -20,8 +20,13 @@ const (
 
 var _ f.MethodSelector = Driver{}
 
-func (Driver) Methods() []string { return []string{"backup", "residue", "residue-trim", "standard"} }
+func (Driver) Methods() []string {
+	return []string{"backup", "residue", "residue-trim", "standard", "surviving-groups"}
+}
 func (Driver) SelectMethods(names []string) (f.Driver, error) {
+	if len(names) == 1 && names[0] == "surviving-groups" {
+		return survivingDriver{Driver{methods: standard, backup: true, surviving: true}}, nil
+	}
 	if len(names) == 1 && names[0] == "backup" {
 		return Driver{methods: standard, backup: true}, nil
 	}
@@ -81,6 +86,9 @@ func (d *disk) staleExtents(in inode) ([]f.Run, bool) {
 			return nil, false
 		}
 		start := e.physical % d.agblocks
+		if end, reserved := col.boundary(start, start+e.length); reserved || end != start+e.length {
+			return nil, false
+		}
 		j := sort.Search(len(col.extents), func(j int) bool { return col.extents[j].end > start })
 		if j == len(col.extents) || col.extents[j].first > start || col.extents[j].end < start+e.length {
 			return nil, false

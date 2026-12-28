@@ -16,10 +16,12 @@ type chunk struct {
 	free  uint64
 }
 type ag struct {
-	extents []region
-	inodes  []chunk
-	spaceOK bool
-	filesOK bool
+	system                   []region
+	flFirst, flLast, flCount int64
+	extents                  []region
+	inodes                   []chunk
+	spaceOK                  bool
+	filesOK                  bool
 }
 
 func (g *ag) unused(block int64) (bool, error) {
@@ -61,6 +63,21 @@ func (d *disk) tree(ctx context.Context, index int64, space bool) error {
 	}
 	guard := f.NewWalkGuard(1 << 17)
 	a := &d.groups[index]
+	// The count tree, reverse mappings, reference counts and free-inode
+	// indexes have independent roots even when we do not descend them.
+	if space {
+		a.flFirst, a.flLast, a.flCount = int64(u32(hdr, 40)), int64(u32(hdr, 44)), int64(u32(hdr, 48))
+		for _, pos := range [][2]int{{16, 28}, {20, 32}, {24, 36}, {88, 92}} {
+			if u32(hdr, pos[1]) != 0 {
+				a.noteTree(int64(u32(hdr, pos[0])))
+			}
+		}
+	} else {
+		a.noteTree(int64(root))
+		if u32(hdr, 332) != 0 {
+			a.noteTree(int64(u32(hdr, 328)))
+		}
+	}
 	total, free := int64(0), int64(0)
 	var walk func(uint32, int) error
 	walk = func(block uint32, level int) error {
@@ -78,6 +95,7 @@ func (d *disk) tree(ctx context.Context, index int64, space bool) error {
 		if string(b[:4]) != magic || int(u16(b, 4)) != level || u64(b, 16) != uint64(pos/512) || !bytes.Equal(b[32:48], d.meta) || int64(u32(b, 48)) != index || !checked(b, 52) {
 			return f.ErrCorrupt
 		}
+		a.noteTree(int64(block))
 		count := int(u16(b, 6))
 		if level != 0 {
 			capacity := (len(b) - 56) / (key + 4)

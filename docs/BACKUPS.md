@@ -52,3 +52,9 @@ dre query --work "$WORK" --job "$PLAN_ID"
 共 17 处旧卷和 7 处新卷备份。这里的幸存数量依赖格式化参数与之后的写入，不能当作其他卷的概率。另用一张 48 MiB ext4 检查 5 处备份和主位置、UUID 分裂、同身份不同稳定字段、错位、校验损坏、单字节缺口、513 字节错位、截短、GPT 选区、错误授权和读取上限。四成员条带分别在创建、盘点后提交前、完成后三处退出，各重启两次。[通用反例](../pkg/fsdriver/backups_test.go)含吞掉回调错误、越界、伪造页、取消和 30 万次变异。
 
 在获准的隔离远端设置 `DRE_REMOTE_LAB=1 DRE_PRIVATE_MOUNT=1` 运行 `scripts/verify-filesystems.sh`。单独测试时还需设置 `DRE_RESTART_TEST`。可选旧工具对照沿用 [ET06a 的只读适配器](verification/M3-ext-backup.md)。DRE 运行不需要这些对照工具。
+
+## XFS 分配组
+
+使用 `--driver xfs --probe-backups`。XFS v5 的卷头没有可直接读取的分配组号。驱动核对每个头的块长、扇区、原始位置与相邻的 AGF、AGI。二者都须给出正确组号、长度、元数据 UUID 和 CRC。单独复制到日志或普通文件的卷头不算新副本。主位置不计入备份数。原始卷头与次级卷头的根编号、计数和初始化状态可能不同，盘点不确认根目录或文件。恢复前还要核实时间点和卷归属。
+
+[三种布局与整组损坏复验](verification/M3-xfs-backup.md)覆盖十个次级位置。主扇区坏而第 0 组仍可用时用 `backup`。第 0 组头部清零或缺失、其余组可相互印证时用 `surviving-groups`。二者均需单独制定恢复计划。

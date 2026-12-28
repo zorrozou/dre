@@ -33,7 +33,7 @@ def previous(path):
     return doc["candidates"]
 
 
-def run(exe,data,*args,old=False,denied=False):
+def run(exe,data,*args,old=False,denied=False,driver="ext4"):
     directory = os.environ["DRE_EVIDENCE"] if old and os.getenv("DRE_PROBE_REFERENCE") else None
     with tempfile.TemporaryDirectory(dir=directory) as tmp:
         root = Path(tmp)
@@ -42,7 +42,7 @@ def run(exe,data,*args,old=False,denied=False):
         image.chmod(0o400)
         work.mkdir()
         ref = previous(image) if old else None
-        p = cli(exe,"plan","--source",image,"--work",work,*FLAGS,*args)
+        p = cli(exe,"plan","--source",image,"--work",work,"--driver",driver,"--probe-backups",*args)
         assert not p["request"].get("output") and "+backup-survey/1" in p["algorithm"]
         plan.write_text(json.dumps(p))
         cli(exe,"run","--plan",plan,"--approve","0"*64,fail=True)

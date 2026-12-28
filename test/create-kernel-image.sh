@@ -10,8 +10,8 @@ test "$#" = 1
 case "$1" in
   ext4|ext4-reuse|ext4-sparse1|ext4-sparse2|ext4-sparse4|ext4-all|ext4-ends|ext4-seed|ext4-narrow) size=48M ;;
   ntfs|ntfs-lz|ntfs-list|ntfs-list-deleted) size=64M ;;
-  xfs|xfs-tree|xfs-join|xfs-reuse) size=384M ;;
-  xfs-small|xfs-large) size=387M ;;
+  xfs|xfs-tree|xfs-join|xfs-reuse|xfs-groups) size=384M ;;
+  xfs-small|xfs-large|xfs-groups-small|xfs-groups-large) size=387M ;;
   *) exit 2 ;;
 esac
 lab=$(mktemp -d /tmp/dre-lab.XXXXXXXXXX)
@@ -51,11 +51,12 @@ case "$1" in
     mkfs.ext4 -F -q -U 01234567-89ab-cdef-1234-56789abcde01 -b 4096 \
         -E lazy_itable_init=0,lazy_journal_init=0 "$lab/disk.img" >&2
     mount -t ext4 -o loop,nosuid,nodev,noexec,nodiscard,noatime "$lab/disk.img" "$lab/m" ;;
-  xfs|xfs-tree|xfs-join|xfs-reuse)
+  xfs|xfs-tree|xfs-join|xfs-reuse|xfs-groups)
     mkfs.xfs -f -q -b size=4096 -m crc=1,reflink=1 -d agcount=4 "$lab/disk.img" >&2
-    mount -t xfs -o loop,nosuid,nodev,noexec,noatime,nodiscard "$lab/disk.img" "$lab/m" ;;
-  xfs-small|xfs-large)
-    if [ "$1" = xfs-small ]; then block=1024 sector=512 groups=5
+    mount -t xfs -o loop,nosuid,nodev,noexec,noatime,nodiscard "$lab/disk.img" "$lab/m"
+    verify_fixture_mount ;;
+  xfs-small|xfs-large|xfs-groups-small|xfs-groups-large)
+    if [[ $1 = *-small ]]; then block=1024 sector=512 groups=5
     else block=4096 sector=4096 groups=4; fi
     mkfs.xfs -f -q -b "size=$block" -s "size=$sector" -m crc=1,reflink=1 -d "agcount=$groups" "$lab/disk.img" >&2
     mount -t xfs -o loop,nosuid,nodev,noexec,noatime,nodiscard "$lab/disk.img" "$lab/m"
@@ -211,6 +212,33 @@ if sys.argv[2] == "xfs-tree":
             if i % 20 == 19:
                 commit()
         commit()
+    os.close(fd)
+    sys.exit(0)
+
+if sys.argv[2].startswith("xfs-groups"):
+    import hashlib,json
+    expired=[]
+    for k in range(10):
+        folder=root/("set-%02d"%k)
+        folder.mkdir()
+        for name, size in (("prior", 16390+k*103), ("live", 4221+k*3), ("empty",0)):
+            path=folder/name
+            tag="%02d-%s"%(k,name)
+            body=hashlib.shake_256(tag.encode()).digest(size)
+            path.write_bytes(body)
+            print("DRE-MAP",tag,json.dumps([path.stat().st_ino,folder.stat().st_ino]),flush=True)
+            if name!="live":
+                expired.append(path)
+        commit()
+    if sys.argv[2]=="xfs-groups":
+        alias=root/"set-05"/"child"
+        alias.mkdir()
+        os.link(root/"set-05"/"live",alias/"sample")
+        print("DRE-MAP","child",json.dumps([alias.stat().st_ino]),flush=True)
+        commit()
+    for path in expired:
+        path.unlink()
+    commit()
     os.close(fd)
     sys.exit(0)
 
