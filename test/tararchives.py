@@ -11,8 +11,7 @@ from tempfile import TemporaryDirectory
 from acceptance import digest
 from binary import trial
 from formatcases import no_export, score
-from restart import Job, compare
-from storage import striped
+from recordcases import incomplete, restart
 
 
 def archive(entries, fmt=tar.USTAR_FORMAT, padded=False):
@@ -69,25 +68,14 @@ def files():
     return cases
 
 
-def incomplete(exe, item, expected, *flags):
-    for options in ([],["--allow-partial"],["--allow-partial","--match-sha256",digest(expected)]):
-        s,c,r=trial(exe,item,["tar"],*flags,*options)
-        x,=[x for x in c if x["region"]["offset"]==0]
-        assert s["status"]=="partial" and x["grade"]=="partial" and x["region"]["length"]==len(expected), (s,x)
-        if options==["--allow-partial"]:
-            assert len(r)==1 and r[0]["sha256"]==digest(expected) and x["disposition"]=="fragments"
-        else:
-            assert not r
-
-
 def controls(exe,items):
     one=items["size-513"]
     assert len(one)==2560
     for n in (1,511,512,513,1024):
-        incomplete(exe,one[:-n],one[:-1024])
-    incomplete(exe,one,one[:-1024],"--gap",f"{len(one)-2}:1")
-    incomplete(exe,one,one[:-1024],"--max-record",len(one)-1)
-    incomplete(exe,one[:-1]+b"!",one[:-1024])
+        incomplete(exe,"tar",one[:-n],one[:-1024])
+    incomplete(exe,"tar",one,one[:-1024],"--gap",f"{len(one)-2}:1")
+    incomplete(exe,"tar",one,one[:-1024],"--max-record",len(one)-1)
+    incomplete(exe,"tar",one[:-1]+b"!",one[:-1024])
     no_export(exe,"tar",one[:-1025])
     no_export(exe,"tar",one,"--max-record",1535)
     no_export(exe,"tar",one,"--read","1:2559")
@@ -134,32 +122,6 @@ def nested(exe):
     assert all(x["region"]["length"]==len(inner) for x in c)
     assert len(r)==2 and all(x["sha256"]==digest(inner) for x in r)
     print("FC04d tar two nested origins, damaged middle, independent suffix and optional record padding passed",flush=True)
-
-
-def restart(exe,worker,kind,items):
-    image=b"".join(items)
-    with TemporaryDirectory() as name:
-        root=Path(name)
-        spec=striped(root,image+bytes(-len(image)%2048),512,4)
-        def check(label,stop):
-            job=Job(exe,worker,root/label,spec,["--driver",kind,"--window",251])
-            p=job.plan()
-            if stop:
-                partial=job.stop(p,"validation-batch",second=True)
-                assert len(partial["candidates"])==1 and not partial.get("receipts")
-                job.call("resume",p)
-            else:
-                job.call("run",p)
-            r=job.report(p)
-            assert len(r["candidates"])==len(items) and job.files(p,r)==items
-            job.call("resume",p)
-            compare(job.report(p),r)
-            return r
-        direct=check("direct",False)
-        resumed=check("resumed",True)
-        compare(resumed,direct)
-        print("FC04 records",kind,"4 sources, interrupted after 64 markers, no false suffix or duplicate",len(items),
-              "objects",len(image),"bytes, read",direct["summary"]["read_bytes"],resumed["summary"]["read_bytes"],flush=True)
 
 
 def run(exe,legacy):
