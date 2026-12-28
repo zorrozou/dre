@@ -34,6 +34,7 @@
 | 驱动 | 版本 | 类别 | 声明与接口 | 已验边界 |
 | --- | --- | --- | --- | --- |
 | `lucene` | `lucene/3` | carver | — | [123 项分类、后缀提示和索引复核](verification/M3-lucene.md)与[多尾校验](CRC.md)，不证明原路径 |
+| `lz4` | `lz4/1` | carver | — | [块校验和整帧校验](verification/M3-packed.md) |
 | `zstd` | `zstd/1` | carver | — | [单帧、窗口和可选校验](verification/M3-packed.md) |
 | `zlib` | `zlib/1` | carver | — | [四类 32 KiB 窗口无字典流](verification/M3-packed.md) |
 | `bzip2` | `bzip2/1` | carver | — | [单流多块与非字节对齐结尾](verification/M3-packed.md) |
