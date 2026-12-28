@@ -149,6 +149,7 @@ def check_recovery_table(root, info):
     actual = {name: version for name, (version, _) in recorded.items()}
     assert actual == systems, ("FS05 verification versions", actual, systems)
     assert totals == list(map(sum, zip(*(v[1] for v in recorded.values()), strict=True)))
+    return {name: tuple(counts) for name, (_, counts) in recorded.items()}
 
 
 def main(binary):

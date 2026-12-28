@@ -10,7 +10,7 @@ import sys
 import tempfile
 
 from acceptance import cli, digest
-from capabilities import profiles
+from capabilities import check_recovery_table, profiles
 from driverfixtures import fixtures
 from fat import OLD, DOC, SEG
 from fsquality_cases import CASES
@@ -157,14 +157,18 @@ def loss(job, key, original, metadata):
     # Even with fragment delivery enabled, requiring the original must not
     # select an incomplete object. No unrelated whole file may slip through.
     scope = selection(key)
-    plan = job.plan(*scope, "--allow-partial", "--match-sha256", original)
-    proc = subprocess.run([job.exe, "run", "--plan", job.root/(plan["id"]+".json"), "--approve", plan["id"]],
-                          capture_output=True, timeout=45)
     if metadata and job.args[1] == "overlay":
-        assert proc.returncode == 1 and b"incomplete overlay layer manifest" in proc.stderr, proc.stderr[-300:]
-        assert not snapshot(job.out)
+        # No job can bind these layers without a readable manifest.
+        for flags in (("--allow-partial", "--match-sha256", original),
+                      ("--allow-partial",), ("--list-only", "--save-index")):
+            plan = job.plan(*flags) if "--list-only" in flags else job.plan(*scope, *flags)
+            proc = subprocess.run([job.exe, "run", "--plan", job.root/(plan["id"]+".json"),
+                                   "--approve", plan["id"]], capture_output=True, timeout=45)
+            assert proc.returncode == 1 and b"incomplete overlay layer manifest" in proc.stderr, proc.stderr[-300:]
+            assert not snapshot(job.out)
         return "manifest_gap"
-    assert proc.returncode == 0, proc.stderr[-300:]
+    plan = job.plan(*scope, "--allow-partial", "--match-sha256", original)
+    job.call("run", plan)
     report = job.report(plan)
     assert not job.files(plan, report) and not report["summary"].get("digest_matches")
     assert report["summary"].get("unmatched_sha256") == [original], report["summary"]
@@ -183,9 +187,17 @@ def loss(job, key, original, metadata):
         ordinary = job.report(retry)
         assert not job.files(retry, ordinary) and not any(
             key in confirmed(x) for x in ordinary["candidates"] or ())
+        # A listing and its index must not conceal a negative probe's
+        # coverage warning or identify a target lost with its metadata.
+        listing = job.plan("--list-only", "--save-index")
+        job.call("run", listing)
+        listed = job.report(listing)
+        assert not job.output(listing).exists() and not listed.get("receipts")
+        assert not any(key in confirmed(x) for x in listed["candidates"] or ())
         if state["status"] == "not_matched":
-            assert ordinary["summary"]["status"] == "partial"
-            assert ordinary["filesystems"][0]["issues"] == state["issues"]
+            for view in (ordinary, listed):
+                assert view["summary"]["status"] == "partial"
+                assert view["filesystems"][0]["issues"] == state["issues"]
         return state["status"]
     hits = [x for x in report["candidates"] or () if refers(x, key)]
     if hits:
@@ -245,9 +257,15 @@ def exercise(exe, worker, root, driver, originals):
     job = Job(exe, worker, lab/"positive", spec, opts)
     checks = [arg for name, values in before.items() for arg in ("--member-sha256", name+"="+values[0])]
     main = job.plan(*checks)
+    # The stored index represents the full inventory. An authorized
+    # directory selection is applied in a separate consumer plan.
+    cli(exe, "plan", "--storage", job.spec, "--work", job.work, *opts,
+        "--directory", directory, "--list-only", "--save-index", fail=True)
+    listing = job.plan("--list-only", "--save-index")
+    assert main["id"] != listing["id"]
     # The same scope must be approved. Missing or incorrect approval must
     # leave both working and delivery directories empty.
-    for extra in ([], ["--approve", "0"*64]):
+    for extra in ([], ["--approve", "0"*64], ["--approve", listing["id"]]):
         cli(exe, "run", "--plan", job.root/(main["id"]+".json"), *extra, fail=True)
         assert not list(job.work.iterdir()) and not list(job.out.iterdir())
     job.call("run", main)
@@ -262,7 +280,6 @@ def exercise(exe, worker, root, driver, originals):
     job.call("run", bad, fail=True)
     assert not job.output(bad).exists()
 
-    listing = job.plan("--list-only", "--save-index")
     job.call("run", listing)
     preview = job.report(listing)
     assert not job.output(listing).exists() and not preview.get("receipts")
@@ -384,24 +401,31 @@ def main(exe, worker):
     if (not __debug__ or os.geteuid() == 0 or os.getenv("DRE_REMOTE_LAB") != "1"
             or os.getenv("DRE_PRIVATE_MOUNT") != "1"):
         raise SystemExit("unprivileged private lab with assertions only")
-    active = {x["name"] for x in profiles(exe, "--details")["profiles"] if x["kind"] == "filesystem"}
+    info = profiles(exe, "--details")["profiles"]
+    active = {x["name"] for x in info if x["kind"] == "filesystem"}
     assert active and active == CASES.keys()
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
         all_known = fixtures(root)
         assert active == all_known.keys() == {p.name for p in root.iterdir() if p.is_dir()}
-        totals = []
+        observed = {}
         failed = []
         for driver in sorted(active):
             print("FS05 checking", driver, flush=True)
             try:
-                totals.append(exercise(exe, worker, root, driver, all_known[driver]))
+                observed[driver] = exercise(exe, worker, root, driver, all_known[driver])
             except Exception as exc:
                 exc.add_note("FS05 " + driver)
                 failed.append(exc)
         if failed:
             raise ExceptionGroup("filesystem acceptance failed", failed)
-        print("FS05 all", len(totals), "drivers", *map(sum, zip(*totals, strict=True)), flush=True)
+        # Always compute the observations without consulting the published
+        # results. A changed per-driver count needs review even when the
+        # grand total is unchanged.
+        recorded = check_recovery_table(Path(__file__).resolve().parents[1], info)
+        changed = {d: (recorded[d], observed[d]) for d in sorted(active) if recorded[d] != observed[d]}
+        assert not changed, ("FS05 per-driver difference (published, observed)", changed)
+        print("FS05 all", len(observed), "drivers", *map(sum, zip(*observed.values(), strict=True)), flush=True)
 
 
 if __name__ == "__main__":
