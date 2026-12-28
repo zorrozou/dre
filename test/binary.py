@@ -231,6 +231,13 @@ def baseline(exe,src,legacy,destination,rules=RULES,suite="FC03"):
                             if 0<n<len(b) and digest(b[:n])==entry["digest"]]
                     if prefix:
                         print(suite,label,"default prefix",prefix)
+                    # Record padding separately. A file with extra zeros
+                    # may still contain every original byte.
+                    if suite.startswith("FC04"):
+                        zero_tail=[(k,n-len(b)) for k,b in src.items()
+                                   if 0<n-len(b)<=65536 and digest(b+bytes(n-len(b)))==entry["digest"]]
+                        if zero_tail:
+                            print(suite,label,"default extra zeros",zero_tail)
         new=run_one(file,"dre",[exe,*arguments(rules)],src,lambda path:path.endswith(".bin"),dre=True)
         assert new["exit"]==0
         assert union<=set(new["confirmed"])==set(src)

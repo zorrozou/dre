@@ -78,3 +78,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC04c](verification/M3-packed.md) 的 LZ4 帧同样可用 `DRE_FRAME_LIBS=1`，需实验机的 liblz4 和 libxxhash。文件系统单元对照另跑 `python3 test/lz4.py`、SquashFS 和 EROFS。
 
 [FC04d 归档](verification/M3-records.md) 复核 `test/tararchives.py`、`test/oci.py`、`test/overlay.py`。`DRE_ARCHIVE=1` 加入 GNU tar 样本，`DRE_RESTART_TEST` 指向同一源码编译的 pkg/dre 测试程序。多成员归档必须从验证中途退出，确认后续成员没有重复交付。勿使用提取到宿主路径的方式核验。
+
+[FC04e cpio](verification/M3-records.md) 另跑 `test/cpioarchives.py`，`DRE_ARCHIVE=1` 使用 GNU cpio、bsdtar。核对 `test/binary.py` 输出中对齐默认配置的 `extra zeros` 和 `prefix`，完整字节一致、尾零多和前段残缺分开统计。
