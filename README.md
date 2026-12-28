@@ -120,6 +120,10 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [Lucene 编码与索引](docs/verification/M3-lucene.md) 给出 123 项精确名称、35 种后缀及 88 和 91 份原件对照。格式版本、名称证据和文件校验分别报告。
 
+[单件输出上限](docs/verification/FC09-prefix.md) 可用 `--max-file-blocks N` 取每个候选的开头。发生截短只允许以片段交付，需启用 `--allow-partial`。
+
+[证据等级和签名参考分](docs/verification/FC09-thresholds.md) 使用 `--min-grade verified` 筛选通过校验的雕刻候选。需要查看历史签名参考分可显式指定 `--min-conf 0`。
+
 [并发签名匹配](docs/verification/FC09-parallel.md) 可在同时搜索多种格式时设置 `--scan-workers 4`。默认串行，源读取和结果交付保持顺序。
 
 [限时扫描和续跑](docs/verification/FC09-time.md) 可用 `--max-scan-seconds S` 限制单次雕刻的查找和校验时间。超时后先查 `query --stats`，核对未扫描字节、命中文件头和已核验数量。
@@ -143,6 +147,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 [孤立 extent 页](docs/verification/M3-fragments.md) 用 `--driver ext4 --method aggressive` 扫描。若希望输出已知部分，加 `--allow-partial`。可与其他方法合用，无法确定 EOF 的对象始终只算残片。
 
 [ext4 已删除但仍被打开的文件](docs/verification/M3-orphan.md)可用 `--driver ext4 --method orphan`，也可重复指定 `--method` 与 `journal`、`normal` 合用。仅处理不需要回放的离线来源。
+
+[XFS 实时区删除](docs/verification/XF06-rt-retirement.md) 核对分步释放记录与删除前的完整映射。XFS 旧计划和索引需按 `xfs/11` 重新生成。
 
 [XFS 单卷实验](docs/verification/M2-xfs.md) 通过 `--driver xfs` 读取 v5 分配组、内部日志和目录。[主卷头受损](docs/verification/M3-xfs-backup.md)时，可用 `--method backup` 检查多个次级卷头、分配组和根目录。整组 0 不可读时先用 `--driver xfs --probe-backups` 盘点，再由 `--method surviving-groups` 核对剩余组，名称仅保留相对线索。只有[卷前段](docs/verification/M3-xfs-truncated.md)时，可显式用 `--method truncated` 在完整日志和两个次级组相互印证后按实际字节边界恢复。旧版 [XFS V4](docs/verification/M3-xfs-v4.md) 用显式 `--method v4` 核对两个次级卷头、完整日志和末次 inode 状态，支持短目录和直接 extent。[XFS 外部日志](docs/verification/M3-xfs-devices.md) 使用 `xfs-log` 角色，核对正常卸载及已提交但未更新盘面的删除。传统实时区用 `xfs-rt` 单独寻址，可与外部日志组合，成员配对依赖调用方。原长未知时，显式 `--method residue` 保留块尾，`--method residue-trim` 估算尾零，两者只允许分片交付。共享范围冲突时记录具体缺口，`--allow-partial` 可交付两端。
 

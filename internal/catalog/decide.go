@@ -33,9 +33,14 @@ func Build(ctx context.Context, view content.View, q c.Request, format string, s
 	if m.Revision > 0 && !alternative && bounded {
 		x.Version = fmt.Sprintf("revision-%d", m.Revision)
 	}
-	compare := startComparison(q, q.Directory == "" && !alternative && bounded, start)
+	profile := q.CarveFilter != nil && q.CarveFilter.MinConfidence != nil
+	var prefix firstBytes
+	compare := startComparison(q, q.CarveFilter.PrefixFor(region.Length) == 0 && q.Directory == "" && !alternative && bounded, start)
 	err = view.Read(ctx, x.Region, func(p content.Piece) error {
 		compare.add(p)
+		if profile {
+			prefix.add(p.Offset-start, p.Bytes)
+		}
 		e := p.Extent
 		if e.State == c.Rebuilt && !content.Reconstructed(e) {
 			return c.ErrCorrupt
@@ -51,14 +56,20 @@ func Build(ctx context.Context, view content.View, q c.Request, format string, s
 	if err != nil {
 		return c.Candidate{}, err
 	}
+	if profile {
+		x.ReferenceScore = prefix.reference(&x)
+	}
 	x.Grade = m.Grade(x.Region.Length, x.Readable, alternative)
+	if e := prefixLimit(q.CarveFilter, &x); e != nil {
+		return c.Candidate{}, e
+	}
 	switch x.Grade {
 	case "ambiguous":
 		x.Evidence = append(x.Evidence, c.Finding{Check: "boundary", Result: "unknown", Reason: "multiple possible endings"})
 	case "verified", "structured":
 		x.Disposition = "complete"
 	case "partial":
-		if q.AllowPartial {
+		if q.AllowPartial && (x.PrefixLimit == nil || x.PrefixLimit.Eligible > 0) {
 			x.Disposition = "fragments"
 		}
 	}

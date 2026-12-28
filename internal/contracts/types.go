@@ -192,35 +192,37 @@ type CarveSpace struct {
 }
 
 type Candidate struct {
-	CarveSpace       *CarveSpace   `json:"carve_space,omitempty"`
-	AssumedZero      int64         `json:"inferred_zero_bytes,omitempty"`
-	HypothesisSHA256 string        `json:"hypothesis_sha256,omitempty"`
-	Stream           *StreamReport `json:"stream_check,omitempty"`
-	Header           FormatHeader  `json:"format_header,omitzero"`
-	CheckedSHA256    string        `json:"checked_sha256,omitempty"`
-	StorageVersion   string        `json:"storage_version,omitempty"`
-	ContainedBy      string        `json:"contained_by,omitempty"`
-	NestedReportOnly bool          `json:"nested_report_only,omitempty"`
-	Correlation      *Correlation  `json:"correlation,omitempty"`
-	File             *Object       `json:"file,omitempty"`
-	Driver           string        `json:"driver"`
-	ID               string        `json:"id"`
-	ViewID           string        `json:"view_id"`
-	Region           Span          `json:"region"`
-	Codec            string        `json:"codec"`
-	Content          []Extent      `json:"content"`
-	Readable         int64         `json:"readable"`
-	Evidence         []Finding     `json:"evidence"`
-	Grade            string        `json:"grade"`
-	Provenance       string        `json:"provenance"`
-	Version          string        `json:"version"`
-	Disposition      string        `json:"disposition"`
+	PrefixLimit      *PrefixLimit    `json:"prefix_limit,omitempty"`
+	ReferenceScore   *ReferenceScore `json:"reference_score,omitempty"`
+	CarveSpace       *CarveSpace     `json:"carve_space,omitempty"`
+	AssumedZero      int64           `json:"inferred_zero_bytes,omitempty"`
+	HypothesisSHA256 string          `json:"hypothesis_sha256,omitempty"`
+	Stream           *StreamReport   `json:"stream_check,omitempty"`
+	Header           FormatHeader    `json:"format_header,omitzero"`
+	CheckedSHA256    string          `json:"checked_sha256,omitempty"`
+	StorageVersion   string          `json:"storage_version,omitempty"`
+	ContainedBy      string          `json:"contained_by,omitempty"`
+	NestedReportOnly bool            `json:"nested_report_only,omitempty"`
+	Correlation      *Correlation    `json:"correlation,omitempty"`
+	File             *Object         `json:"file,omitempty"`
+	Driver           string          `json:"driver"`
+	ID               string          `json:"id"`
+	ViewID           string          `json:"view_id"`
+	Region           Span            `json:"region"`
+	Codec            string          `json:"codec"`
+	Content          []Extent        `json:"content"`
+	Readable         int64           `json:"readable"`
+	Evidence         []Finding       `json:"evidence"`
+	Grade            string          `json:"grade"`
+	Provenance       string          `json:"provenance"`
+	Version          string          `json:"version"`
+	Disposition      string          `json:"disposition"`
 }
 
 // CarvedWhole means the entire proposed interval was readable and the
 // boundary rule passed. Only verified carries a matching format checksum.
 func (x Candidate) CarvedWhole() bool {
-	return x.File == nil && (x.Grade == "verified" || x.Grade == "structured") && x.Region.Valid() && x.Readable == x.Region.Length
+	return x.PrefixLimit == nil && x.File == nil && (x.Grade == "verified" || x.Grade == "structured") && x.Region.Valid() && x.Readable == x.Region.Length
 }
 
 type Receipt struct {

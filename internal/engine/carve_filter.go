@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"github.com/zorrozou/dre/internal/catalog"
 	c "github.com/zorrozou/dre/internal/contracts"
 	"github.com/zorrozou/dre/internal/driver"
 )
@@ -35,13 +36,12 @@ func (x *run) bindCarveSelection(resume bool) error {
 	}
 	a := s.CarveSelection
 	if a == nil || a.Starts != starts || a.Discovery != scan || st.Cursor < scan.Offset || st.Cursor > scan.End() ||
-		st.Phase != "scan" && st.Cursor != scan.End() || a.Outside < 0 || a.SizeExcluded < 0 ||
-		a.Outside > q.Budget.Candidates-len(st.Report.Candidates) || a.SizeExcluded > q.Budget.Candidates-len(st.Report.Candidates)-a.Outside {
+		st.Phase != "scan" && st.Cursor != scan.End() || !a.ValidExclusions(*q.CarveFilter) || a.Remaining(q.Budget.Candidates-len(st.Report.Candidates)) < 0 {
 		return c.ErrCorrupt
 	}
 	for i := range st.Report.Candidates {
 		hit := &st.Report.Candidates[i]
-		if hit.File != nil || !q.CarveFilter.Allows(w, hit.Region) {
+		if hit.File != nil || !q.CarveFilter.Allows(w, hit.Region) || !catalog.Eligible(q.CarveFilter, hit) {
 			return c.ErrCorrupt
 		}
 	}

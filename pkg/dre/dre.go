@@ -12,6 +12,10 @@ import (
 	"os"
 )
 
+type ReferenceScore = c.ReferenceScore
+
+type PrefixLimit = c.PrefixLimit
+
 const MaxRules = driver.RuleLimit
 const MaxScanWorkers = c.MaxScanWorkers
 
