@@ -1,5 +1,5 @@
 // Package dre provides the public recovery interface. Plans are immutable
-// descriptions of regular-file jobs. Only Run and Resume access image content.
+// descriptions of regular-file jobs. Run, Resume and explicitly authorized ReadSamples access image content.
 package dre
 
 import (

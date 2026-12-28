@@ -162,6 +162,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [XFS 实时区删除](docs/verification/XF06-rt-retirement.md) 核对分步释放记录与删除前的完整映射。
 
+[限长预览](docs/verification/RU03-samples.md) 用 `--report-only --preview-budget N` 预先指定整单额度，再用 `dre preview` 批量取样。普通查询不显示正文。
+
 [多文件导出](docs/verification/CP02-workers.md) 用 `--jobs 4` 同时准备多份普通输出，保持交付和回执顺序。默认串行，指定读取预算时保持串行。
 
 [按额度交付](docs/verification/CP02-copy-limit.md) 用 `--allow-partial --copy-to-limit --max-write N` 显式允许最后一份输出缩短为片段。可与 `--report-only` 一起预估。

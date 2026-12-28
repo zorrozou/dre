@@ -83,6 +83,7 @@ type Budget struct {
 	Candidates  int   `json:"candidates,omitempty"`
 }
 type Request struct {
+	PreviewBudget      int64              `json:"preview_budget,omitempty"`
 	Jobs               int                `json:"jobs,omitempty"`
 	CopyToLimit        bool               `json:"copy_to_limit,omitempty"`
 	ScanAllocated      bool               `json:"scan_allocated,omitempty"`
@@ -267,6 +268,7 @@ type ScanProgress struct {
 }
 
 type Summary struct {
+	PreviewUsage     *PreviewUsage   `json:"preview_usage,omitempty"`
 	ExportWorkers    int             `json:"export_workers,omitempty"`
 	CopyLimit        *CopyLimit      `json:"copy_limit,omitempty"`
 	TrimFiles        int             `json:"trim_files,omitempty"`
