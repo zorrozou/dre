@@ -220,3 +220,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [RU03b 离线复核已交付内容](verification/RU03-verify.md) test/receiptcheck.py、test/fsquality.py 和 cmd/dre/verify_test.go。用原批准计划和当前检查点重读输出，原镜像可离线。按 all_verified 和异常分类判断结果。
 
 [RU03c 复盘已保存的任务](verification/RU03-diagnose.md) test/diagnose.py、test/fsquality.py、test/diagnosetokens.py。先取诊断和当前版本，按 next 查看证据、核对预算或复核交付。旧记录没有原因时保留未知。
+
+[RU03d 可执行文件内置自检](verification/RU03-selftest.md) test/selftest.py、internal/selfcheck 和 cmd/dre/selftest_test.go。用目标主机上的 dre selftest 检查内置能力。成功不能替代独立原件验收。

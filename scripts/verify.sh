@@ -21,6 +21,7 @@ scripts/verify-driver.sh
 CGO_ENABLED=0 go build -trimpath -o "$temp/dre" ./cmd/dre
 sha256sum "$temp/dre"
 python3 test/capabilities.py "$temp/dre"
+python3 test/selftest.py "$temp/dre"
 python3 test/ruleledger.py
 python3 test/acceptance.py "$temp/dre" "$@"
 python3 test/queryreports.py "$temp/dre"
