@@ -26,7 +26,7 @@ dre query --work "$WORK" --job "$PLAN_ID"
 
 [ext4 驱动](../internal/fs/ext4/backup_probe.go) 依 [ext4 卷头](https://docs.kernel.org/filesystems/ext4/super.html)和[块组](https://docs.kernel.org/filesystems/ext4/blockgroup.html)检查已支持几何、`metadata_csum`、校验类型、卷身份、组号和实际位置。只处理卷长不超出授权范围且与视图同起点的卷，最多 65536 个组。扫描以 1024 字节对齐，标记命中上限 1048576。日志中的历史页或被移动的备份无法用错误地址充当第二份副本。
 
-目前只列能按已支持格式核验的卷头。未设置元数据校验、需回放、特性不受支持、校验失效、范围不足等都会漏报。没有宣布找到旧日志或恢复数据。卷头缺失且只检查同卷时看 [backup 和 backup-gdt](verification/M3-ext-backup.md)。没有足够的卷头时可单独评估[历史页尺寸](BLOCK_PROBE.md)。
+目前只列能按已支持格式核验的卷头。未设置元数据校验、需回放、特性不受支持、校验失效、范围不足等都会漏报。需要核对旧日志与内联正文时，另选[指定旧卷的恢复方法](verification/M3-prior-journal.md)。卷头缺失且只检查同卷时看 [backup 和 backup-gdt](verification/M3-ext-backup.md)。没有足够的卷头时可单独评估[历史页尺寸](BLOCK_PROBE.md)。
 
 ## 供其他驱动复用
 
