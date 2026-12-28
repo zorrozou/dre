@@ -26,7 +26,7 @@ type Driver struct {
 	recoverGDT bool
 }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "ext4", Version: "15"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "ext4", Version: "16"} }
 
 var le = binary.LittleEndian
 var castagnoli = crc32.MakeTable(crc32.Castagnoli)
@@ -41,6 +41,7 @@ func numbered(seed uint32, n uint32) uint32 {
 }
 
 type geometry struct {
+	placement                                                                       superPlacement
 	tablesBackup                                                                    *tableGeometry
 	legacyGDT                                                                       bool
 	gdtSeed                                                                         uint16
@@ -61,6 +62,8 @@ type group struct {
 	invalid                   bool
 }
 type disk struct {
+	system          []systemRange
+	directoryBlocks map[uint64]dirLocation
 	// A private, transient copy used only to locate inode 8 before current
 	// descriptor checksums are available. Never attached to a serving scanner.
 	locatingJournal bool
@@ -227,6 +230,7 @@ func decodeState(b []byte, limit int64, allocationOnly, recovery, fast, replayed
 	if g.groups > 262144 || g.inodes > g.groups*g.ipg || g.groups*g.descSize > 16<<20 {
 		return unsupported("group table exceeds supported geometry")
 	}
+	g.placement = placement(b)
 	if recovery {
 		g.tablesBackup = &tableGeometry{slots: map[int64]bool{0: true}, reserved: int64(u16(b, 206))}
 		for i := int64(1); i < g.groups; i++ {
@@ -346,6 +350,8 @@ func (d *disk) installGroups(rows []group) {
 	d.groupsData = rows
 	d.tables = nil
 	clear(d.reservedBlocks)
+	d.directoryBlocks = nil
+	d.system = nil
 	clear(d.cache)
 	for _, grp := range rows {
 		if !grp.invalid {

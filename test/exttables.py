@@ -105,11 +105,12 @@ def upgrade(exe,previous,image,before="12"):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         j = Job(previous,root,"ext4",raw)
-        keys = []
-        for owner,other,version in ((previous,exe,before),(exe,previous,"15")):
+        keys, versions = [], []
+        for owner,other,version in ((previous,exe,before),(exe,previous,"16")):
             j.exe = owner
             report,_ = j.run(*flags,"--list-only","--save-index")
-            assert report["filesystems"][0]["driver"]["version"]==version
+            versions.append(report["filesystems"][0]["driver"]["version"])
+            assert versions[-1] == version
             key = report["summary"]["index_id"]
             keys.append(key)
             j.exe = other
@@ -123,7 +124,7 @@ def upgrade(exe,previous,image,before="12"):
             assert report["summary"]["reused_index"]==key and sorted(bodies)==sorted(WANT)
         deny(j,*MODE,"--include-live","--from-index",keys[1])
         assert (root/"source").read_bytes()==raw
-        print(f"ET06b v{before}/v15 reject foreign plans and indexes both ways, own indexes recover originals",flush=True)
+        print(f"ET06b v{versions[0]}/v{versions[1]} reject foreign plans and indexes both ways, own indexes recover originals",flush=True)
 
 
 def faults(exe,image,broken,groups):

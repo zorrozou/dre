@@ -136,7 +136,7 @@ func (w *orphanWalk) mapping(ctx context.Context, in inode) ([]f.Run, error) {
 	if e := m.hole(in.size); e != nil {
 		return nil, e
 	}
-	return m.runs, nil
+	return m.finishRuns()
 }
 
 func (w *orphanWalk) conflicts(ctx context.Context) (map[uint32]string, error) {

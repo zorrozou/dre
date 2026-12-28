@@ -17,25 +17,7 @@ import (
 // The candidate header is allowed to describe its own location only.
 // Confirm all expected positions independently before using its geometry.
 func backupGroup(i int64, g geometry, b []byte) bool {
-	if i <= 0 || i >= g.groups {
-		return false
-	}
-	if u32(b, 92)&0x200 != 0 {
-		return i == int64(u32(b, 0x24c)) || i == int64(u32(b, 0x250))
-	}
-	if u32(b, 100)&1 == 0 || i == 1 {
-		return true
-	}
-	for _, n := range []int64{3, 5, 7} {
-		x := i
-		for x%n == 0 {
-			x /= n
-		}
-		if x == 1 {
-			return true
-		}
-	}
-	return false
+	return i > 0 && i < g.groups && placement(b).contains(i)
 }
 
 // Fixed-length fields only. Ignore counters, mount information, state,

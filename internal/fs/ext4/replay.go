@@ -304,6 +304,11 @@ func (cfg Driver) openReplay(ctx context.Context, v f.Volume, p f.Probe) (f.Scan
 	if e != nil || why != "" {
 		return stop("replayed root: "+why, e)
 	}
+	issues, e := d.reserveSystems(ctx)
+	if e != nil {
+		return stop("replayed system reservations", e)
+	}
+	s.issues = append(s.issues, issues...)
 	if e = s.names(ctx); e != nil {
 		return stop("replayed directories", e)
 	}

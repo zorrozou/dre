@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/zorrozou/dre/internal/fs/ext4/jbd2"
@@ -66,7 +67,7 @@ func (s *scanner) openExpected(ctx context.Context, t extentTarget) (f.Scanner, 
 }
 func (s *scanner) checkedExpected(ctx context.Context, t extentTarget, emptyVerified bool) (f.Scanner, error) {
 	d := s.d
-	list := &f.ObjectList{}
+	list := &f.ObjectList{Issues: slices.Clone(s.issues)}
 	stop := func(why string, e error) (f.Scanner, error) {
 		if e != nil && !isolated(e) && !errors.Is(e, jbd2.ErrUnsupported) {
 			return nil, e
@@ -76,7 +77,7 @@ func (s *scanner) checkedExpected(ctx context.Context, t extentTarget, emptyVeri
 		return list, nil
 	}
 	n := int64(t.num)
-	if !d.metadata || n < d.firstInode || n > d.inodes || d.lastOrphan != 0 || d.orphanPresent && !emptyVerified {
+	if !d.metadata || n < d.firstInode || d.systemInode(t.num) || n > d.inodes || d.lastOrphan != 0 || d.orphanPresent && !emptyVerified {
 		return stop("native inode geometry or orphan state", nil)
 	}
 	active, e := d.allocation(ctx, (n-1)/d.ipg, (n-1)%d.ipg, true)

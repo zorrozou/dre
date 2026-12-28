@@ -21,7 +21,7 @@ type row struct {
 }
 
 func (d *disk) active(ctx context.Context, id uint32) (inode, error) {
-	if id < 2 || int64(id) > d.inodes {
+	if id < 2 || int64(id) > d.inodes || d.systemInode(id) {
 		return inode{}, f.ErrCorrupt
 	}
 	rel := int64(id) - 1
@@ -60,6 +60,16 @@ func (d *disk) strictRows(ctx context.Context, v inode, parent uint32) ([]row, e
 			return nil, f.ErrGap
 		}
 		for off := int64(0); off < r.Length; off += d.block {
+			if d.directoryBlocks != nil {
+				if len(d.directoryBlocks) >= 1<<19 {
+					return nil, f.ErrBudget
+				}
+				at := uint64((r.Physical + off) / d.block)
+				if _, ok := d.directoryBlocks[at]; ok {
+					return nil, f.ErrCorrupt
+				}
+				d.directoryBlocks[at] = dirLocation{dir: directory{num: v.num}, seed: v.seed}
+			}
 			p, err := d.read(ctx, r.Physical+off, d.block)
 			if err != nil {
 				return nil, err
@@ -145,6 +155,11 @@ func Inventory(ctx context.Context, m f.Member, root string) ([]n.Node, map[f.Ke
 	if e != nil {
 		return nil, nil, e
 	}
+	checks, e := d.reserveSystems(ctx)
+	if e != nil {
+		return nil, nil, e
+	}
+	d.directoryBlocks = make(map[uint64]dirLocation)
 	dir, e := d.active(ctx, 2)
 	if e != nil {
 		return nil, nil, e
@@ -228,20 +243,36 @@ func Inventory(ctx context.Context, m f.Member, root string) ([]n.Node, map[f.Ke
 				}
 				queue = append(queue, work{x, v.num})
 			}
-		case n.File:
-			if _, exists := files[key]; exists {
-				continue
-			}
-			runs, e := d.mapping(ctx, v)
-			if e != nil {
-				return nil, nil, e
-			}
-			runCount += len(runs)
-			if runCount > 1<<19 {
-				return nil, nil, f.ErrBudget
-			}
-			files[key] = f.Object{Status: f.Live, Key: key, Size: v.size, Runs: runs, Evidence: []f.Finding{{Check: "layer inode", Result: "live", Reason: "allocated ext4 object with verified inode, directory and attribute metadata"}}}
 		}
+	}
+	// A file may precede a nested directory in the traversal. Finish
+	// recording the directory blocks before mapping the first payload.
+	// Reread only the selected inodes, not their contents.
+	for i, node := range nodes {
+		if node.Kind != n.File {
+			continue
+		}
+		key := node.Key
+		if _, exists := files[key]; exists {
+			continue
+		}
+		v, e := d.active(ctx, queue[i].number)
+		if e != nil {
+			return nil, nil, e
+		}
+		if v.kind != modeFile || v.size != node.Size || strconv.FormatUint(uint64(v.gen), 10) != key.Generation {
+			return nil, nil, f.ErrCorrupt
+		}
+		runs, e := d.mapping(ctx, v)
+		if e != nil {
+			return nil, nil, e
+		}
+		runCount += len(runs)
+		if runCount > 1<<19 {
+			return nil, nil, f.ErrBudget
+		}
+		ev := []f.Finding{{Check: "layer inode", Result: "live", Reason: "allocated ext4 object with verified inode, directory and attribute metadata"}}
+		files[key] = f.Object{Status: f.Live, Key: key, Size: v.size, Runs: runs, Evidence: append(ev, checks...)}
 	}
 	return nodes, files, nil
 }

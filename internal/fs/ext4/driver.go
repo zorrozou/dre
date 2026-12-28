@@ -40,9 +40,6 @@ func (cfg Driver) open(ctx context.Context, v f.Volume, p f.Probe, at int64) (f.
 		cfg.methods = defaultMethods
 	}
 	s := &scanner{methods: cfg.methods, d: d, vol: v, directories: make(map[uint64]dirLocation), links: make(map[uint32][]f.Link)}
-	if cfg.target != nil {
-		return s.openExpected(ctx, *cfg.target)
-	}
 	if cfg.backup {
 		s.backup = p.Reason
 		s.issues = append(s.issues, f.Finding{Check: "ext4 backup geometry", Result: "incomplete", Reason: p.Reason})
@@ -68,6 +65,14 @@ func (cfg Driver) open(ctx context.Context, v f.Volume, p f.Probe, at int64) (f.
 			s.issues = append(s.issues, f.Finding{Check: "ext4 secondary evidence", Result: "incomplete", Reason: why})
 			return s, nil
 		}
+	}
+	issues, e := d.reserveSystems(ctx)
+	if e != nil {
+		return nil, e
+	}
+	s.issues = append(s.issues, issues...)
+	if cfg.target != nil {
+		return s.openExpected(ctx, *cfg.target)
 	}
 	_, attached := journalMember(v)
 	if (attached || d.journalUUID != ([16]byte{})) && cfg.methods&(journalMethod|aggressiveMethod) != 0 {

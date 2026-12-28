@@ -67,6 +67,12 @@ def positions(path,b):
     return rows
 
 
+def check_prepared(source):
+    subprocess.run(["go", "test", "-count=1", "-race", "-v", "-run", "^TestBackupReadEquivalence$",
+                    "./internal/fs/ext4"], env=dict(os.environ, DRE_EXT4_PREPARED=str(source.resolve())),
+                   timeout=120, check=True)
+
+
 def test(exe,kind):
     image=kernel_image("ext4-"+kind)
     main=image[1024:2048]
@@ -84,6 +90,7 @@ def test(exe,kind):
             assert u16(raw,at+90)==i and u32(raw,at+1020)==crc(raw[at:at+1020])
         j=Pick(exe,root,"ext4",raw)
         baseline(root/"source",groups,main)
+        check_prepared(root/"source")
         r,files=j.run(*MODE,"--include-live")
         assert sorted(files)==sorted(WANT),(kind,list(map(len,files)),r["filesystems"])
         assert r["summary"]["status"]=="partial"

@@ -14,13 +14,14 @@ type mapper struct {
 	former *orphanWalk
 	prior  *priorTree
 	// Optional observer used to compare allocations while walking metadata.
-	watch  func(block, count int64) error
-	d      *disk
-	in     inode
-	ctx    context.Context
-	seen   *f.WalkGuard
-	runs   []f.Run
-	cursor int64
+	watch       func(block, count int64) error
+	d           *disk
+	in          inode
+	ctx         context.Context
+	seen        *f.WalkGuard
+	indexBlocks []int64
+	runs        []f.Run
+	cursor      int64
 }
 
 // push permits explicit logical zeros only when the mapping itself says so.
@@ -53,13 +54,19 @@ func (m *mapper) push(end, physical int64, state f.State, why string) error {
 	return nil
 }
 func (m *mapper) hole(end int64) error { return m.push(end, 0, f.Zero, "sparse range") }
-func (d *disk) metadataBlock(b int64) bool {
-	if b < d.first+1+(d.groups*d.descSize+d.block-1)/d.block || d.reservedBlocks[b] {
+func (d *disk) fixedBlock(b int64) bool {
+	header := 1 + (d.groups*d.descSize+d.block-1)/d.block
+	if b < d.first+header || d.reservedBlocks[b] {
 		return true
 	}
-	if t := d.tablesBackup; t != nil && b >= d.first {
+	if d.bpg > 0 && b >= d.first {
 		x := b - d.first
-		if t.slots[x/d.bpg] && x%d.bpg < t.span(d.geometry) {
+		slot, off := x/d.bpg, x%d.bpg
+		if t := d.tablesBackup; t != nil {
+			if off < t.span(d.geometry) && t.slots[slot] {
+				return true
+			}
+		} else if slot < d.groups && off < header+d.placement.extra && d.placement.contains(slot) {
 			return true
 		}
 	}
@@ -70,7 +77,7 @@ func (m *mapper) available(no int64) (bool, error) {
 	if no <= 0 || no >= m.d.blocks {
 		return false, f.ErrRange
 	}
-	if m.d.metadataBlock(no) {
+	if m.reserved(no) {
 		return false, nil
 	}
 	// Only an explicit expected-file job may consider reused blocks.
@@ -118,6 +125,9 @@ func (m *mapper) block(no int64) error {
 func (m *mapper) node(no int64) ([]byte, error) {
 	if e := m.seen.Visit(uint64(no)); e != nil {
 		return nil, e
+	}
+	if m.watch == nil && no > 0 && no < m.d.blocks {
+		m.indexBlocks = append(m.indexBlocks, no*m.d.block)
 	}
 	if m.former != nil {
 		return m.former.node(m.ctx, m.in, no)
@@ -383,5 +393,5 @@ func (d *disk) walkMapping(ctx context.Context, in inode, watch func(int64, int6
 	if m.cursor != in.size {
 		return nil, f.ErrCorrupt
 	}
-	return m.runs, nil
+	return m.finishRuns()
 }
