@@ -106,6 +106,8 @@ type (
 	FormatHeader      = c.FormatHeader
 	Candidate         = c.Candidate
 	Receipt           = c.Receipt
+	RawReport         = c.RawReport
+	RawSummary        = c.RawSummary
 	Summary           = c.Summary
 	Report            = c.Report
 )

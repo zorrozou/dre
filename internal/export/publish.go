@@ -281,7 +281,7 @@ func Verify(ctx context.Context, dir *os.Root, name string, r c.Receipt) error {
 // Publish is recoverable only when a durable intent already exists. An existing
 // destination is considered ours only if it is the same regular file as the stage.
 func Publish(ctx context.Context, dir *os.Root, p *job.Pending) error {
-	if !safefs.Name(p.Temp) || !strings.HasPrefix(p.Temp, ".dre-") || !strings.HasSuffix(p.Temp, ".tmp") || !safefs.Name(p.Receipt.File) {
+	if !safefs.Name(p.Temp) || !strings.HasPrefix(p.Temp, ".dre-") || !strings.HasSuffix(p.Temp, ".tmp") || !safefs.OutputName(p.Receipt.File) {
 		return c.ErrUnsafe
 	}
 	original, err := dir.Lstat(p.Temp)

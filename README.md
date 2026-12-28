@@ -104,6 +104,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [ext4 单卷实验](docs/verification/M2-ext4.md) 已支持普通镜像内的删除对象、部分 JBD2 历史与缺段交付。用 `--driver ext4` 单独启用。带 `--include-live` 才包含现存文件。`mapped` 表示有映射和可读字节，不保证删除后内容没有变化。
 
+[原始分片](docs/verification/FC08-raw.md) 仅在授权整个区间时使用 `--carve-raw-fragments`，可能包含系统和现存数据。`pkg/rawindex` 按原始块号核对交付位置。
+
 [三套旧工具的同图核对](docs/verification/CP03-replay.md) 列出已复验的旧版正确结果、交付区间和仍未确认的对象。
 
 [首次验收](docs/verification/M1.md) 在普通文件中发现 Lucene 封装和 [gzip 成员](docs/verification/M2-carving.md)，校验边界与 CRC，按授权写出完整件或已知片段，复读并记录摘要。命令行调用 [Go 库](pkg/dre/dre.go) 的同一组接口。路径和版本没有证据时保持未知。该阶段尚不支持直接打开源设备。
@@ -133,7 +135,7 @@ mkdir -m 700 "$LAB/work" "$LAB/output"
 - [文件系统统一验收标准](docs/FS_ACCEPTANCE.md) 给出所有新旧驱动的六项判据、造样方法和[逐驱动复测记录](docs/verification/FS05.md)。
 - [文件系统驱动开发指南](docs/DRIVER_GUIDE.md) 说明第三方注册、只读视图、批次、目录权限和分层目录，并附 [可运行示例](examples/tinyfs/tinyfs.go)。
 - [驱动一致性检查](docs/DRIVER_CHECKS.md) 说明怎样在自己的 Go 模块里验证读范围、断点续扫、批量变化和原件摘要。
-- [文件系统开发方法与样本索引](docs/FS_METHODS.md) 将 75 项输入对应到 70 个公开入口，提供 48 个仓库外示例。按[来源与架构](docs/SOURCES.md)判断是扩展驱动、存储图还是目录层。
+- [文件系统开发方法与样本索引](docs/FS_METHODS.md) 将 75 项输入对应到 70 个公开入口，提供 49 个仓库外示例。按[来源与架构](docs/SOURCES.md)判断是扩展驱动、存储图还是目录层。
 - [验收清单](docs/ACCEPTANCE.md) 区分 29 组行为、45 组存储用例和 246 个格式登记项。
 - [中断后继续开发](docs/RESUME.md) 说明从最新代码、未决事项和远端验证记录恢复工作的方法。
 - [决策记录](docs/DECISIONS.md) 保留选择技术方案的原因、限制和重新评估条件。
