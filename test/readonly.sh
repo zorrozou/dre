@@ -5,10 +5,10 @@ test "${DRE_REMOTE_LAB:-}" = 1
 test "${DRE_PRIVATE_MOUNT:-}" = 1
 test "$(uname -s)" = Linux
 test "$(id -u)" != 0
-test "$#" = 1
+test "$#" = 3
 case "$1" in /*) ;; *) exit 2;; esac
 test -x "$1"
-sudo -n unshare --mount --propagation private /bin/bash -s -- "$1" <<'PRIVATE'
+sudo -n unshare --mount --propagation private /bin/bash -s -- "$1" "$2" "$3" <<'PRIVATE'
 set -euo pipefail
 umask 077
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
@@ -42,6 +42,7 @@ for block in 512 4096; do
         sfdisk -q --no-reread --no-tell-kernel --sector-size "$block" "$lab/whole"
     printf 'unaligned boundary marker' | dd of="$lab/whole" bs=1 seek=1052669 conv=notrunc status=none
     printf 'last' | dd of="$lab/whole" bs=1 seek=17825788 conv=notrunc status=none
+    printf 'dre authorized block fixture' | gzip -n -c | dd of="$lab/whole" bs=1 seek=1064961 conv=notrunc status=none
     chmod 0444 "$lab/whole"
     before=$(sha256sum "$lab/whole")
     for kind in ro rw; do
@@ -65,11 +66,15 @@ for block in 512 4096; do
         setpriv --reuid "$SUDO_UID" --regid "$SUDO_GID" --clear-groups --no-new-privs \
             env -i PATH="$PATH" DRE_TEST_DISK="$lab" DRE_TEST_MODE="$kind" DRE_TEST_SECTOR="$block" \
             "$1" -test.run '^TestPrivateBlock(Metadata|Placement)$' -test.v
+        setpriv --reuid "$SUDO_UID" --regid "$SUDO_GID" --clear-groups --no-new-privs \
+                env -i PATH="$PATH" /usr/bin/python3 -B "$3" "$2" "$lab" "$block" "$kind" unreadable
         if test "$kind" = ro; then
             chmod 0444 "$lab/disk" "$lab/part"
             setpriv --reuid "$SUDO_UID" --regid "$SUDO_GID" --clear-groups --no-new-privs \
                 env -i PATH="$PATH" DRE_TEST_DISK="$lab" DRE_TEST_SECTOR="$block" \
                 "$1" -test.run '^TestPrivateBlockRead$' -test.v
+            setpriv --reuid "$SUDO_UID" --regid "$SUDO_GID" --clear-groups --no-new-privs \
+                env -i PATH="$PATH" /usr/bin/python3 -B "$3" "$2" "$lab" "$block" "$kind" readable
         fi
         own
         losetup -d "$dev"

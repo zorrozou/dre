@@ -12,8 +12,9 @@ import (
 // Set checks every open image before committing progress or publishing bytes.
 // Missing slots have no path and can never be opened or substituted.
 type Set struct {
-	files map[string]*File
-	order []string
+	placement *placement
+	files     map[string]*File
+	order     []string
 }
 
 func OpenSet(origins []c.Origin) (*Set, error) {
@@ -49,7 +50,7 @@ func (s *Set) Check() error {
 			return fmt.Errorf("member %s: %w", id, err)
 		}
 	}
-	return nil
+	return s.checkPlacement()
 }
 func (s *Set) Close() error {
 	var out error

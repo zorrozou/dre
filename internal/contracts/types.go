@@ -153,6 +153,7 @@ type Request struct {
 	Drivers            []string           `json:"drivers"`
 	MaxExpanded        int64              `json:"max_expanded"`
 	Source             string             `json:"source"`
+	Device             bool               `json:"device,omitempty"`
 	Work               string             `json:"work"`
 	Output             string             `json:"output"`
 	Directory          string             `json:"directory,omitempty"`
@@ -175,6 +176,7 @@ type PlanSpec struct {
 	Origins           []Origin         `json:"origins,omitempty"`
 	Views             []ViewDescriptor `json:"views,omitempty"`
 	View              ViewDescriptor   `json:"view"`
+	Placement         string           `json:"placement,omitempty"`
 	WorkObject        string           `json:"work_object"`
 	OutputObject      string           `json:"output_object"`
 }

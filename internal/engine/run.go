@@ -155,6 +155,9 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 		return empty, err
 	}
 	defer f.Close()
+	if err = f.BindPlacement(p); err != nil {
+		return empty, err
+	}
 	s, err := job.Open(p.Request.Work, p.WorkObject, p.ID, true, !resume)
 	if err != nil {
 		return empty, err
@@ -207,6 +210,12 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 	if inspect != nil {
 		defer func() {
 			if runErr != nil {
+				if p.Placement != "" {
+					if e := f.Check(); e != nil {
+						runErr = errors.Join(runErr, e)
+						return
+					}
+				}
 				runErr = inspect.recordFailure(s, p.ID, meter.ReadBytes(), runErr)
 			}
 		}()
@@ -330,6 +339,12 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 			}
 
 			snap.Report.Summary.ReadBytes = prior + meter.ReadBytes()
+			if p.Placement != "" {
+				if e := f.Check(); e != nil {
+					snap.Report.Summary.StopSaveFailed = true
+					return snap.Report, errors.Join(err, e)
+				}
+			}
 			if e := s.Save(snap); e != nil {
 				// Replace may have reached the directory sync. Only the live
 				// caller can know that persistence was not confirmed.
@@ -352,6 +367,11 @@ func (x *run) event(kind string) error {
 
 func (x *run) save(kind string) error {
 	st := x.state
+	if st.Plan.Placement != "" {
+		if e := x.file.Check(); e != nil {
+			return e
+		}
+	}
 	s := &st.Report.Summary
 	s.StopCode = ""
 	s.StopPhase = ""
@@ -789,6 +809,11 @@ func (x *run) publish() error {
 			return c.ErrCorrupt
 		}
 		return nil
+	}
+	if p.Placement != "" {
+		if e := x.file.Check(); e != nil {
+			return e
+		}
 	}
 	root, err := source.OpenRoot(p.Request.Output, p.OutputObject)
 	if err != nil {
