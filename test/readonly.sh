@@ -35,6 +35,8 @@ for block in 512 4096; do
     truncate -s 32M "$lab/whole"
     printf 'label: dos\nstart=%s,size=%s,type=83\n' "$((1048576/block))" "$((16777216/block))" |
         sfdisk -q --no-reread --no-tell-kernel --sector-size "$block" "$lab/whole"
+    printf 'unaligned boundary marker' | dd of="$lab/whole" bs=1 seek=1052669 conv=notrunc status=none
+    printf 'last' | dd of="$lab/whole" bs=1 seek=17825788 conv=notrunc status=none
     chmod 0444 "$lab/whole"
     before=$(sha256sum "$lab/whole")
     for kind in ro rw; do
@@ -58,6 +60,12 @@ for block in 512 4096; do
         setpriv --reuid "$SUDO_UID" --regid "$SUDO_GID" --clear-groups --no-new-privs \
             env -i PATH="$PATH" DRE_TEST_DISK="$lab" DRE_TEST_MODE="$kind" DRE_TEST_SECTOR="$block" \
             "$1" -test.run '^TestPrivateBlockMetadata$' -test.v
+        if test "$kind" = ro; then
+            chmod 0444 "$lab/disk" "$lab/part"
+            setpriv --reuid "$SUDO_UID" --regid "$SUDO_GID" --clear-groups --no-new-privs \
+                env -i PATH="$PATH" DRE_TEST_DISK="$lab" DRE_TEST_SECTOR="$block" \
+                "$1" -test.run '^TestPrivateBlockRead$' -test.v
+        fi
         own
         losetup -d "$dev"
         dev=

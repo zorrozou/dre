@@ -387,3 +387,5 @@
 - [CP02f 按连续逻辑区间交付片段](docs/verification/CP02-join.md) 新增 §--join-fragments§，16 驱动 80 件降至 30 件、703009 字节不变。双缺盘阵列与直接镜像均输出 20 件，7 次退出各重开两次。
 
 - [OS01a Linux 块设备身份](docs/verification/OS01-linux.md) 512 B 和 4 KiB 逻辑扇区，整盘和分区在无读权限下取得几何信息，拒绝可写设备与 24 种模拟异常。
+
+- [OS01b Linux 设备独占只读与复核](docs/verification/OS01-read.md) 两种扇区逐一比对整盘和分区共 96 MiB，8 个冲突与 16 次越界被拒。共用读取接口另验 17/27 字节短读。
