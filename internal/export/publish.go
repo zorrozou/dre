@@ -29,6 +29,9 @@ type Part struct {
 }
 
 func Parts(p c.PlanSpec, x c.Candidate, v content.View) ([]Part, error) {
+	if !catalog.ValidPrefix(p.Request.CarveFilter, &x) {
+		return nil, c.ErrGrant
+	}
 	if p.Request.ListOnly || !p.Request.Selects(x) {
 		return nil, c.ErrGrant
 	}
@@ -133,6 +136,12 @@ func Parts(p c.PlanSpec, x c.Candidate, v content.View) ([]Part, error) {
 		}
 		if e.State != c.Data && !(e.State == c.Zero && x.File != nil) && !content.Reconstructed(e) && !(x.File != nil && content.Decoded(e)) {
 			continue
+		}
+		if cap := x.PrefixLimit; cap != nil {
+			if e.Offset >= cap.Bytes {
+				continue
+			}
+			e.Length = min(e.Length, cap.Bytes-e.Offset)
 		}
 		logical := c.Span{Offset: base + e.Offset, Length: e.Length}
 		// A text run is a single logical fragment. Its physical extents

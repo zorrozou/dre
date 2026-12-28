@@ -35,7 +35,7 @@ func Build(ctx context.Context, view content.View, q c.Request, format string, s
 	}
 	profile := q.CarveFilter != nil && q.CarveFilter.MinConfidence != nil
 	var prefix firstBytes
-	compare := startComparison(q, q.Directory == "" && !alternative && bounded, start)
+	compare := startComparison(q, q.CarveFilter.PrefixFor(region.Length) == 0 && q.Directory == "" && !alternative && bounded, start)
 	err = view.Read(ctx, x.Region, func(p content.Piece) error {
 		compare.add(p)
 		if profile {
@@ -60,13 +60,16 @@ func Build(ctx context.Context, view content.View, q c.Request, format string, s
 		x.ReferenceScore = prefix.reference(&x)
 	}
 	x.Grade = m.Grade(x.Region.Length, x.Readable, alternative)
+	if e := prefixLimit(q.CarveFilter, &x); e != nil {
+		return c.Candidate{}, e
+	}
 	switch x.Grade {
 	case "ambiguous":
 		x.Evidence = append(x.Evidence, c.Finding{Check: "boundary", Result: "unknown", Reason: "multiple possible endings"})
 	case "verified", "structured":
 		x.Disposition = "complete"
 	case "partial":
-		if q.AllowPartial {
+		if q.AllowPartial && (x.PrefixLimit == nil || x.PrefixLimit.Eligible > 0) {
 			x.Disposition = "fragments"
 		}
 	}

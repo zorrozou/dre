@@ -192,3 +192,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC09e 单次读取内并发查找签名](verification/FC09-parallel.md) test/parallelscan.py 核对输出与恢复进度，test/scanspeed.py 仅在隔离内存盘计时。继续按格式验证分值和扫描窗口。
 
 [FC09f 分别筛选证据等级和规则参考分](verification/FC09-thresholds.md) 用 test/thresholds.py 实测等于门槛与门槛提高 1 分的输出，继续核对按格式限界和其余变体。
+
+[FC09g 单件输出前缀和缺口核对](verification/FC09-prefix.md) test/outputprefix.py 区分输出前缀和读取限制。继续分开核对向前解析记录和按标记查找尾部的窗口。

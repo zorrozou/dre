@@ -192,6 +192,7 @@ type CarveSpace struct {
 }
 
 type Candidate struct {
+	PrefixLimit      *PrefixLimit    `json:"prefix_limit,omitempty"`
 	ReferenceScore   *ReferenceScore `json:"reference_score,omitempty"`
 	CarveSpace       *CarveSpace     `json:"carve_space,omitempty"`
 	AssumedZero      int64           `json:"inferred_zero_bytes,omitempty"`
@@ -221,7 +222,7 @@ type Candidate struct {
 // CarvedWhole means the entire proposed interval was readable and the
 // boundary rule passed. Only verified carries a matching format checksum.
 func (x Candidate) CarvedWhole() bool {
-	return x.File == nil && (x.Grade == "verified" || x.Grade == "structured") && x.Region.Valid() && x.Readable == x.Region.Length
+	return x.PrefixLimit == nil && x.File == nil && (x.Grade == "verified" || x.Grade == "structured") && x.Region.Valid() && x.Readable == x.Region.Length
 }
 
 type Receipt struct {

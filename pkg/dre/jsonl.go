@@ -29,6 +29,7 @@ type pageHeader struct {
 }
 
 type brief struct {
+	PrefixLimit    *PrefixLimit    `json:"prefix_limit,omitempty"`
 	ReferenceScore *ReferenceScore `json:"reference_score,omitempty"`
 	Event          string          `json:"event"`
 	ID             string          `json:"candidate_id"`
@@ -100,7 +101,7 @@ func (p snapshot) writePage(ctx context.Context, w io.Writer, q JSONLQuery) erro
 		if h.Matched <= q.Offset || len(rows) >= q.Limit {
 			continue
 		}
-		row := brief{ReferenceScore: x.ReferenceScore, Event: "candidate", ID: x.ID, Driver: x.Driver, Length: x.Region.Length, Readable: x.Readable, Original: originalResult(p.report.Summary, *x),
+		row := brief{PrefixLimit: x.PrefixLimit, ReferenceScore: x.ReferenceScore, Event: "candidate", ID: x.ID, Driver: x.Driver, Length: x.Region.Length, Readable: x.Readable, Original: originalResult(p.report.Summary, *x),
 			ReportOnly: x.NestedReportOnly, Coalesced: x.Correlation != nil && x.Correlation.DeliverVia != "" && x.Correlation.DeliverVia != x.ID, DeliveryState: p.deliveries[i]}
 		if x.AssumedZero > 0 {
 			row.AssumedZero = x.AssumedZero

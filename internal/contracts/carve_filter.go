@@ -5,6 +5,7 @@ package contracts
 // exclusive. Zero To or Limit means no additional upper bound. Read remains
 // the independent absolute authority for all evidence and exported bytes.
 type CarveFilter struct {
+	MaxFileBlocks int64  `json:"max_file_blocks,omitempty"`
 	MinGrade      string `json:"min_grade,omitempty"`
 	MinConfidence *int   `json:"min_conf,omitempty"`
 	BlockSize     int64  `json:"block_size"`
@@ -31,7 +32,7 @@ type CarveSelection struct {
 // or rounding past the last short block.
 func (f CarveFilter) Starts(w Span) (Span, error) {
 	bs := f.BlockSize
-	if !f.ValidThresholds() || !w.Valid() || bs < 512 || bs > 65536 || bs&(bs-1) != 0 || f.From < 0 || f.To < 0 || f.Limit < 0 || f.MinSize < 0 || f.MaxSize < 0 ||
+	if !f.ValidThresholds() || !f.ValidBlockLimits() || !w.Valid() || bs < 512 || bs > 65536 || bs&(bs-1) != 0 || f.From < 0 || f.To < 0 || f.Limit < 0 || f.MinSize < 0 || f.MaxSize < 0 ||
 		f.MaxSize != 0 && f.MinSize > f.MaxSize {
 		return Span{}, ErrRange
 	}

@@ -141,6 +141,9 @@ func inspect(ctx context.Context, r c.Report, q c.Request, pending bool) (map[st
 			return nil, zero, c.ErrCorrupt
 		}
 		seen[rec.File] = true
+		if p := e.x.PrefixLimit; p != nil && (!rec.Logical.Valid() || rec.Logical.End() > p.Bytes) {
+			return nil, zero, c.ErrCorrupt
+		}
 		if !e.window.Contains(rec.Logical) && !(e.window.Length == 0 && rec.Logical == (c.Span{})) {
 			return nil, zero, c.ErrCorrupt
 		}
@@ -175,7 +178,14 @@ func inspect(ctx context.Context, r c.Report, q c.Request, pending bool) (map[st
 			continue
 		}
 		observed := e.delivery.Written - e.delivery.AssumedZero
-		if suppressed || observed != e.x.Readable && !(pending && e.x.Disposition == "fragments" && observed < e.x.Readable) {
+		expected := e.x.Readable
+		if !catalog.ValidPrefix(q.CarveFilter, e.x) {
+			return nil, zero, c.ErrCorrupt
+		}
+		if p := e.x.PrefixLimit; p != nil {
+			expected = p.Eligible
+		}
+		if suppressed || observed != expected && !(pending && e.x.Disposition == "fragments" && observed < expected) {
 			return nil, zero, c.ErrCorrupt
 		}
 		t.Delivered++
