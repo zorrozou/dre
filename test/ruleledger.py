@@ -187,6 +187,8 @@ def exercise(exe, fc, standalone, oracle):
     suffix = {k: codec[name] for k,name in names.items()}
     report = compare(exe, originals(), fc)
     report.update(compare(exe, items, fc, standalone, suffix))
+    import binlog
+    report.update(compare(exe, {"F064": ("binlog", binlog.samples()["CRC32-rotate-1500"])}, fc))
     import ruleoverlap
     report.update(compare(exe, ruleoverlap.positive(fc), fc))
     import mp3frames
@@ -316,7 +318,7 @@ if __name__ == "__main__":
     if len(sys.argv) == 1:
         rows = recorded()
         assert digest(json.dumps(rows, sort_keys=True, separators=(",", ":")).encode()) == (
-            "39bb8c120020ebf35056bfd295b197d5c6fb7dfb01c50654edec3af882c55bb5")
+            "f7450b240bb61c478ab78b0b5de84858e17b9792e4167b2e5af2622c6726b8a8")
         print("CP03b register 29 groups 246 rules, recorded", len(rows))
     else:
         assert len(sys.argv) in (5, 6)
