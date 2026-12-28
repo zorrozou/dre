@@ -168,3 +168,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC07f InnoDB 独立表空间](verification/FC07-innodb.md) 在隔离环境运行 test/innodb.py、独立 MySQL 8.4 组和两种 XFS 入口。继续 FC10 的跨源范围、起点和文件结尾对照，以及 FC06 业务格式和文本规则。
 
 [FC10a 混合内容跨来源复核](verification/FC10-mixed.md) 运行 test/crosssources.py，或开启 DRE_MIXED=1。复核前次的 21 项 XFS 对照，保留尚未完成的版本、碎片和冲突比较。
+
+[FC06a 文本块识别与旧入口实测](verification/FC06-text.md) 在指定实验环境运行 test/textreference.py 及 internal/validate/plain，继续接入按块扫描、合并、续跑与实际导出。
