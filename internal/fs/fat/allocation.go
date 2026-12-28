@@ -132,3 +132,25 @@ func (ExFAT) AlignmentPadding(ctx context.Context, v f.Volume, p f.Probe, member
 	}
 	return d.ex.padding, nil
 }
+
+// The first FAT cluster need not start at a multiple of the cluster size.
+func (Driver) AllocationOrigin(ctx context.Context, v f.Volume, p f.Probe) (int64, error) {
+	d, found, e := classic(ctx, v)
+	if e != nil {
+		return 0, e
+	}
+	if d == nil || found != p || p.Unsupported != "" {
+		return 0, f.ErrCorrupt
+	}
+	return d.grid.Area.Offset, nil
+}
+func (ExFAT) AllocationOrigin(ctx context.Context, v f.Volume, p f.Probe) (int64, error) {
+	d, found, e := exBoot(ctx, v)
+	if e != nil {
+		return 0, e
+	}
+	if d == nil || found != p || p.Unsupported != "" {
+		return 0, f.ErrCorrupt
+	}
+	return d.grid.Area.Offset, nil
+}

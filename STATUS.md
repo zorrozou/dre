@@ -287,3 +287,5 @@
 - [CP03c 重叠签名和完整校验尾](docs/verification/CP03-overlap.md) 独立构造和复读 123 个封装，保留旧通用程序交付正确的 111 个，补齐 8 个校验尾和 4 个漏报。逐项表新增 8 个专用标签，累计 180 项。
 
 - [FC04q MySQL 二进制日志](docs/verification/M3-binlog.md) 12 份构造和 6 份 MySQL 原件按三种布局交付，2 份使用中快照只取完整事件前缀。F064 补正例，累计 181 项。
+
+- [FC07a 空闲雕刻交付](docs/verification/FC07-free.md) `--free-carves-only` 同时核对当前分配和对象认领。六个驱动、错位簇、文件尾、目录、缺口和四成员中断单独验收。

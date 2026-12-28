@@ -22,6 +22,14 @@ type Provider interface {
 	Allocation(context.Context, f.Volume, f.Probe, Query, func(Observation) error) error
 }
 
+// AllocationOrigin is optional. If allocation units are not aligned to
+// member offset zero, supply the start of the first data unit. Recovery
+// uses this only when excluding the unused tail of an identified object.
+type AllocationOrigin interface {
+	Provider
+	AllocationOrigin(context.Context, f.Volume, f.Probe) (int64, error)
+}
+
 // MemberScope optionally limits which members can be the subject of
 // allocation queries. A journal can supply historical observations about
 // a data volume without sharing its allocation map. This check receives

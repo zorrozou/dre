@@ -40,7 +40,7 @@ func checkDigests(q c.Request, r *c.Report, verify bool) error {
 			return c.ErrCorrupt
 		}
 		checked++
-		if _, ok := slices.BinarySearch(q.MatchSHA256, a.CheckedSHA256); ok {
+		if _, ok := slices.BinarySearch(q.MatchSHA256, a.CheckedSHA256); ok && (a.CarveSpace == nil || a.CarveSpace.State == "free") {
 			seen[a.CheckedSHA256] = true
 			matched++
 		} else {

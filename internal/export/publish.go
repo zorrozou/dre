@@ -35,6 +35,9 @@ func Parts(p c.PlanSpec, x c.Candidate, v content.View) ([]Part, error) {
 	if x.Disposition == "withheld" {
 		return nil, nil
 	}
+	if x.File == nil && p.Request.FreeCarvesOnly && (x.CarveSpace == nil || x.CarveSpace.State != "free" || x.CarveSpace.Blocker != (c.Span{})) {
+		return nil, c.ErrGrant
+	}
 	if len(p.Request.MatchSHA256) > 0 {
 		if _, ok := slices.BinarySearch(p.Request.MatchSHA256, x.CheckedSHA256); !ok || !job.ValidID(x.CheckedSHA256) || x.Disposition == "fragments" {
 			return nil, c.ErrGrant
