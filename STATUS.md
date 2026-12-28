@@ -355,3 +355,5 @@
 - [RU03c 复盘已保存的任务](docs/verification/RU03-diagnose.md) 区分重开位置与停止原因。16 个驱动的 302 份输出与 16 处阻断逐项核对。另有 6 种场景的诊断与查询输出 token 实测。
 
 - [RU03d 可执行文件内置自检](docs/verification/RU03-selftest.md) 16 个文件系统和 42 个雕刻驱动注册及反例，另测 ROMFS、GZIP、Lucene、规则与读取边界。
+
+- [RU03e 工作目录合成试跑](docs/verification/RU03-workspace.md) 显式指定可信目录后自检预览、导出、锁、续跑和离线复核。16 个并发调度的进程结果一致，另测 6 种清理异常。
