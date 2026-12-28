@@ -10,8 +10,8 @@ test "$#" = 1
 case "$1" in
   ext4|ext4-reuse|ext4-sparse1|ext4-sparse2|ext4-sparse4|ext4-all|ext4-ends|ext4-seed|ext4-narrow) size=48M ;;
   ntfs|ntfs-lz|ntfs-list|ntfs-list-deleted) size=64M ;;
-  xfs|xfs-tree|xfs-join|xfs-reuse|xfs-groups) size=384M ;;
-  xfs-small|xfs-large|xfs-groups-small|xfs-groups-large) size=387M ;;
+  xfs|xfs-tree|xfs-join|xfs-reuse|xfs-groups|xfs-groups-v4) size=384M ;;
+  xfs-small|xfs-large|xfs-groups-small|xfs-groups-large|xfs-groups-v4-small|xfs-groups-v4-large|xfs-groups-dense) size=387M ;;
   *) exit 2 ;;
 esac
 lab=$(mktemp -d /tmp/dre-lab.XXXXXXXXXX)
@@ -59,6 +59,18 @@ case "$1" in
     if [[ $1 = *-small ]]; then block=1024 sector=512 groups=5
     else block=4096 sector=4096 groups=4; fi
     mkfs.xfs -f -q -b "size=$block" -s "size=$sector" -m crc=1,reflink=1 -d "agcount=$groups" "$lab/disk.img" >&2
+    mount -t xfs -o loop,nosuid,nodev,noexec,noatime,nodiscard "$lab/disk.img" "$lab/m"
+    verify_fixture_mount ;;
+  xfs-groups-dense)
+    mkfs.xfs -f -q -b size=1024 -s size=512 -m crc=1,reflink=1 -i size=512,sparse=0 -d agcount=5 "$lab/disk.img" >&2
+    mount -t xfs -o loop,nosuid,nodev,noexec,noatime,nodiscard "$lab/disk.img" "$lab/m"
+    verify_fixture_mount ;;
+  xfs-groups-v4|xfs-groups-v4-small|xfs-groups-v4-large)
+    block=4096 sector=512 groups=4 inode=256 type=1
+    if [[ $1 = *-small ]]; then block=1024 groups=5 type=0
+    elif [[ $1 = *-large ]]; then sector=4096 inode=512; fi
+    mkfs.xfs -f -q -b "size=$block" -s "size=$sector" -m crc=0,finobt=0 \
+        -n "ftype=$type" -i "size=$inode" -d "agcount=$groups" "$lab/disk.img" >&2
     mount -t xfs -o loop,nosuid,nodev,noexec,noatime,nodiscard "$lab/disk.img" "$lab/m"
     verify_fixture_mount ;;
   ntfs-lz)
@@ -230,7 +242,7 @@ if sys.argv[2].startswith("xfs-groups"):
             if name!="live":
                 expired.append(path)
         commit()
-    if sys.argv[2]=="xfs-groups":
+    if sys.argv[2] in ("xfs-groups","xfs-groups-v4"):
         alias=root/"set-05"/"child"
         alias.mkdir()
         os.link(root/"set-05"/"live",alias/"sample")

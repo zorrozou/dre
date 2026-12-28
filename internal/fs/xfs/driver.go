@@ -48,12 +48,18 @@ func (d *disk) slot(n uint64) (bool, bool) {
 		return false, false
 	}
 	rel := uint32(n & ((1 << (d.agbits + d.inobits)) - 1))
-	i := sort.Search(len(a.inodes), func(i int) bool { return a.inodes[i].first >= rel&^63 })
-	if i >= len(a.inodes) || a.inodes[i].first != rel&^63 {
+	// A chunk contains 64 slots, but its first inode need not be a
+	// multiple of 64. For example an AG may begin its first chunk at 96.
+	i := sort.Search(len(a.inodes), func(i int) bool { return a.inodes[i].first > rel })
+	if i == 0 {
 		return false, false
 	}
-	row := a.inodes[i]
-	return row.holes&(1<<((rel&63)/4)) == 0, row.free&(1<<(rel&63)) != 0
+	row := a.inodes[i-1]
+	offset := rel - row.first
+	if offset >= 64 {
+		return false, false
+	}
+	return row.holes&(1<<(offset/4)) == 0, row.free&(1<<offset) != 0
 }
 func (d *disk) allocated(n uint64) bool { valid, free := d.slot(n); return valid && !free }
 
@@ -86,27 +92,9 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 	if e = s.loadGroups(ctx, true); e != nil {
 		return nil, e
 	}
-	if cfg.backup && !d.detached() {
-		var in inode
-		var err error
-		if !d.allocated(d.root) {
-			err = f.ErrGap
-		} else {
-			in, err = d.inodeAt(ctx, d.root)
-		}
-		if err == nil && (in.mode != directory || in.links == 0) {
-			err = f.ErrCorrupt
-		}
-		if err == nil {
-			_, err = d.dirEntries(ctx, in, d.root)
-		}
-		if err != nil {
-			if !isolated(err) {
-				return nil, err
-			}
-			s.chunks = nil
-			s.issues = append(s.issues, f.Finding{Check: "XFS secondary root", Result: "incomplete", Reason: "root namespace could not be checked, withholding all objects"})
-			return s, nil
+	if cfg.backup && !d.detached() && !d.v4 {
+		if ready, err := s.confirmRoot(ctx); !ready {
+			return s, err
 		}
 	}
 	if d.rtBlocks != 0 {
@@ -129,6 +117,14 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 		s.issues = append(s.issues, f.Finding{Check: "XFS secondary log", Result: "incomplete", Reason: "no verified clean log endpoint, withholding all objects"})
 		return s, nil
 	}
+	if d.v4 {
+		d.v4History = s.hist
+		if !d.detached() {
+			if ready, err := s.confirmRoot(ctx); !ready {
+				return s, err
+			}
+		}
+	}
 	if d.activeTail != 0 {
 		s.issues = append(s.issues, f.Finding{Check: "XFS log endpoint", Result: "incomplete", Reason: "committed external log without a final unmount, checking on-disk preimages without replay"})
 	}
@@ -150,6 +146,32 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 	}
 	return s, nil
 }
+func (s *scanner) confirmRoot(ctx context.Context) (bool, error) {
+	d := s.d
+	var in inode
+	var err error
+	if !d.allocated(d.root) {
+		err = f.ErrGap
+	} else {
+		in, err = d.inodeAt(ctx, d.root)
+	}
+	if err == nil && (in.mode != directory || in.links == 0) {
+		err = f.ErrCorrupt
+	}
+	if err == nil {
+		_, err = d.dirEntries(ctx, in, d.root)
+	}
+	if err == nil {
+		return true, nil
+	}
+	if !isolated(err) {
+		return false, err
+	}
+	s.chunks = nil
+	s.issues = append(s.issues, f.Finding{Check: "XFS secondary root", Result: "incomplete", Reason: "root namespace could not be checked, withholding all objects"})
+	return false, nil
+}
+
 func (s *scanner) file(ctx context.Context, in inode, free, pending bool) (f.Object, error) {
 	o := f.Object{Key: f.Key{Volume: s.d.id, Object: strconv.FormatUint(in.number, 10), Generation: strconv.FormatUint(uint64(in.gen), 10)}, Status: f.Live, Size: in.size}
 	if free || pending {
@@ -171,6 +193,10 @@ func (s *scanner) file(ctx context.Context, in inode, free, pending bool) (f.Obj
 	}
 	o.Evidence = []f.Finding{{Check: "metadata CRC32C", Result: "passed", Reason: "v5 superblock, allocation group inode tree and on-disk inode"},
 		{Check: "inode allocation", Result: o.Status, Reason: fmt.Sprintf("inode %d generation %d, birth stamp %016x, links %d", in.number, in.gen, in.birth, in.links)}}
+	if s.d.v4 {
+		o.Evidence[0] = f.Finding{Check: "XFS V4", Result: "corroborated", Reason: "no metadata CRC or on-disk LSN, checked two free trees, V2 core and flush counter against a CRC32C log chain"}
+		o.Evidence[1].Reason = fmt.Sprintf("inode %d generation %d, links %d, no creation stamp", in.number, in.gen, in.links)
+	}
 	if s.backup != "" {
 		o.Evidence = append(o.Evidence, f.Finding{Check: "XFS secondary geometry", Result: "corroborated", Reason: s.backup})
 	}
@@ -190,7 +216,11 @@ func (s *scanner) file(ctx context.Context, in inode, free, pending bool) (f.Obj
 		o.Evidence = append(o.Evidence, f.Finding{Check: "XFS log", Result: "pending retirement", Reason: fmt.Sprintf("on-disk LSN %016x and extent fork match the committed preimage, deletion %016x in active chain from %016x, no log replay", in.lsn, s.hist[in.number][0].lsn, s.d.activeTail)})
 	}
 	if free {
-		o.Evidence = append(o.Evidence, f.Finding{Check: "XFS log", Result: "matched", Reason: fmt.Sprintf("LSN %016x, deletion record %016x, generation increment and same creation time", in.lsn, s.hist[in.number][0].lsn)}, f.Finding{Check: "historical ownership", Result: "unknown", Reason: "free space may have changed after deletion"})
+		basis := "generation increment and same creation time"
+		if s.d.v4 {
+			basis = "V2 retirement, exact slot, generation increment and terminal core match"
+		}
+		o.Evidence = append(o.Evidence, f.Finding{Check: "XFS log", Result: "matched", Reason: fmt.Sprintf("LSN %016x, deletion record %016x, %s", in.lsn, s.hist[in.number][0].lsn, basis)}, f.Finding{Check: "historical ownership", Result: "unknown", Reason: "free space may have changed after deletion"})
 	}
 	if in.realtime {
 		observation := f.Finding{Check: "XFS realtime", Result: "unavailable", Reason: "data member and realtime member are independent, no fallback"}

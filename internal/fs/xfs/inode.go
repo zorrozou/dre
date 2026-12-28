@@ -27,11 +27,15 @@ type inode struct {
 	size               int64
 	count              uint64
 	body               []byte
+	v2core             []byte
 }
 
 // The on-disk core is big endian. Linux xlog inode-core items in a format-1
 // log have host little endian fields, with the fork still in disk byte order.
 func (d *disk) decodeCore(b []byte, number uint64, o binary.ByteOrder) (inode, error) {
+	if d.v4 {
+		return decodeV2(b, number, o)
+	}
 	var in inode
 	if len(b) < 176 || o.Uint16(b) != 0x494e || b[4] != 3 || o.Uint64(b[152:]) != number || !bytes.Equal(b[160:176], d.meta) {
 		return in, f.ErrCorrupt
@@ -61,7 +65,13 @@ func (d *disk) inodeAt(ctx context.Context, n uint64) (inode, error) {
 	if e != nil {
 		return inode{}, e
 	}
-	if !checked(b, 100) {
+	base := 176
+	if d.v4 {
+		base = 100
+		if len(b) < base || u32(b, 96) != math.MaxUint32 {
+			return inode{}, f.ErrCorrupt
+		}
+	} else if !checked(b, 100) {
 		return inode{}, f.ErrCorrupt
 	}
 	in, e := d.decodeCore(b, n, be)
@@ -70,12 +80,15 @@ func (d *disk) inodeAt(ctx context.Context, n uint64) (inode, error) {
 	}
 	end := len(b)
 	if b[82] != 0 {
-		end = 176 + int(b[82])*8
+		end = base + int(b[82])*8
 	}
 	if end > len(b) {
 		return inode{}, f.ErrCorrupt
 	}
-	in.body = b[176:end]
+	in.body = b[base:end]
+	if d.v4 {
+		return d.v4Terminal(in)
+	}
 	return in, nil
 }
 

@@ -108,7 +108,11 @@ func (d *disk) parseLog(h, data []byte, sector uint32) (logRecord, error) {
 			r.buffers = append(r.buffers, regions[i:i+parts])
 		}
 		if le.Uint16(header) == 0x123b {
-			if len(header) != 56 || parts < 2 || len(regions[i+1]) < 176 {
+			coreLen, homeLen := 176, 176
+			if d.v4 {
+				coreLen, homeLen = 96, 100
+			}
+			if len(header) != 56 || parts < 2 || len(regions[i+1]) < coreLen || d.v4 && len(regions[i+1]) != coreLen {
 				return r, f.ErrCorrupt
 			}
 			no := le.Uint64(header[16:])
@@ -117,6 +121,12 @@ func (d *disk) parseLog(h, data []byte, sector uint32) (logRecord, error) {
 			if e != nil || loc > uint64(off/512) || loc*512+rel != uint64(off) {
 				return r, f.ErrCorrupt
 			}
+			if d.v4 {
+				span := uint64(le.Uint32(header[48:])) * 512
+				if span == 0 || span > 1<<20 || rel+uint64(d.inodeSize) > span || loc*512+span > uint64(d.m.Size) || loc*512%uint64(d.block) != 0 || rel%uint64(d.inodeSize) != 0 || le.Uint32(header[4:])&1 == 0 {
+					return r, f.ErrCorrupt
+				}
+			}
 			core, e := d.decodeCore(regions[i+1], no, le)
 			if e != nil {
 				return r, e
@@ -124,8 +134,17 @@ func (d *disk) parseLog(h, data []byte, sector uint32) (logRecord, error) {
 			core.lsn = r.lsn
 			bodySize := int(le.Uint16(header[10:]))
 			if bodySize > 0 {
-				if parts < 3 || bodySize > len(regions[i+2]) || bodySize > int(d.inodeSize)-176 {
+				if parts < 3 || bodySize > len(regions[i+2]) || bodySize > int(d.inodeSize)-homeLen {
 					return r, f.ErrCorrupt
+				}
+				if d.v4 {
+					field := le.Uint32(header[4:])
+					if core.format == local && field&2 == 0 || core.format == extents && field&4 == 0 {
+						return r, f.ErrCorrupt
+					}
+					if b := int(core.v2core[82]) * 8; b != 0 && bodySize > b {
+						return r, f.ErrCorrupt
+					}
 				}
 				core.body = bytes.Clone(regions[i+2][:bodySize])
 			}
@@ -223,7 +242,14 @@ func (d *disk) walkLog(ctx context.Context, visit func(logRecord) error) (map[ui
 			return history, e
 		}
 		if current == 0 && u32(h, 32) == 0 && u32(h, 36) == 0xffffffff {
-			anchored = u32(h, 4) == 1 && u32(h, 8) == 2 && u32(h, 12) == 512 && u32(h, 40) == 1 && childSector == 2
+			if d.v4 {
+				anchored, e = d.v4Anchor(ctx, childSector)
+				if e != nil {
+					return nil, e
+				}
+			} else {
+				anchored = u32(h, 4) == 1 && u32(h, 8) == 2 && u32(h, 12) == 512 && u32(h, 40) == 1 && childSector == 2
+			}
 			break
 		}
 		n := int64(u32(h, 12))
@@ -286,6 +312,9 @@ func (d *disk) walkLog(ctx context.Context, visit func(logRecord) error) (map[ui
 			break
 		}
 		current = record.previous
+	}
+	if d.v4 && (!anchored || latest>>32 != 1 || len(entries) != seenCount+1) {
+		return nil, fmt.Errorf("%w: incomplete V4 transaction chain", f.ErrGap)
 	}
 	if d.secondary && seenCount == 0 {
 		return nil, fmt.Errorf("%w: no verified terminal record for secondary geometry", f.ErrGap)

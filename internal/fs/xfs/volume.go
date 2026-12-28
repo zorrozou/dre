@@ -22,9 +22,10 @@ type Driver struct {
 	surviving   bool
 	knownStride int64
 	truncated   bool
+	v4          bool
 }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "9"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "10"} }
 
 var be = binary.BigEndian
 var le = binary.LittleEndian
@@ -44,6 +45,8 @@ func checked(b []byte, pos int) bool {
 func pow2(n int64) bool { return n > 0 && n&(n-1) == 0 }
 
 type geometry struct {
+	inoalign  int64
+	v4        bool   // V4 is opt-in. Never fall back on a failed V5 CRC.
 	remaining []bool // only the allocation groups verified after root loss
 	rtGeometry
 	block, sector, blocks, agblocks, ags, inodeSize, inopb, dirBlock int64
@@ -65,12 +68,16 @@ type disk struct {
 	groups              []ag
 	logHead, activeTail uint64
 	secondary           bool
+	v4History           map[uint64][]inode
 	dirPages            map[dirVersion]*history.Buffer
 	dirBytes            int64
 	dirLimit            bool
 }
 
 func detect(ctx context.Context, m f.Member) (geometry, f.Probe, error) {
+	return (Driver{}).primarySB(ctx, m)
+}
+func (cfg Driver) primarySB(ctx context.Context, m f.Member) (geometry, f.Probe, error) {
 	b, ok, e := f.Exact(ctx, m.View, 0, 512)
 	if e != nil || !ok || string(b[:4]) != "XFSB" {
 		return geometry{}, f.Probe{Reason: "no XFS superblock"}, e
@@ -85,10 +92,13 @@ func detect(ctx context.Context, m f.Member) (geometry, f.Probe, error) {
 			b = full
 		}
 	}
-	return decodeSB(b, m.Size, false)
+	return cfg.decodeSB(b, m.Size, false)
 }
 
 func decodeSB(b []byte, limit int64, secondary bool) (geometry, f.Probe, error) {
+	return (Driver{}).decodeSB(b, limit, secondary)
+}
+func (cfg Driver) decodeSB(b []byte, limit int64, secondary bool) (geometry, f.Probe, error) {
 	var g geometry
 	var e error
 	p := f.Probe{Reason: "no XFS superblock"}
@@ -102,8 +112,13 @@ func decodeSB(b []byte, limit int64, secondary bool) (geometry, f.Probe, error) 
 	p.Matched = true
 	p.Reason = "XFS superblock"
 	bad := func(why string) (geometry, f.Probe, error) { p.Unsupported = why; return g, p, nil }
-	if u16(b, 100)&15 != 5 {
-		return bad("only CRC-enabled XFS v5 is supported")
+	g.v4 = cfg.v4
+	if cfg.v4 {
+		if u16(b, 100)&15 != 4 {
+			return bad("expected a V4 XFS superblock")
+		}
+	} else if u16(b, 100)&15 != 5 {
+		return bad("this method requires CRC-enabled XFS v5")
 	}
 	g.sector = int64(u16(b, 102))
 	g.block = int64(u32(b, 4))
@@ -113,7 +128,13 @@ func decodeSB(b []byte, limit int64, secondary bool) (geometry, f.Probe, error) 
 	if int64(len(b)) != g.sector {
 		return bad("incomplete superblock sector")
 	}
-	if !checked(b, 224) {
+	minInode := int64(512)
+	if g.v4 {
+		if !v4Superblock(b) {
+			return bad("unsupported V4 features or sector fields")
+		}
+		minInode = 256
+	} else if !checked(b, 224) {
 		return bad("superblock checksum mismatch")
 	}
 	g.agblocks = int64(u32(b, 84))
@@ -121,9 +142,12 @@ func decodeSB(b []byte, limit int64, secondary bool) (geometry, f.Probe, error) 
 	g.blocks = int64(u64(b, 8))
 	g.inodeSize = int64(u16(b, 104))
 	g.inopb = int64(u16(b, 106))
+	if u16(b, 100)&0x80 != 0 {
+		g.inoalign = int64(u32(b, 180))
+	}
 	g.inobits = uint(b[123])
 	g.agbits = uint(b[124])
-	if !pow2(g.inodeSize) || g.inodeSize < 512 || g.inodeSize > 2048 || g.inodeSize*g.inopb != g.block || g.inobits > 8 || 1<<g.inobits != g.inopb {
+	if !pow2(g.inodeSize) || g.inodeSize < minInode || g.inodeSize > 2048 || g.inodeSize*g.inopb != g.block || g.inobits > 8 || 1<<g.inobits != g.inopb {
 		return bad("invalid inode geometry")
 	}
 	if g.agblocks < 8 || g.blocks <= 0 || g.blocks > limit/g.block || g.ags <= 0 || g.ags > 65536 || g.ags != (g.blocks-1)/g.agblocks+1 || g.agbits != uint(bits.Len64(uint64(g.agblocks-1))) || g.agbits+g.inobits > 32 {
@@ -141,6 +165,9 @@ func decodeSB(b []byte, limit int64, secondary bool) (geometry, f.Probe, error) 
 		return bad("unknown incompatible features or incomplete format")
 	}
 	g.ftype = feature&1 != 0
+	if g.v4 {
+		g.ftype = u32(b, 200)&0x200 != 0
+	}
 	g.sparse = feature&2 != 0
 	if feature&4 != 0 {
 		g.meta = bytes.Clone(b[248:264])
@@ -171,6 +198,12 @@ func decodeSB(b []byte, limit int64, secondary bool) (geometry, f.Probe, error) 
 	}
 	p.BlockSize = g.block
 	p.Reason = "XFS v5 with valid CRC32C and bounded allocation groups"
+	if g.v4 {
+		if g.external || g.rtBlocks != 0 || g.ags < 3 {
+			return bad("V4 requires internal log and three data groups")
+		}
+		p.Reason = "XFS v4 sector, lacks metadata CRCs and needs independent checks"
+	}
 	return g, p, nil
 }
 func (cfg Driver) Probe(ctx context.Context, v f.Volume) (f.Probe, error) {

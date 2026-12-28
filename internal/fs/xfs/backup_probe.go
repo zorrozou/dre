@@ -21,9 +21,9 @@ func groupLayout(b []byte) []byte {
 }
 
 // A superblock has no self-address. Require both adjoining AG headers to
-// carry its metadata UUID, position, dimensions and valid checksums.
+// carry its position and dimensions. V5 also requires UUIDs and CRCs.
 // This also excludes copies inside files or log transactions.
-func groupHeader(ctx context.Context, m f.Member, hit f.PageCandidate, limit int64) (geometry, f.BackupHeader, bool, error) {
+func (cfg Driver) groupHeader(ctx context.Context, m f.Member, hit f.PageCandidate, limit int64) (geometry, f.BackupHeader, bool, error) {
 	var h f.BackupHeader
 	b := hit.Bytes
 	size := int64(u16(b, 102))
@@ -40,7 +40,7 @@ func groupHeader(ctx context.Context, m f.Member, hit f.PageCandidate, limit int
 		}
 		b = all
 	}
-	g, p, e := decodeSB(b, limit, hit.Offset != 0)
+	g, p, e := cfg.decodeSB(b, limit, hit.Offset != 0)
 	if e != nil || !p.Matched || p.Unsupported != "" || [16]byte(g.uuid) == [16]byte{} || [16]byte(g.meta) == [16]byte{} {
 		return geometry{}, h, false, e
 	}
@@ -98,7 +98,7 @@ func (cfg Driver) scanGroups(ctx context.Context, v f.Volume, limit int64, emit 
 				return f.ErrBudget
 			}
 		}
-		_, h, ok, e := groupHeader(ctx, m, hit, limit)
+		_, h, ok, e := cfg.groupHeader(ctx, m, hit, limit)
 		if e != nil || !ok {
 			return e
 		}
@@ -176,7 +176,7 @@ func (cfg Driver) remainingGeometry(ctx context.Context, v f.Volume, m f.Member)
 	p.VolumeID = rows[0].VolumeID
 	p.Matched = true
 	p.Reason = "XFS allocation group headers found"
-	if rows[0].Status != "corroborated" || !cfg.truncated && rows[0].Primary != nil || rows[0].Size != m.Size {
+	if rows[0].Status != "corroborated" || !cfg.truncated && !cfg.v4 && rows[0].Primary != nil || rows[0].Size != m.Size {
 		return stop("require one exact XFS layout with two secondary groups and a permitted origin")
 	}
 	row := rows[0]
@@ -197,13 +197,13 @@ func (cfg Driver) remainingGeometry(ctx context.Context, v f.Volume, m f.Member)
 	}
 	var g geometry
 	var root uint64
-	var seenRoot bool
+	var roots int
 	invalid := false
 	result, e := f.CheckGeometry(ctx, m.View, slots, 2, func(_ context.Context, loc f.GeometryCopy, b []byte) ([]byte, string, error) {
-		if string(b[:4]) != "XFSB" || !checked(b, 224) {
+		if string(b[:4]) != "XFSB" || !cfg.v4 && !checked(b, 224) {
 			return nil, "missing or damaged secondary", nil
 		}
-		candidate, h, err := decodeSB(b, m.Size, true)
+		candidate, h, err := cfg.decodeSB(b, m.Size, true)
 		if err != nil {
 			return nil, "", err
 		}
@@ -216,7 +216,7 @@ func (cfg Driver) remainingGeometry(ctx context.Context, v f.Volume, m f.Member)
 				}
 				root = candidate.root
 				if witness[loc.Slot] != 0 {
-					seenRoot = true
+					roots++
 				}
 			}
 			g = candidate
@@ -226,13 +226,13 @@ func (cfg Driver) remainingGeometry(ctx context.Context, v f.Volume, m f.Member)
 	if e != nil {
 		return geometry{}, p, e
 	}
-	if invalid || result.Conflict || result.LayoutSHA256 != row.LayoutSHA256 || g.block == 0 || !seenRoot || root == 0 || root>>(g.agbits+g.inobits) != 0 {
+	if invalid || result.Conflict || result.LayoutSHA256 != row.LayoutSHA256 || g.block == 0 || roots == 0 || cfg.v4 && roots < 2 || root == 0 || root>>(g.agbits+g.inobits) != 0 {
 		return stop("inconsistent secondary geometry or missing group zero root number")
 	}
 	g.root = root
 	g.rbm, g.rsum = math.MaxUint64, math.MaxUint64
 	g.quotas = [3]uint64{}
-	g, rooted, origin, e := cfg.originForPrefix(ctx, m, row, g)
+	g, rooted, origin, e := cfg.confirmOrigin(ctx, m, row, g)
 	if e != nil {
 		return geometry{}, p, e
 	}
@@ -252,6 +252,10 @@ func (cfg Driver) remainingGeometry(ctx context.Context, v f.Volume, m f.Member)
 	}
 	p.VolumeID = g.id
 	p.BlockSize = g.block
-	p.Reason = fmt.Sprintf("XFS v5 surviving groups, %s, %d/%d checked secondary AG pairs, stride %d, sector %d, root number %d, layout SHA256 %s, group set SHA256 %x", origin, len(row.Copies), g.ags-1, stride, sector, root, row.LayoutSHA256, sha256.Sum256(witness))
+	flavor := "v5"
+	if g.v4 {
+		flavor = "v4 without metadata CRCs"
+	}
+	p.Reason = fmt.Sprintf("XFS %s surviving groups, %s, %d/%d checked secondary AG pairs, stride %d, sector %d, root number %d, layout SHA256 %s, group set SHA256 %x", flavor, origin, len(row.Copies), g.ags-1, stride, sector, root, row.LayoutSHA256, sha256.Sum256(witness))
 	return g, p, nil
 }

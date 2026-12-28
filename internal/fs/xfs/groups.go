@@ -40,7 +40,14 @@ func (d *disk) header(ctx context.Context, index int64, space bool) ([]byte, err
 	if e != nil {
 		return nil, e
 	}
-	if string(b[:4]) != magic || u32(b, 4) != 1 || int64(u32(b, 8)) != index || int64(u32(b, 12)) != d.agSize(index) || !bytes.Equal(b[uuid:uuid+16], d.meta) || !checked(b, crc) {
+	if string(b[:4]) != magic || u32(b, 4) != 1 || int64(u32(b, 8)) != index || int64(u32(b, 12)) != d.agSize(index) {
+		return nil, f.ErrCorrupt
+	}
+	if d.v4 {
+		if !v4AGHeader(b, space) {
+			return nil, f.ErrCorrupt
+		}
+	} else if !bytes.Equal(b[uuid:uuid+16], d.meta) || !checked(b, crc) {
 		return nil, f.ErrCorrupt
 	}
 	return b, nil
@@ -57,6 +64,14 @@ func (d *disk) tree(ctx context.Context, index int64, space bool) error {
 		root, levels = u32(hdr, 16), u32(hdr, 28)
 		magic = "AB3B"
 		leaf, key = 8, 8
+	}
+	head := 56
+	if d.v4 {
+		head = 16
+		magic = "IABT"
+		if space {
+			magic = "ABTB"
+		}
 	}
 	if levels == 0 || levels > 12 {
 		return f.ErrCorrupt
@@ -92,10 +107,19 @@ func (d *disk) tree(ctx context.Context, index int64, space bool) error {
 		if e != nil {
 			return e
 		}
-		if string(b[:4]) != magic || int(u16(b, 4)) != level || u64(b, 16) != uint64(pos/512) || !bytes.Equal(b[32:48], d.meta) || int64(u32(b, 48)) != index || !checked(b, 52) {
+		if string(b[:4]) != magic || int(u16(b, 4)) != level {
 			return f.ErrCorrupt
 		}
-		a.noteTree(int64(block))
+		if d.v4 {
+			if level != 0 || u64(b, 8) != ^uint64(0) {
+				return f.ErrCorrupt
+			}
+		} else if u64(b, 16) != uint64(pos/512) || !bytes.Equal(b[32:48], d.meta) || int64(u32(b, 48)) != index || !checked(b, 52) {
+			return f.ErrCorrupt
+		}
+		if level != int(levels)-1 {
+			a.noteTree(int64(block))
+		}
 		count := int(u16(b, 6))
 		if level != 0 {
 			capacity := (len(b) - 56) / (key + 4)
@@ -112,11 +136,11 @@ func (d *disk) tree(ctx context.Context, index int64, space bool) error {
 			}
 			return nil
 		}
-		if count > (len(b)-56)/leaf {
+		if count > (len(b)-head)/leaf {
 			return f.ErrCorrupt
 		}
 		for j := 0; j < count; j++ {
-			at := 56 + j*leaf
+			at := head + j*leaf
 			first := u32(b, at)
 			if space {
 				n := int64(u32(b, at+4))
@@ -134,10 +158,10 @@ func (d *disk) tree(ctx context.Context, index int64, space bool) error {
 				}
 				continue
 			}
-			if first%64 != 0 || int64(first)+64 > d.agSize(index)*d.inopb {
+			if !d.chunkStart(first) || int64(first)+64 > d.agSize(index)*d.inopb {
 				return f.ErrCorrupt
 			}
-			if k := len(a.inodes); k > 0 && first <= a.inodes[k-1].first {
+			if k := len(a.inodes); k > 0 && int64(first) < int64(a.inodes[k-1].first)+64 {
 				return f.ErrCorrupt
 			}
 			row := chunk{first: first, free: u64(b, at+8)}
@@ -172,6 +196,11 @@ func (d *disk) tree(ctx context.Context, index int64, space bool) error {
 		if total != int64(u32(hdr, 52)) {
 			return f.ErrCorrupt
 		}
+		if d.v4 {
+			if e = d.v4Count(ctx, index, hdr, a); e != nil {
+				return e
+			}
+		}
 		a.spaceOK = true
 	} else {
 		if total != int64(u32(hdr, 16)) || free != int64(u32(hdr, 28)) {
@@ -180,4 +209,20 @@ func (d *disk) tree(ctx context.Context, index int64, space bool) error {
 		a.filesOK = true
 	}
 	return nil
+}
+
+// Only sparse-capable filesystems require alignment to a whole chunk.
+// With dense allocation an inode cluster may start between multiples
+// of 64. Records within the same block may also span several chunks.
+func (g geometry) chunkStart(first uint32) bool {
+	if g.inopb < 1 {
+		return false
+	}
+	if first%64 == 0 {
+		return true
+	}
+	if g.sparse || g.inopb >= 64 || int64(first)%g.inopb != 0 {
+		return false
+	}
+	return g.inoalign == 0 || int64(first)/g.inopb%g.inoalign == 0
 }

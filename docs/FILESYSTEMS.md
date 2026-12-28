@@ -71,7 +71,7 @@
 | `romfs` | `1` | filesystem | live locate | [Linux ROMFS 卷定位、目录链和硬链接](verification/RO-romfs.md) |
 | `squashfs` | `4` | filesystem | live lz4 lzo1x zlib zstd | [4.0 的目录、块表与共享尾片](verification/SQ-squashfs.md)，支持 gzip、LZ4、LZO、Zstandard 和明文块 |
 | `udf` | `1` | filesystem | live | [单物理分区、主备描述符、短长分配表、内联和稀疏内容](verification/UD-udf.md) |
-| `xfs` | `9` | filesystem | allocation allocation_history live deleted locate multi_device backup residue residue-trim standard surviving-groups truncated backup_probe | [V5、内部日志和共享段](verification/M2-xfs.md)及[外部日志、传统实时区、目录与分片](verification/M3-xfs-devices.md)、[次级卷头](verification/M3-xfs-backup.md)和[截短卷](verification/M3-xfs-truncated.md) |
+| `xfs` | `10` | filesystem | allocation allocation_history live deleted locate multi_device backup residue residue-trim standard surviving-groups truncated v4 backup_probe | [V5、内部日志和共享段](verification/M2-xfs.md)及[外部日志、传统实时区、目录与分片](verification/M3-xfs-devices.md)、[次级卷头](verification/M3-xfs-backup.md)和[截短卷](verification/M3-xfs-truncated.md)，[V4 和 V5 非稀疏布局](verification/M3-xfs-v4.md) |
 
 - `allocation` 由 [usage.Provider](ALLOCATION.md) 接口声明，用 `--driver 名称 --inspect-allocation 起点:长度` 查询当前成员内的字节范围。`allocation_history` 需另外实现 `usage.Historian`。两者均不交付文件。
 - `locate` 和 `multi_device` 分别从 `Locator`、`MultiDevice` 接口判断。前者允许在无分区表时查找卷起点，后者允许驱动声明独立成员需求。任一驱动仍可在允许的已重组逻辑卷上工作。
@@ -107,7 +107,7 @@
 | 文件系统与依据 | 基础方法及专有解析 | 必测反例 | 接入判断与缺口 |
 | --- | --- | --- | --- |
 | [ext2、ext3、ext4](https://docs.kernel.org/filesystems/ext4/index.html) | 块组、位图、目录松弛区、[间接指针和 extent、内联](https://docs.kernel.org/filesystems/ext4/ifork.html)、[JBD2](https://docs.kernel.org/filesystems/ext4/journal.html) 版本 | inode 复用、未写入 extent、撤销事务、外置日志缺失 | 样本 · [ext4](verification/M2-ext4.md) 覆盖[ext2、ext3 与旧式组描述符](verification/ET-gdt.md)及[独立外置日志](verification/M3-extjournal.md)、[内部日志活动环](verification/M3-active.md)和[快速提交子集](verification/M3-fast-commit.md)，已核对根目录多轮改写。多目录和多叶仍待补 |
-| [XFS](https://kernel.googlesource.com/pub/scm/fs/xfs/xfs-documentation/+/master/design/XFS_Filesystem_Structure/) | 大端字段、分配组、复合块号、短目录、数据叉、BMBT、反向归属及共享、独立日志或实时设备 | 共享中段无法认领时只输出两端。外部成员缺失不能退回数据设备同一偏移 | 样本 · [XFS v5](verification/M2-xfs.md)。[外部日志、部分目录页和传统实时区](verification/M3-xfs-devices.md) 已验证，[次级卷头和整组 0 损坏](verification/M3-xfs-backup.md)及[截短卷](verification/M3-xfs-truncated.md)已验证，分组实时区未接入 |
+| [XFS](https://kernel.googlesource.com/pub/scm/fs/xfs/xfs-documentation/+/master/design/XFS_Filesystem_Structure/) | 大端字段、分配组、复合块号、短目录、数据叉、BMBT、反向归属及共享、独立日志或实时设备 | 共享中段无法认领时只输出两端。外部成员缺失不能退回数据设备同一偏移 | 样本 · [XFS v5](verification/M2-xfs.md)、[V4 短目录](verification/M3-xfs-v4.md)。[外部日志、部分目录页和传统实时区](verification/M3-xfs-devices.md) 已验证，[次级卷头和整组 0 损坏](verification/M3-xfs-backup.md)及[截短卷](verification/M3-xfs-truncated.md)已验证，分组实时区未接入 |
 | [NTFS](https://learn.microsoft.com/en-us/windows/win32/devnotes/master-file-table) | MFT、扇区修正、序列号、[驻留与非驻留属性](https://learn.microsoft.com/en-us/windows/win32/devnotes/attribute-record-header)、runlist、名字、命名流、稀疏和压缩单元 | 父记录已复用、扩展记录断链、负增量、坏扇区、同名不同流 | 样本 · [单记录、命名流、LZNT1](verification/M2-ntfs.md)、[扩展记录和删除后跨段](verification/M3-ntlist.md)。系统表跨段另验 |
 | [FAT12 / FAT16 / FAT32、VFAT](https://academy.cba.mit.edu/classes/networking_communications/SD/FAT.pdf) | 变宽表项、簇链、短名与长名拼接、目录项删除和多个分配表 | 跨扇区 FAT12 表项、链成环、长名校验不符。链被清除后连续性只能推测 | 样本 · [双表、簇链和长短名字](verification/FS-fat.md)。仍需更广泛的代码页、已删目录和重建验证 |
 | [exFAT](https://learn.microsoft.com/en-us/windows/win32/fileio/exfat-specification) | 目录项组、校验、簇位图、NoFatChain、有效长度和文件长度分离 | 连续文件无需 FAT 链，已分配但未初始化的尾部不能泄露旧字节 | 样本 · [主备区、连续及链式分配、位图、有效长度](verification/FS-fat.md)和[卷内重名](ORDER.md)。事务回放与厂商扩展仍需独立验证 |

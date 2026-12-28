@@ -163,17 +163,17 @@ func (cfg truncatedDriver) openPrefix(ctx context.Context, v f.Volume, p f.Probe
 	}), nil
 }
 
-// Qualify AG 0 independently. The short-prefix method may retain either
+// Qualify AG 0 independently. The short-prefix and V4 methods may retain either
 // a verified primary or matching AGI/AGF after the primary sector was
 // erased. The surviving-groups method always requires full header loss.
-func (cfg Driver) originForPrefix(ctx context.Context, m f.Member, row f.BackupLayout, g geometry) (geometry, bool, string, error) {
+func (cfg Driver) confirmOrigin(ctx context.Context, m f.Member, row f.BackupLayout, g geometry) (geometry, bool, string, error) {
 	reject := func(why string) (geometry, bool, string, error) { return geometry{}, false, why, nil }
 	failed := func(e error) (geometry, bool, string, error) { return geometry{}, false, "", e }
 	if row.Primary != nil {
-		if !cfg.truncated {
+		if !cfg.truncated && !cfg.v4 {
 			return reject("valid primary requires an ordinary scan")
 		}
-		main, p, e := detect(ctx, m)
+		main, p, e := cfg.primarySB(ctx, m)
 		if e != nil {
 			return failed(e)
 		}
@@ -189,7 +189,7 @@ func (cfg Driver) originForPrefix(ctx context.Context, m f.Member, row f.BackupL
 	if lost {
 		return g, false, "group zero excluded", nil
 	}
-	if !cfg.truncated {
+	if !cfg.truncated && !cfg.v4 {
 		return reject("occupied group zero header area")
 	}
 	absent, e := emptyPrefix(ctx, m, g.sector)
@@ -198,6 +198,9 @@ func (cfg Driver) originForPrefix(ctx context.Context, m f.Member, row f.BackupL
 	}
 	why := "checked group zero without primary"
 	if !absent {
+		if cfg.v4 {
+			return reject("occupied or conflicting V4 primary sector")
+		}
 		// A recognizable primary with a damaged checksum is not evidence
 		// for geometry. Require every stable byte to agree with the replicas.
 		b, ok, e := f.Exact(ctx, m.View, 0, g.sector)
