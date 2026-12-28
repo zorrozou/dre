@@ -9,8 +9,8 @@ import (
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
 
-// Only complete single-record Linux little-endian transactions are decoded.
-// Other formats, split operations and checksum failures bound the history.
+// Decode complete Linux little-endian transactions. A physical frame
+// alone cannot establish a committed inode, directory or allocation change.
 type logRecord struct {
 	lsn      uint64
 	previous uint32
@@ -34,8 +34,8 @@ func logCRC(header, payload []byte) bool {
 	}
 	return false
 }
-func (d *disk) parseLog(h, data []byte, sector uint32) (logRecord, error) {
-	var r logRecord
+func (d *disk) logFrame(h, data []byte, sector uint32) (logFrame, error) {
+	var r logFrame
 	if len(h) != 512 || u32(h, 0) != 0xfeedbabe || u32(h, 4) == 0 || u32(h, 8) != 2 || u32(h, 300) != 1 || !bytes.Equal(h[304:320], d.uuid) || u32(h, 320) != 32768 {
 		return r, f.ErrCorrupt
 	}
@@ -43,7 +43,7 @@ func (d *disk) parseLog(h, data []byte, sector uint32) (logRecord, error) {
 	if n == 0 || n > 32768 || n%512 != 0 || int(n) != len(data) || u32(h, 20) != sector || u32(h, 16) != u32(h, 4) || !logCRC(h, data) {
 		return r, f.ErrCorrupt
 	}
-	r = logRecord{lsn: u64(h, 16), previous: u32(h, 36), count: u32(h, 40), sector: sector, length: n/512 + 1}
+	r.logRecord = logRecord{lsn: u64(h, 16), previous: u32(h, 36), count: u32(h, 40), sector: sector, length: n/512 + 1}
 	if r.count == 0 || r.count > n/12 {
 		return r, f.ErrCorrupt
 	}
@@ -58,13 +58,11 @@ func (d *disk) parseLog(h, data []byte, sector uint32) (logRecord, error) {
 		r.unmount = true
 		return r, nil
 	}
-	if r.count < 3 {
-		return r, f.ErrCorrupt
-	}
-	var regions [][]byte
-	tx := u32(b, 0)
+	r.tx = u32(b, 0)
+	r.used = len(data)
+	r.ops = make([]logOperation, 0, r.count)
 	for i := uint32(0); i < r.count; i++ {
-		if len(b) < 12 || u32(b, 0) != tx || b[8] != 0x69 {
+		if len(b) < 12 || u32(b, 0) != r.tx || b[8] != 0x69 {
 			return r, f.ErrCorrupt
 		}
 		size := int64(u32(b, 4))
@@ -72,24 +70,17 @@ func (d *disk) parseLog(h, data []byte, sector uint32) (logRecord, error) {
 			return r, f.ErrCorrupt
 		}
 		flags := b[9]
-		region := b[12 : 12+size]
-		switch i {
-		case 0:
-			if flags != 1 || size != 0 {
-				return r, f.ErrCorrupt
-			}
-		case r.count - 1:
-			if flags != 2 || size != 0 {
-				return r, f.ErrCorrupt
-			}
-		default:
-			if flags != 0 {
-				return r, f.ErrCorrupt
-			}
-			regions = append(regions, region)
+		if flags == txStart && (i != 0 || size != 0) || flags == txCommit && (i+1 != r.count || size != 0) {
+			return r, f.ErrCorrupt
 		}
+		r.ops = append(r.ops, logOperation{flags: flags, data: b[12 : 12+size]})
 		b = b[12+size:]
 	}
+	r.trailing = len(b)
+	return r, nil
+}
+
+func (d *disk) logItems(r logRecord, tx uint32, regions [][]byte) (logRecord, error) {
 	if len(regions[0]) < 16 || string(regions[0][:4]) != "NART" || le.Uint32(regions[0][8:]) != tx {
 		return r, f.ErrCorrupt
 	}
@@ -228,6 +219,7 @@ func (d *disk) walkLog(ctx context.Context, visit func(logRecord) error) (map[ui
 	var tail uint64
 	var anchored, tailSeen bool
 	seenCount := 0
+	var chain logAssembly
 	for {
 		lsn, exists := entries[current]
 		if !exists {
@@ -260,7 +252,8 @@ func (d *disk) walkLog(ctx context.Context, visit func(logRecord) error) (map[ui
 		if e != nil {
 			return history, e
 		}
-		record, e := d.parseLog(h, b, current)
+		frame, e := d.logFrame(h, b, current)
+		record := frame.logRecord
 		if e != nil {
 			return history, fmt.Errorf("%w: unsupported or corrupt transaction at sector %d", e, current)
 		}
@@ -283,22 +276,28 @@ func (d *disk) walkLog(ctx context.Context, visit func(logRecord) error) (map[ui
 		if record.lsn == tail {
 			tailSeen = true
 		}
-		if visit == nil {
-			if err := d.rememberDirectories(ctx, record); err != nil {
-				return nil, err
-			}
+		committed, ready, err := chain.accept(ctx, d, frame)
+		if err != nil {
+			return history, fmt.Errorf("%w: incomplete or corrupt XFS transaction at sector %d", err, current)
 		}
-		if visit != nil {
-			if err := visit(record); err != nil {
-				return history, err
+		if ready {
+			if visit == nil {
+				if err := d.rememberDirectories(ctx, committed); err != nil {
+					return nil, err
+				}
 			}
-		}
-		for _, in := range record.inodes {
-			if count >= 1<<17 {
-				return history, f.ErrBudget
+			if visit != nil {
+				if err := visit(committed); err != nil {
+					return history, err
+				}
 			}
-			history[in.number] = append(history[in.number], in)
-			count++
+			for _, in := range committed.inodes {
+				if count >= 1<<17 {
+					return history, f.ErrBudget
+				}
+				history[in.number] = append(history[in.number], in)
+				count++
+			}
 		}
 		childSector = current
 		childLSN = record.lsn
@@ -312,6 +311,9 @@ func (d *disk) walkLog(ctx context.Context, visit func(logRecord) error) (map[ui
 			break
 		}
 		current = record.previous
+	}
+	if chain.unfinished() {
+		return history, fmt.Errorf("%w: incomplete XFS log transaction", f.ErrGap)
 	}
 	if d.v4 && (!anchored || latest>>32 != 1 || len(entries) != seenCount+1) {
 		return nil, fmt.Errorf("%w: incomplete V4 transaction chain", f.ErrGap)
