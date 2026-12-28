@@ -2,9 +2,7 @@
 package carve
 
 import (
-	"bytes"
 	"context"
-	"fmt"
 	"github.com/zorrozou/dre/internal/content"
 	c "github.com/zorrozou/dre/internal/contracts"
 	"github.com/zorrozou/dre/internal/driver"
@@ -102,13 +100,8 @@ func batch(ctx context.Context, v content.View, w c.Span, remaining int, q c.Req
 	if len(selected) == 0 {
 		return m, c.ErrGrant
 	}
-	type needle struct {
-		pattern []byte
-		width   int
-		minimum int
-		delta   int64
-		accept  func([]byte) bool
-		dst     *[]int64
+	if q.ScanWorkers < 0 || q.ScanWorkers > c.MaxScanWorkers {
+		return m, c.ErrRange
 	}
 	var needles []needle
 	m.Groups = make([]Group, len(selected))
@@ -169,31 +162,9 @@ func batch(ctx context.Context, v content.View, w c.Span, remaining int, q c.Req
 	tail := make([]byte, halo)
 	seam := make([]byte, 2*halo)
 	size := 0
+	emit := func(dst *[]int64, at int64) error { return saveMarker(&remaining, dst, at) }
 	search := func(nd needle, b []byte, base, split int64, partial bool) error {
-		width := nd.width
-		if partial {
-			width = nd.minimum
-		}
-		for len(b) >= width {
-			j := bytes.Index(b, nd.pattern)
-			if j < 0 || j > len(b)-width {
-				break
-			}
-			pos := base + int64(j)
-			if pos >= w.End() || split >= 0 && pos >= split {
-				break
-			}
-			if pos-bound.Offset >= nd.delta && (split < 0 || pos+int64(width) > split) && (nd.accept == nil || nd.accept(b[j:j+min(nd.width, len(b)-j)])) {
-				if remaining <= 0 {
-					return fmt.Errorf("%w: marker count", c.ErrBudget)
-				}
-				remaining--
-				*nd.dst = append(*nd.dst, pos-nd.delta)
-			}
-			b = b[j+1:]
-			base = pos + 1
-		}
-		return nil
+		return nd.search(ctx, b, base, bound.Offset, w.End(), split, partial, emit)
 	}
 	// Only an actual gap or the end of the authorized view can shorten a
 	// variable probe. A read window or batch boundary must never do so.
@@ -231,9 +202,9 @@ func batch(ctx context.Context, v content.View, w c.Span, remaining int, q c.Req
 			if err := search(nd, seam[:n], p.Offset-int64(size), p.Offset, false); err != nil {
 				return err
 			}
-			if err := search(nd, p.Bytes, p.Offset, -1, false); err != nil {
-				return err
-			}
+		}
+		if err := searchPiece(ctx, p, needles, bound.Offset, w.End(), halo, q.ScanWorkers, &remaining); err != nil {
+			return err
 		}
 		if len(p.Bytes) >= halo {
 			size = copy(tail, p.Bytes[len(p.Bytes)-halo:])

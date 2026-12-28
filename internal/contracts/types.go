@@ -8,6 +8,7 @@ import (
 )
 
 const Schema = 2
+const MaxScanWorkers = 16
 const Algorithm = "recovery/5"
 
 var (
@@ -82,6 +83,7 @@ type Budget struct {
 	Candidates  int   `json:"candidates,omitempty"`
 }
 type Request struct {
+	ScanWorkers        int                `json:"scan_workers,omitempty"`
 	CarveFilter        *CarveFilter       `json:"carve_filter,omitempty"`
 	Rules              []FileRule         `json:"rules,omitempty"`
 	StreamRules        []FileRule         `json:"stream_rules,omitempty"`

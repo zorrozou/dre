@@ -188,3 +188,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC09c 选择起始块与长度范围](verification/FC09-selection.md) 使用 test/scanselect.py 对照原始冻结程序，单独区分查找起点和读取授权。继续核对扫描时间、分值、格式窗口及分片并发。
 
 [FC09d 限时扫描和续跑](verification/FC09-time.md) test/scantime.py 可选真实计时。检查时间、读量和候选限制的区分，后续补多线程结果比对和格式范围。
+
+[FC09e 单次读取内并发查找签名](verification/FC09-parallel.md) test/parallelscan.py 核对输出与恢复进度，test/scanspeed.py 仅在隔离内存盘计时。继续按格式验证分值和扫描窗口。
