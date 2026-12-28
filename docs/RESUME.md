@@ -170,3 +170,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC10a 混合内容跨来源复核](verification/FC10-mixed.md) 运行 test/crosssources.py，或开启 DRE_MIXED=1。复核前次的 21 项 XFS 对照，保留尚未完成的版本、碎片和冲突比较。
 
 [FC06a 文本块识别与旧入口实测](verification/FC06-text.md) 在指定实验环境运行 test/textreference.py 及 internal/validate/plain，继续接入按块扫描、合并、续跑与实际导出。
+
+[FC06b 文本片段扫描与交付](verification/FC06-blocks.md) 在隔离环境用 DRE_TEXT_FULL=1 和 DRE_RESTART_TEST 运行 test/textcarves.py，再核对测试账本的标签与字节维度。

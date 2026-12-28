@@ -39,6 +39,21 @@ func (a *Evaluator) Check(ctx context.Context, i int) (string, int64, []validate
 	if d.Name != marks.Name {
 		return "", 0, nil, c.ErrCorrupt
 	}
+	if d.Blocks != nil {
+		grid, err := d.Blocks(a.request)
+		if err != nil {
+			return "", 0, nil, err
+		}
+		w, kind, err := marks.run(start)
+		if err != nil || grid.Check == nil {
+			return "", 0, nil, c.ErrCorrupt
+		}
+		matches, err := grid.Check(ctx, a.view, w, kind)
+		return d.Name, start, matches, err
+	}
+	if len(marks.Runs) > 0 {
+		return "", 0, nil, c.ErrCorrupt
+	}
 	if a.group != group {
 		var prepared validate.Prepared
 		if d.Prepare != nil {
