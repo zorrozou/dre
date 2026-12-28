@@ -16,6 +16,8 @@ type ReferenceScore = c.ReferenceScore
 
 type PrefixLimit = c.PrefixLimit
 
+type ValidationWindow = c.ValidationWindow
+
 const MaxRules = driver.RuleLimit
 const MaxScanWorkers = c.MaxScanWorkers
 

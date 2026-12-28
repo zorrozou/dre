@@ -544,6 +544,12 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if f := q.CarveFilter; f != nil && f.MaxFileBlocks > 0 {
 		p.Algorithm += "+prefix-limit/1"
 	}
+	if f := q.CarveFilter; f != nil && (f.MaxStreamBlocks > 0 || f.MaxFooterSearchBlocks > 0) {
+		if _, e := driver.Windows(drivers, q); e != nil {
+			return p, fmt.Errorf("%w: missing driver for requested validation window", e)
+		}
+		p.Algorithm += "+validation-window/1"
+	}
 	if f := q.CarveFilter; f != nil && (f.MinConfidence != nil || f.MinGrade != "") {
 		p.Algorithm += "+reference-score/1"
 	}

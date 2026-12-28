@@ -331,3 +331,5 @@
 - [XF06d 实时区分阶段释放](docs/verification/XF06-rt-retirement.md) xfs/11 核对未清完映射的零长度记录，恢复 71047 字节原件。4 种次序、37 种冲突、占用范围与混合卷逐项验证。
 
 - [XF06e 核对 XFS 跨记录提交](docs/verification/XF06-spanning.md) xfs/12 支持 v5 主卷头、内置日志的一笔连续跨记录提交。3 次 240 个独立原件分别增加 40、31、27 件，限定于保留 inode 组的镜像。
+
+- [FC09h 每个候选的校验距离](docs/verification/FC09-window.md) 44 份原件放宽窗口后逐字节正确。窗口外结尾归属不明时暂缓交付。核对四种混合设置、三个中断点和 25 万次尾标记索引随机输入。

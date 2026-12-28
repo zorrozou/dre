@@ -5,27 +5,30 @@ package contracts
 // exclusive. Zero To or Limit means no additional upper bound. Read remains
 // the independent absolute authority for all evidence and exported bytes.
 type CarveFilter struct {
-	MaxFileBlocks int64  `json:"max_file_blocks,omitempty"`
-	MinGrade      string `json:"min_grade,omitempty"`
-	MinConfidence *int   `json:"min_conf,omitempty"`
-	BlockSize     int64  `json:"block_size"`
-	From          int64  `json:"from"`
-	To            int64  `json:"to,omitempty"`
-	Limit         int64  `json:"limit,omitempty"`
-	MinSize       int64  `json:"min_size,omitempty"`
-	MaxSize       int64  `json:"max_size,omitempty"`
+	MaxStreamBlocks       int64  `json:"max_stream_blocks,omitempty"`
+	MaxFooterSearchBlocks int64  `json:"max_footer_search_blocks,omitempty"`
+	MaxFileBlocks         int64  `json:"max_file_blocks,omitempty"`
+	MinGrade              string `json:"min_grade,omitempty"`
+	MinConfidence         *int   `json:"min_conf,omitempty"`
+	BlockSize             int64  `json:"block_size"`
+	From                  int64  `json:"from"`
+	To                    int64  `json:"to,omitempty"`
+	Limit                 int64  `json:"limit,omitempty"`
+	MinSize               int64  `json:"min_size,omitempty"`
+	MaxSize               int64  `json:"max_size,omitempty"`
 }
 
 // CarveSelection separates the output filter from marker discovery.
 // Context-sensitive drivers can require an index over the whole read grant.
 type CarveSelection struct {
-	GradeExcluded   int  `json:"excluded_grade,omitempty"`
-	ScoreExcluded   int  `json:"excluded_score,omitempty"`
-	UnratedExcluded int  `json:"excluded_unrated,omitempty"`
-	Starts          Span `json:"starts"`
-	Discovery       Span `json:"discovery"`
-	Outside         int  `json:"outside_start"`
-	SizeExcluded    int  `json:"excluded_size"`
+	Windows         []ValidationWindow `json:"windows,omitempty"`
+	GradeExcluded   int                `json:"excluded_grade,omitempty"`
+	ScoreExcluded   int                `json:"excluded_score,omitempty"`
+	UnratedExcluded int                `json:"excluded_unrated,omitempty"`
+	Starts          Span               `json:"starts"`
+	Discovery       Span               `json:"discovery"`
+	Outside         int                `json:"outside_start"`
+	SizeExcluded    int                `json:"excluded_size"`
 }
 
 // Starts validates the options without multiplying an untrusted block index

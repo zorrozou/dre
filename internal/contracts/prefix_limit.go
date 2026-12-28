@@ -11,7 +11,15 @@ type PrefixLimit struct {
 }
 
 func (f *CarveFilter) ValidBlockLimits() bool {
-	return f == nil || f.MaxFileBlocks == 0 || f.BlockSize > 0 && f.MaxFileBlocks > 0 && f.MaxFileBlocks <= math.MaxInt64/f.BlockSize
+	if f == nil {
+		return true
+	}
+	for _, n := range []int64{f.MaxFileBlocks, f.MaxStreamBlocks, f.MaxFooterSearchBlocks} {
+		if n < 0 || n > 0 && (f.BlockSize <= 0 || n > math.MaxInt64/f.BlockSize) {
+			return false
+		}
+	}
+	return true
 }
 
 // PrefixFor returns zero for an unchanged candidate or a limit that does
