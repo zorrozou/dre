@@ -124,6 +124,9 @@ func Open(want c.Origin) (*File, error) {
 	if err != nil {
 		return nil, err
 	}
+	if want.Block != (c.BlockIdentity{}) {
+		return openBlock(p, st, want)
+	}
 	if !st.Mode().IsRegular() || !sameOrigin(p, st, want) {
 		return nil, c.ErrIdentity
 	}
@@ -144,7 +147,13 @@ func (f *File) Check() error {
 		return err
 	}
 	p, v, err := Clean(f.id.Path)
-	if err != nil || !os.SameFile(st, v) || !sameOrigin(p, st, f.id) {
+	if err != nil || !os.SameFile(st, v) {
+		return c.ErrIdentity
+	}
+	if f.id.Block != (c.BlockIdentity{}) {
+		return f.checkBlock(p, st)
+	}
+	if !sameOrigin(p, st, f.id) {
 		return c.ErrIdentity
 	}
 	return nil

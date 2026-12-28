@@ -254,3 +254,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [CP02f 按连续逻辑区间交付片段](verification/CP02-join.md) test/joined.py、test/ntarray.py，internal/catalog/fragment_intervals.go。下一步核对 Linux 只读块设备的身份、占用与输出隔离。
 
 [OS01a Linux 块设备身份](verification/OS01-linux.md) internal/platform/linux、internal/source、test/readonly.sh。下一步做独占只读打开、句柄复核与工作区隔离。
+
+[OS01b Linux 设备独占只读与复核](verification/OS01-read.md) internal/platform/linux/descriptor_linux.go、internal/source/block_open_linux.go、test/readonly.sh。下一步隔离任务目录和交付目录。

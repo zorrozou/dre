@@ -2,6 +2,7 @@ package source
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"strconv"
 	"strings"
@@ -47,6 +48,16 @@ func TestPrivateBlockMetadata(t *testing.T) {
 			t.Fatal("image API admitted a device")
 		}
 		o, e := BlockMetadata(p)
+		if e == nil {
+			h, err := Open(o)
+			if err == nil {
+				h.Close()
+				t.Fatal("read succeeded without permission")
+			}
+			if !errors.Is(err, os.ErrPermission) {
+				t.Fatal(err)
+			}
+		}
 		if os.Getenv("DRE_TEST_MODE") == "rw" {
 			if e == nil || !strings.Contains(e.Error(), "read-only") {
 				t.Fatalf("writable disk admitted or wrong refusal: %v", e)
