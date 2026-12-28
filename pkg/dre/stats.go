@@ -14,6 +14,7 @@ import (
 // bounded whole deliveries, not independent original-file verification.
 // Written includes raw data, indexes and trimmed copies. Ordinary receipt counts exclude them.
 type JobStats struct {
+	NTFSOverlapStats
 	StopPhase      string          `json:"stop_phase,omitempty"`
 	StopCode       string          `json:"stop_code,omitempty"`
 	PreviewUsage   *PreviewUsage   `json:"preview_usage,omitempty"`
@@ -74,6 +75,7 @@ type DriverCounts struct {
 }
 
 type snapshot struct {
+	deleted    deletedReview
 	stats      JobStats
 	report     Report
 	deliveries []DeliveryState
@@ -169,5 +171,10 @@ func summarize(ctx context.Context, st *job.State, seal string) (snapshot, error
 	if a.Decisions["withheld"] != s.Withheld || streams != s.StreamsChecked || records != s.StreamRecords {
 		return snapshot{}, ErrCorrupt
 	}
-	return snapshot{stats: a, report: r, deliveries: rows}, nil
+	review, e := reviewDeleted(ctx, r.Candidates, maxDeletedRanges)
+	if e != nil {
+		return snapshot{}, e
+	}
+	a.NTFSOverlapStats = review.NTFSOverlapStats
+	return snapshot{stats: a, report: r, deliveries: rows, deleted: review}, nil
 }

@@ -35,17 +35,19 @@ type TreeCounts struct {
 }
 
 type TreePage struct {
-	AmbiguousObjects []string     `json:"ambiguous_objects,omitempty"`
-	ReportOnly       bool         `json:"report_only,omitempty"`
-	ListOnly         bool         `json:"list_only,omitempty"`
-	JobID            string       `json:"job_id"`
-	Status           string       `json:"status"`
-	Selection        TreeQuery    `json:"selection"`
-	Counts           TreeCounts   `json:"counts"`
-	Rows             int          `json:"rows"`
-	Next             int          `json:"next,omitempty"`
-	Entries          []TreeEntry  `json:"entries"`
-	Targets          []TreeTarget `json:"targets,omitempty"`
+	// Comparison status is for the report. Only returned targets carry flags.
+	NTFSOverlapIncomplete bool         `json:"ntfs_overlap_incomplete,omitempty"`
+	AmbiguousObjects      []string     `json:"ambiguous_objects,omitempty"`
+	ReportOnly            bool         `json:"report_only,omitempty"`
+	ListOnly              bool         `json:"list_only,omitempty"`
+	JobID                 string       `json:"job_id"`
+	Status                string       `json:"status"`
+	Selection             TreeQuery    `json:"selection"`
+	Counts                TreeCounts   `json:"counts"`
+	Rows                  int          `json:"rows"`
+	Next                  int          `json:"next,omitempty"`
+	Entries               []TreeEntry  `json:"entries"`
+	Targets               []TreeTarget `json:"targets,omitempty"`
 }
 
 // Directory entries are virtual groups of confirmed paths, not evidence of
@@ -61,6 +63,8 @@ type TreeEntry struct {
 }
 
 type TreeTarget struct {
+	// True only for observed overlap with another deleted NTFS file key.
+	NTFSOverlap bool `json:"ntfs_shared_mapping,omitempty"`
 	// OriginalSHA256Result refers to a supplied whole-file reference.
 	// It is independent of a receipt's output read-back verification.
 	OriginalSHA256Result string   `json:"original_sha256_result"`
@@ -162,6 +166,11 @@ func Browse(ctx context.Context, r Report, q TreeQuery) (TreePage, error) {
 		q.Limit = 64
 	}
 	result := TreePage{AmbiguousObjects: r.Summary.AmbiguousObjects, ReportOnly: r.Summary.ReportOnly, ListOnly: r.Summary.ListOnly, JobID: r.Summary.JobID, Status: r.Summary.Status, Selection: q}
+	review, err := reviewDeleted(ctx, r.Candidates, maxDeletedRanges)
+	if err != nil {
+		return TreePage{}, err
+	}
+	result.NTFSOverlapIncomplete = review.NTFSOverlapIncomplete
 	counts := &result.Counts
 	receipts := make(map[string]delivered)
 	for i := range r.Receipts {
@@ -291,6 +300,7 @@ func Browse(ctx context.Context, r Report, q TreeQuery) (TreePage, error) {
 				x := r.Candidates[row.at]
 				d := receipts[x.ID]
 				t := TreeTarget{ID: x.ID, AssumedZero: x.AssumedZero, Grade: x.Grade, Size: x.Region.Length, Driver: x.Driver, Receipts: d.count, Written: d.written, Single: d.first}
+				t.NTFSOverlap = review.overlaps(row.at)
 				t.OriginalSHA256Result = originalResult(r.Summary, x)
 				if x.File != nil {
 					t.Key = &x.File.Key

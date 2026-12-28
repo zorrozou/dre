@@ -29,6 +29,8 @@ type pageHeader struct {
 }
 
 type brief struct {
+	// True only for observed overlap with another deleted NTFS file key.
+	NTFSOverlap    bool            `json:"ntfs_shared_mapping,omitempty"`
 	RepeatedBytes  int64           `json:"repeated_bytes,omitempty"`
 	PrefixLimit    *PrefixLimit    `json:"prefix_limit,omitempty"`
 	ReferenceScore *ReferenceScore `json:"reference_score,omitempty"`
@@ -102,7 +104,7 @@ func (p snapshot) writePage(ctx context.Context, w io.Writer, q JSONLQuery) erro
 		if h.Matched <= q.Offset || len(rows) >= q.Limit {
 			continue
 		}
-		row := brief{PrefixLimit: x.PrefixLimit, ReferenceScore: x.ReferenceScore, Event: "candidate", ID: x.ID, Driver: x.Driver, Length: x.Region.Length, Readable: x.Readable, Original: originalResult(p.report.Summary, *x),
+		row := brief{NTFSOverlap: p.deleted.overlaps(i), PrefixLimit: x.PrefixLimit, ReferenceScore: x.ReferenceScore, Event: "candidate", ID: x.ID, Driver: x.Driver, Length: x.Region.Length, Readable: x.Readable, Original: originalResult(p.report.Summary, *x),
 			ReportOnly: x.NestedReportOnly, Coalesced: x.Correlation != nil && x.Correlation.DeliverVia != "" && x.Correlation.DeliverVia != x.ID, DeliveryState: p.deliveries[i]}
 		if x.AssumedZero > 0 {
 			row.AssumedZero = x.AssumedZero
