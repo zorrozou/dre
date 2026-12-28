@@ -344,13 +344,36 @@ def user_restart(exe, p, expected):
         print("OV03 overlay/3 selected the 5-byte lower payload, old plan and index refused by overlay/4", flush=True)
 
 
+def repeat_user_meta(n):
+    """Check root lookup stability independently of DRE on fresh filesystems."""
+    assert 1<=n<=256
+    counts={}
+    reference=None
+    for _ in range(n):
+        with tempfile.TemporaryDirectory() as tmp:
+            _,lines=images(Path(tmp).resolve(),"user-meta")
+            mode,=[s for s in lines.splitlines() if s.startswith("DRE-ROOT ")]
+            assert mode in ("DRE-ROOT user-meta direct 15","DRE-ROOT user-meta both 15")
+            assert "DRE-USER-META error 1\n" in lines
+            items,=[json.loads(s[11:]) for s in lines.splitlines() if s.startswith("DRE-MERGED ")]
+            assert len(items)==15 and "probe" not in items
+            if reference is None:
+                reference=items
+            assert reference==items
+            counts[mode]=counts.get(mode,0)+1
+    print("OV03 repeated kernel references",n,counts,flush=True)
+
+
 def userxattr(exe, marker):
     with tempfile.TemporaryDirectory() as tmp:
         p, lines = images(Path(tmp).resolve(), "user-meta" if marker else "user")
         original = digest(p.read_bytes())
         expected, = [json.loads(s[11:]) for s in lines.splitlines() if s.startswith("DRE-MERGED ")]
         if marker:
-            assert "DRE-USER-META error " in lines and "probe" not in expected
+            assert "DRE-USER-META error 1\n" in lines and "probe" not in expected
+            mode,=[s for s in lines.splitlines() if s.startswith("DRE-ROOT ")]
+            assert mode in ("DRE-ROOT user-meta direct 15","DRE-ROOT user-meta both 15"),mode
+            assert len(expected)==15
         assert "user.overlay.opaque" in lines and "trusted.overlay." not in lines
         for flags in ((), ("--allow-partial",)):
             r, data = user_view(exe, p, *flags)
@@ -373,3 +396,5 @@ if __name__ == "__main__":
         redirects(sys.argv[1],*images(Path(tmp).resolve(),"redirect"))
     userxattr(sys.argv[1], False)
     userxattr(sys.argv[1], True)
+    if repeats:=os.environ.get("DRE_OVERLAY_USER_REPEATS"):
+        repeat_user_meta(int(repeats))
