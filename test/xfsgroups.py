@@ -319,7 +319,7 @@ class Image:
             root=Path(tmp)
             job=Job(exe,root,"xfs",self.raw)
             keys=[]
-            for owner,other,version in ((older,exe,"7"),(exe,older,"8")):
+            for owner,other,version in ((older,exe,"7"),(exe,older,"9")):
                 job.exe=owner
                 r,none=job.run("--include-live","--list-only","--save-index")
                 assert not none and r["filesystems"][0]["driver"]["version"]==version
@@ -333,7 +333,7 @@ class Image:
                 assert report["summary"]["reused_index"]==key
                 assert sorted(bodies)==self.outputs(self.want)
             assert keys[0]!=keys[1]
-        print("XF06c.2 XFS 7/8 reject other plans and indexes, own index yields all 30 originals",flush=True)
+        print("XF06c.2 XFS 7/9 reject other plans and indexes, own index yields all 30 originals",flush=True)
 
 
 if __name__=="__main__":

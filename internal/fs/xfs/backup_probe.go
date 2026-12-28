@@ -23,7 +23,7 @@ func groupLayout(b []byte) []byte {
 // A superblock has no self-address. Require both adjoining AG headers to
 // carry its metadata UUID, position, dimensions and valid checksums.
 // This also excludes copies inside files or log transactions.
-func groupHeader(ctx context.Context, m f.Member, hit f.PageCandidate) (geometry, f.BackupHeader, bool, error) {
+func groupHeader(ctx context.Context, m f.Member, hit f.PageCandidate, limit int64) (geometry, f.BackupHeader, bool, error) {
 	var h f.BackupHeader
 	b := hit.Bytes
 	size := int64(u16(b, 102))
@@ -40,7 +40,7 @@ func groupHeader(ctx context.Context, m f.Member, hit f.PageCandidate) (geometry
 		}
 		b = all
 	}
-	g, p, e := decodeSB(b, m.Size, hit.Offset != 0)
+	g, p, e := decodeSB(b, limit, hit.Offset != 0)
 	if e != nil || !p.Matched || p.Unsupported != "" || [16]byte(g.uuid) == [16]byte{} || [16]byte(g.meta) == [16]byte{} {
 		return geometry{}, h, false, e
 	}
@@ -68,6 +68,9 @@ func groupHeader(ctx context.Context, m f.Member, hit f.PageCandidate) (geometry
 }
 
 func (cfg Driver) ProbeBackups(ctx context.Context, v f.Volume, emit func(f.BackupHeader) error) error {
+	return cfg.scanGroups(ctx, v, 0, emit)
+}
+func (cfg Driver) scanGroups(ctx context.Context, v f.Volume, limit int64, emit func(f.BackupHeader) error) error {
 	if e := ctx.Err(); e != nil {
 		return e
 	}
@@ -77,6 +80,9 @@ func (cfg Driver) ProbeBackups(ctx context.Context, v f.Volume, emit func(f.Back
 	m, e := v.Single()
 	if e != nil {
 		return e
+	}
+	if limit == 0 {
+		limit = m.Size
 	}
 	if m.Size < 1536 {
 		return nil
@@ -92,7 +98,7 @@ func (cfg Driver) ProbeBackups(ctx context.Context, v f.Volume, emit func(f.Back
 				return f.ErrBudget
 			}
 		}
-		_, h, ok, e := groupHeader(ctx, m, hit)
+		_, h, ok, e := groupHeader(ctx, m, hit, limit)
 		if e != nil || !ok {
 			return e
 		}
@@ -123,8 +129,7 @@ func (cfg Driver) ProbeBackups(ctx context.Context, v f.Volume, emit func(f.Back
 
 // A missing primary is different from a still recognizable other layout.
 // Refuse every observed nonzero byte in the first three header sectors.
-func lostOrigin(ctx context.Context, m f.Member, sector int64) (bool, error) {
-	length := 3 * sector
+func emptyPrefix(ctx context.Context, m f.Member, length int64) (bool, error) {
 	var at int64
 	clear := true
 	e := m.View.Read(ctx, f.Span{Length: length}, func(p f.Piece) error {
@@ -152,8 +157,8 @@ func lostOrigin(ctx context.Context, m f.Member, sector int64) (bool, error) {
 	return clear && at == length, e
 }
 
-// Unlike backup, this explicit method distrusts all of AG 0, including
-// an apparently intact root. Never promote surviving names to full paths.
+// Require two mutually consistent, self-locating secondary groups.
+// The choice of method determines whether a surviving root is usable.
 func (cfg Driver) remainingGeometry(ctx context.Context, v f.Volume, m f.Member) (geometry, f.Probe, error) {
 	p := f.Probe{Reason: "no checked XFS allocation groups"}
 	stop := func(why string) (geometry, f.Probe, error) { p.Unsupported = why; return geometry{}, p, nil }
@@ -171,18 +176,11 @@ func (cfg Driver) remainingGeometry(ctx context.Context, v f.Volume, m f.Member)
 	p.VolumeID = rows[0].VolumeID
 	p.Matched = true
 	p.Reason = "XFS allocation group headers found"
-	if rows[0].Status != "corroborated" || rows[0].Primary != nil || rows[0].Size != m.Size {
-		return stop("require a single exact XFS layout with two secondary groups and no primary")
+	if rows[0].Status != "corroborated" || !cfg.truncated && rows[0].Primary != nil || rows[0].Size != m.Size {
+		return stop("require one exact XFS layout with two secondary groups and a permitted origin")
 	}
 	row := rows[0]
 	sector := int64(row.Fields["sector_size"])
-	ok, e := lostOrigin(ctx, m, sector)
-	if e != nil {
-		return geometry{}, p, e
-	}
-	if !ok {
-		return stop("occupied group zero header area")
-	}
 	// Check even the secondary slots that could not supply a pair. A
 	// checksummed conflicting layout is never outvoted by other groups.
 	slots := make([]f.GeometryCopy, 0, row.Fields["groups"]-1)
@@ -234,7 +232,18 @@ func (cfg Driver) remainingGeometry(ctx context.Context, v f.Volume, m f.Member)
 	g.root = root
 	g.rbm, g.rsum = math.MaxUint64, math.MaxUint64
 	g.quotas = [3]uint64{}
+	g, rooted, origin, e := cfg.originForPrefix(ctx, m, row, g)
+	if e != nil {
+		return geometry{}, p, e
+	}
+	if g.block == 0 {
+		return stop(origin)
+	}
 	g.remaining = make([]bool, g.ags)
+	if rooted {
+		g.remaining[0] = true
+		witness[0] = 1
+	}
 	for _, c := range row.Copies {
 		g.remaining[c.Slot] = true
 	}
@@ -243,6 +252,6 @@ func (cfg Driver) remainingGeometry(ctx context.Context, v f.Volume, m f.Member)
 	}
 	p.VolumeID = g.id
 	p.BlockSize = g.block
-	p.Reason = fmt.Sprintf("XFS v5 surviving groups, group zero excluded, %d/%d checked secondary AG pairs, stride %d, sector %d, detached root number %d, layout SHA256 %s, group set SHA256 %x", len(row.Copies), g.ags-1, stride, sector, root, row.LayoutSHA256, sha256.Sum256(witness))
+	p.Reason = fmt.Sprintf("XFS v5 surviving groups, %s, %d/%d checked secondary AG pairs, stride %d, sector %d, root number %d, layout SHA256 %s, group set SHA256 %x", origin, len(row.Copies), g.ags-1, stride, sector, root, row.LayoutSHA256, sha256.Sum256(witness))
 	return g, p, nil
 }

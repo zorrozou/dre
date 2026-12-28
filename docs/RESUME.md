@@ -105,6 +105,8 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 
 [ET05b.1 回放视图](REPLAY.md) 先看 `examples/replay`。[ET05b.2 内部 JBD2](verification/M3-active.md) 查 `jbd2.ActiveLog`、`replayState.build` 和 `check`，运行 `test/active.py` 与 `test/active_names.py`。保留原始物理来源，默认禁止自动回放。[ET05b.3 快速提交区](verification/M3-fast-commit.md) 从 `jbd2.FastLog` 取得普通提交及快速提交窗口，再调 `fast.Read`。不可根据快速提交头推断当前序号。ET05b.4 用 `test/fastcommit.py` 核对 `--method fast-commit` 在同轮内新建、改名、复用和释放。ET05b.5 查 `fast_earlier.go`、`fast_ranges.go` 和 `test/fastprior.py`。可设 `DRE_BEFORE_FAST_HISTORY` 指向 ext4 14 复验计划和索引互拒。后续检查多目录、多叶和保留的未写入区间。
 
-[XF06c.2a 整组 0 丢失](verification/M3-xfs-backup.md) 从 `internal/fs/xfs/backup_probe.go`、`prepared.go`、`reservations.go` 与 `test/xfsgroups.py` 续作。旧 CLI 取 #156 的 XFS 7，设 `DRE_BEFORE_LOST_GROUP` 可在隔离环境复验升级。使用 `--probe-backups` 不产生文件。`surviving-groups` 仅显式选择。跟进截短后跨边界块、V4 无 CRC 的独立约束和目录证据。
+[XF06c.2a 整组 0 丢失](verification/M3-xfs-backup.md) 从 `internal/fs/xfs/backup_probe.go`、`prepared.go`、`reservations.go` 与 `test/xfsgroups.py` 续作。旧 CLI 取 #156 的 XFS 7，设 `DRE_BEFORE_LOST_GROUP` 可在隔离环境复验升级。使用 `--probe-backups` 不产生文件。`surviving-groups` 仅显式选择。跟进 V4 无 CRC 的独立约束和目录证据。
 
 [XF06c.2b 只有卷前段](TRUNCATED.md) 查 `examples/truncated` 和 `pkg/fsdriver/truncated.go`。必须在驱动内确认原卷长度。临时视图仅用于查元数据，所有正文地址须投回原始成员。现有卷头盘点仍要求卷长不超过实际授权范围。
+
+[XF06c.2c XFS 卷尾缺失](verification/M3-xfs-truncated.md) 查 `internal/fs/xfs/truncated.go` 与 `test/xfstruncated.py`。XFS 9 重新生成计划与索引。测试机开启 `DRE_PRIVATE_MOUNT=1`，指定 `DRE_RESTART_TEST` 和 #158 CLI 的 `DRE_BEFORE_TRUNCATED`。分别核对足长、截断、内部坏区、日志与 inode 的截点。保留 #159 CLI 用于下一轮版本隔离。

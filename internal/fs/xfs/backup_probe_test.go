@@ -184,7 +184,7 @@ func FuzzGroupPair(fz *testing.F) {
 			t.Fatal(e)
 		}
 		hit := f.PageCandidate{Span: f.Span{Offset: toyStride, Length: 512}, Bytes: raw[:512]}
-		_, header, ok, e := groupHeader(t.Context(), f.Member{ID: "data", Role: "data", View: view, Size: int64(len(original))}, hit)
+		_, header, ok, e := groupHeader(t.Context(), f.Member{ID: "data", Role: "data", View: view, Size: int64(len(original))}, hit, int64(len(original)))
 		if e != nil || !ok {
 			return
 		}

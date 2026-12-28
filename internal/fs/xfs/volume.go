@@ -21,9 +21,10 @@ type Driver struct {
 	backup      bool
 	surviving   bool
 	knownStride int64
+	truncated   bool
 }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "8"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "9"} }
 
 var be = binary.BigEndian
 var le = binary.LittleEndian

@@ -211,7 +211,7 @@ func (s *scanner) link(r entry, name names.Path, parent, lsn uint64) error {
 	live := lsn == 0
 	reason := "allocated directory with verified inode, parent and entry"
 	state := f.Visible
-	if live && s.d.remaining != nil {
+	if live && s.d.detached() {
 		reason = "entry in a checked surviving directory, root path unavailable"
 	}
 	if !live {
@@ -227,7 +227,7 @@ func (s *scanner) link(r entry, name names.Path, parent, lsn uint64) error {
 		return f.ErrBudget
 	}
 	s.nameCost += name.Cost() + len(reason) + 128
-	s.links[r.number] = append(s.links[r.number], f.Named(f.Link{Parent: strconv.FormatUint(parent, 10), Visibility: state, Proven: live && s.d.remaining == nil, Reason: reason}, name))
+	s.links[r.number] = append(s.links[r.number], f.Named(f.Link{Parent: strconv.FormatUint(parent, 10), Visibility: state, Proven: live && !s.d.detached(), Reason: reason}, name))
 	return nil
 }
 
@@ -286,7 +286,7 @@ type subdir struct {
 func (s *scanner) names(ctx context.Context) error {
 	d := s.d
 	queue := []subdir{{number: d.root, parent: d.root}}
-	if d.remaining != nil {
+	if d.detached() {
 		var e error
 		queue, e = s.detached(ctx)
 		if e != nil {
