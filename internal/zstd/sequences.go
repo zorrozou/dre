@@ -162,8 +162,8 @@ func (d *decoder) compressed(src []byte, limit int) bool {
 	end := len(d.out) + limit
 	for i := 0; i < n; i++ {
 		lc, oc, mc := ltab.rows[ls], otab.rows[os], mtab.rows[ms]
-		// A 1 MiB object without a dictionary cannot reach further.
-		if oc.symbol > 20 {
+		// Even MaxWindow+3 fits in an offset code of 23.
+		if oc.symbol > 23 {
 			return false
 		}
 		value := (1 << oc.symbol) + r.read(int(oc.symbol))

@@ -72,3 +72,5 @@
 Btrfs 成员身份升级的双向对照使用 `DRE_BEFORE_BTRFS_LOCATOR`。见 [BT08a 版本边界](verification/BT-btrfs.md)。旧程序仅用于在隔离环境生成自己的计划和索引。升级时保留输入与既有回执，重新建立计划和索引。
 
 继续 FC04 时先看[连续压缩流](verification/M3-packed.md)。`test/compressed.py` 的默认测试只依赖 Python 标准库，另传获准的旧程序即可在同一镜像上执行六种配置。用 `test/streams.py` 核实逻辑流与交付范围，切勿把压缩流内的独立证据混作新增交付。
+
+Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_FRAME_LIBS=1` 以参考库生成边界样本，另跑 `python3 test/zstd.py`，并复查 Btrfs、SquashFS 和 EROFS 的单元读法。详见 [FC04b](verification/M3-packed.md)。

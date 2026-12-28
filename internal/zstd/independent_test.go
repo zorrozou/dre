@@ -42,6 +42,11 @@ func TestIndependent(t *testing.T) {
 		if err != nil || n != len(in) || !bytes.Equal(got, plain) {
 			t.Fatalf("case %d input %d want %d got %d read %d error %v start %x", count, len(in), len(plain), len(got), n, err, in[:min(80, len(in))])
 		}
+		r := bytes.NewReader(in)
+		frame, frameErr := CheckFrame(t.Context(), r, int64(len(plain)))
+		if frameErr != nil || frame.Checksum != (in[4]&4 != 0) || frame.Size != int64(len(plain)) || r.Len() != 0 {
+			t.Fatal(count, frame, frameErr, r.Len())
+		}
 		index := int((in[4] >> 1) & 2)
 		if in[4]&0xe0 != 0 {
 			index++
@@ -104,6 +109,14 @@ func TestMutations(t *testing.T) {
 			t.Fatal(err)
 		}
 		got, n, err := Decode(t.Context(), src, int(item.Limit))
+		r := bytes.NewReader(src)
+		frame, frameErr := CheckFrame(t.Context(), r, int64(item.Limit))
+		if frameErr == nil && frame.Size > 0 && (err != nil || frame.Size != int64(len(got)) || len(src)-r.Len() != n) {
+			t.Fatal(i, frame, frameErr, len(got), err)
+		}
+		if err == nil && frameErr != nil {
+			t.Fatal(i, frameErr)
+		}
 		if err != nil || n != len(src) {
 			if len(want) > 0 {
 				strict++
