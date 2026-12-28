@@ -22,6 +22,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre plan --source IMAGE --work DIR --output DIR [--read START:LENGTH] [--gap START:LENGTH] [--allow-partial] [--layout | --find-volumes | --partition N]
   dre plan --source IMAGE --work DIR --driver FS --probe-block-sizes BYTES,...
   dre plan --source IMAGE --work DIR --driver FS --probe-backups
+  dre plan --source IMAGE --work DIR --driver ext4 --method prior-journal --prior-volume UUID --current-driver FS --list-only
   dre plan --source IMAGE --work DIR --driver FS --list-only [--save-index] [--include-live]
   dre plan --source IMAGE --work DIR --output DIR --driver FS [--check-stream FORMAT] [--save-index | --from-index KEY] [--object ID | --candidate ID]
   dre plan --storage MEMBERS.json --work DIR --output DIR --inspect-md
@@ -168,6 +169,8 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		fs.BoolVar(&q.ProbeBackups, "probe-backups", false, "inventory independently checked volume headers, without opening files")
 		fs.Func("probe-block-sizes", "comma-separated historical sizes to check without recovery", func(raw string) error { return parseBlockSizes(raw, &q.ProbeBlockSizes) })
 		chainFlags(fs, &q)
+		fs.StringVar(&q.PriorVolume, "prior-volume", "", "historical volume identity, requires a reformatted-volume method")
+		fs.StringVar(&q.CurrentDriver, "current-driver", "", "filesystem that now owns the same view, for allocation history")
 		fs.Int64Var(&q.PriorBlockSize, "prior-block-size", 0, "historical block size in bytes, requires a prior-layout method")
 		fs.Int64Var(&q.SectorSize, "sector-size", 0, "logical sector bytes for partitioning (512 or 4096, default GPT auto / MBR 512)")
 		fs.BoolVar(&q.SaveIndex, "save-index", false, "bind a reusable filesystem index to this job and the full authorized image fingerprint")

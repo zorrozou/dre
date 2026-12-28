@@ -16,6 +16,7 @@ TinyFS 是教学格式，盘面由测试代码独立写入。它没有注册到�
 | --- | --- | --- |
 | 想对未知间隔尝试一种有界解释 | [fsdriver.PriorChains](HYPOTHESES.md) 及[独立示例](../examples/hypotheses/hypotheses_test.go) | 仅在显式选择零假设后返回 `AssumedZero`，缺失、不可读、推测物理地址和确定空洞保持各自语义 |
 | 缺少父索引，只留下多份部分重合的区间表 | [fsdriver.WalkChains](CHAINS.md) 和[独立例子](../examples/chains/chains_test.go) | 先按已知成员、版本及归属分组，再对所有重合部分核对类型与物理地址。完整性和最终长度仍需独立判断 |
+| 重格式化后旧卷与现卷共用地址 | [usage.Reformatted](../pkg/usage/reformatted.go) 和[独立例子](../examples/reformatted/reformatted_test.go) | 旧卷方法绑定现卷占用与历史证据。现卷不参与文件枚举 |
 | 已知覆盖前的块长，需要分析旧元数据 | [fsdriver.PriorLayout](PRIOR_TREE.md) 和[独立例子](../examples/prior/prior_test.go) | 仅为显式选择的历史方法绑定参数，默认探测保持独立。原始位置、所属文件和内容分别核对 |
 | 打开时已枚举完整、有上限的对象清单 | [fsdriver.ObjectList](OBJECT_LIST.md) 和[外部示例](../examples/objectlist/objectlist_test.go) | 冻结顺序和诊断，按对象序号续扫。仍需逐次读盘时，自行实现 Scanner |
 | 探测成本高，准备首次打开时不想重扫 | [fsdriver.PreparedDriver](PREPARED.md) 及[独立示例](../examples/prepared/prepared_test.go) | 在相同作业和视图中复用位置。支持从普通 Open 恢复，重放结果逐批一致 |
@@ -185,6 +186,8 @@ func recoverTiny(ctx context.Context, q dre.Request,
 4. 一个对象同时命中多种方法时，由驱动合并证据并给出一个稳定键。不同快照和代次必须保留区别。示例并发执行四个作业并复核相同引擎实例的默认配置、两种选择、组合和重放。
 
 ## 同一起点残留多个卷头
+
+[`usage.Reformatted`](../pkg/usage/reformatted.go) 由显式历史方法返回的驱动实现。`WithCurrentVolume` 在规划和枚举前各按需调用，接收 `PriorVolume` 与 `CurrentDriver` 选定的 `usage.Historian`。只创建私有副本，不可改变 `Spec` 或多成员约定。计划把现卷名称和版本存入 `CurrentFilesystem`。先核实旧身份、现卷身份与读区间原点，再用 `usage.InspectPrior` 对每个待核验字节检查现卷占用。只有通过内容校验才可产出对象。当前驱动仅用于探测、分配和历史查询，不能把其目录作为旧路径。参考[外部驱动](../examples/reformatted/reformatted_test.go)和[旧 ext4 日志](verification/M3-prior-journal.md)。
 
 [`BackupProber`](BACKUPS.md) 用于单独盘点主位置和旧副本。驱动逐页核验并报告实际位置、身份与规范化的稳定字段。公共层复读每个页面，对同一 UUID 下的不同布局分别列证，不根据票数选择。可直接参考[仓库外示例](../examples/backups/backups_test.go)。
 

@@ -293,9 +293,16 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if err = driver.BindPrior(filesystems, q); err != nil {
 		return p, err
 	}
+	p.CurrentFilesystem, err = reg.BindCurrent(filesystems, q)
+	if err != nil {
+		return p, err
+	}
 	p.Request = q
 	p.Schema = c.Schema
 	p.Algorithm = c.Algorithm
+	if p.CurrentFilesystem != nil {
+		p.Algorithm += "+prior-volume/1"
+	}
 	if q.ProbeBackups {
 		p.Algorithm += "+backup-survey/1"
 	}

@@ -88,3 +88,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET06b.1 主组描述符表重建](verification/M3-ext-backup.md) 使用 `test/exttables.py` 和 `DRE_PRIVATE_MOUNT=1`。需要与当前代码配套的 `DRE_RESTART_TEST`。选择 `DRE_BEFORE_GDT_RECOVERY` 指向 `be68bf8` 的 CLI，双向复测计划和索引。后续重格式化场景须独立区分旧 UUID、旧日志与新卷分配证据，不要解除 `backup-gdt` 的同卷限制。
 
 [ET06b.2 旧卷盘点](BACKUPS.md) 使用 `test/backups.py`。先检查 `backup_survey.complete` 和 `backup_layouts`。单份不授权，不能按副本票数在多个 UUID 中选取旧卷。用可选探测适配器对照 5 个重格式化样本，已确认副本数量会随新卷布局与写入变化。继续旧日志时独立核对目标身份、分配和释放历史。
+
+[ET06b.3 旧日志内联恢复](verification/M3-prior-journal.md) 用 `test/formerlog.py` 和 `DRE_PRIVATE_MOUNT=1`，传同版本 `DRE_RESTART_TEST`。同图对照 64 组加 9 张内核镜像。严格与显式卸载分开统计。先从 `formerVolume.open` 和 `formerFiles.stableRelease` 检查旧日志、释放和现卷占用，再实现以 inode、代次、长度、原始摘要为条件的定向恢复。现有 `--match-sha256` 只负责收窄，不能单独扩大授权。

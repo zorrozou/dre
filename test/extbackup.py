@@ -247,7 +247,7 @@ def recovery(exe,raw,worker,mode=MODE):
         root=Path(tmp)
         shift=513
         j=Pick(exe,root,"ext4",b"!"*shift+data+b"?"*113)
-        for name in ("backup","backup-gdt","normal","journal","aggressive","orphan","raw-tree","raw-leaves"):
+        for name in ("backup","backup-gdt","normal","journal","aggressive","orphan","prior-journal","prior-unmount","raw-tree","raw-leaves"):
             j.plan(*mode,"--method",name,fail=True)
         r,b=j.run(*mode,"--read",f"{shift}:{len(data)}")
         assert sorted(b)==sorted(LOST)

@@ -80,6 +80,8 @@ type Budget struct {
 	Candidates int   `json:"candidates,omitempty"`
 }
 type Request struct {
+	PriorVolume       string             `json:"prior_volume,omitempty"`
+	CurrentDriver     string             `json:"current_driver,omitempty"`
 	ProbeBackups      bool               `json:"probe_backups,omitempty"`
 	ProbeBlockSizes   []int64            `json:"probe_block_sizes,omitempty"`
 	PriorChain        *PriorChainOptions `json:"prior_chain,omitempty"`
@@ -122,18 +124,19 @@ type Request struct {
 	Budget            Budget             `json:"budget"`
 }
 type PlanSpec struct {
-	Anchors      []Anchor         `json:"anchors,omitempty"`
-	Filesystems  []DriverSpec     `json:"filesystems,omitempty"`
-	ID           string           `json:"id"`
-	Schema       int              `json:"schema"`
-	Algorithm    string           `json:"algorithm"`
-	Request      Request          `json:"request"`
-	Origin       Origin           `json:"origin,omitzero"`
-	Origins      []Origin         `json:"origins,omitempty"`
-	Views        []ViewDescriptor `json:"views,omitempty"`
-	View         ViewDescriptor   `json:"view"`
-	WorkObject   string           `json:"work_object"`
-	OutputObject string           `json:"output_object"`
+	CurrentFilesystem *DriverSpec      `json:"current_filesystem,omitempty"`
+	Anchors           []Anchor         `json:"anchors,omitempty"`
+	Filesystems       []DriverSpec     `json:"filesystems,omitempty"`
+	ID                string           `json:"id"`
+	Schema            int              `json:"schema"`
+	Algorithm         string           `json:"algorithm"`
+	Request           Request          `json:"request"`
+	Origin            Origin           `json:"origin,omitzero"`
+	Origins           []Origin         `json:"origins,omitempty"`
+	Views             []ViewDescriptor `json:"views,omitempty"`
+	View              ViewDescriptor   `json:"view"`
+	WorkObject        string           `json:"work_object"`
+	OutputObject      string           `json:"output_object"`
 }
 type Grant struct {
 	PlanID string `json:"plan_id"`
