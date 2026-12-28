@@ -44,6 +44,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [ZIP 与 ZIP64](docs/verification/M3-zip.md) 用 `--driver zip`，按目录反推整个包的范围。STORE 和 DEFLATE 在预算内复核每个成员的 CRC。只交付原始归档。
 
+[MP4、MOV、M4A 和 3GP](docs/verification/M3-mp4.md) 用 `--driver mp4`。核对本地样本、媒体区和分段位置，按原始容器字节交付。
+
 [Matroska 与 WebM](docs/verification/M3-mkv.md) 用 `--driver mkv` 按分段、轨道与媒体块定界。没有明确分段终点时最多交付已定位的片段。
 
 [FLV 文件](docs/verification/M3-flv.md) 用 `--driver flv`。核对标签尺寸与可用的元数据长度，只有容器证据时标为结构匹配。

@@ -63,6 +63,7 @@ var all = []Driver{
 	{Name: "bmp", Revision: "bmp/1", Header: "BM", ProbeSize: 18, Accept: bin.BMPHeader, Check: bin.BMP},
 	{Name: "webp", Revision: "webp/1", Header: "RIFF", ProbeSize: 12, Accept: bin.WebPHeader, Check: bin.WebP},
 	{Name: "mkv", Revision: "mkv/1", Header: bin.MatroskaMagic, Check: bin.Matroska},
+	{Name: "mp4", Revision: "mp4/1", Header: "ftyp", Offset: 4, PreviousHeaders: true, Prepare: bin.PrepareMP4, Check: bin.MP4},
 	{Name: "flv", Revision: "flv/1", Header: "FLV\x01", ProbeSize: 9, Accept: bin.FLVHeader, Check: bin.FLV},
 	{Name: "ogg", Revision: "ogg/1", Header: "OggS", ProbeSize: 27, Accept: bin.OggHeader, PreviousHeaders: true, Prepare: bin.PrepareOgg, Check: bin.Ogg},
 	{Name: "wav", Revision: "wav/1", Header: "RIFF", ProbeSize: 12, Accept: bin.WaveHeader, Check: bin.Wave},

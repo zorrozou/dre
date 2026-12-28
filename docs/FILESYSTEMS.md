@@ -48,6 +48,7 @@
 | `bzip2` | `bzip2/1` | carver | — | [单流多块与非字节对齐结尾](verification/M3-packed.md) |
 | `gzip` | `recovery/5` | carver | — | [流和预算](verification/M2-carving.md)，不等于文件系统压缩 |
 | `mkv` | `mkv/1` | carver | — | [Matroska 与 WebM 的分段、轨道和媒体块](verification/M3-mkv.md) |
+| `mp4` | `mp4/1` | carver | — | [MP4、MOV、M4A、3GP 与分段媒体](verification/M3-mp4.md) |
 | `flv` | `flv/1` | carver | — | [FLV 标签、元数据长度和前缀](verification/M3-flv.md) |
 | `ogg` | `ogg/1` | carver | — | [Ogg 页校验、交错流与完整页前缀](verification/M3-ogg.md) |
 | `tiff` | `tiff/1` | carver | — | [TIFF 与 BigTIFF 的目录、条带与图块](verification/M3-tiff.md) |

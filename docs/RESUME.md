@@ -146,3 +146,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [SQ05 SquashFS XZ](verification/SQ-xz.md) 重建原有计划和索引。指定服务器运行 `test/squashfs.py`，保留独立解包、旧版不支持对照与双成员缺口检查。
 
 [FC04n Matroska 和 WebM](verification/M3-mkv.md) 测试机使用 `test/matroska.py`，可设 `DRE_MKVTOOLS=1` 调用 mkvmerge、mkvinfo、mkvextract 和 opusenc。未知长度或中断的 Segment 限前缀，未检验播放质量。
+
+[FC04o MP4 与分段媒体](verification/M3-mp4.md) 指定实验机用 `test/mp4boxes.py`。需要检查 FFmpeg 原件时另设 `DRE_FFMPEG` 和 `DRE_FFPROBE`。注意零长度媒体箱只能参考已验证数据的位置。
