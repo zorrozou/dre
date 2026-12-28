@@ -17,7 +17,7 @@ import (
 	"strings"
 )
 
-const MaxState = 16 << 20
+const MaxState = c.DefaultCheckpointBytes
 
 // ErrCheckpointSize is distinct from the per-job read and item budgets.
 var ErrCheckpointSize = fmt.Errorf("%w: checkpoint size", c.ErrBudget)
@@ -142,6 +142,7 @@ func (s *Store) Close() {
 }
 
 type document struct {
+	Expanded    json.RawMessage `json:"expanded,omitempty"`
 	Digest      string          `json:"digest"`
 	Body        json.RawMessage `json:"body,omitempty"`
 	Publication json.RawMessage `json:"publication,omitempty"`
@@ -150,6 +151,21 @@ type document struct {
 
 func checksum(b []byte) string { sum := sha256.Sum256(b); return hex.EncodeToString(sum[:]) }
 func (s *Store) Save(st *State) error {
+	if s.lock == nil {
+		return c.ErrGrant
+	}
+	if !validCapacity(st.Plan, st.Plan.ID) {
+		return c.ErrCorrupt
+	}
+	if extended(st) {
+		w := PageWriter{store: s, state: st}
+		if e := w.commitExpanded(st); !errors.Is(e, errInline) {
+			return e
+		}
+	}
+	return s.inline(st)
+}
+func (s *Store) inline(st *State) error {
 	if s.lock == nil {
 		return c.ErrGrant
 	}
@@ -187,7 +203,16 @@ func (s *Store) LoadWithDigest(id string, digest *string) (*State, error) {
 	if len(b) > MaxState || json.Unmarshal(b, &d) != nil {
 		return nil, c.ErrCorrupt
 	}
-	if len(d.Validation) != 0 {
+	if len(d.Expanded) != 0 {
+		if len(d.Body) != 0 || len(d.Validation) != 0 || len(d.Publication) != 0 || checksum(d.Expanded) != d.Digest {
+			return nil, c.ErrCorrupt
+		}
+		p, e := s.restoreExpanded(id, d.Expanded, len(b))
+		if e != nil {
+			return nil, e
+		}
+		st = *p
+	} else if len(d.Validation) != 0 {
 		if len(d.Body) != 0 || len(d.Publication) != 0 || checksum(d.Validation) != d.Digest {
 			return nil, c.ErrCorrupt
 		}
@@ -208,7 +233,7 @@ func (s *Store) LoadWithDigest(id string, digest *string) (*State, error) {
 	} else if checksum(d.Body) != d.Digest || json.Unmarshal(d.Body, &st) != nil {
 		return nil, c.ErrCorrupt
 	}
-	if st.Plan.ID != id || st.Report.Summary.JobID != id || st.Plan.Schema != c.Schema || !ValidID(st.Digest) || !st.Plan.Request.Read.Valid() {
+	if !validCapacity(st.Plan, id) || st.Plan.ID != id || st.Report.Summary.JobID != id || st.Plan.Schema != c.Schema || !ValidID(st.Digest) || !st.Plan.Request.Read.Valid() {
 		return nil, c.ErrCorrupt
 	}
 	w := st.Plan.Request.Read

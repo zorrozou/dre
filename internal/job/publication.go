@@ -10,8 +10,8 @@ import (
 	"github.com/zorrozou/dre/internal/safefs"
 )
 
-// Use pages only for append-only passes. Discovery and completed reports
-// still use a standalone document.
+// Default-capacity plans use pages only for append-only passes.
+// Explicitly enlarged plans can also retain pages in completed reports.
 const (
 	minPublication = 128
 	perPage        = 32
@@ -38,6 +38,7 @@ type progress struct {
 // candidates to a fixed set of markers. During publication both are fixed,
 // and we instead append ordinary receipts. Other fields stay in the tail.
 type PageWriter struct {
+	expanded   *expandedCache
 	store      *Store
 	state      *State
 	validating bool
@@ -94,7 +95,7 @@ func (p *PageWriter) Save(st *State) error {
 		}
 		p.disabled = true
 	}
-	return p.store.Save(st)
+	return p.store.inline(st)
 }
 
 func sealRows[T any](p *PageWriter, all []T, width int) ([]T, error) {
@@ -104,7 +105,7 @@ func sealRows[T any](p *PageWriter, all []T, width int) ([]T, error) {
 	first := len(p.pages) * width
 	for len(all)-first >= width {
 		a := sealedRows[T]{p.state.Plan.ID, first, all[first : first+width]}
-		ref, e := p.store.page(a, MaxState-p.used)
+		ref, e := p.store.page(a, min(MaxState, p.state.Plan.Request.Budget.CheckpointLimit()-p.used))
 		if e != nil {
 			return nil, e
 		}
@@ -116,6 +117,9 @@ func sealRows[T any](p *PageWriter, all []T, width int) ([]T, error) {
 	return all[first:], nil
 }
 func (p *PageWriter) commit(st *State) error {
+	if !p.validating && extended(st) {
+		return p.commitExpanded(st)
+	}
 	if p.catalog.Size == 0 {
 		base := frozen{st.Plan.ID, st.Markers, st.Report.Candidates}
 		if p.validating {
@@ -155,7 +159,7 @@ func (p *PageWriter) commit(st *State) error {
 	if e != nil {
 		return e
 	}
-	if len(b) > MaxState-p.used {
+	if len(b) > MaxState || len(b) > st.Plan.Request.Budget.CheckpointLimit()-p.used {
 		return errInline
 	}
 	return safefs.Replace(p.store.root, stateName, b)
@@ -165,9 +169,9 @@ func readRows[T any](s *Store, id string, refs []pageRef, budget, width int, tai
 	if len(refs) == 0 {
 		return tail, nil
 	}
-	var all []T
+	all := make([]T, 0, len(refs)*width+len(tail))
 	for _, p := range refs {
-		b, e := p.read(s.root, budget)
+		b, e := p.read(s.root, min(budget, MaxState))
 		if e != nil {
 			return nil, badPage(e)
 		}
@@ -186,13 +190,17 @@ func (s *Store) restoreValidation(id string, body []byte, budget int) (*State, e
 		return nil, c.ErrCorrupt
 	}
 	st := &v.Tail
+	if !validCapacity(st.Plan, id) {
+		return nil, c.ErrCorrupt
+	}
+	budget += st.Plan.Request.Budget.CheckpointLimit() - MaxState
 	r := &st.Report
 	if st.Plan.ID != id || !validValidationState(st) || len(st.Markers.Groups) != 0 || len(st.Markers.Gaps) != 0 ||
 		len(r.Candidates) >= candidatePage || r.Summary.Candidates != len(v.Pages)*candidatePage+len(r.Candidates) ||
 		r.Summary.Candidates > st.Plan.Request.Budget.Candidates || r.Summary.Candidates > MaxState/64 {
 		return nil, c.ErrCorrupt
 	}
-	b, e := v.Catalog.read(s.root, budget)
+	b, e := v.Catalog.read(s.root, min(budget, MaxState))
 	if e != nil {
 		return nil, badPage(e)
 	}

@@ -21,7 +21,7 @@ import (
 const usage = `dre · Data Recovery Engine (experimental)
   dre capabilities [--details]
   dre selftest [--work DIR]
-  dre plan --source IMAGE --work DIR --output DIR [--read START:LENGTH] [--gap START:LENGTH] [--allow-partial] [--layout | --find-volumes | --partition N]
+  dre plan --source IMAGE --work DIR --output DIR [--max-checkpoint-bytes N] [--read START:LENGTH] [--gap START:LENGTH] [--allow-partial] [--layout | --find-volumes | --partition N]
   dre plan --source IMAGE --work DIR --driver FORMAT [--blocksize N] [--scan-block N | --scan-from N --scan-to N --limit N] [--min-size N] [--max-size N] [--max-file-blocks N] [--max-stream-blocks N] [--max-footer-search-blocks N] [--max-scan-seconds S] [--scan-workers N] [--min-grade GRADE] [--min-conf N] [--report-only | --output DIR]
   dre plan --source IMAGE --work DIR --driver FS --probe-block-sizes BYTES,...
   dre plan --source IMAGE --work DIR --driver FS --probe-backups
@@ -291,6 +291,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		fs.Int64Var(&q.Budget.ReadBytes, "max-read", 0, "cumulative source byte budget, 0 = unlimited")
 		fs.BoolVar(&q.CopyToLimit, "copy-to-limit", false, "use remaining positive --max-write for one final fragment, requires --allow-partial")
 		fs.Int64Var(&q.Budget.WriteBytes, "max-write", 0, "payload byte budget, 0 = unlimited")
+		fs.IntVar(&q.Budget.CheckpointBytes, "max-checkpoint-bytes", 0, "per-checkpoint bytes including referenced pages, 16777216 to 67108864")
 		fs.IntVar(&q.Budget.Candidates, "max-candidates", 0, "maximum candidates (default 4096)")
 		fs.Func("read", "allowed START:LENGTH in absolute bytes", func(arg string) error { v, e := parseSpan(arg); q.Read = v; return e })
 		fs.Func("gap", "unavailable START:LENGTH in absolute bytes (repeatable)", func(arg string) error {
@@ -343,6 +344,9 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			carve.MinConfidence = confidence
 		}
 		if used["min-grade"] && carve.MinGrade == "" {
+			return dre.ErrRange
+		}
+		if used["max-checkpoint-bytes"] && q.Budget.CheckpointBytes == 0 {
 			return dre.ErrRange
 		}
 		if used["preview-budget"] && q.PreviewBudget <= 0 {

@@ -401,6 +401,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if q.MaxRecord == 0 {
 		q.MaxRecord = 256 << 20
 	}
+	if !q.Budget.ValidCheckpoint() {
+		return c.PlanSpec{}, c.ErrRange
+	}
 	if q.Budget.Candidates == 0 {
 		q.Budget.Candidates = DefaultCandidates
 	}
@@ -616,6 +619,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 			return p, c.ErrGrant
 		}
 		p.Algorithm += c.SampleVersion
+	}
+	if q.Budget.CheckpointBytes != 0 {
+		p.Algorithm += c.CheckpointVersion
 	}
 	if q.ReportOnly {
 		p.Algorithm += ReportVersion
