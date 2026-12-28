@@ -95,21 +95,34 @@ def list_layout(raw, ino=64):
     entry, = [a for _, a in records if a[:4] == b"\x20\0\0\0"]
     assert entry[8] and struct.unpack_from("<Q", entry, 16)[0] == 0
     offset = struct.unpack_from("<H", entry, 32)[0]
-    width, amount = divmod(entry[offset], 16)
-    length = int.from_bytes(entry[offset+1:offset+1+amount], "little")
-    first = offset+1+amount
-    lcn = int.from_bytes(entry[first:first+width], "little", signed=True)
+    # The original fixtures used one 4 KiB cluster. Include split lists on
+    # smaller clusters, keeping physical addresses for targeted test gaps.
+    cluster = layout(raw)[1]
     size = struct.unpack_from("<Q", entry, 48)[0]
-    # This helper edits only the single-cluster list of the small fixtures.
-    assert 0 < size <= length*4096 and length == 1 and lcn > 0
-    cursor = lcn*4096
-    end = cursor+size
+    assert 0 < size <= 1<<20
+    blocks = []
+    lcn = 0
+    while entry[offset]:
+        width, amount = divmod(entry[offset], 16)
+        offset += 1
+        assert 1 <= width <= 8 and 1 <= amount <= 8 and offset+amount+width <= len(entry)
+        length = int.from_bytes(entry[offset:offset+amount], "little")
+        offset += amount
+        lcn += int.from_bytes(entry[offset:offset+width], "little", signed=True)
+        offset += width
+        assert 0 < length <= len(raw)//cluster and lcn > 0 and (lcn+length)*cluster <= len(raw)
+        assert (len(blocks)+length)*cluster <= (1<<20)+cluster
+        blocks.extend((lcn+i)*cluster for i in range(length))
+    assert len(blocks)*cluster >= size and len(blocks)==len(set(blocks))
+    listing = b"".join(raw[p:p+cluster] for p in blocks)[:size]
+    cursor = 0
     tos = []
-    while cursor < end:
-        typ, n, chars, off, low, ref, instance = struct.unpack_from("<IHBBQQH", raw, cursor)
-        assert n >= 26 and cursor+n <= end
-        name = raw[cursor+off:cursor+off+2*chars].decode("utf-16-le")
-        tos.append((cursor, typ, ref & ((1 << 48)-1), instance, name, low))
+    while cursor < size:
+        typ, n, chars, off, low, ref, instance = struct.unpack_from("<IHBBQQH", listing, cursor)
+        assert n >= 26 and cursor+n <= size and off+2*chars <= n
+        name = listing[cursor+off:cursor+off+2*chars].decode("utf-16-le")
+        physical = blocks[cursor//cluster]+cursor%cluster
+        tos.append((physical, typ, ref & ((1 << 48)-1), instance, name, low))
         cursor += n
     return tos
 
