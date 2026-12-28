@@ -328,6 +328,7 @@ func (d *disk) walkLog(ctx context.Context, visit func(logRecord) error) (map[ui
 		return nil, fmt.Errorf("%w: incomplete active XFS log chain", f.ErrGap)
 	}
 	d.logHead, d.activeTail = latest, tail
+	d.cleanEndpoint = seenCount > 0 && tail == 0
 	return history, nil
 }
 

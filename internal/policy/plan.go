@@ -274,6 +274,13 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		if err != nil {
 			return p, err
 		}
+		if !q.IncludeLive {
+			for _, entry := range filesystems {
+				if cfg, ok := entry.Driver.(interface{ RequiresLiveGrant() bool }); ok && cfg.RequiresLiveGrant() {
+					return p, fmt.Errorf("%w: %s method requires explicit live selection", c.ErrGrant, entry.Spec.Name)
+				}
+			}
+		}
 	}
 	if q.InspectAllocation.Valid() {
 		if len(filesystems) != 1 || len(drivers) != 0 {

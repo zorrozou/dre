@@ -105,12 +105,26 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 			s.issues = append(s.issues, f.Finding{Check: "XFS realtime", Result: "incomplete", Reason: e.Error()})
 		}
 	}
-	s.hist, e = d.history(ctx)
+	if cfg.methods == withoutLog {
+		e = nil
+		s.issues = append(s.issues, noLogFinding())
+	} else {
+		s.hist, e = d.history(ctx)
+		// An explicit log-dependent scan cannot silently finish when its log read exceeds the allowance.
+		if cfg.methods&(currentOnly|journalOnly) != 0 && errors.Is(e, f.ErrBudget) {
+			return nil, e
+		}
+	}
 	if e != nil {
 		if !isolated(e) && !errors.Is(e, f.ErrBudget) {
 			return nil, e
 		}
 		s.issues = append(s.issues, f.Finding{Check: "XFS historical log", Result: "incomplete", Reason: e.Error()})
+	}
+	if cfg.methods == currentOnly && (e != nil || !d.cleanEndpoint) {
+		s.chunks = nil
+		s.issues = append(s.issues, f.Finding{Check: "XFS current stage", Result: "incomplete", Reason: "current version requires a verified terminal unmount; no objects selected"})
+		return s, nil
 	}
 	if cfg.backup && (e != nil || d.logHead == 0 || d.activeTail != 0) {
 		s.chunks = nil
@@ -184,6 +198,9 @@ func (s *scanner) file(ctx context.Context, in inode, free, pending bool) (f.Obj
 				link.Visibility = f.Deleted
 				link.Proven = false
 				link.Reason = "name in the allocated checkpoint before the committed XFS retirement"
+			} else if s.methods == withoutLog {
+				link.Proven = false
+				link.Reason = "on-disk name only, XFS log inspection explicitly skipped"
 			} else if !free && s.d.external && (s.d.activeTail != 0 || s.d.logHead == 0) {
 				link.Proven = false
 				link.Reason = "on-disk name only, external log not reconciled"
@@ -193,6 +210,9 @@ func (s *scanner) file(ctx context.Context, in inode, free, pending bool) (f.Obj
 	}
 	o.Evidence = []f.Finding{{Check: "metadata CRC32C", Result: "passed", Reason: "v5 superblock, allocation group inode tree and on-disk inode"},
 		{Check: "inode allocation", Result: o.Status, Reason: fmt.Sprintf("inode %d generation %d, birth stamp %016x, links %d", in.number, in.gen, in.birth, in.links)}}
+	if s.methods == withoutLog {
+		o.Evidence = append(o.Evidence, noLogFinding())
+	}
 	if s.d.v4 {
 		o.Evidence[0] = f.Finding{Check: "XFS V4", Result: "corroborated", Reason: "no metadata CRC or on-disk LSN, checked two free trees, V2 core and flush counter against a CRC32C log chain"}
 		o.Evidence[1].Reason = fmt.Sprintf("inode %d generation %d, links %d, no creation stamp", in.number, in.gen, in.links)
@@ -284,7 +304,7 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 		}
 		valid, free := d.slot(n)
 		stale := free && len(s.hist[n]) == 0
-		if !valid || stale && s.methods&(rawResidue|estimatedResidue) == 0 || !stale && s.methods&standard == 0 {
+		if !valid || !s.methods.examineSlot(free, stale, d.activeTail != 0) {
 			continue
 		}
 		in, e := d.inodeAt(ctx, n)
@@ -345,6 +365,9 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 				}
 				pending = true
 			}
+		}
+		if !s.methods.acceptVersion(free, pending) {
+			continue
 		}
 		o, e := s.file(ctx, in, free, pending)
 		if e != nil {
