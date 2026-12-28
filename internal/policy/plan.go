@@ -204,10 +204,28 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if q.Budget.ScanSeconds < 0 || q.Budget.ScanSeconds > int64((1<<63-1)/1_000_000_000) {
 		return p, fmt.Errorf("%w: invalid scan duration", c.ErrRange)
 	}
-	if q.CarveFilter != nil || q.Budget.ScanSeconds > 0 {
+	if q.ScanWorkers < 0 || q.ScanWorkers > c.MaxScanWorkers {
+		return p, fmt.Errorf("%w: invalid scan worker count", c.ErrRange)
+	}
+	if q.ScanWorkers == 1 {
+		q.ScanWorkers = 0
+	}
+	if q.ScanWorkers > 0 {
+		found := false
+		for _, d := range drivers {
+			if d.Blocks == nil {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return p, fmt.Errorf("%w: parallel search needs at least one signature driver", c.ErrGrant)
+		}
+	}
+	if q.ScanWorkers > 0 || q.CarveFilter != nil || q.Budget.ScanSeconds > 0 {
 		if len(drivers) == 0 || len(filesystems) != 0 || q.RawBlockSize != 0 || q.LayoutOnly || q.FindVolumes || q.InspectMD || q.InspectLVM || q.ListOnly ||
 			q.InspectDirectories || q.InspectAllocation.Valid() || len(q.ProbeBlockSizes) > 0 || q.ProbeBackups {
-			return p, fmt.Errorf("%w: block, size and time controls are for standalone carving only", c.ErrGrant)
+			return p, fmt.Errorf("%w: block, size, worker and time controls are for standalone carving only", c.ErrGrant)
 		}
 	}
 	if q.CarveFilter != nil {
@@ -521,6 +539,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	}
 	if q.Budget.ScanSeconds > 0 {
 		p.Algorithm += "+scan-time/1"
+	}
+	if q.ScanWorkers > 0 {
+		p.Algorithm += "+parallel-search/1"
 	}
 	if q.ReportOnly {
 		p.Algorithm += ReportVersion

@@ -13,6 +13,7 @@ import (
 )
 
 const MaxRules = driver.RuleLimit
+const MaxScanWorkers = c.MaxScanWorkers
 
 type (
 	ScanProgress          = c.ScanProgress
