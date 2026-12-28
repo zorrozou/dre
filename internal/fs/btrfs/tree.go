@@ -108,6 +108,11 @@ func (d *disk) decode(p []byte, r f.Run, e edge) (page, error) {
 			end = int(at)
 		}
 	}
+	// A walk may stop before visiting every sibling when one child is
+	// unavailable. Keep all child locations from this decoded node.
+	for _, child := range out.Children {
+		d.reservePage(child.address)
+	}
 	return out, nil
 }
 
@@ -128,6 +133,7 @@ func (d *disk) page(ctx context.Context, owner uint64, e edge) (page, error) {
 	if err != nil {
 		return page{}, err
 	}
+	d.reservePage(e.address)
 	pick, err := d.vol.ReadReplicas(ctx, f.Span{Offset: e.address, Length: d.node}, runs, func(_ context.Context, _ f.Run, p []byte) (string, error) {
 		return d.headerRejection(p, e, owner), nil
 	})

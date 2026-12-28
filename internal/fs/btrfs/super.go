@@ -78,6 +78,7 @@ type disk struct {
 	nodes, items, bytes int64
 	chunkUUID           uuid
 	sums                []checksums
+	treePages           []int64
 }
 
 func (d *disk) note(check, result, why string) {
@@ -173,7 +174,7 @@ func parseSuper(a []byte, at, limit int64) (super, error) {
 
 type Driver struct{}
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "btrfs", Version: "11"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "btrfs", Version: "12"} }
 func (Driver) ValidateMembers(slots []f.Slot) error {
 	if len(slots) == 0 || len(slots) > maxDevices {
 		return f.ErrRange
@@ -209,7 +210,7 @@ func readMember(ctx context.Context, m f.Member) (super, bool, string, error) {
 	var records []history.Checkpoint[rootCopy]
 	var positions []int64
 	var line string
-	for _, at := range []int64{mainSuper, 64 << 20, 256 << 30} {
+	for _, at := range superOffsets() {
 		if at > m.Size-superBytes {
 			continue
 		}
