@@ -22,6 +22,9 @@ type Options struct {
 	Formats               []string
 	MaxBytes, MaxExpanded int64
 	MaxRecords            int
+	// TextBlockSize and TextMinScore require the text format.
+	TextBlockSize int64
+	TextMinScore  int
 }
 
 // observed rejects malformed readers. Unknown and inferred bytes interrupt
@@ -105,7 +108,13 @@ func Scan(ctx context.Context, view f.View, opts Options) (Report, error) {
 		return Report{}, f.ErrBudget
 	}
 	q := c.Request{MaxRecord: max(int64(25), opts.MaxBytes), MaxExpanded: opts.MaxExpanded}
-	m, err := carve.Batch(ctx, v, w, 4*opts.MaxRecords, ds...)
+	q.StreamFormats = opts.Formats
+	q.TextBlockSize, q.TextMinScore = opts.TextBlockSize, opts.TextMinScore
+	if err = driver.TextOptions(&q); err != nil {
+		return Report{}, err
+	}
+	var m carve.Markers
+	err = m.Extend(ctx, v, w, 4*opts.MaxRecords, q, ds...)
 	if err != nil {
 		return Report{}, err
 	}

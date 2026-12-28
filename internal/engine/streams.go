@@ -97,6 +97,9 @@ func (x *run) streams() error {
 		return err
 	}
 	opts := filecheck.Options{Formats: q.StreamFormats, MaxBytes: q.MaxRecord, MaxExpanded: q.MaxExpanded, MaxRecords: q.Budget.Candidates}
+	if slices.Contains(q.StreamFormats, "text") {
+		opts.TextBlockSize, opts.TextMinScore = q.TextBlockSize, q.TextMinScore
+	}
 	r.Summary.Status = "validating"
 	since := 0
 	for st.StreamCursor < len(r.Candidates) {

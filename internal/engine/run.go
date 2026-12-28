@@ -421,15 +421,8 @@ func (x *run) process() error {
 	if q.ListOnly {
 		return x.selectObjects(filesystems)
 	}
-	if len(st.Markers.Groups) > 0 {
-		if len(st.Markers.Groups) != len(drivers) {
-			return c.ErrCorrupt
-		}
-		for i, g := range st.Markers.Groups {
-			if g.Name != drivers[i].Name {
-				return c.ErrCorrupt
-			}
-		}
+	if err = st.Markers.CheckRuns(drivers, q, st.Cursor); err != nil {
+		return err
 	}
 	if st.Phase == "scan" && len(drivers) == 0 {
 		st.Phase = "filesystem"
@@ -440,11 +433,8 @@ func (x *run) process() error {
 		for st.Cursor < q.Read.End() {
 			n := min(int64(batch), q.Read.End()-st.Cursor)
 			allowance := q.Budget.Candidates*4 - st.Markers.Count()
-			m, e := carve.Batch(x.ctx, x.view, c.Span{Offset: st.Cursor, Length: n}, allowance, drivers...)
+			e := st.Markers.Extend(x.ctx, x.view, c.Span{Offset: st.Cursor, Length: n}, allowance, q, drivers...)
 			if e != nil {
-				return e
-			}
-			if e = st.Markers.Merge(m); e != nil {
 				return e
 			}
 			st.Cursor += n

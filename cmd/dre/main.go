@@ -224,6 +224,8 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		fs.BoolVar(&q.OuterOnly, "outer-only", false, "report, without separately exporting, complete carved ranges inside another deliverable complete range")
 		fs.BoolVar(&q.AllowPartial, "allow-partial", false, "export known fragments, including complete records before a lost archive ending")
 		fs.IntVar(&q.Window, "window", 0, "read window in bytes (default 1 MiB)")
+		fs.Int64Var(&q.TextBlockSize, "text-block-size", 0, "text: bytes per block (default 4096, power of two 512..65536)")
+		fs.IntVar(&q.TextMinScore, "text-min-score", 0, "text: minimum heuristic score (default 70, use 40 to include unclassified readable blocks)")
 		fs.Int64Var(&q.MaxRecord, "max-record", 0, "maximum record size to inspect (default 256 MiB)")
 		fs.Int64Var(&q.Budget.ReadBytes, "max-read", 0, "cumulative source byte budget, 0 = unlimited")
 		fs.Int64Var(&q.Budget.WriteBytes, "max-write", 0, "payload byte budget, 0 = unlimited")

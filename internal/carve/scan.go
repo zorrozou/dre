@@ -8,6 +8,7 @@ import (
 	"github.com/zorrozou/dre/internal/content"
 	c "github.com/zorrozou/dre/internal/contracts"
 	"github.com/zorrozou/dre/internal/driver"
+	"github.com/zorrozou/dre/internal/validate"
 	"slices"
 )
 
@@ -15,6 +16,8 @@ type Group struct {
 	Name    string  `json:"name"`
 	Headers []int64 `json:"headers,omitempty"`
 	Footers []int64 `json:"footers,omitempty"`
+	Runs    []Run   `json:"runs,omitempty"`
+	join    bool    // only between discovery of a batch and its immediate merge
 }
 type Markers struct {
 	Groups []Group  `json:"groups,omitempty"`
@@ -60,8 +63,9 @@ func (m *Markers) Merge(other Markers) error {
 			if m.Groups[i].Name != g.Name {
 				return c.ErrCorrupt
 			}
-			m.Groups[i].Headers = append(m.Groups[i].Headers, g.Headers...)
-			m.Groups[i].Footers = append(m.Groups[i].Footers, g.Footers...)
+			if e := m.Groups[i].appendGroup(g); e != nil {
+				return e
+			}
 		}
 	}
 	for _, g := range other.Gaps {
@@ -75,7 +79,22 @@ func (m *Markers) Merge(other Markers) error {
 // A driver with a shorter signature may match in both halves of a seam.
 // Record only true crossings there, then inspect the new piece separately.
 func Batch(ctx context.Context, v content.View, w c.Span, remaining int, selected ...driver.Driver) (Markers, error) {
+	return batch(ctx, v, w, remaining, c.Request{MaxRecord: 256 << 20}, nil, selected...)
+}
+
+// Extend is a checkpointable scan. Charge a continuation that touches the
+// preceding batch only once, even when the marker budget is exhausted.
+func (m *Markers) Extend(ctx context.Context, v content.View, w c.Span, remaining int, q c.Request, selected ...driver.Driver) error {
+	next, err := batch(ctx, v, w, remaining, q, m.Groups, selected...)
+	if err != nil {
+		return err
+	}
+	return m.Merge(next)
+}
+
+func batch(ctx context.Context, v content.View, w c.Span, remaining int, q c.Request, prior []Group, selected ...driver.Driver) (Markers, error) {
 	var m Markers
+	var readers []*validate.Blocks
 	bound := v.Descriptor().Read
 	if !bound.Contains(w) {
 		return m, c.ErrRange
@@ -97,6 +116,26 @@ func Batch(ctx context.Context, v content.View, w c.Span, remaining int, selecte
 	for i, d := range selected {
 		g := &m.Groups[i]
 		g.Name = d.Name
+		if d.Blocks != nil {
+			if d.Header != "" || d.Footer != "" || d.Check != nil || d.Prepare != nil || d.Accept != nil || len(d.Alternatives) != 0 ||
+				d.ProbeSize != 0 || d.ProbeMin != 0 || d.Offset != 0 {
+				return m, c.ErrCorrupt
+			}
+			grid, e := d.Blocks(q)
+			if e != nil {
+				return m, e
+			}
+			var prev Group
+			if i < len(prior) {
+				prev = prior[i]
+			}
+			reader, e := blocks(ctx, grid, bound, w, g, prev, &remaining)
+			if e != nil {
+				return m, e
+			}
+			readers = append(readers, reader)
+			continue
+		}
 		if len(d.Header) == 0 || len(d.Header) > 256 || len(d.Footer) > 256 {
 			return m, c.ErrCorrupt
 		}
@@ -171,6 +210,11 @@ func Batch(ctx context.Context, v content.View, w c.Span, remaining int, selecte
 		return nil
 	}
 	err := v.Read(ctx, scan, func(p content.Piece) error {
+		for _, reader := range readers {
+			if e := reader.Push(p); e != nil {
+				return e
+			}
+		}
 		if len(p.Bytes) == 0 {
 			if e := finish(p.Offset); e != nil {
 				return e
@@ -200,6 +244,11 @@ func Batch(ctx context.Context, v content.View, w c.Span, remaining int, selecte
 	})
 	if err != nil {
 		return Markers{}, err
+	}
+	for _, reader := range readers {
+		if err = reader.Finish(); err != nil {
+			return Markers{}, err
+		}
 	}
 	if err = finish(scan.End()); err != nil {
 		return Markers{}, err

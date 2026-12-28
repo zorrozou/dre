@@ -50,6 +50,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [PostgreSQL 预写日志段](docs/verification/FC07-pgwal.md) 用 `--driver pgwal`，按段内记录的 CRC32C 和跨段依据分级。
 
+[文本片段](docs/verification/FC06-blocks.md) 用 `--driver text`。显式加 `--allow-partial` 后才导出 `.part`，保留原始字节和填充。`--check-stream text` 只在已选择的逻辑文件中观察。
+
 [InnoDB 独立表空间](docs/verification/FC07-innodb.md) 用 `--driver innodb`，核对空间标识、分配位和逐页校验。
 
 [MySQL 二进制日志](docs/verification/M3-binlog.md) 用 `--driver binlog`。按完整事件边界和校验范围分级，使用中的日志只提取片段。

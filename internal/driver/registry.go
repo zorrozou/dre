@@ -13,6 +13,7 @@ import (
 	"github.com/zorrozou/dre/internal/validate/gzip"
 	"github.com/zorrozou/dre/internal/validate/lucene"
 	"github.com/zorrozou/dre/internal/validate/pdf"
+	"github.com/zorrozou/dre/internal/validate/plain"
 	"slices"
 )
 
@@ -22,7 +23,9 @@ type Driver struct {
 	// An empty revision inherits the engine algorithm. Upgraded defaults
 	// and opt-in rules bind their own versions to the approved plan.
 	Revision string
-	Header   string
+	// Blocks opts into aligned block discovery instead of literal signatures.
+	Blocks func(c.Request) (validate.Grid, error)
+	Header string
 	// Alternatives use distinct literals of the same width and share
 	// offset, prefilter, validation and the driver's marker allowance.
 	Alternatives []string
@@ -84,6 +87,7 @@ var all = []Driver{
 	{Name: "pe", Revision: "pe/1", Header: "MZ", ProbeSize: 64, Accept: bin.PEHeader, Check: bin.PE},
 	{Name: "class", Revision: "class/1", Header: bin.ClassMagic, ProbeSize: 10, Accept: bin.ClassHeader, Check: bin.JavaClass},
 	{Name: "macho", Revision: "macho/1", Header: "\xcf\xfa\xed\xfe", Alternatives: []string{"\xfe\xed\xfa\xcf", "\xce\xfa\xed\xfe", "\xfe\xed\xfa\xce", "\xca\xfe\xba\xbe", "\xca\xfe\xba\xbf"}, ProbeSize: 8, Accept: bin.MachHeader, Check: bin.Mach},
+	{Name: "text", Revision: "text/1", Blocks: plain.Blocks},
 }
 
 func defaults() []Driver {

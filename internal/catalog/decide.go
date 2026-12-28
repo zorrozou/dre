@@ -27,6 +27,9 @@ func Build(ctx context.Context, view content.View, q c.Request, format string, s
 		Provenance: "unknown", Version: "unknown", Disposition: "withheld",
 		Evidence: []c.Finding{{Check: "signature", Result: "passed", Reason: signature}, {Check: "boundary-check", Result: m.Result, Reason: m.Reason}},
 	}
+	if format == "text" {
+		x.Evidence[0] = c.Finding{Check: "text-heuristic", Result: "passed", Reason: "readable blocks met the selected text score threshold"}
+	}
 	if m.Revision > 0 && !alternative && bounded {
 		x.Version = fmt.Sprintf("revision-%d", m.Revision)
 	}

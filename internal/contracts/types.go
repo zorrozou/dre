@@ -90,6 +90,8 @@ type Request struct {
 	ProbeBlockSizes    []int64            `json:"probe_block_sizes,omitempty"`
 	PriorChain         *PriorChainOptions `json:"prior_chain,omitempty"`
 	PriorBlockSize     int64              `json:"prior_block_size,omitempty"`
+	TextBlockSize      int64              `json:"text_block_size,omitempty"`
+	TextMinScore       int                `json:"text_min_score,omitempty"`
 	StreamFormats      []string           `json:"stream_formats,omitempty"`
 	MemberSHA256       []MemberDigest     `json:"member_sha256,omitempty"`
 	MatchSHA256        []string           `json:"match_sha256,omitempty"`

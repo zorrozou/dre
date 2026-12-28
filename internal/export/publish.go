@@ -101,6 +101,11 @@ func Parts(p c.PlanSpec, x c.Candidate, v content.View) ([]Part, error) {
 	} else if p.Request.Directory != "" || !p.View.Read.Contains(x.Region) {
 		return nil, c.ErrGrant
 	}
+	text := x.File == nil && x.Driver == "text"
+	if text && (!slices.Contains(p.Request.Drivers, "text") || x.Disposition != "fragments" ||
+		x.Readable != x.Region.Length || x.Region.Length > p.Request.MaxRecord) {
+		return nil, c.ErrGrant
+	}
 	if x.Disposition == "complete" && x.CarvedWhole() {
 		return []Part{{v, x.ID, x.ID + ".bin", x.Region, c.Span{Length: x.Region.Length}, x.CheckedSHA256, 0}}, nil
 	}
@@ -116,6 +121,14 @@ func Parts(p c.PlanSpec, x c.Candidate, v content.View) ([]Part, error) {
 			continue
 		}
 		logical := c.Span{Offset: base + e.Offset, Length: e.Length}
+		// A text run is a single logical fragment. Its physical extents
+		// are still recorded in the candidate. Never cross a missing or
+		// skipped logical byte just to reduce the number of output files.
+		if n := len(parts); text && n > 0 && parts[n-1].Logical.End() == logical.Offset {
+			parts[n-1].Source.Length += logical.Length
+			parts[n-1].Logical.Length += logical.Length
+			continue
+		}
 		parts = append(parts, Part{v, x.ID, fmt.Sprintf("%s.at-%016x.part", x.ID, logical.Offset), c.Span{Offset: x.Region.Offset + e.Offset, Length: e.Length}, logical, "", 0})
 	}
 	return parts, nil
