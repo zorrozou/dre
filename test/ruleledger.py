@@ -189,6 +189,8 @@ def exercise(exe, fc, standalone, oracle):
     report.update(compare(exe, items, fc, standalone, suffix))
     import xfscases
     report.update(xfscases.report(exe, fc.parent))
+    import pgwal
+    report.update(xfscases.report(exe, fc.parent, {"X020": ("pgwal", pgwal.segment())}))
     import pgpages
     report.update(xfscases.report(exe, fc.parent, {"X021": ("pgheap", pgpages.page(checks=True))}))
     import rpmpackages
@@ -229,7 +231,7 @@ GROUPS = {
     "E06": ("M4-restart", "裁零副本、指纹去重和扫描状态的旧入口待对照"),
     "E07": ("ET08-directories", "补查 inode 字段、几何、校验诊断和内联目录输出"),
     "X01": ("M2-xfs", "外部日志、反向映射及扩展属性仍需逐证据破坏"),
-    "X02": ("FC07-xfs", "已核 19 项空闲区与 EOF，仍需残留 inode、共享和区间重叠对照"),
+    "X02": ("FC07-xfs", "已核 20 项空闲区与 EOF，仍需残留 inode、共享和区间重叠对照"),
     "X03": ("M2-xfs", "按版本对照截断前后、复用中段及估计尾部"),
     "X04": ("M3-xfs-truncated", "核对错位、旧卷、实时区与继续读取的退出语义"),
     "X05": ("M3-xfs-v4", "父指针、内部目录和区间交换需要专用对照"),
@@ -240,7 +242,7 @@ GROUPS = {
     "F04": ("FC08-raw", "五档块长和末尾差异有记录，仍需叠加扫描选项"),
     "F05": ("FC08-raw", "范围与块长已抽查，未逐项核对旧参数和并发输出"),
     "F06": ("ET08-history", "相邻提交的旧名已核，仍需对照多时点改名、复用和断链"),
-    "F07": ("FC07-xfs", "已对照两种旧 XFS 入口的 19 项，InnoDB 和 PostgreSQL WAL 待核"),
+    "F07": ("FC07-xfs", "已对照两种旧 XFS 入口的 20 项，InnoDB 待核"),
     "N01": ("M2-ntfs", "补充删除路径、别名、空文件和分段的组合样本"),
     "N02": ("M3-ntboot", "需同名、多版本、父记录与簇复用联合回放"),
     "N03": ("M3-ntlist", "核对属性列表、命名流、稀疏和压缩的联合损坏"),
@@ -333,7 +335,7 @@ if __name__ == "__main__":
     if len(sys.argv) == 1:
         rows = recorded()
         assert digest(json.dumps(rows, sort_keys=True, separators=(",", ":")).encode()) == (
-            "b52832637e0699a8fd3b5f27ccbfd34275d2cd32c4ad164cea88e519bdf0a823")
+            "30f8509791e98ba7cd03ac2975e0bd05202a45effbf0ef63dbefd2a821c8a9d3")
         print("CP03b register 29 groups 246 rules, recorded", len(rows))
     else:
         assert len(sys.argv) in (5, 6)

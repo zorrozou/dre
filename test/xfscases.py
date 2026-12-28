@@ -32,7 +32,7 @@ def free_data(items,shift=0):
     positions={}
     for i,(key,b) in enumerate(items.items()):
         at=base+(4<<20)*i+shift
-        assert len(b)<1<<20 and image[at:at+len(b)]==bytes(len(b))
+        assert len(b)<=1<<20 and image[at:at+len(b)]==bytes(len(b))
         image[at:at+len(b)]=b
         positions[at]=key
     return image,positions
