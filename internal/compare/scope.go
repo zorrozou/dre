@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 
 	c "github.com/zorrozou/dre/internal/contracts"
 	"github.com/zorrozou/dre/internal/job"
@@ -32,7 +33,7 @@ func validate(st *job.State) error {
 	if q.ProbeBackups || len(q.ProbeBlockSizes) > 0 || q.ListOnly || s.ListOnly || q.ReportOnly || s.ReportOnly || q.LayoutOnly || q.FindVolumes || q.InspectMD || q.InspectLVM || q.InspectAllocation.Valid() {
 		return fmt.Errorf("%w: compare delivery jobs only", c.ErrGrant)
 	}
-	if !st.ValidCopyState() || !st.ValidTrimState() || p.ID != s.JobID || s.Delivered != len(st.Report.Receipts) || s.Candidates != len(st.Report.Candidates) || s.Written < 0 {
+	if !st.ValidBatch() || !st.ValidCopyState() || !st.ValidTrimState() || p.ID != s.JobID || s.Delivered != len(st.Report.Receipts) || s.Candidates != len(st.Report.Candidates) || s.Written < 0 {
 		return c.ErrCorrupt
 	}
 	p.ID = ""
@@ -53,6 +54,7 @@ func normalized(q c.Request) c.Request {
 	q.Output = ""
 	q.Budget = c.Budget{}
 	q.CopyToLimit = false
+	q.Jobs = 0
 	q.FromIndex = ""
 	q.SaveIndex = false
 	q.Gaps = nil
@@ -181,6 +183,14 @@ func compatibleMembers(a, b c.PlanSpec, additions []Addition) bool {
 
 func scope(a, b *job.State) ([]Addition, error) {
 	x, y := a.Plan, b.Plan
+	for _, p := range []*c.PlanSpec{&x, &y} {
+		if p.Request.Jobs > 0 {
+			if !strings.HasSuffix(p.Algorithm, c.ExportVersion) {
+				return nil, c.ErrIdentity
+			}
+			p.Algorithm = strings.TrimSuffix(p.Algorithm, c.ExportVersion)
+		}
+	}
 	// A copy limit affects the receipts, never what was discovered. Keep every other discovery version exact.
 	if x.Request.CopyToLimit != y.Request.CopyToLimit {
 		if x.Request.CopyToLimit {

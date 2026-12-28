@@ -212,3 +212,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF06f XFS 整组释放后提取历史片段](verification/XF06-released.md) test/xfsreleased.py 核对整组释放场景、12 组冲突、索引和 5 个中断点。限完整第一轮内置日志和已核对的经典实时区。普通数据区对照待做。
 
 [CP02d 按剩余额度交付最后一段](verification/CP02-copy-limit.md) test/copylimit.py 用未限额导出为参照，核对最后一段、缺口、索引、预估、状态与重开。旧工具的稀疏计数和并发导出需另验。
+
+[CP02e 多文件并行准备与有序发布](verification/CP02-workers.md) test/exportworkers.py 和 test/fsquality.py 对照串行、并发、限额、摘要与片段、中断和预留身份。真实磁盘吞吐和旧工具并发仍待比。
