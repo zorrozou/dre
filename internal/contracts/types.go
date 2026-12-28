@@ -84,6 +84,7 @@ type Budget struct {
 	Candidates      int   `json:"candidates,omitempty"`
 }
 type Request struct {
+	JoinFragments      bool               `json:"join_fragments,omitempty"`
 	PreviewBudget      int64              `json:"preview_budget,omitempty"`
 	Jobs               int                `json:"jobs,omitempty"`
 	CopyToLimit        bool               `json:"copy_to_limit,omitempty"`

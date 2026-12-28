@@ -53,6 +53,7 @@ func normalized(q c.Request) c.Request {
 	q.Storage = nil
 	q.Output = ""
 	q.Budget = c.Budget{}
+	q.JoinFragments = false
 	q.CopyToLimit = false
 	q.Jobs = 0
 	q.FromIndex = ""
@@ -183,20 +184,26 @@ func compatibleMembers(a, b c.PlanSpec, additions []Addition) bool {
 
 func scope(a, b *job.State) ([]Addition, error) {
 	x, y := a.Plan, b.Plan
+	// Strip only declared publication and checkpoint suffixes in the
+	// reverse of the plan builder's order. Keep discovery versions exact.
 	for _, p := range []*c.PlanSpec{&x, &y} {
-		if p.Request.Jobs > 0 {
-			if !strings.HasSuffix(p.Algorithm, c.ExportVersion) {
+		for _, v := range []struct {
+			enabled bool
+			suffix  string
+		}{
+			{p.Request.Budget.CheckpointBytes > 0, c.CheckpointVersion},
+			{p.Request.Jobs > 0, c.ExportVersion},
+			{p.Request.JoinFragments, c.JoinVersion},
+			{p.Request.CopyToLimit, c.CopyLimitVersion},
+		} {
+			if !v.enabled {
+				continue
+			}
+			var ok bool
+			p.Algorithm, ok = strings.CutSuffix(p.Algorithm, v.suffix)
+			if !ok {
 				return nil, c.ErrIdentity
 			}
-			p.Algorithm = strings.TrimSuffix(p.Algorithm, c.ExportVersion)
-		}
-	}
-	// A copy limit affects the receipts, never what was discovered. Keep every other discovery version exact.
-	if x.Request.CopyToLimit != y.Request.CopyToLimit {
-		if x.Request.CopyToLimit {
-			y.Algorithm += c.CopyLimitVersion
-		} else {
-			x.Algorithm += c.CopyLimitVersion
 		}
 	}
 	if x.Algorithm != y.Algorithm || x.Schema != y.Schema || !reflect.DeepEqual(x.Filesystems, y.Filesystems) || !reflect.DeepEqual(x.Anchors, y.Anchors) || !reflect.DeepEqual(normalized(x.Request), normalized(y.Request)) {

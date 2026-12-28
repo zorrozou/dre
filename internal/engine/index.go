@@ -69,6 +69,7 @@ func (x *run) compatibleIndex(old c.PlanSpec) error {
 	q.ListOnly = old.Request.ListOnly
 	// The current delivery grant, not the index, selects any extra copy.
 	q.Trim = old.Request.Trim
+	q.JoinFragments = old.Request.JoinFragments
 	q.CopyToLimit = old.Request.CopyToLimit
 	q.Jobs = old.Request.Jobs
 	q.PreviewBudget = old.Request.PreviewBudget
@@ -83,7 +84,7 @@ func (x *run) compatibleIndex(old c.PlanSpec) error {
 	if q.ListOnly || q.ReportOnly {
 		q.Output = ""
 	}
-	q.AllowPartial = q.CopyToLimit
+	q.AllowPartial = q.CopyToLimit || q.JoinFragments
 	q.Budget = old.Request.Budget
 	q.MaxRecord = old.Request.MaxRecord
 	q.MaxExpanded = old.Request.MaxExpanded
@@ -96,7 +97,7 @@ func (x *run) compatibleIndex(old c.PlanSpec) error {
 	old.ID = ""
 	old.Request.Output = want.Request.Output
 	old.OutputObject = want.OutputObject
-	old.Request.AllowPartial = old.Request.CopyToLimit
+	old.Request.AllowPartial = old.Request.CopyToLimit || old.Request.JoinFragments
 	if !sameListing(want, old) {
 		return fmt.Errorf("%w: incompatible filesystem index scope", c.ErrIdentity)
 	}

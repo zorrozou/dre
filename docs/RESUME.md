@@ -250,3 +250,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [NT04b NTFS 多流、属性列表与压缩联合验收](verification/NT04-mixed.md) test/ntmixed.py、test/ntlist.py。下一步用错位、备用引导与缺盘阵列逐流复查。
 
 [NT05c 错位 NTFS 的 RAID6 逐流对照](verification/NT05-array.md) test/ntarray.py、test/mdten.py。继续解决已知相邻区间由于底层条带边界生成过多片段的问题。
+
+[CP02f 按连续逻辑区间交付片段](verification/CP02-join.md) test/joined.py、test/ntarray.py，internal/catalog/fragment_intervals.go。下一步核对 Linux 只读块设备的身份、占用与输出隔离。

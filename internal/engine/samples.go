@@ -107,7 +107,7 @@ func (t *inspection) bind(st *job.State, seal string) error {
 			if a.File != nil && a.File.Fragment != nil {
 				base = a.File.Fragment.Offset
 			}
-			spans, e := catalog.FragmentRanges(a, base)
+			spans, e := catalog.FragmentRanges(a, base, q.JoinFragments)
 			if e != nil {
 				return e
 			}
