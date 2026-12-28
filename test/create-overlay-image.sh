@@ -118,6 +118,7 @@ python3 -I - "$view" "$src/upper" "$profile" >&2 <<'PY'
 from pathlib import Path
 import hashlib
 import json
+import errno
 import os
 import stat
 import sys
@@ -152,22 +153,55 @@ if sys.argv[3]=="redirect":
 (view / "tree").mkdir()
 (view / "tree/new").write_bytes(b"created")
 (view / "cfg/new").write_bytes(b"entirely new")
-files = {}
 if sys.argv[3]=="user-meta":
     try:
         (view/"probe").read_bytes()
-    except OSError as e:
+    except PermissionError as e:
+        assert e.errno==errno.EPERM
         print("DRE-USER-META error",e.errno,flush=True)
     else:
         raise AssertionError("kernel accepted a metacopy with userxattr")
-for p in sorted(view.rglob("*")):
-    if sys.argv[3]=="user-meta" and p==view/"probe":
-        continue
-    if stat.S_ISREG(p.lstat().st_mode):
-        files[p.relative_to(view).as_posix()] = hashlib.sha256(p.read_bytes()).hexdigest()
+# pathlib.rglob may silently suppress a failed directory read. Only the
+# explicitly unsupported user metacopy may fail here. Never use DRE output
+# to discover names or bytes in the independently mounted kernel view.
+def all_paths(directory, names=None):
+    for name in sorted(os.listdir(directory) if names is None else names):
+        path=directory/name
+        if sys.argv[3]=="user-meta" and path==view/"probe":
+            continue
+        yield path
+        if stat.S_ISDIR(path.lstat().st_mode):
+            yield from all_paths(path)
+
+def read_files(names=None):
+    result={}
+    for p in all_paths(view,names):
+        if stat.S_ISREG(p.lstat().st_mode):
+            result[p.relative_to(view).as_posix()] = hashlib.sha256(p.read_bytes()).hexdigest()
+    return result
+
+if sys.argv[3]=="user-meta":
+    # Only a root entry carries this marker. Look up the root name union
+    # in the merged view, including subdirectory listings and file reads.
+    # This fixture deletes no root name without replacing it.
+    roots=set().union(*(os.listdir(upper.parent/name) for name in ("base","middle","upper")))
+    assert "probe" in roots
+    files=read_files(roots)
+    assert len(files)==15
+    try:
+        listed=os.listdir(view)
+    except PermissionError as e:
+        assert e.errno==errno.EPERM
+        print("DRE-ROOT user-meta direct",len(files),flush=True)
+    else:
+        assert set(listed)-{"probe"}==roots-{"probe"}
+        assert read_files(listed)==files
+        print("DRE-ROOT user-meta both",len(files),flush=True)
+else:
+    files=read_files()
 print("DRE-MERGED",json.dumps(files,sort_keys=True),flush=True)
 markers = {}
-for p in sorted(upper.rglob("*")):
+for p in all_paths(upper):
     attrs = {k:len(os.getxattr(p,k,follow_symlinks=False)) for k in
              os.listxattr(p,follow_symlinks=False) if k.startswith(prefix)}
     if attrs:
