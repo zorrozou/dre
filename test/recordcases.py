@@ -19,8 +19,9 @@ def incomplete(exe, kind, item, expected, *flags):
             assert not r
 
 
-def restart(exe,worker,kind,items):
-    image=b"".join(items)
+def restart(exe,worker,kind,items,*,image=None,at_checkpoint=1):
+    if image is None:
+        image=b"".join(items)
     with TemporaryDirectory() as name:
         root=Path(name)
         spec=striped(root,image+bytes(-len(image)%2048),512,4)
@@ -29,7 +30,7 @@ def restart(exe,worker,kind,items):
             p=job.plan()
             if stop:
                 partial=job.stop(p,"validation-batch",second=True)
-                assert len(partial["candidates"])==1 and not partial.get("receipts")
+                assert len(partial["candidates"])==at_checkpoint and not partial.get("receipts")
                 job.call("resume",p)
             else:
                 job.call("run",p)
