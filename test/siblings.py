@@ -319,6 +319,8 @@ def main(exe):
             spec = stack(root,data,log,mirror=mirror)
             r, b = storage_job(exe,root,spec,ARGS)
             found = verify(r,b,mirror)
+            from blockstack import verify as verify_stack
+            verify_stack(exe,"journal-mirror" if mirror else "journal-pv",spec,ARGS,r,json.loads((root/'plan.json').read_text()))
             print("S25b", "mirrored" if mirror else "direct", len(b), sum(map(len,b)))
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
