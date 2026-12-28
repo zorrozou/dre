@@ -18,17 +18,22 @@ test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 lab=$(mktemp -d /dev/shm/dre-read-XXXXXXXX)
 dev=
 mounted=
+bound=
 own(){
     [[ $dev =~ ^/dev/loop[0-9]+$ ]] && test "$(losetup -n -O BACK-FILE "$dev")" = "$lab/whole"
 }
 cleanup(){
     if own; then losetup -d "$dev"; fi
+    if test -n "$bound"; then umount "$lab/alias"; fi
     if test -n "$mounted"; then umount "$lab"; fi
     rmdir "$lab"
 }
 trap cleanup EXIT
 mount -t tmpfs -o size=64m,nosuid,noexec,mode=0711 tmpfs "$lab"
 mounted=yes
+mkdir -m 0755 "$lab/shared" "$lab/alias"
+mount --bind "$lab/shared" "$lab/alias"
+bound=yes
 cd /
 # Only disposable, complete file-backed disks. All setup precedes binding.
 for block in 512 4096; do
@@ -59,7 +64,7 @@ for block in 512 4096; do
         # permission on either private node during the observation.
         setpriv --reuid "$SUDO_UID" --regid "$SUDO_GID" --clear-groups --no-new-privs \
             env -i PATH="$PATH" DRE_TEST_DISK="$lab" DRE_TEST_MODE="$kind" DRE_TEST_SECTOR="$block" \
-            "$1" -test.run '^TestPrivateBlockMetadata$' -test.v
+            "$1" -test.run '^TestPrivateBlock(Metadata|Placement)$' -test.v
         if test "$kind" = ro; then
             chmod 0444 "$lab/disk" "$lab/part"
             setpriv --reuid "$SUDO_UID" --regid "$SUDO_GID" --clear-groups --no-new-privs \
