@@ -187,6 +187,8 @@ def exercise(exe, fc, standalone, oracle):
     suffix = {k: codec[name] for k,name in names.items()}
     report = compare(exe, originals(), fc)
     report.update(compare(exe, items, fc, standalone, suffix))
+    import transloghint
+    report.update(transloghint.report(exe, fc))
     import ruleoverlap
     report.update(compare(exe, ruleoverlap.special(exe,fc,oracle), fc))
     import textreference
@@ -244,7 +246,7 @@ GROUPS = {
     "X06": ("CP03-replay", "两种旧程序的选择、抢救、上限和续扫未逐参数对齐"),
     "F01": ("CP03-rows", "逐个补正例并验证冲突、伪头、分值和终止条件"),
     "F02": ("M3-boundaries", "追加容器与弱签名的相邻、内嵌、损坏和预算样本"),
-    "F03": ("FC06-blocks", "33 类文本已核对片段，仍需混合语料、事务日志和数据库记录差异"),
+    "F03": ("FC06-blocks", "33 类文本、日志与旧分块线索已核样本，继续混合语料、阈值和版本测试"),
     "F04": ("FC08-raw", "五档块长和末尾差异有记录，仍需叠加扫描选项"),
     "F05": ("FC08-raw", "范围与块长已抽查，未逐项核对旧参数和并发输出"),
     "F06": ("ET08-history", "相邻提交的旧名已核，仍需对照多时点改名、复用和断链"),
@@ -262,6 +264,8 @@ ROWS = REPORT / "CP03-rows.md"
 def symbols(key):
     if key.startswith("T"):
         return ["auto",*MODES[1:-1]],"0ABCDE"
+    if key=="F063":
+        return MODES[:-1],"0ABCDE"
     if key.startswith("X"):
         return ["xfs-c","xfs-go"],"XG"
     return MODES,"0ABCDEL"
@@ -303,6 +307,8 @@ def render(report):
         "L 是原有 Lucene 专用程序。X 编号单独用 X、G 表示旧 XFS C 版和 Go 版。短横线表示运行后没有同长同摘要的产物，空白表示未比较。", "",
         "T 编号只判文本片段。两列分别是密集组及首段前放 73 个空格的错位组。旧工具另开文本开关，"
         "任一例原样交付即记录该模式，标签和短例见[文本对照](FC06-text.md)。DRE 需两例及短例均通过。", "",
+        "F063 的 [分块线索](FC06-hint.md)仅按片段计，签名无法证明日志有效。"
+        "[官方日志核对](FC06-translog.md)另验，不能重复计数。", "",
         "| 编号 | 登记名称 | DRE 两种布局 | 旧结果对齐 | 旧结果错位 |",
         "| --- | --- | --- | --- | --- |",
     ]
@@ -319,6 +325,8 @@ def render(report):
                 return "".join(letters[choices.index(m)] for m in modes) or "-"
             first, second = encode("sector"), encode("shift")
             status = {"L":"封装样本通过","T":"片段样本通过"}.get(key[0],"正例通过")
+            if key=="F063":
+                status="线索片段通过"
         out.append(f"| {key} | {name} | {status} | {first} | {second} |")
     return "\n".join(out) + "\n"
 
@@ -329,7 +337,7 @@ def recorded():
         if not re.match(r"^\| [FTLX]\d{3} \|", line):
             continue
         key, _, status, a, b = [p.strip() for p in line.strip("|").split("|")]
-        if status not in ("正例通过", "封装样本通过", "片段样本通过"):
+        if status not in ("正例通过", "封装样本通过", "片段样本通过", "线索片段通过"):
             continue
         def decode(value):
             choices,letters = symbols(key)
@@ -345,7 +353,7 @@ if __name__ == "__main__":
     if len(sys.argv) == 1:
         rows = recorded()
         assert digest(json.dumps(rows, sort_keys=True, separators=(",", ":")).encode()) == (
-            "9f921960f445912d9b390e20b7deac3a387154207a928044703593e71166d167")
+            "ea4cc73ae9d8302c0ae911ad184e97c4daff6784cbbc3d14a25aa31a5d8e856e")
         print("CP03b register 29 groups 246 rules, recorded", len(rows))
     else:
         assert len(sys.argv) in (5, 6)

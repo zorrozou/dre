@@ -174,3 +174,7 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC06b 文本片段扫描与交付](verification/FC06-blocks.md) 在隔离环境用 DRE_TEXT_FULL=1 和 DRE_RESTART_TEST 运行 test/textcarves.py，再核对测试账本的标签与字节维度。
 
 [FC06c、CP03d 逐项核对文本与五个 Lucene 旧标签](verification/CP03-variants.md) 在隔离实验环境运行 test/ruleledger.py 及 test/ruleoverlap.py，继续 FC06 的事务日志与弱标记，避免把分块线索当作完整文件。
+
+[FC06d Elasticsearch v3 连续操作](verification/FC06-translog.md) 在隔离环境用固定测试库运行 scripts/verify-translog.sh，再用相同版本的中断工作进程运行 test/translogs.py。实际恢复优先选择带完整校验的入口。
+
+[FC06e F063 旧分块线索](verification/FC06-hint.md) 在隔离环境中用 test/transloghint.py 和 test/ruleledger.py 核对旧分块线索。继续 FC05 可配置规则和 FC09 扫描控制，保留五项未证实编号。

@@ -53,6 +53,8 @@
 | `pgheap` | `pgheap/1` | carver | — | [PostgreSQL 堆页与页校验](verification/FC07-pgheap.md) |
 | `pgwal` | `pgwal/1` | carver | — | [PostgreSQL 日志段与跨页记录](verification/FC07-pgwal.md) |
 | `innodb` | `innodb/1` | carver | — | [InnoDB 独立表空间](verification/FC07-innodb.md) |
+| `translog` | `translog/1` | carver | — | [Elasticsearch v3 日志头与连续操作片段](verification/FC06-translog.md) |
+| `translog-hint` | `translog-hint/1` | carver | — | [旧分块线索，不能证明日志类型](verification/FC06-hint.md) |
 | `binlog` | `binlog/1` | carver | — | [MySQL 二进制日志与事件校验](verification/M3-binlog.md) |
 | `mp3` | `mp3/1` | carver | — | [MP3 音频帧、ID3 与校验](verification/M3-mp3.md) |
 | `flv` | `flv/1` | carver | — | [FLV 标签、元数据长度和前缀](verification/M3-flv.md) |

@@ -37,6 +37,10 @@ type Driver struct {
 	Accept    func([]byte) bool // optional, pure prefilter before charging a marker
 	Footer    string
 	Check     Checker
+	// UntilNext clips a heuristic candidate to the nearest later
+	// selected marker. A checksum or explicit length takes precedence
+	// in other drivers and is never clipped by unrelated content.
+	UntilNext bool
 	// PreviousHeaders is needed if a record may be part of an archive that
 	// started before a validation checkpoint.
 	PreviousHeaders bool
@@ -71,6 +75,8 @@ var all = []Driver{
 	{Name: "pgheap", Revision: "pgheap/1", Header: bin.PGHeapMagic, Offset: 16, Check: bin.PGHeap},
 	{Name: "pgwal", Revision: "pgwal/1", Header: "\x18\xd1", Alternatives: []string{"\x01\xd1", "\x06\xd1", "\x0d\xd1", "\x10\xd1", "\x13\xd1", "\x16\xd1"}, ProbeSize: 40, Accept: bin.PGWALHeader, Check: bin.PGWAL},
 	{Name: "innodb", Revision: "innodb/1", Header: bin.InnoMagic, Offset: 24, ProbeSize: 34, Accept: bin.InnoHeader, Check: bin.InnoDB},
+	{Name: "translog", Revision: "translog/1", Header: bin.TranslogMagic, Check: bin.Translog},
+	{Name: "translog-hint", Revision: "translog-hint/1", Header: bin.TranslogHintMagic, UntilNext: true, Check: bin.TranslogHint},
 	{Name: "binlog", Revision: "binlog/1", Header: bin.BinlogMagic, ProbeSize: 9, Accept: bin.BinlogHeader, Check: bin.Binlog},
 	{Name: "mp3", Revision: "mp3/1", Header: "\xff\xfb", Alternatives: []string{"\xff\xfa", "\xff\xf3", "\xff\xf2", "\xff\xe3", "\xff\xe2", "ID"}, ProbeSize: 8, ProbeMin: 4, Accept: bin.MP3Header, PreviousHeaders: true, Prepare: bin.PrepareMP3, Check: bin.MP3},
 	{Name: "flv", Revision: "flv/1", Header: "FLV\x01", ProbeSize: 9, Accept: bin.FLVHeader, Check: bin.FLV},

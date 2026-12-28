@@ -54,6 +54,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [InnoDB 独立表空间](docs/verification/FC07-innodb.md) 用 `--driver innodb`，核对空间标识、分配位和逐页校验。
 
+[Elasticsearch 日志](docs/verification/FC06-translog.md) 用 `--driver translog` 识别已验证的连续操作。只按片段交付。[旧分块线索](docs/verification/FC06-hint.md) 需单独选择 `--driver translog-hint`，不能据此断言日志有效。
+
 [MySQL 二进制日志](docs/verification/M3-binlog.md) 用 `--driver binlog`。按完整事件边界和校验范围分级，使用中的日志只提取片段。
 
 [MP3 连续帧](docs/verification/M3-mp3.md) 用 `--driver mp3`。带校验的帧也只确认结构。长文件若每帧都可独立开头，需按标记数量设置 `--max-candidates`。

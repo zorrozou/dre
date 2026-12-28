@@ -75,7 +75,19 @@ func (a *Evaluator) Check(ctx context.Context, i int) (string, int64, []validate
 	if a.prepared != nil {
 		matches, e = a.prepared(ctx, start)
 	} else {
-		matches, e = d.Check(ctx, a.view, start, marks.Footers, a.request)
+		q := a.request
+		if d.UntilNext {
+			// All groups are sorted independently. Use only the markers
+			// explicitly selected in this plan, including those discovered
+			// after a validation restart. No extra signatures or I/O.
+			for _, g := range a.markers.Groups {
+				at, _ := slices.BinarySearch(g.Headers, start+1)
+				if at < len(g.Headers) {
+					q.MaxRecord = min(q.MaxRecord, g.Headers[at]-start)
+				}
+			}
+		}
+		matches, e = d.Check(ctx, a.view, start, marks.Footers, q)
 	}
 	return d.Name, start, matches, e
 }
