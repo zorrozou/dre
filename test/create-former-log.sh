@@ -7,7 +7,7 @@ test "$(id -u)" = 0
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 case "$#" in 1|2) ;; *) exit 2;; esac
 mode=${2:-inline}
-case "$mode" in inline|extent|remount) ;; *) exit 2;; esac
+case "$mode" in inline|extent|remount|events) ;; *) exit 2;; esac
 case "$1" in 1024|2048|4096) ;; *) exit 2;; esac
 root=$(mktemp -d /tmp/dre-log-history.XXXXXXXX)
 img="$root/old"
@@ -60,6 +60,18 @@ def put(name,length,seed):
     return path.stat().st_ino
 
 records = {}
+if sys.argv[2]=="events":
+    folder = root/"former"
+    folder.mkdir()
+    records["parent"] = folder.stat().st_ino
+    for name,size in (("shrink",4257),("blank",0),("stable",0)):
+        records[name] = put(name,size,67)
+    for i in range(24):
+        (folder/("entry-%02d-long-test-filename" % i)).write_bytes(bytes([i+1])*(i+1))
+    sync()
+    print("DRE-FORMER",json.dumps(records))
+    os.close(fd)
+    sys.exit(0)
 if sys.argv[2]!="inline":
     bs = int(sys.argv[3])
     for key,n in (("stream",bs*9+7),("escape",bs*3+27),("empty-tail",bs*3+39),("unused",bs*2+3)):
@@ -110,10 +122,17 @@ if [ "$mode" != inline ]; then
         test -z "$(losetup -j "$img")"
         open_image
     fi
-    for item in stream escape empty-tail; do
-        rm -- "$root/view/$item"
+    if [ "$mode" = events ]; then
+        rm -- "$root/view/blank" "$root/view/former"/entry-*-long-test-filename
+        rmdir -- "$root/view/former"
+        truncate -s 0 "$root/view/shrink"
         sync -f "$root/view"
-    done
+    else
+        for item in stream escape empty-tail; do
+            rm -- "$root/view/$item"
+            sync -f "$root/view"
+        done
+    fi
 fi
 umount "$root/view"
 test -f "$img" && test ! -L "$img"

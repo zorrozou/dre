@@ -16,6 +16,8 @@ import (
 )
 
 type Driver struct {
+	emptyOnly  bool
+	replay     bool
 	target     *extentTarget
 	methods    methodSet
 	backup     bool
@@ -104,6 +106,9 @@ func decodeSuper(b []byte, limit int64) (geometry, f.Probe, error) {
 // Clustered bitmaps are only supported for a separately authorized
 // allocation witness. Ordinary metadata walkers still use block units.
 func decodeExt(b []byte, limit int64, allocationOnly bool) (geometry, f.Probe, error) {
+	return decodeState(b, limit, allocationOnly, false)
+}
+func decodeState(b []byte, limit int64, allocationOnly, recovery bool) (geometry, f.Probe, error) {
 	var g geometry
 	p := f.Probe{Reason: "no complete ext superblock"}
 	if len(b) != 1024 || u16(b, 56) != 0xef53 {
@@ -135,6 +140,13 @@ func decodeExt(b []byte, limit int64, allocationOnly bool) (geometry, f.Probe, e
 		if incompat&0x2000 != 0 {
 			g.seed = u32(b, 0x270)
 		}
+	}
+	if recovery {
+		if !g.metadata || incompat&4 == 0 || g.journalInode != 8 || g.journalUUID != ([16]byte{}) || u32(b, 228) != 0 || u16(b, 58)&3 != 1 || u32(b, 92)&0x400 != 0 || u32(b, 100)&0x100 != 0 {
+			return unsupported("requires checked ext4 metadata and a pending internal journal without fast commit")
+		}
+		incompat &^= 4
+		p.Reason = "ext4 internal journal requires explicit read-only recovery"
 	}
 	if incompat&^uint32(0x2|0x40|0x80|0x100|0x200|0x400|0x2000|0x4000|0x8000|0x10000|0x20000) != 0 {
 		return unsupported(fmt.Sprintf("incompatible flags %#x, including recovery-required or nonstandard layouts", incompat))
@@ -207,6 +219,14 @@ func decodeExt(b []byte, limit int64, allocationOnly bool) (geometry, f.Probe, e
 	if g.groups > 262144 || g.inodes > g.groups*g.ipg || g.groups*g.descSize > 16<<20 {
 		return unsupported("group table exceeds supported geometry")
 	}
+	if recovery {
+		g.tablesBackup = &tableGeometry{slots: map[int64]bool{0: true}, reserved: int64(u16(b, 206))}
+		for i := int64(1); i < g.groups; i++ {
+			if backupGroup(i, g, b) {
+				g.tablesBackup.slots[i] = true
+			}
+		}
+	}
 	for _, pos := range []int{224, 576, 580, 0x26c, 0x280} {
 		if n := u32(b, pos); n > 0 {
 			g.reserved = append(g.reserved, n)
@@ -226,6 +246,10 @@ func (cfg Driver) Probe(ctx context.Context, v f.Volume) (f.Probe, error) {
 		_, p, e := cfg.checkSecondary(ctx, m, 0, nil)
 		return p, e
 	}
+	if cfg.replay {
+		_, p, e := replayGeometry(ctx, m)
+		return p, e
+	}
 	_, p, e := geometryOf(ctx, m)
 	return p, e
 }
@@ -238,6 +262,8 @@ func (cfg Driver) readDisk(ctx context.Context, m f.Member, p f.Probe, at int64)
 	var e error
 	if cfg.backup {
 		g, current, e = cfg.checkSecondary(ctx, m, at, nil)
+	} else if cfg.replay {
+		g, current, e = replayGeometry(ctx, m)
 	} else {
 		g, current, e = geometryOf(ctx, m)
 	}
@@ -262,6 +288,9 @@ func (cfg Driver) readDisk(ctx context.Context, m f.Member, p f.Probe, at int64)
 	rows := make([]group, g.groups)
 	for i := int64(0); i < g.groups; i++ {
 		rows[i], _ = g.descriptor(i, buf[i*g.descSize:(i+1)*g.descSize])
+	}
+	if cfg.replay && !d.tableRanges(rows) {
+		return nil, fmt.Errorf("overlapping group metadata: %w", f.ErrCorrupt)
 	}
 	d.installGroups(rows)
 	return d, nil

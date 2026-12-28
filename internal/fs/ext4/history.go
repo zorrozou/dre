@@ -22,6 +22,7 @@ type change struct {
 	order int
 }
 type history struct {
+	retired          map[nameAt][]f.Link
 	hints            map[uint32][]inlineHint
 	nameLimit        bool
 	external, source string
@@ -98,6 +99,10 @@ func (s *scanner) journal(ctx context.Context) (*history, error) {
 		s.history = h
 		return h, nil
 	}
+	return s.indexJournal(ctx, h)
+}
+func (s *scanner) indexJournal(ctx context.Context, h *history) (*history, error) {
+	var e error
 	for i, t := range h.index.Transactions {
 		for _, b := range t.Revoked {
 			if _, ok := h.revoked[b]; !ok {
@@ -143,7 +148,7 @@ func (h *history) blocked(no uint64, order int) bool {
 }
 
 func (s *scanner) oldLinks(ctx context.Context, h *history, in inode, order int) ([]f.Link, error) {
-	var links []f.Link
+	links := append([]f.Link(nil), h.retired[nameAt{in.num, order}]...)
 	tx := h.index.Transactions[order]
 	for _, ref := range tx.Blocks {
 		loc, found := s.directories[ref.Target]
@@ -230,61 +235,66 @@ func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, 
 		if !deleted || old.links == 0 || old.dtime != 0 {
 			return false, nil
 		}
-		old.deleted = true
-		runs, e := s.historicalRuns(ctx, h, old, ch.order, obj)
-		if e != nil {
-			return false, e
-		}
-		if old.flags&inlineFlag != 0 && h.external != "" {
-			// The inode in this transaction is on the journal device.
-			// Only its inline bytes live there. Extents always target data.
-			for i := range runs {
-				if runs[i].State == f.Data {
-					runs[i].Member = h.external
-				}
-			}
-		}
-		if old.flags&inlineFlag == 0 {
-			for _, r := range runs {
-				if r.State != f.Data {
-					continue
-				}
-				for b := r.Physical / d.block; b <= (r.Physical+r.Length-1)/d.block; b++ {
-					if h.blocked(uint64(b), ch.order) {
-						return false, nil
-					}
-				}
-			}
-		}
-		if old.flags&inlineFlag == 0 && deletedOrder >= 0 && h.usage != nil {
-			var blocked int64
-			runs, blocked, e = h.usage.RestrictDeleted(ctx, d.member, h.stamp(deletedOrder), "", runs)
-			if e != nil {
-				return false, e
-			}
-			if blocked > 0 {
-				obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-deletion reuse", Result: "conflict", Reason: fmt.Sprintf("%d bytes withheld due to later journal targets or allocation changes after transaction %d", blocked, h.index.Transactions[deletedOrder].Sequence)})
-			}
-		}
-		links, e := s.oldLinks(ctx, h, now, ch.order)
-		if e != nil {
-			return false, e
-		}
-		if h.nameLimit {
-			obj.Evidence = append(obj.Evidence, f.Finding{Check: "inline directory history", Result: "unknown", Reason: "retained name table exceeds index limit"})
-		}
-		if len(links) > 0 {
-			obj.Links = links
-		}
-		tx := h.index.Transactions[ch.order]
-		if h.source != "" {
-			obj.Evidence = append(obj.Evidence, f.Finding{Check: "external journal", Result: "bound", Reason: h.source})
-		}
-		obj.Size = old.size
-		obj.Runs = runs
-		obj.Key.Snapshot = fmt.Sprintf("jbd2-%08x", tx.Sequence)
-		obj.Evidence = append(obj.Evidence, f.Finding{Check: "journal", Result: "passed", Reason: fmt.Sprintf("committed transaction %d, journal block %d, inode %d generation %d and deletion matched, transaction starts at %d, commits at %d, occupies %d ring blocks, recorded head %d", tx.Sequence, ch.ref.LogBlock, now.num, now.gen, tx.Start, tx.Commit, tx.LogBlocks, h.index.Head)})
-		return true, nil
+		return s.restoreVersion(ctx, h, now, old, ch, deletedOrder, obj, "deletion")
 	}
 	return false, nil
+}
+
+func (s *scanner) restoreVersion(ctx context.Context, h *history, now, old inode, ch change, deletedOrder int, obj *f.Object, event string) (bool, error) {
+	d := s.d
+	old.deleted = true
+	runs, e := s.historicalRuns(ctx, h, old, ch.order, obj)
+	if e != nil {
+		return false, e
+	}
+	if old.flags&inlineFlag != 0 && h.external != "" {
+		// The inode in this transaction is on the journal device.
+		// Only its inline bytes live there. Extents always target data.
+		for i := range runs {
+			if runs[i].State == f.Data {
+				runs[i].Member = h.external
+			}
+		}
+	}
+	if old.flags&inlineFlag == 0 {
+		for _, r := range runs {
+			if r.State != f.Data {
+				continue
+			}
+			for b := r.Physical / d.block; b <= (r.Physical+r.Length-1)/d.block; b++ {
+				if h.blocked(uint64(b), ch.order) {
+					return false, nil
+				}
+			}
+		}
+	}
+	if old.flags&inlineFlag == 0 && deletedOrder >= 0 && h.usage != nil {
+		var blocked int64
+		runs, blocked, e = h.usage.RestrictDeleted(ctx, d.member, h.stamp(deletedOrder), "", runs)
+		if e != nil {
+			return false, e
+		}
+		if blocked > 0 {
+			obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-deletion reuse", Result: "conflict", Reason: fmt.Sprintf("%d bytes withheld due to later journal targets or allocation changes after transaction %d", blocked, h.index.Transactions[deletedOrder].Sequence)})
+		}
+	}
+	links, e := s.oldLinks(ctx, h, now, ch.order)
+	if e != nil {
+		return false, e
+	}
+	if h.nameLimit {
+		obj.Evidence = append(obj.Evidence, f.Finding{Check: "inline directory history", Result: "unknown", Reason: "retained name table exceeds index limit"})
+	}
+	if len(links) > 0 {
+		obj.Links = links
+	}
+	tx := h.index.Transactions[ch.order]
+	if h.source != "" {
+		obj.Evidence = append(obj.Evidence, f.Finding{Check: "external journal", Result: "bound", Reason: h.source})
+	}
+	obj.Size = old.size
+	obj.Runs = runs
+	obj.Key.Snapshot = fmt.Sprintf("jbd2-%08x", tx.Sequence)
+	obj.Evidence = append(obj.Evidence, f.Finding{Check: "journal", Result: "passed", Reason: fmt.Sprintf("committed transaction %d, journal block %d, inode %d generation %d and %s matched, transaction starts at %d, commits at %d, occupies %d ring blocks, recorded head %d", tx.Sequence, ch.ref.LogBlock, now.num, now.gen, event, tx.Start, tx.Commit, tx.LogBlocks, h.index.Head)})
+	return true, nil
 }

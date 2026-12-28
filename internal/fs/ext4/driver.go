@@ -13,6 +13,9 @@ import (
 var _ f.Driver = Driver{}
 
 func (cfg Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error) {
+	if cfg.replay {
+		return cfg.openReplay(ctx, v, p)
+	}
 	return cfg.open(ctx, v, p, 0)
 }
 func (cfg Driver) open(ctx context.Context, v f.Volume, p f.Probe, at int64) (f.Scanner, error) {
