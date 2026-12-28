@@ -20,7 +20,7 @@ import (
 const usage = `dre · Data Recovery Engine (experimental)
   dre capabilities [--details]
   dre plan --source IMAGE --work DIR --output DIR [--read START:LENGTH] [--gap START:LENGTH] [--allow-partial] [--layout | --find-volumes | --partition N]
-  dre plan --source IMAGE --work DIR --driver FORMAT [--blocksize N] [--scan-block N | --scan-from N --scan-to N --limit N] [--min-size N] [--max-size N] [--max-scan-seconds S] [--scan-workers N] [--report-only | --output DIR]
+  dre plan --source IMAGE --work DIR --driver FORMAT [--blocksize N] [--scan-block N | --scan-from N --scan-to N --limit N] [--min-size N] [--max-size N] [--max-scan-seconds S] [--scan-workers N] [--min-grade GRADE] [--min-conf N] [--report-only | --output DIR]
   dre plan --source IMAGE --work DIR --driver FS --probe-block-sizes BYTES,...
   dre plan --source IMAGE --work DIR --driver FS --probe-backups
   dre plan --source IMAGE --work DIR --output DIR --driver ext4 --method journal --expect-extent-sha256 INODE:GENERATION:SIZE:HEX
@@ -159,6 +159,8 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		fs.Int64Var(&carve.Limit, "limit", 0, "limit the number of consecutive start blocks (0 = no limit)")
 		fs.Int64Var(&carve.MinSize, "min-size", 0, "minimum proposed length of a carved candidate, inclusive")
 		fs.Int64Var(&carve.MaxSize, "max-size", 0, "maximum proposed length of a carved candidate, inclusive (0 = no maximum)")
+		fs.StringVar(&carve.MinGrade, "min-grade", "", "minimum evidence grade for carved files: partial, structured, verified")
+		confidence := fs.Int("min-conf", 0, "minimum reference signature points (0-100); 0 displays known scores")
 		prior := fs.String("prior-file", "", "inspect physical overlap with a pre-format file map in JSON, no export")
 		fs.BoolVar(&q.DirectoryHistory, "directory-history", false, "also check committed historical evidence for missing directory names")
 		fs.BoolVar(&q.InspectDirectories, "inspect-directories", false, "inspect directory page evidence only, no export, takes one filesystem driver")
@@ -286,7 +288,13 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			carve.From = *oneBlock
 			carve.Limit = 1
 		}
-		if many || used["scan-block"] || used["min-size"] || used["max-size"] {
+		if used["min-conf"] {
+			carve.MinConfidence = confidence
+		}
+		if used["min-grade"] && carve.MinGrade == "" {
+			return dre.ErrRange
+		}
+		if many || used["scan-block"] || used["min-size"] || used["max-size"] || used["min-grade"] || used["min-conf"] {
 			if supplied {
 				if *blockSize <= 0 || !(many || used["scan-block"]) {
 					return dre.ErrRange

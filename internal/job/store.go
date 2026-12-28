@@ -177,7 +177,7 @@ func (s *Store) LoadWithDigest(id string, digest *string) (*State, error) {
 			}
 		}
 	}
-	if !st.ValidPreviewState() || !st.validScanCheckpoint() {
+	if !st.ValidPreviewState() || !st.validScanCheckpoint() || !st.validCarveThresholds() {
 		return nil, c.ErrCorrupt
 	}
 	if digest != nil {

@@ -5,28 +5,33 @@ package contracts
 // exclusive. Zero To or Limit means no additional upper bound. Read remains
 // the independent absolute authority for all evidence and exported bytes.
 type CarveFilter struct {
-	BlockSize int64 `json:"block_size"`
-	From      int64 `json:"from"`
-	To        int64 `json:"to,omitempty"`
-	Limit     int64 `json:"limit,omitempty"`
-	MinSize   int64 `json:"min_size,omitempty"`
-	MaxSize   int64 `json:"max_size,omitempty"`
+	MinGrade      string `json:"min_grade,omitempty"`
+	MinConfidence *int   `json:"min_conf,omitempty"`
+	BlockSize     int64  `json:"block_size"`
+	From          int64  `json:"from"`
+	To            int64  `json:"to,omitempty"`
+	Limit         int64  `json:"limit,omitempty"`
+	MinSize       int64  `json:"min_size,omitempty"`
+	MaxSize       int64  `json:"max_size,omitempty"`
 }
 
 // CarveSelection separates the output filter from marker discovery.
 // Context-sensitive drivers can require an index over the whole read grant.
 type CarveSelection struct {
-	Starts       Span `json:"starts"`
-	Discovery    Span `json:"discovery"`
-	Outside      int  `json:"outside_start"`
-	SizeExcluded int  `json:"excluded_size"`
+	GradeExcluded   int  `json:"excluded_grade,omitempty"`
+	ScoreExcluded   int  `json:"excluded_score,omitempty"`
+	UnratedExcluded int  `json:"excluded_unrated,omitempty"`
+	Starts          Span `json:"starts"`
+	Discovery       Span `json:"discovery"`
+	Outside         int  `json:"outside_start"`
+	SizeExcluded    int  `json:"excluded_size"`
 }
 
 // Starts validates the options without multiplying an untrusted block index
 // or rounding past the last short block.
 func (f CarveFilter) Starts(w Span) (Span, error) {
 	bs := f.BlockSize
-	if !w.Valid() || bs < 512 || bs > 65536 || bs&(bs-1) != 0 || f.From < 0 || f.To < 0 || f.Limit < 0 || f.MinSize < 0 || f.MaxSize < 0 ||
+	if !f.ValidThresholds() || !w.Valid() || bs < 512 || bs > 65536 || bs&(bs-1) != 0 || f.From < 0 || f.To < 0 || f.Limit < 0 || f.MinSize < 0 || f.MaxSize < 0 ||
 		f.MaxSize != 0 && f.MinSize > f.MaxSize {
 		return Span{}, ErrRange
 	}

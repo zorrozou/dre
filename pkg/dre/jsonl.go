@@ -29,17 +29,18 @@ type pageHeader struct {
 }
 
 type brief struct {
-	Event         string `json:"event"`
-	ID            string `json:"candidate_id"`
-	Driver        string `json:"driver"`
-	Offset        *int64 `json:"view_offset,omitempty"`
-	Length        int64  `json:"length"`
-	Readable      int64  `json:"readable"`
-	Original      string `json:"original"`
-	StreamChecked bool   `json:"stream_checked,omitempty"`
-	StreamRecords int    `json:"stream_records,omitempty"`
-	ReportOnly    bool   `json:"nested_report_only,omitempty"`
-	Coalesced     bool   `json:"coalesced,omitempty"`
+	ReferenceScore *ReferenceScore `json:"reference_score,omitempty"`
+	Event          string          `json:"event"`
+	ID             string          `json:"candidate_id"`
+	Driver         string          `json:"driver"`
+	Offset         *int64          `json:"view_offset,omitempty"`
+	Length         int64           `json:"length"`
+	Readable       int64           `json:"readable"`
+	Original       string          `json:"original"`
+	StreamChecked  bool            `json:"stream_checked,omitempty"`
+	StreamRecords  int             `json:"stream_records,omitempty"`
+	ReportOnly     bool            `json:"nested_report_only,omitempty"`
+	Coalesced      bool            `json:"coalesced,omitempty"`
 	DeliveryState
 }
 
@@ -99,7 +100,7 @@ func (p snapshot) writePage(ctx context.Context, w io.Writer, q JSONLQuery) erro
 		if h.Matched <= q.Offset || len(rows) >= q.Limit {
 			continue
 		}
-		row := brief{Event: "candidate", ID: x.ID, Driver: x.Driver, Length: x.Region.Length, Readable: x.Readable, Original: originalResult(p.report.Summary, *x),
+		row := brief{ReferenceScore: x.ReferenceScore, Event: "candidate", ID: x.ID, Driver: x.Driver, Length: x.Region.Length, Readable: x.Readable, Original: originalResult(p.report.Summary, *x),
 			ReportOnly: x.NestedReportOnly, Coalesced: x.Correlation != nil && x.Correlation.DeliverVia != "" && x.Correlation.DeliverVia != x.ID, DeliveryState: p.deliveries[i]}
 		if x.AssumedZero > 0 {
 			row.AssumedZero = x.AssumedZero

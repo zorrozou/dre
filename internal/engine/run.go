@@ -410,7 +410,7 @@ func (x *run) scanPass(ctx context.Context, q c.Request, drivers []driver.Driver
 			}
 			unused := q.Budget.Candidates - len(st.Report.Candidates)
 			if s.CarveSelection != nil {
-				unused -= s.CarveSelection.Outside + s.CarveSelection.SizeExcluded
+				unused = s.CarveSelection.Remaining(unused)
 			}
 			if len(matches) > unused {
 				return c.ErrBudget
@@ -419,6 +419,7 @@ func (x *run) scanPass(ctx context.Context, q c.Request, drivers []driver.Driver
 			// prefix of checked headers, never part of the current header.
 			accepted := st.Report.Candidates
 			var outside, excluded, withheld int
+			var grades, scores, unrated int
 			alternative := validate.Alternatives(matches)
 			for _, m := range matches {
 				// Keep the original alternative set even if a later filter hides
@@ -441,6 +442,22 @@ func (x *run) scanPass(ctx context.Context, q c.Request, drivers []driver.Driver
 				if e != nil {
 					return e
 				}
+				if f := q.CarveFilter; f != nil {
+					if !f.GradeAllowed(a.Grade) {
+						grades++
+						continue
+					}
+					if f.MinConfidence != nil && *f.MinConfidence > 0 {
+						if a.ReferenceScore == nil {
+							unrated++
+							continue
+						}
+						if a.ReferenceScore.Points < *f.MinConfidence {
+							scores++
+							continue
+						}
+					}
+				}
 				if x.storageVersion != "" {
 					a.StorageVersion = x.storageVersion
 					a.ID += "-" + x.storageVersion
@@ -455,6 +472,9 @@ func (x *run) scanPass(ctx context.Context, q c.Request, drivers []driver.Driver
 			if a := s.CarveSelection; a != nil {
 				a.Outside += outside
 				a.SizeExcluded += excluded
+				a.GradeExcluded += grades
+				a.ScoreExcluded += scores
+				a.UnratedExcluded += unrated
 			}
 			st.Checked++
 			if x.hook != nil && q.Budget.ScanSeconds > 0 {

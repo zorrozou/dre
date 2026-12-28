@@ -190,3 +190,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC09d 限时扫描和续跑](verification/FC09-time.md) test/scantime.py 可选真实计时。检查时间、读量和候选限制的区分，后续补多线程结果比对和格式范围。
 
 [FC09e 单次读取内并发查找签名](verification/FC09-parallel.md) test/parallelscan.py 核对输出与恢复进度，test/scanspeed.py 仅在隔离内存盘计时。继续按格式验证分值和扫描窗口。
+
+[FC09f 分别筛选证据等级和规则参考分](verification/FC09-thresholds.md) 用 test/thresholds.py 实测等于门槛与门槛提高 1 分的输出，继续核对按格式限界和其余变体。

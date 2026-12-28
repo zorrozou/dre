@@ -49,6 +49,7 @@ DRE_RESTART_TEST="$temp/restart" python3 test/customrules.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/scanselect.py "$temp/dre"
 python3 test/scantime.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/parallelscan.py "$temp/dre"
+DRE_RESTART_TEST="$temp/restart" python3 test/thresholds.py "$temp/dre"
 python3 test/streams.py "$temp/dre" "$temp/restart"
 python3 test/pages.py
 python3 test/geometry.py
