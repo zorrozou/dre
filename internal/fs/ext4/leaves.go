@@ -3,6 +3,7 @@ package ext4
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"sort"
@@ -10,6 +11,14 @@ import (
 	"github.com/zorrozou/dre/internal/fs/ext4/jbd2"
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
+
+func (d Driver) WithLeafEvidence() (f.Driver, error) {
+	if d.methods&aggressiveMethod == 0 {
+		return nil, f.ErrRange
+	}
+	d.leafEvidence = true
+	return d, nil
+}
 
 func (s *scanner) retainedExtent(in inode) bool {
 	return s.methods&aggressiveMethod != 0 && in.size > 0 && in.flags&extentFlag != 0 && in.links == 0 && in.dtime != 0
@@ -139,6 +148,9 @@ func (s *scanner) leafObject(ctx context.Context, page int64, b []byte) (f.Objec
 		return empty, false, e
 	}
 	o.Evidence = append(o.Evidence, f.Finding{Check: "extent checksum", Result: "unknown", Reason: "detached leaf has no confirmed inode and generation"})
+	if s.leafEvidence {
+		o.Evidence = append(o.Evidence, f.Finding{Check: "extent leaf fingerprint", Result: "observed", Reason: fmt.Sprintf("member block %d, %d bytes, SHA-256 %x; page identity alone does not establish ownership", page, len(b), sha256.Sum256(b))})
+	}
 	if e = s.restrictLeaf(ctx, page, b, &o); e != nil {
 		return empty, false, e
 	}

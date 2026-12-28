@@ -19,9 +19,11 @@ type fragmentKey struct {
 	delta                   int64
 }
 type FragmentCoverage struct {
-	indexed int
-	ranges  map[fragmentKey][]c.Span
-	count   int
+	hardOnly  bool
+	protected *FragmentCoverage
+	indexed   int
+	ranges    map[fragmentKey][]c.Span
+	count     int
 }
 
 func (a *FragmentCoverage) insert(k fragmentKey, w c.Span) error {
@@ -57,6 +59,7 @@ func (a *FragmentCoverage) index(ctx context.Context, driver string, unit int64,
 			continue
 		}
 		old := x.File
+		retain := a.hardOnly && repeatable(old)
 		base := int64(0)
 		if old.Fragment != nil {
 			base = old.Fragment.Offset
@@ -79,6 +82,15 @@ func (a *FragmentCoverage) index(ctx context.Context, driver string, unit int64,
 				}
 			}
 			k := fragmentKey{old.Key.Volume, r.Member, old.Key.StorageVersion, w.Offset - (base + r.Offset)}
+			if retain {
+				// Only the independently mapped span can repeat. Keep excluding
+				// the unknown tail beyond the earlier file's recorded end.
+				if w.Length == r.Length {
+					continue
+				}
+				w.Offset += r.Length
+				w.Length -= r.Length
+			}
 			if e := a.insert(k, w); e != nil {
 				return e
 			}

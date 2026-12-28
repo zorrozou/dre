@@ -83,6 +83,7 @@ type Budget struct {
 	Candidates  int   `json:"candidates,omitempty"`
 }
 type Request struct {
+	NoDedup            bool               `json:"no_dedup,omitempty"`
 	Trim               bool               `json:"trim,omitempty"`
 	ScanWorkers        int                `json:"scan_workers,omitempty"`
 	CarveFilter        *CarveFilter       `json:"carve_filter,omitempty"`
