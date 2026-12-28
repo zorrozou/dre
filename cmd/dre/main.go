@@ -198,7 +198,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		fs.StringVar(&q.Directory, "directory", "", "restrict delivery to a relative directory with proven attribution")
 		fs.BoolVar(&q.IncludeLive, "include-live", false, "include live files from selected filesystem drivers")
 		fs.BoolVar(&q.OuterOnly, "outer-only", false, "report, without separately exporting, complete carved ranges inside another deliverable complete range")
-		fs.BoolVar(&q.AllowPartial, "allow-partial", false, "export known fragments of bounded candidates with missing data")
+		fs.BoolVar(&q.AllowPartial, "allow-partial", false, "export known fragments, including complete records before a lost archive ending")
 		fs.IntVar(&q.Window, "window", 0, "read window in bytes (default 1 MiB)")
 		fs.Int64Var(&q.MaxRecord, "max-record", 0, "maximum record size to inspect (default 256 MiB)")
 		fs.Int64Var(&q.Budget.ReadBytes, "max-read", 0, "cumulative source byte budget, 0 = unlimited")

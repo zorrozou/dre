@@ -67,6 +67,10 @@ func (m Match) Grade(length, readable int64, alternative bool) string {
 			return "structured"
 		}
 		return "verified"
+	// Known complete records may precede a lost archive terminator.
+	// Only their bounded prefix is available, even without internal gaps.
+	case m.Result == "prefix" && readable > 0:
+		return "partial"
 	case m.Result == "failed":
 		return "invalid"
 	case (m.Result == "unknown" || m.Bounded()) && readable > 0 && readable < length:

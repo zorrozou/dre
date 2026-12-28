@@ -26,6 +26,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [八组文件雕刻对照](docs/verification/M3-boundaries.md) 给出同镜像原件、共用扫描、内嵌和未交付的证据。可用 `dre capabilities --details` 查询可选驱动。
 
+[归档](docs/verification/M3-records.md) 可用 `--driver tar` 找回连续的多成员归档。只保存原始字节，不把成员名当作本地路径。中间损坏时，`--allow-partial` 可另存损坏处之前完整记录覆盖的范围。后续能独立读通的记录仍保留。
+
 [压缩流](docs/verification/M3-packed.md) 可用 `--driver zlib --driver bzip2 --driver gzip --driver zstd --driver lz4` 逐个找回相邻压缩件。输出保留压缩字节。Zstandard 和 LZ4 未带整帧内容校验时仅标记结构可读。使用 `--check-stream` 还可以在已选文件的逻辑内容上单独验证。
 
 [Mach-O](docs/verification/M3-macho.md) 用 `--driver macho`。单架构与通用文件一同保留，只想交付完整外层可加 `--outer-only`。
@@ -103,7 +105,7 @@ mkdir -m 700 "$LAB/work" "$LAB/output"
 "$LAB/dre" resume --plan "$LAB/plan.json" --approve "$PLAN_ID"
 ```
 
-`--driver gzip`、`--driver lucene` 可单选或重复指定。`--max-expanded` 限制每个 gzip 成员的解压量。`--read START:LENGTH` 和 `--gap START:LENGTH` 使用镜像绝对字节偏移。`--allow-partial` 允许对边界清楚的缺段件分片交付。`--directory` 限定交付目录，匿名雕刻结果会被保留为线索。`query` 返回最后提交的记录，`resume` 会复核已交付实物。`summary.delivered` 按回执计数，一个原件可能有多个片段。工作目录和输出目录需要可信且独占，输出需支持硬链接。`plan -h` 可查看读取和写入上限。
+`--driver gzip`、`--driver lucene` 可单选或重复指定。`--max-expanded` 限制每个 gzip 成员的解压量。`--read START:LENGTH` 和 `--gap START:LENGTH` 使用镜像绝对字节偏移。`--allow-partial` 允许对边界清楚的缺段件和已知归档前段分片交付。`--directory` 限定交付目录，匿名雕刻结果会被保留为线索。`query` 返回最后提交的记录，`resume` 会复核已交付实物。`summary.delivered` 按回执计数，一个原件可能有多个片段。工作目录和输出目录需要可信且独占，输出需支持硬链接。`plan -h` 可查看读取和写入上限。
 
 ## 从哪里开始
 

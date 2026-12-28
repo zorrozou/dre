@@ -46,6 +46,9 @@ func (a *Evaluator) Check(ctx context.Context, i int) (string, int64, []validate
 			if !found {
 				return "", 0, nil, c.ErrCorrupt
 			}
+			if d.PreviousHeaders {
+				at = 0
+			}
 			prepared, e = d.Prepare(ctx, a.view, marks.Headers[at:], marks.Footers, a.request)
 			if e != nil {
 				return "", 0, nil, e

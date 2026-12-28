@@ -4,24 +4,23 @@ package ocitar
 
 import (
 	"archive/tar"
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"io/fs"
-	"math"
 	"path"
 	"strconv"
 	"strings"
 
+	"github.com/zorrozou/dre/internal/tarrecord"
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 	n "github.com/zorrozou/dre/pkg/namespace"
 )
 
-const record = 512
+const record = tarrecord.Block
 const maxHeaders = 100000
-const maxMetadata = 1 << 20
+const maxMetadata = tarrecord.MaxMetadata
 
 func get(ctx context.Context, m f.Member, at, size int64) ([]byte, error) {
 	p, ok, err := f.Exact(ctx, m.View, at, size)
@@ -34,18 +33,11 @@ func get(ctx context.Context, m f.Member, at, size int64) ([]byte, error) {
 	return p, nil
 }
 func align(n int64) (int64, error) {
-	if n < 0 || n > math.MaxInt64-(record-1) {
+	size, ok := tarrecord.Align(n)
+	if !ok {
 		return 0, f.ErrRange
 	}
-	return (n + record - 1) &^ (record - 1), nil
-}
-func empty(p []byte) bool {
-	for _, b := range p {
-		if b != 0 {
-			return false
-		}
-	}
-	return true
+	return size, nil
 }
 func checkTail(ctx context.Context, m f.Member, from int64) error {
 	if from > m.Size-2*record {
@@ -57,7 +49,7 @@ func checkTail(ctx context.Context, m f.Member, from int64) error {
 		if err != nil {
 			return err
 		}
-		if !empty(p) {
+		if !tarrecord.Empty(p) {
 			return f.ErrCorrupt
 		}
 		at += n
@@ -65,60 +57,29 @@ func checkTail(ctx context.Context, m f.Member, from int64) error {
 	return nil
 }
 
-// Use archive/tar to validate each USTAR header plus its local PAX or
-// GNU long-name prefix. Only metadata enters the bounded buffer. Never
-// obtain content offsets by reading a stream that may expand sparse data.
+// OCI still requires the complete tail to be zero, including record padding.
 func header(ctx context.Context, m f.Member, at int64) (*tar.Header, int64, error) {
-	var blob bytes.Buffer
-	for {
-		p, e := get(ctx, m, at, record)
-		if e != nil {
-			return nil, 0, e
+	parsed, err := tarrecord.Read(func(off, n int64) ([]byte, error) {
+		if off > m.Size-at {
+			return nil, f.ErrGap
 		}
-		if empty(p) {
-			if blob.Len() != 0 {
-				return nil, 0, f.ErrCorrupt
-			}
-			return nil, 0, checkTail(ctx, m, at)
-		}
-		if blob.Len() > maxMetadata-record {
-			return nil, 0, f.ErrBudget
-		}
-		blob.Write(p)
-		at += record
-		switch p[156] {
-		case tar.TypeGNULongName, tar.TypeGNULongLink, tar.TypeXHeader:
-			size, err := strconv.ParseInt(strings.Trim(string(p[124:136]), " \x00"), 8, 64)
-			if err != nil || size <= 0 {
-				return nil, 0, f.ErrCorrupt
-			}
-			padded, err := align(size)
-			if err != nil || padded > int64(maxMetadata-blob.Len()) {
-				return nil, 0, f.ErrBudget
-			}
-			extra, err := get(ctx, m, at, padded)
-			if err != nil {
-				return nil, 0, err
-			}
-			blob.Write(extra)
-			at += padded
-			continue
-		case tar.TypeReg, tar.TypeRegA, tar.TypeDir, tar.TypeSymlink, tar.TypeLink, tar.TypeChar, tar.TypeBlock, tar.TypeFifo:
-		default:
-			return nil, 0, fmt.Errorf("%w: unsupported archive item", f.ErrCorrupt)
-		}
-		r := bytes.NewReader(blob.Bytes())
-		h, err := tar.NewReader(r).Next()
-		if err != nil || r.Len() != 0 || h.Size < 0 || h.Typeflag != tar.TypeReg && h.Size != 0 {
-			return nil, 0, f.ErrCorrupt
-		}
-		for k := range h.PAXRecords {
-			if strings.HasPrefix(k, "GNU.sparse.") || k == "SCHILY.realsize" {
-				return nil, 0, f.ErrCorrupt
-			}
-		}
-		return h, at, nil
+		return get(ctx, m, at+off, n)
+	})
+	switch err {
+	case nil:
+	case tarrecord.ErrLimit:
+		return nil, 0, f.ErrBudget
+	case tarrecord.ErrHeader:
+		return nil, 0, f.ErrCorrupt
+	case tarrecord.ErrType:
+		return nil, 0, fmt.Errorf("%w: unsupported archive item", f.ErrCorrupt)
+	default:
+		return nil, 0, err
 	}
+	if parsed.Header == nil {
+		return nil, 0, checkTail(ctx, m, at)
+	}
+	return parsed.Header, at + parsed.Data, nil
 }
 
 func clean(name string, directory bool) (string, error) {
