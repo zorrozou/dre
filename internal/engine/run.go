@@ -783,6 +783,11 @@ func Query(work, id string) (c.Report, error) {
 // ReadCheckpoint reads only a committed job record. No path from that
 // record is opened, even if its original image is no longer available.
 func ReadCheckpoint(work, id string) (*job.State, error) {
+	return ReadSnapshot(work, id, nil)
+}
+
+// ReadSnapshot binds pagination and counters to the same atomic job load.
+func ReadSnapshot(work, id string, digest *string) (*job.State, error) {
 	dir, object, err := source.Directory(work)
 	if err != nil {
 		return nil, err
@@ -792,7 +797,7 @@ func ReadCheckpoint(work, id string) (*job.State, error) {
 		return nil, err
 	}
 	defer s.Close()
-	st, err := s.Load(id)
+	st, err := s.LoadWithDigest(id, digest)
 	if err != nil {
 		return nil, err
 	}

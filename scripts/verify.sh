@@ -23,6 +23,7 @@ sha256sum "$temp/dre"
 python3 test/capabilities.py "$temp/dre"
 python3 test/ruleledger.py
 python3 test/acceptance.py "$temp/dre" "$@"
+python3 test/queryreports.py "$temp/dre"
 python3 test/lucene.py "$temp/dre"
 python3 test/binary.py "$temp/dre"
 python3 test/compressed.py "$temp/dre"

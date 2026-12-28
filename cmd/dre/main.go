@@ -31,7 +31,8 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre plan --storage GRAPH.json --work DIR --output DIR [--read START:LENGTH] [--driver NAME] [--member-sha256 ID=HEX]
   dre run --plan FILE --approve PLAN_ID
   dre resume --plan FILE --approve PLAN_ID
-  dre query --work DIR --job PLAN_ID [--summary]
+  dre query --work DIR --job PLAN_ID [--summary | --stats]
+  dre query --work DIR --job PLAN_ID --jsonl [--driver NAME] [--grade NAME] [--offset N] [--limit N] [--snapshot CHECKSUM]
   dre query --work DIR --job CURRENT_ID --compare PRIOR_ID [--summary | --offset N --limit N]
   dre query --work DIR --job PLAN_ID --directory-tree [--summary | --offset N --limit N]
   dre query --work DIR --job PLAN_ID --tree [--directory PATH | --unplaced] [--driver NAME] [--object ID] [--offset N] [--limit N]
@@ -316,25 +317,57 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		id := fs.String("job", "", "job ID from run")
 		if command == "query" {
 			summary := fs.Bool("summary", false, "only return counters")
+			stats := fs.Bool("stats", false, "compact checkpoint statistics by driver, grade and disposition")
+			jsonl := fs.Bool("jsonl", false, "one summary, a page of compact candidates, then an end record")
+			grade := fs.String("grade", "", "filter --jsonl by exact evidence grade")
+			seal := fs.String("snapshot", "", "pin --jsonl to a saved checkpoint checksum")
 			prior := fs.String("compare", "", "compare committed deliveries against an earlier job")
 			directoryTree := fs.Bool("directory-tree", false, "show directory inspection hints only, never confirmed export paths")
 			tree := fs.Bool("tree", false, "browse a page of confirmed paths in the saved report")
 			var q dre.TreeQuery
 			fs.StringVar(&q.Directory, "directory", "", "exact directory for --tree (default root)")
 			fs.BoolVar(&q.Unplaced, "unplaced", false, "show hints, unnamed candidates and carving with --tree")
-			fs.StringVar(&q.Driver, "driver", "", "filter --tree by driver")
+			fs.StringVar(&q.Driver, "driver", "", "filter --tree or --jsonl by driver")
 			fs.StringVar(&q.Object, "object", "", "filter --tree by exact filesystem object ID")
-			fs.IntVar(&q.Offset, "offset", 0, "first row for --tree or --compare")
-			fs.IntVar(&q.Limit, "limit", 0, "page size for --tree (default 64, maximum 256)")
+			fs.IntVar(&q.Offset, "offset", 0, "first row for a paginated query")
+			fs.IntVar(&q.Limit, "limit", 0, "query page size (default 64, maximum 256)")
 			if err := parse(); err != nil {
 				return err
 			}
-			comparing := false
-			fs.Visit(func(f *flag.Flag) {
-				if f.Name == "compare" {
-					comparing = true
+			used := map[string]bool{}
+			fs.Visit(func(f *flag.Flag) { used[f.Name] = true })
+			comparing := used["compare"]
+			if *stats || *jsonl {
+				for name := range used {
+					switch name {
+					case "work", "job":
+						continue
+					case "stats":
+						if *stats {
+							continue
+						}
+					case "jsonl", "driver", "grade", "offset", "limit", "snapshot":
+						if *jsonl && !*stats {
+							continue
+						}
+					}
+					return errors.New("compact queries cannot combine these options")
 				}
-			})
+				if *stats {
+					s, e := dre.QueryStats(ctx, *work, *id)
+					if e != nil {
+						return e
+					}
+					return json.NewEncoder(out).Encode(s)
+				}
+				if used["grade"] && *grade == "" || used["driver"] && q.Driver == "" || used["snapshot"] && *seal == "" {
+					return errors.New("empty query filter")
+				}
+				return dre.QueryJSONL(ctx, out, *work, *id, dre.JSONLQuery{Driver: q.Driver, Grade: *grade, Offset: q.Offset, Limit: q.Limit, Snapshot: *seal})
+			}
+			if used["grade"] || used["snapshot"] {
+				return errors.New("grade and snapshot require --jsonl")
+			}
 			if *directoryTree {
 				if comparing || *tree || q.Unplaced || q.Directory != "" || q.Driver != "" || q.Object != "" {
 					return errors.New("directory evidence cannot use recovery filters")

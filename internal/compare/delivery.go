@@ -87,6 +87,13 @@ type entry struct {
 }
 
 func inventory(ctx context.Context, r c.Report, q c.Request) (map[string]*entry, Totals, error) {
+	return inspect(ctx, r, q, false)
+}
+
+// inspect shares the receipt and interval checks between a final comparison
+// and an in-flight snapshot. During export some candidates may have no
+// receipts yet or a proper subset of their separately published fragments.
+func inspect(ctx context.Context, r c.Report, q c.Request, pending bool) (map[string]*entry, Totals, error) {
 	// A block map has no object identity. Do not present two block
 	// collections as equivalent empty sets of recovered files.
 	if q.RawBlockSize != 0 || r.RawFragments != nil {
@@ -162,12 +169,13 @@ func inventory(ctx context.Context, r c.Report, q c.Request) (map[string]*entry,
 		}
 		suppressed := e.x.NestedReportOnly || e.x.Correlation != nil && e.x.Correlation.DeliverVia != "" && e.x.Correlation.DeliverVia != e.x.ID
 		if len(e.receipts) == 0 {
-			if e.x.Disposition != "withheld" && !suppressed {
+			if !pending && e.x.Disposition != "withheld" && !suppressed {
 				return nil, zero, c.ErrCorrupt
 			}
 			continue
 		}
-		if suppressed || e.delivery.Written-e.delivery.AssumedZero != e.x.Readable {
+		observed := e.delivery.Written - e.delivery.AssumedZero
+		if suppressed || observed != e.x.Readable && !(pending && e.x.Disposition == "fragments" && observed < e.x.Readable) {
 			return nil, zero, c.ErrCorrupt
 		}
 		t.Delivered++
