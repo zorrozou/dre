@@ -123,12 +123,41 @@ def review_matrix(root, docs, methods, info):
     return len(matrix),len(used),totals,len(backed)
 
 
+def check_recovery_table(root, info):
+    from fsquality_cases import CASES
+    systems = {x["name"]: x["version"] for x in info if x["kind"] == "filesystem"}
+    assert systems and CASES.keys() == systems.keys(), ("FS05 cases", systems.keys() ^ CASES.keys())
+    recorded, totals = {}, []
+    document = root/"docs"/"verification"/"FS05.md"
+    for line in document.read_text().splitlines():
+        if not line.startswith(("| `", "| 合计 |")):
+            continue
+        cells = [item.strip() for item in line.strip("|").split("|")]
+        assert len(cells) == 9
+        counts = [int(n) for n in cells[4:]]
+        if cells[0] == "合计":
+            assert not totals
+            totals = counts
+            continue
+        name = cells[0].strip("`")
+        assert name not in recorded and min(counts) >= 0 and counts[1] > 0
+        for cell, prefix in zip(cells[2:4], ("internal/fs/", "test/"), strict=True):
+            link, = re.findall(r"\]\(([^)]+)\)", cell)
+            target = (document.parent/link).resolve()
+            assert target.is_relative_to(root/prefix) and target.is_file(), link
+        recorded[name] = (cells[1], counts)
+    actual = {name: version for name, (version, _) in recorded.items()}
+    assert actual == systems, ("FS05 verification versions", actual, systems)
+    assert totals == list(map(sum, zip(*(v[1] for v in recorded.values()), strict=True)))
+
+
 def main(binary):
     if not __debug__ or os.getenv("DRE_REMOTE_LAB") != "1":
         raise SystemExit("Run on the designated lab with assertions enabled")
     brief = profiles(binary)
     details = profiles(binary, "--details")
     info = details.pop("profiles")
+    check_recovery_table(Path(__file__).resolve().parents[1], info)
     assert brief == details and [s["name"] for s in info] == brief["drivers"]
     docs = (Path(__file__).resolve().parents[1] / "docs" / "FILESYSTEMS.md").read_text()
     truth = table(docs)

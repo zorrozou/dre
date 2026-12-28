@@ -6,6 +6,8 @@
 
 ## 接手入口
 
+- 按[文件系统统一验收](docs/FS_ACCEPTANCE.md)复测新旧驱动，查看[独立原件和缺口对照](docs/verification/FS05.md)。
+
 - 先查 [续作指南](docs/RESUME.md)、[任务图](docs/ROADMAP.md)、[开发分支](https://github.com/zorrozou/dre/pulls) 和 [未决项](https://github.com/zorrozou/dre/issues)。
 - 从某次验证过的提交恢复时，先核对新增提交及配置变化。只在授权的远端运行 `DRE_REMOTE_LAB=1 scripts/verify.sh`。原复合样本额外指定 `--fixture`，未提供时只跑公开语料。
 - [M1 验证记录](docs/verification/M1.md) 对应 `88e17b6`，包含五组 CLI 用例、进程中断、构建矩阵、实物比对与未验项。[PR #2](https://github.com/zorrozou/dre/pull/2) 汇总变更。
@@ -239,3 +241,5 @@
 - [NT05b NTFS 系统区间和备用引导](docs/verification/M3-ntboot.md) 版本 6 统一核对普通与压缩流的保留范围。8 种布局、32 次对照共 96 条流，另有 4 份内核镜像 7 条流。核对 73 字节缺口、原件摘要、7 处退出及版本 5/6 计划与索引隔离。仍需 Windows 原生实机、系统表跨段和更多历史版本证据。
 
 - [RU03 目录查询的原件摘要对照](docs/TREE.md) 区分原件摘要、交付复读和可读范围，推测填零的命中独立显示。三轮 NTFS 三流样本，返回文本从 2498–2553 降至 569–598 token。离线查询、分页、回执和假设等级分别验收。
+
+- [FS05 文件系统统一验收](docs/verification/FS05.md) 对 16 个内置驱动执行六项检查。核对 297 个路径与流组合、302 份完整交付、80 份指定缺口下的片段。探测实际读到缺口且未匹配时记录依据。OverlayFS 分开报告层清单缺失与内容不一致。尚未覆盖原生设备与全部格式变体。

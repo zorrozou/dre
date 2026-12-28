@@ -2,6 +2,8 @@
 
 **读者**　能用 Go 解析磁盘数据，准备增加一个文件系统驱动的开发者。最短路径是复制 [TinyFS 驱动](../examples/tinyfs/tinyfs.go) 和 [外部调用测试](../examples/tinyfs/tinyfs_test.go)，替换探测和遍历，再用自己生成的镜像逐字节对照。基础接口在 `pkg/fsdriver` 与 `pkg/dre`。簇链、定宽表和有效长度参见 [cluster 指南](CLUSTER.md) 与[独立例子](../examples/chain/chain_test.go)。按需使用 `pkg/btree`、`pkg/usage`、`pkg/layout` 与 `pkg/namespace`。
 
+所有新旧驱动都要达到[六项统一验收标准](FS_ACCEPTANCE.md)。提交前对照[逐驱动记录](verification/FS05.md)，明确样本、预期与限制。
+
 驱动可以枚举后，先跑[驱动一致性检查](DRIVER_CHECKS.md)。[仓库外示例](../examples/conformance/conformance_test.go)演示如何用一个空批、两份快照和一个空文件检查续扫及内容。正式作业还要验证授权、目录范围和交付。
 
 TinyFS 是教学格式，盘面由测试代码独立写入。它没有注册到发行 CLI。以下接口仍在首版开发期，集成时请固定 Git 提交。
@@ -149,6 +151,8 @@ func recoverTiny(ctx context.Context, q dre.Request,
 **压缩和加密。** 使用 [Unit 接口及交付校验](UNITS.md) 和 [独立双成员例子](../examples/units/units_test.go) 接入已登记的解码器。 变换输入与解码后的文件偏移通常不等长。缺少一个压缩单元时，不能把可读的压缩前缀直接作为输出正文。先限定已授权输入，再核验变换后长度、校验和与读者身份。缺少合法解密视图时返回不支持或明确缺口。
 
 ## 7. 提交前清单
+
+- [ ] 按 [FS05](FS_ACCEPTANCE.md) 登记造样器、参考原件和关键元数据范围。六项全部通过，独立格式专项无已知退步。每个待验变体单列。
 
 - [ ] 若原始大小或内容无法确证，设置 Object.Unresolved 并附原因。保留未决证据，避免把已截短的删除记录当作原始空文件。
 - [ ] 使用独立造样器冻结原件、物理位置、对象版本、路径、有效区间和故障注入位置。不得把预期答案传给解析器。

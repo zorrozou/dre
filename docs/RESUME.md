@@ -9,6 +9,8 @@
 
 新接文件系统时，按[方法索引](FS_METHODS.md)与[驱动指南](DRIVER_GUIDE.md)核对同类输入。修改能力声明、公开入口或样本时，应在远端运行公开符号检查与注册表对照。`go test ./internal/driver` 核对方法声明和文档链接，`DRE_REMOTE_LAB=1 python3 test/capabilities.py "$DRE"` 比较构建产物、格式清单、输入判断和测试入口。
 
+新增或修改文件系统时，按 [FS05 六项标准](FS_ACCEPTANCE.md)复测全部登记驱动。先查[分项记录](verification/FS05.md)。核对程序输出的 `FS05 all` 汇总、各格式实际跑过的脚本和未覆盖范围。不要把跳过私有挂载的基础检查登记为通过。
+
 有新驱动时，按[一致性检查](DRIVER_CHECKS.md)增加独立原件与负例，包括 `test/driverfixtures.py` 的卷样本。默认回归不做私有挂载，完整环境另外设置 `DRE_PRIVATE_MOUNT=1`。
 
 继续 [#13](https://github.com/zorrozou/dre/issues/13) 的文件雕刻时，按[内部长度复测](verification/M3-lengths.md)保留六组旧配置的正确并集。先核对普通验证，再在同一远端准备 Pillow、genisoimage 和 isoinfo，显式启用 `DRE_MEDIA=1`。继续[图片规则](verification/M3-images.md)时，除了精确件数也要看旧输出仅含前缀的情况。复测 [ZIP](verification/M3-zip.md) 时，`DRE_ARCHIVE=1` 启用大目录，`DRE_JARS` 指定公开样本。检查同长度输出有无零填充。[PDF](verification/M3-pdf.md) 的扩展样本需 `DRE_PDF=1`，核对两个已知告警、少换行件与正文截短件。[ELF](verification/M3-elf.md) 的编译样本用 `DRE_EXE=1`，只核对原件，禁止执行恢复结果。[PE](verification/M3-pe.md) 对照用同一开关，加上 GNU objcopy、objdump 和 file。[Mach-O](verification/M3-macho.md) 额外设置 `DRE_LLVM=1`，需 llvm-lipo 和 llvm-readobj。[混合输入与八组复测](verification/M3-boundaries.md) 汇总独立计分和位置证据，按原件逐件判断。每组旧工具与 DRE 的组合必须使用同一镜像，按独立原件判分。复测 [Lucene](verification/M3-lucene.md) 时准备对应的 Java 21 和 `DRE_LUCENE`，分开记录协议、123 项后缀和两轮真实索引。另在存储回归中核对[批量校验与尾标](CRC.md)，先查预算、完成状态，再按原件和来源位置判断。[逻辑文件校验](STREAMS.md)测试同时在文件系统脚本中设置 `DRE_MIXED=1`，核对压缩视图与原件的 15 类规则、两处进程中断和索引切换。

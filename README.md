@@ -122,6 +122,7 @@ mkdir -m 700 "$LAB/work" "$LAB/output"
 - [研发路线](docs/ROADMAP.md) 列出 7 个里程碑、87 项任务的依赖、产物与通过条件。
 - [架构与接口约定](docs/ARCHITECTURE.md) 定义授权、只读视图、文件候选、分级与恢复凭据。
 - [文件系统接入矩阵](docs/FILESYSTEMS.md) 逐项列出已有证据、可直接复用的接口和待补的底层方法。`dre capabilities --details` 查询当前构建实际注册的驱动、版本、恢复方式和解码器，不读取源盘。
+- [文件系统统一验收标准](docs/FS_ACCEPTANCE.md) 给出所有新旧驱动的六项判据、造样方法和[逐驱动复测记录](docs/verification/FS05.md)。
 - [文件系统驱动开发指南](docs/DRIVER_GUIDE.md) 说明第三方注册、只读视图、批次、目录权限和分层目录，并附 [可运行示例](examples/tinyfs/tinyfs.go)。
 - [驱动一致性检查](docs/DRIVER_CHECKS.md) 说明怎样在自己的 Go 模块里验证读范围、断点续扫、批量变化和原件摘要。
 - [文件系统开发方法与样本索引](docs/FS_METHODS.md) 将 75 项输入对应到 70 个公开入口，提供 48 个仓库外示例。按[来源与架构](docs/SOURCES.md)判断是扩展驱动、存储图还是目录层。
