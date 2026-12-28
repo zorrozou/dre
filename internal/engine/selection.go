@@ -201,7 +201,7 @@ func (x *run) selectObjects(selected []driver.Filesystem) error {
 		r.Summary.Status = "partial"
 	}
 	for _, p := range r.Filesystems {
-		if p.Status == "unsupported" || p.Status == "partial" {
+		if p.Status == "unsupported" || p.Status == "partial" || len(p.Issues) > 0 {
 			r.Summary.Status = "partial"
 		}
 	}

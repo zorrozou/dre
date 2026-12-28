@@ -78,6 +78,7 @@ python3 test/ntlist.py "$temp/dre"
 if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     DRE_RESTART_TEST="$temp/restart" python3 test/ntboot.py "$temp/dre"
     python3 test/driverfixtures.py
+    python3 test/fsquality.py "$temp/dre" "$temp/restart"
     python3 test/indexed.py "$temp/dre"
     python3 test/selectfiles.py "$temp/dre"
     python3 test/tree.py "$temp/dre"

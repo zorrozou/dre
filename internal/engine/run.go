@@ -503,7 +503,7 @@ func (x *run) process() error {
 		}
 	}
 	for _, progress := range st.Report.Filesystems {
-		if progress.Status == "unsupported" || progress.Status == "partial" {
+		if progress.Status == "unsupported" || progress.Status == "partial" || len(progress.Issues) > 0 {
 			s.Status = "partial"
 		}
 	}

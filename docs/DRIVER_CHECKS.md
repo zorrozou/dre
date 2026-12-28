@@ -6,6 +6,8 @@ FS04c · [公开包](../pkg/fsdrivertest/check.go) · [可运行示例](../examp
 
 ## 从已知原件出发
 
+驱动接口检查后必须进入[正式恢复验收](FS_ACCEPTANCE.md)。该步骤使用实际构建的命令行和独立原件，覆盖所有登记驱动的六项要求。见[分项记录](verification/FS05.md)。
+
 1. 用独立程序写入文件，记录原文摘要、预期卷、对象、代次、快照和流，不从待测驱动反推标准答案。准备未匹配、已识别但不支持、可枚举三组输入。为可读样本加缺口，检查仍然能说明什么。
 2. 对每份样本调用 `fsdriver.ReaderView` 和 `fsdriver.NewVolume`。成员 ID 与角色按正式输入约定。多成员驱动声明 `ValidateMembers`，离线成员保留大小并将 `View` 设为 `nil`。
 3. 传入驱动、卷和 `Options`。默认要求匹配。指定 `NotMatched` 或 `Unsupported` 时只检查探测结果，不进入 `Open`。需要校对内容时，把已知原件的 SHA-256 十六进制写入 `Digests`，键用完整的 `fsdriver.Key`，留空由引擎分配的 `StorageVersion`。

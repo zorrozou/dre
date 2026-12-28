@@ -116,8 +116,11 @@ func detect(ctx context.Context, v f.Volume) (order, f.Probe, error) {
 	if e != nil {
 		return o, p, e
 	}
-	if !ok || manifest.Decode(raw, &o) != nil || !o.valid(v) {
-		return order{}, p, f.ErrCorrupt
+	if !ok {
+		return order{}, p, fmt.Errorf("incomplete overlay layer manifest: %w", f.ErrGap)
+	}
+	if manifest.Decode(raw, &o) != nil || !o.valid(v) {
+		return order{}, p, fmt.Errorf("invalid overlay layer manifest or member binding: %w", f.ErrCorrupt)
 	}
 	sum := sha256.Sum256(raw)
 	p = f.Probe{VolumeID: hex.EncodeToString(sum[:]), Matched: true, Reason: fmt.Sprintf("%s, %s, %d layers in explicit order", version, o.Mode, len(o.Layers))}

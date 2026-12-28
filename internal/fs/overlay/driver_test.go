@@ -11,10 +11,10 @@ import (
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
 
-func orderView(t *testing.T, raw string) f.Volume {
+func orderView(t *testing.T, raw string, gaps ...f.Span) f.Volume {
 	t.Helper()
 	size := int64(len(raw))
-	primary, e := f.ReaderView("data", "1", bytes.NewReader([]byte(raw)), size, nil)
+	primary, e := f.ReaderView("data", "1", bytes.NewReader([]byte(raw)), size, gaps)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -24,6 +24,21 @@ func orderView(t *testing.T, raw string) f.Volume {
 	}
 	return v
 }
+func TestIncompleteOrderIsNotAnEmptyLayer(t *testing.T) {
+	const data = `{"format":"dre-overlay/1","mode":"trusted","layers":[{"id":"rw","member":"back","root":"upper"}]}`
+	for _, at := range []int64{0, 11, int64(len(data)) - 1} {
+		v := orderView(t, data, f.Span{Offset: at, Length: 1})
+		p, err := (Driver{}).Probe(t.Context(), v)
+		if !errors.Is(err, f.ErrGap) || p.Matched || !strings.Contains(err.Error(), "layer manifest") {
+			t.Fatal(at, p, err)
+		}
+	}
+	p, err := (Driver{}).Probe(t.Context(), orderView(t, "{}"))
+	if !errors.Is(err, f.ErrCorrupt) || p.Matched || !strings.Contains(err.Error(), "layer manifest") {
+		t.Fatal(p, err)
+	}
+}
+
 func TestOrderClosedSchemaAndBinding(t *testing.T) {
 	ctx := t.Context()
 	o := order{Format: version, Mode: "trusted", Layers: []layer{{"rw", "back", "upper", ""}, {"ro", "back", "base", ""}}}

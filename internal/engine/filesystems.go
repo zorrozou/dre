@@ -39,12 +39,17 @@ func (x *run) filesystems(selected []driver.Filesystem) error {
 		}
 		var start fs.StartScanner
 		if i == len(report.Filesystems) {
-			probe, first, e := catalog.Prepare(x.ctx, entry.Driver, vol)
+			var coverage probeCoverage
+			inputs, e := coverage.inputs(vol)
+			if e != nil {
+				return e
+			}
+			probe, first, e := catalog.Prepare(x.ctx, entry.Driver, inputs)
 			start = first
 			if e != nil {
 				return fmt.Errorf("%s probe: %w", entry.Spec.Name, e)
 			}
-			p := c.Progress{Driver: entry.Spec, Probe: probe, Status: "scanning"}
+			p := c.Progress{Driver: entry.Spec, Probe: probe, Status: "scanning", Issues: coverage.finish(probe.Matched)}
 			if !probe.Matched {
 				p.Status = "not_matched"
 			} else if probe.Unsupported != "" {
