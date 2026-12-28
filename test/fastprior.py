@@ -263,11 +263,12 @@ def upgrade(exe,older,raw,want):
     with tempfile.TemporaryDirectory() as tmp:
         root=Path(tmp)
         job=Job(exe,root,"ext4",raw)
-        ids=[]
+        ids, versions = [], []
         for owner,other,version in ((older,exe,"14"),(exe,older,"16")):
             job.exe=owner
             r,none=job.run(*METHOD,"--list-only","--save-index")
-            assert not none and r["filesystems"][0]["driver"]["version"]==version
+            versions.append(r["filesystems"][0]["driver"]["version"])
+            assert not none and versions[-1] == version
             key=r["summary"]["index_id"]
             ids.append(key)
             job.exe=other
@@ -278,7 +279,7 @@ def upgrade(exe,older,raw,want):
             assert report["summary"]["reused_index"]==key
             assert sorted(bodies)==(sorted(want) if owner==exe else [])
         assert ids[0]!=ids[1]
-    print("ET05b.5 ext4 14/16 both reject other plans and indexes, own index matches each revision",flush=True)
+    print(f"ET05b.5 ext4 {versions[0]}/{versions[1]} both reject other plans and indexes, own index matches each revision",flush=True)
 
 
 def controls(exe,p,tree):

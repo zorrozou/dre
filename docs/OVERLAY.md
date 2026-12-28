@@ -185,7 +185,13 @@ dre plan --storage storage.json --work "$WORK" --output "$OUT" \
 
 ## OV03　三层 userxattr 的数据来源
 
-`overlay/4` 仍使用 `dre-overlay/1` 清单。升级后重建 OverlayFS 和 OCI 的计划及索引。旧作业依赖的目录语义已变化。普通 ext4 和其他独立驱动的版本不受本项修改影响。
+OV03 将版本升至 `overlay/4`，清单仍为 `dre-overlay/1`。该次变更没有调整独立 ext4 驱动的版本。
+
+## ET09　ext4 目录层的可见文件
+
+当前版本 `overlay/5` 与 `ext4/16` 共用[系统区和映射检查](verification/ET09-system.md)。对 ext4 目录层先核查卷结构、系统文件和目录块，完成层内目录遍历后再解析普通文件。清单、存储成员和层顺序不变，保留原有遮挡和硬链接规则。在五份独立造样的 ext4 卷上，两个目录各有一个同名文件。合并视图只交付上层内容，全卷扫描可分别取回两件。
+
+升级后重建涉及 OverlayFS 的计划和索引，包含使用同一驱动的 OCI 模式。保留旧作业与回执用于查验。清单格式仍为 `dre-overlay/1`。
 
 [Linux OverlayFS 文档](https://docs.kernel.org/filesystems/overlayfs.html)说明了用户扩展属性与数据专用层的区别。[Linux 7.0 挂载参数](https://github.com/torvalds/linux/blob/v7.0/fs/overlayfs/params.c)在常规 userxattr 挂载中禁用 metacopy。DRE 当前没有数据专用层。对常规 `mode=user` 下遇到的空值 `user.overlay.metacopy`，不可依据这个属性将下层同名文件当成正文。仍按原边界拒绝未识别的描述符和未知重定向。
 

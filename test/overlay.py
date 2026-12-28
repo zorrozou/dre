@@ -308,6 +308,7 @@ def user_restart(exe, p, expected):
         j.stop(plan, "filesystem-batch")
         j.call("resume", plan)
         r = j.report(plan)
+        current = r["filesystems"][0]["driver"]["version"]
         probes = check_user(r, j.files(plan, r), expected, True)
         index_id = r["summary"]["index_id"]
         for candidate in probes:
@@ -327,7 +328,8 @@ def user_restart(exe, p, expected):
         before = prev.plan("--list-only", "--save-index")
         prev.call("run", before)
         legacy = prev.report(before)
-        assert legacy["filesystems"][0]["driver"]["version"] == "3"
+        previous = legacy["filesystems"][0]["driver"]["version"]
+        assert (previous, current) == ("3", "5")
         leaked, = [c for c in legacy["candidates"] if c["file"].get("data_layer") == "base"
                    and any(l["path"] == "probe" and l["visibility"] == "visible" for l in c["file"]["links"])]
         key = legacy["summary"]["index_id"]
@@ -341,7 +343,7 @@ def user_restart(exe, p, expected):
         assert rejected["id"] != task["id"]
         prev.call("run", rejected, fail=True)
         assert not prev.output(rejected).exists() and snapshot(prev.out) == original
-        print("OV03 overlay/3 selected the 5-byte lower payload, old plan and index refused by overlay/5", flush=True)
+        print(f"OV03 overlay/{previous} selected the 5-byte lower payload, old plan and index refused by overlay/{current}", flush=True)
 
 
 def repeat_user_meta(n):

@@ -40,7 +40,7 @@
 
 ## 存储层验证补充
 
-- `DRE_REMOTE_LAB=1 scripts/verify-filesystems.sh` 需要 dosfstools、exfatprogs、内核 vfat 与 exfat、[分配对照](ALLOCATION.md)所用的 dumpe2fs、xfs_db、ntfscat、ntfscluster、pvck、mdadm、thin_restore、thin_check、thin_dump、带 LZO、Zstd 和 XXH64 的 btrfs-progs、测试用 liblzo2.so.2、libxxhash.so.0、libzstd.so.1 和各文件系统造样工具。[Btrfs 多副本、LZO、XXH64 和 Zstandard](verification/BT-btrfs.md) 为 `btrfs/11`，增加成员定位和身份信息，须重建计划和索引。启用私有挂载时还会生成临时 Btrfs 一至四成员与 [OverlayFS 目录改名样本](OVERLAY.md)。`overlay/4` 须重建旧计划与索引，含 OCI。用 `DRE_BEFORE_USERXATTR` 指向 #128 构建的旧程序可复查 5 字节误交付与版本拒绝。只用普通文件，不激活卷或阵列。内核删除实验的启用条件见上文。
+- `DRE_REMOTE_LAB=1 scripts/verify-filesystems.sh` 需要 dosfstools、exfatprogs、内核 vfat 与 exfat、[分配对照](ALLOCATION.md)所用的 dumpe2fs、xfs_db、ntfscat、ntfscluster、pvck、mdadm、thin_restore、thin_check、thin_dump、带 LZO、Zstd 和 XXH64 的 btrfs-progs、测试用 liblzo2.so.2、libxxhash.so.0、libzstd.so.1 和各文件系统造样工具。[Btrfs 多副本、LZO、XXH64 和 Zstandard](verification/BT-btrfs.md) 为 `btrfs/12`，增加混合块组中的树页判断，须重建计划和索引。启用私有挂载时还会生成临时 Btrfs 一至四成员与 [OverlayFS 目录改名样本](OVERLAY.md)。`overlay/5` 须重建旧计划与索引，含 OCI。用 `DRE_BEFORE_USERXATTR` 指向 #128 构建的旧程序可复查 5 字节误交付与版本拒绝。只用普通文件，不激活卷或阵列。内核删除实验的启用条件见上文。
 - 由 `recovery/4` 切换至 `recovery/5` 后，应重新生成计划和作业。之前的报告保留供查阅。复核[精简池与文件历史](verification/M4-lvm.md)时，分别核对当前卷可读字节、历史可交付字节、快照版本和逐段缺口。
 - [UDF](verification/UD-udf.md) 的混合光盘需要 `genisoimage`。使用 `DRE_UDF=1` 和 `DRE_PRIVATE_MOUNT=1` 时，另备 `udfinfo`、`isoinfo`、`mkudffs` 和内核 UDF。可在测试机普通用户目录解包 udftools，向私有造样脚本提供与本机 APT 候选摘要一致的 `DRE_UDF_DEB`，无需安装服务。
 - [CramFS](verification/CR-cramfs.md) 需要测试机上的 `mkfs.cramfs` 和 `fsck.cramfs`，覆盖 FSID v2 和 512 至 65536 字节页。内核挂载不参与 CramFS 造样。新增驱动也要更新 `test/driverfixtures.py`，检查所有已注册驱动的重放结果。
@@ -74,6 +74,8 @@
 [Linux ROMFS](verification/RO-romfs.md) 的基础测试与驱动验收自动生成小镜像。额外设置 `DRE_ROMFS=1 DRE_PRIVATE_MOUNT=1` 并提供系统 genromfs 或匹配 APT 元数据的 `DRE_ROMFS_DEB`，可复核 5 种对齐、内核读取与恢复进程退出。识别依据是 `-rom1fs-` 和校验后的逻辑区间。核对位置时确认 `Probe.BlockSize` 大于零。
 
 [找卷验收](LOCATOR.md)在远端 `test/driverfixtures.py` 中记录 FS04e。每个新增可定位驱动都要提供独立长度、偏移错误和第二次探测样本。`test/partitions.py` 验证混合无分区表镜像，不得额外写出文件。
+
+对照 [ET09 系统区与文件映射](verification/ET09-system.md)复核 `ext4/16`（含 ext2、ext3）和 `overlay/5`。先保留旧输入和作业，按新驱动重建计划与索引。用 `DRE_BEFORE_EXT_SYSTEMS` 指向 `9d3e62e` 的 CLI，执行 `test/extstructure.py` 或完整文件系统回归。核对七卷、五次日志记录读取缺口、十组驱动升级对照。普通文件的物理数据块按 `debugfs bmap` 逐逻辑块确认。`debugfs blocks` 还会列出间接页，不能将该页当作正文。
 
 Btrfs 驱动为 `btrfs/12`。含旧版 Btrfs 驱动的计划和索引请保留归档，从原输入重新建计划、授权和生成索引。复验时把 `DRE_BEFORE_BTRFS_LOCATOR` 指向 `6f85010` 的版本 10 旧程序，`DRE_BEFORE_BTRFS_RESERVATIONS` 指向 `9d3e62e` 的版本 11 旧程序。均使用实验环境内的绝对路径。详见 [BT08a 和 BT09](verification/BT-btrfs.md)。未设置时只跳过各自的双向对照。
 

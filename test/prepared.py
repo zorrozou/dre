@@ -1,4 +1,5 @@
 """Optional paired run with the preceding binary on exactly the same bytes."""
+from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import sys
@@ -6,7 +7,8 @@ import os
 
 from acceptance import digest
 from ext4 import kernel_image
-from extbackup import MODE, WANT, KINDS
+from extmeta import u16, u32
+from extbackup import MODE, WANT, KINDS, check_prepared
 from restart import Job, compare
 from xfsdevices import require_lab
 
@@ -15,6 +17,12 @@ def measure(exe,before,kind):
     with TemporaryDirectory() as tmp:
         root=Path(tmp)
         data=bytearray(kernel_image("ext4-"+kind))
+        # Use the intact, independent fixture header to count extra inode
+        # lookups before creating the copy with the unavailable primary.
+        header = data[1024:2048]
+        system = int(bool(u32(header,224))) + int(bool(u32(header,0x280)))
+        resize = bool(u32(header,92) & 0x10 and u16(header,206))
+        extra = (system + int(resize))*u16(header,88)
         data[1024:2048]=bytes(1024)
         source=root/"image"
         source.write_bytes(data)
@@ -38,14 +46,30 @@ def measure(exe,before,kind):
 
         ref=execute("original",before)
         after=execute("optimized",exe)
-        compare(after,ref)
+        # Verify the actual versions before comparing all the other report
+        # fields. Keep byte-for-byte evidence checks on the current driver.
+        old, = ref["filesystems"]
+        new, = after["filesystems"]
+        same = old["driver"] == new["driver"]
+        if not same:
+            assert old["driver"] == dict(name="ext4", version="11")
+            assert new["driver"] == dict(name="ext4", version="16")
+            expected = deepcopy(ref)
+            expected["filesystems"][0]["driver"]["version"] = new["driver"]["version"]
+            compare(after,expected)
+        else:
+            compare(after,ref)
+        check_prepared(source)
         a=ref["summary"]["read_bytes"]
         b=after["summary"]["read_bytes"]
-        assert a-b==len(data)-1024,(a,b)
+        # Cross-version totals include the new system allocation checks.
+        # The exact one-survey saving is measured within check_prepared.
+        adjustment = 0 if same else extra
+        assert a-b == len(data)-1024-adjustment, (a,b,adjustment)
         cap=120<<20
         assert b<cap<a
         execute("low-before",before,cap,True)
-        compare(execute("low-after",exe,cap),ref)
+        compare(execute("low-after",exe,cap),after)
         if kind=="sparse4":
             worker=Path(os.environ["DRE_RESTART_TEST"]).resolve()
             stop=Job(exe,worker,root/"restart",spec,args)
@@ -54,10 +78,10 @@ def measure(exe,before,kind):
             assert not snapshot.get("candidates") and not snapshot.get("receipts")
             stop.call("resume",p)
             again=stop.report(p)
-            compare(again,ref)
+            compare(again,after)
             assert again["summary"]["read_bytes"]-snapshot["summary"]["read_bytes"]>=len(data)
             print("FS08e reopened after durable probe",snapshot["summary"]["read_bytes"],again["summary"]["read_bytes"],flush=True)
-        print("FS08e",kind,len(data),a,b,round(100*(a-b)/a,3),"percent, capped result verified",flush=True)
+        print("FS08e",kind,len(data),a,b,round(100*(a-b)/a,3),"percent, additional metadata bytes",adjustment,"capped result verified",flush=True)
 
 
 if __name__=="__main__":
