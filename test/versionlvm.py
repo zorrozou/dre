@@ -31,7 +31,7 @@ def submit(exe,root,work,n,spec,opts):
     return key,report,data
 
 
-def views(exe,root):
+def views(exe,root,*,check_devices=False):
     classic=root/"classic"
     thin=root/"thin"
     work=root/"jobs"
@@ -46,6 +46,9 @@ def views(exe,root):
                                         (pool,"home",None),(pool,"retained",old))):
         flags=(*EXT,*SCOPE) if i<4 else ("--driver","ext4","--allow-partial")
         key,r,bodies=submit(exe,root,work,i,graph(paths,lv),flags)
+        if check_devices:
+            from blockstack import verify
+            verify(exe,("classic-" if i<2 else "pool-")+lv,graph(paths,lv),flags,r)
         if i!=4:assert bodies==[body]
         else:assert b"".join(bodies)==old[:skip]+old[skip+65536:]
         jobs.append((key,r))
@@ -102,7 +105,7 @@ def changed(exe,work,ids,index):
 
 def main(exe,root):
     from restart import snapshot
-    work,jobs,refs=views(exe,root)
+    work,jobs,refs=views(exe,root,check_devices=True)
     ids=[k for k,r in jobs]
     for item in root.iterdir():
         if item!=work and item.is_dir():item.rename(item.with_suffix(".absent"))

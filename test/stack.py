@@ -179,6 +179,8 @@ def thin_stack(exe,kind):
             base=mdgraph(folder,blocks,len(disk),level=5,layout=5,unit=PE,absent=(slot,),holes=holes)
             spec=combine(base,"prior",len(image))
             r,out=storage_job(exe,folder,spec,opts)
+            from blockstack import verify
+            verify(exe,"thin-"+kind+("-gap" if damage else ""),spec,opts,r)
             a=r["lvm_assemblies"][0]
             assert a["thin"]["device_id"]==2 and a["thin"]["origin"]=="home"
             assert all(x["storage_version"]==a["storage_version"] for x in r["candidates"])
@@ -268,6 +270,9 @@ def raid6_ntfs(exe):
             spec=mdgraph(folder,cells,len(source),level=6,layout=5,unit=unit,absent=(0,1),holes=holes,
                          span=len(cells[0])+2*M)
             r,out=storage_job(exe,folder,spec,opts,replay=False)
+            from blockstack import verify
+            label=folder.parent.name if folder.name=="members" else folder.name
+            verify(exe,"raid6-"+label,spec,opts,r)
             gaps=[(pos,pos+DAMAGE),(pos+unit,pos+unit+DAMAGE)] if loss else []
             compare(folder,r,source,gaps,rebuilt=len(source)-(2*DAMAGE if loss else 0))
             return r,out

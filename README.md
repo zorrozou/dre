@@ -6,7 +6,7 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 ## 当前可运行的部分
 
-[Linux 只读设备](docs/verification/OS01-source.md) 使用 §--device§ 明确选择离线整盘或分区。测试入口仅验证过隔离环境中的临时 loop 映射。
+[Linux 只读设备](docs/verification/OS01-source.md) 使用 `--device` 明确选择离线整盘或分区。测试入口仅验证过隔离环境中的临时 loop 映射。
 
 [LVM2 卷组检查](docs/LVM.md) 通过 `--inspect-lvm` 区分物理卷、版本、提交与预提交记录。可选择搜索历史文本或核对独立备份。`kind: lvm2` 视图可读取线性、多段与条带逻辑卷，也能分别提取原卷、传统快照、精简卷及精简快照。精简池支持 v2 静态映射和外部原卷。
 
@@ -164,7 +164,7 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [XFS 实时区删除](docs/verification/XF06-rt-retirement.md) 核对分步释放记录与删除前的完整映射。
 
-[相邻片段合并](docs/verification/CP02-join.md) 用 §--allow-partial --join-fragments§ 减少分散的输出文件，保留每一处缺口。
+[相邻片段合并](docs/verification/CP02-join.md) 用 `--allow-partial --join-fragments` 减少分散的输出文件，保留每一处缺口。
 
 [错位与双缺盘](docs/verification/NT05-array.md) 核对 19 条 NTFS 流和 3 类追加缺口。
 

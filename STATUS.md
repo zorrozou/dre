@@ -384,7 +384,7 @@
 
 - [NT05c 错位 NTFS 的 RAID6 逐流对照](docs/verification/NT05-array.md) 双数据盘缺失、备用引导与主文件表镜像，分别再失去一处校验字节。按流验证未缺失、正文缺口、记录缺口和列表缺口。
 
-- [CP02f 按连续逻辑区间交付片段](docs/verification/CP02-join.md) 新增 §--join-fragments§，16 驱动 80 件降至 30 件、703009 字节不变。双缺盘阵列与直接镜像均输出 20 件，7 次退出各重开两次。
+- [CP02f 按连续逻辑区间交付片段](docs/verification/CP02-join.md) 新增 `--join-fragments`，16 驱动 80 件降至 30 件、703009 字节不变。双缺盘阵列与直接镜像均输出 20 件，7 次退出各重开两次。
 
 - [OS01a Linux 块设备身份](docs/verification/OS01-linux.md) 512 B 和 4 KiB 逻辑扇区，整盘和分区在无读权限下取得几何信息，拒绝可写设备与 24 种模拟异常。
 
@@ -392,10 +392,12 @@
 
 - [OS01c Linux 设备与写入目录隔离](docs/verification/OS01-placement.md) 临时映射整盘和分区，8 次独立路径通过，36 次路径拒绝、4 次成员身份变化。另验分区、MD 与映射依赖图。
 
-- [OS01d Linux 只读块设备单源恢复](docs/verification/OS01-source.md) §--device§ 与 Go 请求接入计划、独占读取、保存和续跑。两种扇区，整盘范围、分区节点和分区表三条路径共 6 次交付、6 次离线验收、74 次拒绝。
+- [OS01d Linux 只读块设备单源恢复](docs/verification/OS01-source.md) `--device` 与 Go 请求接入计划、独占读取、保存和续跑。两种扇区，整盘范围、分区节点和分区表三条路径共 6 次交付、6 次离线验收、74 次拒绝。
 
 - [OS01e Linux 设备与普通镜像组合](docs/verification/OS01-members.md) 存储图逐成员开启设备模式。核对 2 种扇区、4 种来源组合和 2 种布局。16 次完整交付与续跑，54 次拒绝含 12 次独占回退核对。
 
 - [OS01f 16 个文件系统的内核设备对照](docs/verification/OS01-drivers.md) 每档扇区 18 个临时设备输入、309 个候选，交付 302 件 20641311 字节。核对偏移 513 字节、逐对象等级、名称、回执和续跑。
 
 - [OS01g 设备中断与重新挂接](docs/verification/OS01-restart.md) 单盘和双盘两种扇区，12 个时点共 48 次退出、96 次续跑。另留 4 项未完成任务，重新挂接后 12 次旧授权请求被拒，离线验收仍可完成。
+
+- [OS01h 阵列、卷组与快照的设备对照](docs/verification/OS01-stacks.md) 每档扇区 21 个任务、41 次成员输入，35 件 1392999 字节。复核缺盘、快照、外部日志和无交付结果。
