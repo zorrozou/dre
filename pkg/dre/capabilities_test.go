@@ -63,7 +63,7 @@ func TestDeclaredScope(t *testing.T) {
 				t.Fatal(v)
 			}
 		case "squashfs":
-			if v.MultiDevice || !v.Features.Live || v.Features.Deleted || !slices.Equal(v.Features.Codecs, []string{"lz4", "lzo1x", "zlib", "zstd"}) {
+			if v.MultiDevice || !v.Features.Live || v.Features.Deleted || !slices.Equal(v.Features.Codecs, []string{"lz4", "lzo1x", "xz", "zlib", "zstd"}) {
 				t.Fatal(v)
 			}
 		case "jffs2":

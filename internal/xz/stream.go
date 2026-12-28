@@ -90,6 +90,12 @@ func (in *input) index(ctx context.Context, records []record, typ byte) error {
 // Decode stops at the first complete footer, before stream padding and any
 // next member. Discard the output on error. Pass nil to validate only.
 func Decode(ctx context.Context, src io.ByteReader, dst io.Writer, limit int64) (Stream, error) {
+	return DecodeWindow(ctx, src, dst, limit, 0)
+}
+
+// DecodeWindow also enforces the maximum dictionary recorded by a
+// containing filesystem. A zero window leaves that extra limit unset.
+func DecodeWindow(ctx context.Context, src io.ByteReader, dst io.Writer, limit int64, window uint32) (Stream, error) {
 	var result Stream
 	if e := ctx.Err(); e != nil {
 		return result, e
@@ -127,7 +133,7 @@ func Decode(ctx context.Context, src io.ByteReader, dst io.Writer, limit int64) 
 		if len(index) >= 1<<18 {
 			return result, lzma.ErrLimit
 		}
-		rec, e := in.readBlock(ctx, b, typ, dst, limit-result.Plain)
+		rec, e := in.readBlock(ctx, b, typ, dst, limit-result.Plain, window)
 		if e != nil {
 			return result, e
 		}

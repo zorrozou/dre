@@ -1,6 +1,6 @@
 # SQ01 / SQ02 / SQ03 · SquashFS 4.0 只读恢复实验
 
-在已有可读镜像上定位常规文件，核对目录、明文与压缩数据。按[Linux 的格式说明](https://docs.kernel.org/filesystems/squashfs.html)、[结构定义](https://github.com/torvalds/linux/blob/master/fs/squashfs/squashfs_fs.h)、[文件块读取](https://github.com/torvalds/linux/blob/master/fs/squashfs/file.c)和[尾片表](https://github.com/torvalds/linux/blob/master/fs/squashfs/fragment.c)实现。当前接收小端 4.0 的 gzip、LZ4 和 LZO 压缩类型，块大小 4 KiB 到 1 MiB。运行时无挂载、外部程序或原生库依赖。
+在已有可读镜像上定位常规文件，核对目录、明文与压缩数据。按[Linux 的格式说明](https://docs.kernel.org/filesystems/squashfs.html)、[结构定义](https://github.com/torvalds/linux/blob/master/fs/squashfs/squashfs_fs.h)、[文件块读取](https://github.com/torvalds/linux/blob/master/fs/squashfs/file.c)和[尾片表](https://github.com/torvalds/linux/blob/master/fs/squashfs/fragment.c)实现。最初接收小端 4.0 的 gzip、LZ4 和 LZO 压缩类型，块大小 4 KiB 到 1 MiB。运行时无挂载、外部程序或原生库依赖。
 
 ## 调用
 
@@ -74,4 +74,8 @@ dre query --work "$WORK" --job "$PLAN_ID" --tree
 - 11 种错误或缺失选项、4 处元数据缺口。对各内容块分别改坏魔数或缺读一个字节，逐文件统计缺失范围和可用字节。两个小文件共用一个尾片块，块坏后分别缺 573 和 280 字节。其他块的正文仍与原件一致。
 - 另将无帧校验和数据块的一个字面量改为其他值，独立库确认流仍可解码。映射等级仍是 `mapped`。提供原件 `--match-sha256` 后正确版本交付，变化版本不交付。目录可达和语法正确不能证明压缩内容未经历损坏。
 
-运行 `DRE_REMOTE_LAB=1 scripts/verify-filesystems.sh` 即包含以上样本。XZ、LZMA、删除对象和未知选项未开放，不根据相似布局猜测算法。
+运行 `DRE_REMOTE_LAB=1 scripts/verify-filesystems.sh` 即包含以上样本。在版本 4 中，XZ、LZMA、删除对象和未知选项未开放。
+
+## SQ05 · XZ 与版本 5 驱动
+
+[独立记录](SQ-xz.md)说明 XZ 压缩页、共享尾片、字典和文件数据块的适用范围。独立的 LZMA 压缩类型及已删除对象仍未支持。请重建旧版计划和索引。

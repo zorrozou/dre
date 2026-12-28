@@ -11,6 +11,7 @@ import (
 	"io"
 
 	c "github.com/zorrozou/dre/internal/contracts"
+	"github.com/zorrozou/dre/internal/xz"
 	"github.com/zorrozou/dre/internal/zstd"
 )
 
@@ -31,7 +32,7 @@ type unitView struct {
 }
 
 func supported(codec string) bool {
-	return codec == "zlib" || codec == "deflate" || codec == "lznt1" || codec == "rtime" || codec == "lz4" || codec == "lzjb" || codec == "lzo1x" || codec == "zstd"
+	return codec == "xz" || codec == "zlib" || codec == "deflate" || codec == "lznt1" || codec == "rtime" || codec == "lz4" || codec == "lzjb" || codec == "lzo1x" || codec == "zstd"
 }
 
 func leadingFill(codec string) bool {
@@ -40,7 +41,21 @@ func leadingFill(codec string) bool {
 
 // UnitAlignment validates declared placement independently of the bytes.
 func UnitAlignment(u c.Unit, n int64) bool {
-	if u.MaxWindow != 0 && (u.Codec != "zstd" || u.MaxWindow < 1 || u.MaxWindow > zstd.MaxWindow) {
+	if u.MaxWindow != 0 {
+		switch u.Codec {
+		case "zstd":
+			if u.MaxWindow < 1 || u.MaxWindow > zstd.MaxWindow {
+				return false
+			}
+		case "xz":
+			if u.MaxWindow < 4096 || u.MaxWindow > MaxUnit {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	if u.Codec == "xz" && (u.Align != 0 || u.PrefixAlign != 0) {
 		return false
 	}
 	a := u.Align
@@ -133,6 +148,17 @@ func (u *unitView) decode(ctx context.Context, encoded []byte) ([]byte, int64, e
 	var pad int64
 	var err error
 	switch u.codec {
+	case "xz":
+		src := bytes.NewReader(encoded)
+		var sink bytes.Buffer
+		stream, e := xz.DecodeWindow(ctx, src, &sink, u.d.Read.Length, uint32(u.window))
+		if e != nil || src.Len() != 0 || int64(sink.Len()) != stream.Plain {
+			if err := ctx.Err(); err != nil {
+				return nil, 0, err
+			}
+			return nil, 0, c.ErrCorrupt
+		}
+		out = sink.Bytes()
 	case "zstd":
 		var used int
 		out, used, err = zstd.DecodeWindow(ctx, encoded, int(u.d.Read.Length), int(u.window))

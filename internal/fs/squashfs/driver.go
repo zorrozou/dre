@@ -14,9 +14,9 @@ import (
 
 type Driver struct{}
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "squashfs", Version: "4"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "squashfs", Version: "5"} }
 func (Driver) Features() f.Features {
-	return f.Features{Live: true, Codecs: []string{"lz4", "lzo1x", "zlib", "zstd"}}
+	return f.Features{Live: true, Codecs: []string{"lz4", "lzo1x", "xz", "zlib", "zstd"}}
 }
 
 var le = binary.LittleEndian
@@ -34,6 +34,7 @@ const (
 )
 
 type disk struct {
+	xzDictionary                                        int64
 	codec                                               string
 	m                                                   f.Member
 	id                                                  string
@@ -78,6 +79,8 @@ func probe(ctx context.Context, v f.Volume) (*disk, f.Probe, error) {
 	switch codec {
 	case 3:
 		d.codec = "lzo1x"
+	case 4:
+		d.codec = "xz"
 	case 5:
 		d.codec = "lz4"
 	case 6:
@@ -93,7 +96,7 @@ func probe(ctx context.Context, v f.Volume) (*disk, f.Probe, error) {
 		if n == 0 || n > pageSize || d.data+2+n > d.inodes {
 			return nil, p, nil
 		}
-		if codec == 3 || codec == 5 || codec == 6 {
+		if codec == 3 || codec == 4 || codec == 5 || codec == 6 {
 			expected := int64(8)
 			if codec == 6 {
 				expected = 4
@@ -115,14 +118,41 @@ func probe(ctx context.Context, v f.Volume) (*disk, f.Probe, error) {
 		p.Unsupported = "SquashFS LZ4 requires version 1 compressor options"
 	} else if codec == 3 && !lzoOptions(options) {
 		p.Unsupported = "unsupported SquashFS LZO encoder options"
+	} else if codec == 4 {
+		d.xzDictionary = xzOptions(options, d.block)
+		if d.xzDictionary == 0 {
+			p.Unsupported = "unsupported SquashFS XZ compressor options"
+		}
 	} else if codec == 6 && !zstdOptions(options) {
 		p.Unsupported = "unsupported SquashFS Zstandard encoder options"
 	} else if codec != 1 && codec != 3 && codec != 5 && codec != 6 {
 		p.Unsupported = fmt.Sprintf("SquashFS compressor %d unavailable", codec)
-	} else if flags&^uint16(0xfff) != 0 {
+	}
+	if p.Unsupported == "" && flags&^uint16(0xfff) != 0 {
 		p.Unsupported = "unknown SquashFS flags"
 	}
 	return d, p, nil
+}
+
+// A non-default XZ dictionary is at least 8 KiB. The options also
+// enumerate BCJ encoder choices, not the actual filter of each block.
+// https://github.com/plougher/squashfs-tools/blob/master/squashfs-tools/xz_wrapper.c
+func xzOptions(raw []byte, block int64) int64 {
+	if len(raw) == 0 {
+		return max(block, pageSize)
+	}
+	if len(raw) != 8 || u32(raw, 4)&^uint32(0xff) != 0 {
+		return 0
+	}
+	n := int64(u32(raw, 0))
+	if n < 4096 || n > block || n < pageSize && n != block {
+		return 0
+	}
+	unit := n & -n
+	if n != unit && n != 3*unit {
+		return 0
+	}
+	return max(n, pageSize)
 }
 
 // mksquashfs omits the default level, and records non-default levels
@@ -142,6 +172,9 @@ func zstdOptions(raw []byte) bool {
 // The same bound applies to metadata, data blocks and fragments.
 // https://github.com/torvalds/linux/blob/master/fs/squashfs/zstd_wrapper.c
 func (d *disk) window() int64 {
+	if d.codec == "xz" {
+		return d.xzDictionary
+	}
 	if d.codec == "zstd" {
 		return max(d.block, pageSize)
 	}

@@ -89,7 +89,7 @@ func (b *bounded) ReadByte() (byte, error) {
 
 type record struct{ unpadded, plain int64 }
 
-func (in *input) readBlock(ctx context.Context, first, typ byte, output io.Writer, remaining int64) (record, error) {
+func (in *input) readBlock(ctx context.Context, first, typ byte, output io.Writer, remaining int64, window uint32) (record, error) {
 	var rec record
 	head := (int(first) + 1) * 4
 	b, e := in.take(head - 1)
@@ -99,6 +99,9 @@ func (in *input) readBlock(ctx context.Context, first, typ byte, output io.Write
 	h, e := properties(append([]byte{first}, b...))
 	if e != nil {
 		return rec, e
+	}
+	if window != 0 && h.dict > window {
+		return rec, ErrData
 	}
 	if h.plain > remaining {
 		return rec, lzma.ErrLimit
