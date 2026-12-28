@@ -205,7 +205,7 @@ type Receipt struct {
 	File        string `json:"file"`
 	Logical     Span   `json:"logical"`
 	SHA256      string `json:"sha256"`
-	Verified    bool   `json:"verified"`
+	Verified    bool   `json:"verified"` // Output read-back only. A reference digest is a separate candidate check.
 }
 type Summary struct {
 	BackupSurvey     *BackupSurvey  `json:"backup_survey,omitempty"`

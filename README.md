@@ -82,7 +82,7 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [交付对比](docs/COMPARE.md) 用 `dre query --work DIR --job NEW_ID --compare OLD_ID` 核对补盘后新增的文件范围、整件和仍无法判断的重叠内容。只读取已保存记录。
 
-[目录查询](docs/TREE.md) 用 `dre query --work DIR --job PLAN_ID --tree` 只看一层。`--directory 相对路径` 进入目录，`--unplaced` 单独列出无法确认的名字、无名对象和雕刻结果。可分页，复用已保存作业。
+[目录查询](docs/TREE.md) 用 `dre query --work DIR --job PLAN_ID --tree` 只看一层。`--directory 相对路径` 进入目录，`--unplaced` 单独列出无法确认的名字、无名对象和雕刻结果。可分页，复用已保存作业。每条候选的 `original_sha256_result` 单列与指定原件摘要的核对结果，交付文件复读另看回执。
 
 [原名和目录范围](docs/NAMES.md) 将磁盘字节与显示路径分开。标签可能恰好等于另一个文件的真名。需要判断目录关系时，查 `file.links[].proven`、可见性和依据，不能单凭显示名判断。
 
