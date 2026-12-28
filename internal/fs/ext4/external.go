@@ -129,3 +129,35 @@ func (s *scanner) attachJournal(ctx context.Context, h *history) (string, error)
 	h.source = fmt.Sprintf("member %s, journal UUID %x and sole user %s verified", m.ID, d.journalUUID, d.id)
 	return "", nil
 }
+
+// The journal UUID and sole-user entry identify a filesystem but not a
+// particular copy of it. Match the latest committed slot, including the
+// extended inode, before accepting history from a separate device. Compare
+// only this slot. Neighbouring inodes can have changed independently.
+func (h *history) terminalSlot(now inode, block int64, ch change, page []byte) f.Finding {
+	out := f.Finding{Check: "external terminal inode", Result: "conflict", Reason: "latest logged inode slot differs from data member"}
+	if block <= 0 || now.loc < 0 || len(now.bytes) < 128 || int64(len(page)) != block || ch.order < 0 || ch.order >= len(h.index.Transactions) || ch.ref.Target != uint64(now.loc/block) {
+		return out
+	}
+	at := now.loc % block
+	if block-at < int64(len(now.bytes)) || !bytes.Equal(page[at:at+int64(len(now.bytes))], now.bytes) {
+		return out
+	}
+	out.Result = "matched"
+	out.Reason = fmt.Sprintf("inode %d, %d bytes at data member offset %d equal latest committed slot in transaction %d journal block %d", now.num, len(now.bytes), now.loc, h.index.Transactions[ch.order].Sequence, ch.ref.LogBlock)
+	return out
+}
+
+func (h *history) checkExternalTerminal(ctx context.Context, now inode, block int64) (f.Finding, error) {
+	n := uint64(now.loc / block)
+	records := h.byBlock[n]
+	if len(records) == 0 || h.blocked(n, records[0].order) {
+		return f.Finding{Check: "external terminal inode", Result: "unavailable", Reason: "no current committed inode slot"}, nil
+	}
+	ch := records[0]
+	b, _, e := h.read(ctx, ch.ref, block)
+	if e != nil {
+		return f.Finding{}, e
+	}
+	return h.terminalSlot(now, block, ch, b), nil
+}

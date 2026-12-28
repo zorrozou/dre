@@ -88,6 +88,16 @@ func (s *scanner) openExpected(ctx context.Context, t extentTarget) (f.Scanner, 
 	if e != nil || h == nil || h.problem != "" || len(h.index.Transactions) == 0 || h.index.Barrier != "" || h.index.Rejected != 0 {
 		return stop("native history unavailable or discontinuous", e)
 	}
+	if h.external != "" {
+		proof, err := h.checkExternalTerminal(ctx, now, d.block)
+		if err != nil {
+			return stop("external terminal inode unavailable", err)
+		}
+		list.Issues = append(list.Issues, proof)
+		if proof.Result != "matched" {
+			return list, nil
+		}
+	}
 	if e = h.buildPages(ctx, d.id); e != nil {
 		return stop("native transactions unavailable", e)
 	}

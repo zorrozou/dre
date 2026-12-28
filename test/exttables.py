@@ -98,7 +98,7 @@ def test(exe, kind):
     return img, broken, groups
 
 
-def upgrade(exe,previous,image):
+def upgrade(exe,previous,image,before="12"):
     # Both released and new binaries understand the original backup method.
     raw = image[:1024]+bytes(1024)+image[2048:]
     flags = ["--method","backup","--include-live"]
@@ -106,7 +106,7 @@ def upgrade(exe,previous,image):
         root = Path(tmp)
         j = Job(previous,root,"ext4",raw)
         keys = []
-        for owner,other,version in ((previous,exe,"12"),(exe,previous,"13")):
+        for owner,other,version in ((previous,exe,before),(exe,previous,"14")):
             j.exe = owner
             report,_ = j.run(*flags,"--list-only","--save-index")
             assert report["filesystems"][0]["driver"]["version"]==version
@@ -123,7 +123,7 @@ def upgrade(exe,previous,image):
             assert report["summary"]["reused_index"]==key and sorted(bodies)==sorted(WANT)
         deny(j,*MODE,"--include-live","--from-index",keys[1])
         assert (root/"source").read_bytes()==raw
-        print("ET06b v12/v13 reject foreign plans and indexes both ways, own indexes recover originals",flush=True)
+        print(f"ET06b v{before}/v14 reject foreign plans and indexes both ways, own indexes recover originals",flush=True)
 
 
 def faults(exe,image,broken,groups):
@@ -238,6 +238,8 @@ def run(exe):
     faults(exe,image,broken,groups)
     if os.getenv("DRE_BEFORE_GDT_RECOVERY"):
         upgrade(exe,Path(os.environ["DRE_BEFORE_GDT_RECOVERY"]).resolve(),image)
+    if os.getenv("DRE_BEFORE_TERMINAL"):
+        upgrade(exe,Path(os.environ["DRE_BEFORE_TERMINAL"]).resolve(),image,"13")
     recovery(exe,broken,Path(os.environ["DRE_RESTART_TEST"]),MODE)
 
 

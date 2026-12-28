@@ -8,10 +8,12 @@ test "$(id -u)" = 0
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 test "$#" = 1
 block=4096
+formatter=mkfs.ext4
 extra=()
 case "$1" in
   file) flags=orphan_file ;;
   chain) flags=^orphan_file ;;
+  legacy128) formatter=mkfs.ext3; flags=^orphan_file,^metadata_csum,^64bit,^extent; extra=(-I 128) ;;
   inline) flags=orphan_file,inline_data ;;
   indirect) flags=^orphan_file,^extent,^64bit ;;
   prior1k|prior2k|prior4k|prior32|priorsmall|priortree)
@@ -39,7 +41,7 @@ trap cleanup EXIT
 trap 'exit 2' INT TERM
 truncate -s 64M "$lab/disk.img"
 test -f "$lab/disk.img" && test ! -L "$lab/disk.img"
-mkfs.ext4 -Fq -b "$block" "${extra[@]}" -O "$flags" -E lazy_itable_init=0,lazy_journal_init=0 "$lab/disk.img" >&2
+"$formatter" -Fq -b "$block" "${extra[@]}" -O "$flags" -E lazy_itable_init=0,lazy_journal_init=0 "$lab/disk.img" >&2
 mount -t ext4 -o loop,nosuid,nodev,noexec,noatime,nodiscard "$lab/disk.img" "$lab/m"
 mountpoint -q "$lab/m"
 test "$(findmnt -n -o FSTYPE --mountpoint "$lab/m")" = ext4

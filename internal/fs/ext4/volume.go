@@ -22,7 +22,7 @@ type Driver struct {
 	recoverGDT bool
 }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "ext4", Version: "13"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "ext4", Version: "14"} }
 
 var le = binary.LittleEndian
 var castagnoli = crc32.MakeTable(crc32.Castagnoli)
