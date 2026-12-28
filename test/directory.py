@@ -27,9 +27,7 @@ def make(size, kind):
     return run.stdout, truth
 
 
-def legacy(exe, raw, truth):
-    if exe is None:
-        return set()
+def legacy_names(exe,raw):
     assert digest(exe.read_bytes()) == ORACLE
     with TemporaryDirectory() as t:
         src = Path(t)/"disk"
@@ -46,6 +44,13 @@ def legacy(exe, raw, truth):
             continue
         if found := re.fullmatch(rb"\s+\S+ (.+?)  \(ino=(\d+)\)", line):
             result.add((found[2].decode(), parents[depth-4], found[1]))
+    return result
+
+
+def legacy(exe, raw, truth):
+    if exe is None:
+        return set()
+    result = legacy_names(exe,raw)
     assert len(result & truth) >= 5, result
     return result & truth
 

@@ -54,7 +54,7 @@ type geometry struct {
 	id                                                                              string
 	block, blocks, first, bpg, ipg, inodes, inodeSize, firstInode, descSize, groups int64
 	seed                                                                            uint32
-	metadata, filetype                                                              bool
+	metadata, filetype, inlineData                                                  bool
 	reserved                                                                        []uint32
 }
 type group struct {
@@ -196,6 +196,7 @@ func decodeState(b []byte, limit int64, allocationOnly, recovery, fast, replayed
 	g.block = 1024 << u32(b, 24)
 	p.BlockSize = g.block
 	g.filetype = incompat&2 != 0
+	g.inlineData = incompat&0x8000 != 0
 	g.blocks = int64(u32(b, 4))
 	g.descSize = 32
 	if incompat&0x80 != 0 {

@@ -362,15 +362,12 @@ func (s *dirSurvey) acceptRoot(no int64, b []byte, in inode, parent uint32, acti
 func (s *dirSurvey) active(vol f.Volume) error {
 	// Use the ordinary mapped directory traversal. This also reserves its
 	// blocks for the free-space pass. Never treat a slack name as a live link.
-	scan := scanner{d: s.d, vol: vol, directories: map[uint64]dirLocation{}, links: map[uint32][]f.Link{}}
+	scan := scanner{inspectInline: s.inlinePage, d: s.d, vol: vol, directories: map[uint64]dirLocation{}, links: map[uint32][]f.Link{}}
 	if e := scan.names(s.ctx); e != nil {
 		return e
 	}
 	for _, issue := range scan.issues {
 		s.issue("%s", issue.Reason)
-	}
-	if len(scan.inlineDirs) > 0 {
-		s.issue("inline directory metadata not in the block inventory")
 	}
 	blocks := make([]int64, 0, len(scan.directories))
 	for k := range scan.directories {

@@ -29,8 +29,11 @@ func validDirectoryReport(r *c.DirectoryReport, w c.Span, options f.DirectoryOpt
 		return false
 	}
 	seen := make(map[int64]bool)
+	if !validInlineDirectoryPages(r, w, seen) {
+		return false
+	}
 	for i, p := range r.Pages {
-		if !w.Contains(p.Span) || p.Length != r.BlockSize || p.Offset%r.BlockSize != 0 || p.Owner == "" || p.Generation == "" || p.Kind == "" || seen[p.Offset] {
+		if !w.Contains(p.Span) || p.InodeRecord == nil && (p.Length != r.BlockSize || p.Offset%r.BlockSize != 0) || p.Owner == "" || p.Generation == "" || p.Kind == "" || seen[p.Offset] {
 			return false
 		}
 		if p.State != "active" && p.State != "released" || p.Checksum != "passed" && p.Checksum != "unavailable" {
@@ -41,7 +44,7 @@ func validDirectoryReport(r *c.DirectoryReport, w c.Span, options f.DirectoryOpt
 				return false
 			}
 			home := r.Pages[j.HomePage]
-			if home.Journal != nil || home.Owner != p.Owner || home.Generation != p.Generation || home.State != "active" || home.Checksum != "passed" || home.Offset == j.AfterOffset {
+			if home.InodeRecord != nil || home.Journal != nil || home.Owner != p.Owner || home.Generation != p.Generation || home.State != "active" || home.Checksum != "passed" || home.Offset == j.AfterOffset {
 				return false
 			}
 		} else if p.Kind == "journal" {
@@ -79,6 +82,9 @@ func validDirectoryReport(r *c.DirectoryReport, w c.Span, options f.DirectoryOpt
 			return false
 		}
 		page := r.Pages[entry.Page]
+		if page.InodeRecord != nil && (entry.Offset%4 != 0 || entry.Evidence != "row" && entry.Evidence != "slack" || !page.Contains(c.Span{Offset: entry.Offset, Length: int64(8 + len(b))})) {
+			return false
+		}
 		if x := entry.Release; x != nil {
 			if page.Journal == nil || entry.Kind != "directory" || entry.Evidence != "journal" || entry.Target != "deleted" || x.RootPage < 0 || x.RootPage >= entry.Page || x.BeforeRecord == x.AfterRecord || !w.Contains(c.Span{Offset: x.BeforeRecord, Length: 1}) || !w.Contains(c.Span{Offset: x.AfterRecord, Length: 1}) {
 				return false

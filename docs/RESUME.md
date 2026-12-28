@@ -272,3 +272,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [OS02a 可读交付名与目录授权](verification/OS02-names.md) test/portable.py、test/fsquality.py。复核跨目录硬链接、命名流、复制限额、并发恢复与离线复核。下一步校验设备计划跨输出盘复用索引。
 
 [OS01i 跨接收盘使用设备索引](verification/OS01-index.md) internal/engine/index.go 与 test/blockindex.py。单独绑定源和工作拓扑，保留老索引判据。下一步复核 ext4 内联目录的原始位置与父链。
+
+[ET08f ext4 内联目录与残留名字节](verification/ET08-inline.md) test/dirinline.py、internal/fs/ext4/inspect_inline.go。原始位置和合成残留分开计数。下一步让普通扫描先验证整组内联目录再登记链接。
