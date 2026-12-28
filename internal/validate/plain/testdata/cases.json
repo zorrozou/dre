@@ -1,0 +1,134 @@
+{
+  "T001": [
+    "#include <stdio.h>\n#include <stdint.h>\n\nstatic int sum(int a, int b) {\n    return a + b;\n}\n\nint main(void) {\n    printf(\"%d\\n\", sum(3, 6));\n    return 0;\n}\n",
+    "#include <vector>\n#include <string>\nnamespace catalog {\nclass Names {\npublic:\n    std::vector<std::string> rows;\n};\n}\n"
+  ],
+  "T002": [
+    "from math import pi\n\ndef circle_area(radius):\n    if radius < 0:\n        raise ValueError(\"radius\")\n    return pi * radius ** 2\n\nif __name__ == \"__main__\":\n    print(circle_area(2))\n",
+    "import statistics\n\nclass Summary:\n    def __init__(self, rows):\n        self.rows = rows\n\n    def average(self):\n        return statistics.mean(self.rows)\n"
+  ],
+  "T003": [
+    "package demo;\n\nimport java.util.List;\n\npublic class Counter {\n    public static void main(String[] args) {\n        List<Integer> values = List.of(3, 5, 7);\n        System.out.println(values.size());\n    }\n}\n",
+    "public final class Reading {\n    private final int level;\n    public Reading(int level) { this.level = level; }\n    public int level() { return this.level; }\n}\n"
+  ],
+  "T004": [
+    "package main\n\nimport \"fmt\"\n\nfunc sum(items []int) int {\n    total := 0\n    for _, v := range items {\n        total += v\n    }\n    return total\n}\n\nfunc main() {\n    fmt.Println(sum([]int{4, 5}))\n}\n",
+    "package summary\n\ntype Report struct {\n    Count int\n    Items []string\n}\n\nfunc (r Report) Empty() bool {\n    return r.Count == 0\n}\n"
+  ],
+  "T005": [
+    "use std::collections::BTreeSet;\n\nfn main() {\n    let mut values = BTreeSet::new();\n    for n in 1..4 {\n        values.insert(n);\n    }\n    println!(\"{:?}\", values);\n}\n",
+    "#[derive(Debug, Clone)]\npub struct Point { pub x: i64, pub y: i64 }\n\nimpl Point {\n    pub fn height(&self) -> i64 { self.y }\n}\n"
+  ],
+  "T006": [
+    "export function label(name) {\n  const pieces = name.split(\" \");\n  return pieces.map(x => x.toUpperCase()).join(\"-\");\n}\nconsole.log(label(\"small example\"));\n",
+    "const counts = [3, 4, 7];\nconst total = counts.reduce((a, b) => a + b, 0);\nconst show = v => console.log(v);\nshow(total);\n"
+  ],
+  "T007": [
+    "interface Point {\n  x: number;\n  y: number;\n}\n\nexport type Path = Point[];\n\nexport function distance(p: Point): number {\n  return Math.sqrt(p.x * p.x + p.y * p.y);\n}\n",
+    "export interface Day { title: string; tags?: string[]; }\nconst title = (d: Day): string => d.title;\nexport const titles = (days: Day[]) => days.map(title);\n"
+  ],
+  "T008": [
+    "#!/bin/sh\n# Print numbers from a fixed list.\nset -eu\nfor number in 1 2 3; do\n    if [ \"$number\" -gt 1 ]; then\n        printf \"%s\\n\" \"$number\"\n    fi\ndone\n",
+    "#!/usr/bin/env bash\nvalues=(one two three)\nfor name in \"${values[@]}\"; do\n    echo \"Row $name\"\ndone\n"
+  ],
+  "T009": [
+    "require 'date'\n\nclass CalendarRow\n  def initialize(day)\n    @day = day\n  end\n  def name\n    @day.to_s\n  end\nend\n\nputs CalendarRow.new(Date.today).name\n",
+    "module Samples\n  class Average\n    def initialize(values)\n      @values = values\n    end\n    def count\n      @values.size\n    end\n  end\nend\n"
+  ],
+  "T010": [
+    "<?php\ndeclare(strict_types=1);\n\nfunction total(array $rows): int {\n    $sum = 0;\n    foreach ($rows as $row) {\n        $sum += $row;\n    }\n    return $sum;\n}\necho total([3, 8]);\n",
+    "<?php\nnamespace Sample;\nfinal class Reading {\n    public function count(array $items) {\n        return count($items);\n    }\n}\n"
+  ],
+  "T011": [
+    "#!/usr/bin/perl\nuse strict;\nuse warnings;\nmy @values = (4, 7, 9);\nmy $total = 0;\nforeach my $entry (@values) {\n    $total += $entry;\n}\nprint \"$total\\n\";\n",
+    "package Display;\nuse warnings;\nuse strict;\nsub numbered {\n    my ($name, $number) = @_;\n    return \"$number. $name\";\n}\n1;\n"
+  ],
+  "T012": [
+    "CC ?= cc\nCFLAGS := -Wall -O2\nOBJECTS = main.o util.o\n\n.PHONY: all\nall: example\n\nexample: $(OBJECTS)\n\t$(CC) $(CFLAGS) -o $@ $^\n\n%.o: %.c\n\t$(CC) $(CFLAGS) -c $< -o $@\n",
+    "SOURCES := one.cc two.cc\nTARGET = chart\nCXXFLAGS += -O2\n\n$(TARGET): $(SOURCES)\n\t$(CXX) $(CXXFLAGS) -o $@ $^\n.PHONY: chart\n"
+  ],
+  "T013": [
+    "cmake_minimum_required(VERSION 3.19)\nproject(Example LANGUAGES CXX)\n\nset(CMAKE_CXX_STANDARD 17)\nadd_executable(example main.cc util.cc)\ntarget_include_directories(example PRIVATE include)\n",
+    "project(Records)\nset(SOURCES one.cpp two.cpp)\nadd_library(records STATIC ${SOURCES})\ntarget_compile_features(records PUBLIC cxx_std_17)\n"
+  ],
+  "T014": [
+    "FROM scratch\nLABEL description=\"Offline sample data\"\nWORKDIR /data\nCOPY sample.txt /data/sample.txt\nENV APP_MODE=example\nVOLUME [\"/data\"]\nCMD [\"/example\"]\n",
+    "FROM scratch AS base\nCOPY list.txt /list.txt\nWORKDIR /example\nLABEL purpose=\"synthetic image manifest\"\nENTRYPOINT [\"/display\"]\n"
+  ],
+  "T015": [
+    "CREATE TABLE readings (\n    id INTEGER PRIMARY KEY,\n    altitude INTEGER NOT NULL\n);\nINSERT INTO readings (id, altitude) VALUES (1, 321);\nSELECT altitude FROM readings WHERE id = 1;\n",
+    "SELECT r.name, COUNT(*) AS samples\nFROM readings AS r\nWHERE r.value > 15\nGROUP BY r.name\nORDER BY samples DESC;\n"
+  ],
+  "T016": [
+    "<!DOCTYPE html>\n<html lang=\"en\">\n<head><title>Reading room</title></head>\n<body>\n<main><h1>Examples</h1><p>Four rows available</p></main>\n</body>\n</html>\n",
+    "<html>\n<head><meta charset=\"UTF-8\"><title>示例</title></head>\n<body><article><h1>记录</h1><p>共四个测点。</p></article></body>\n</html>\n"
+  ],
+  "T017": [
+    "body {\n  font-family: sans-serif;\n  color: #243043;\n  background-color: white;\n}\n.panel {\n  display: flex;\n  padding: 12px;\n  border: 1px solid #aaa;\n}\n",
+    "@media screen and (min-width: 600px) {\n  .row { margin: 2rem; color: navy; }\n  .item { font-size: 14px; line-height: 1.5; }\n}\n"
+  ],
+  "T018": [
+    "# Field notes\n\n## First reading\n\nThe **north** group has four rows.\n\n- Check the sample\n- Count the rows\n- Read [the notes](notes.md)\n\n> These are examples.\n",
+    "# Observations\n\n1. Sort by time.\n2. Check the [table](table.md).\n\n## Summary\n\nThe last value is **higher** than the first.\n"
+  ],
+  "T019": [
+    "{\n  \"name\": \"North\",\n  \"count\": 3,\n  \"active\": true,\n  \"data\": [\n    { \"label\": \"first\", \"size\": 456 },\n    { \"label\": \"last\", \"size\": 78 }\n  ]\n}\n",
+    "[{\"city\":\"海口\",\"count\":12,\"delta\":null},{\"city\":\"西安\",\"count\":19,\"delta\":0.04},{\"city\":\"南京\",\"count\":10,\"delta\":-1}]\n"
+  ],
+  "T020": [
+    "---\ntitle: Example report\nvisible: true\ngroups:\n  - name: north\n    count: 12\n  - name: south\n    count: 9\noptions:\n  width: 320\n  color: blue\n",
+    "version: 1\nseries:\n  first:\n    label: 春季\n    visible: true\n  second:\n    label: 秋季\n    visible: false\n"
+  ],
+  "T021": [
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<catalog>\n  <entry id=\"1\">\n    <title>North</title>\n    <value>77</value>\n  </entry>\n  <entry id=\"2\"><title>West</title></entry>\n</catalog>\n",
+    "<?xml version=\"1.0\"?>\n<report xmlns=\"urn:example\">\n  <row name=\"sample\" />\n  <row name=\"next\" />\n</report>\n"
+  ],
+  "T022": [
+    "title = \"Example\"\n\n[settings.plot]\nvisible = true\ncolors = [\"blue\", \"green\"]\nwidth = 300\n\n[[readings]]\nname = \"North\"\nsize = 31\n",
+    "[project]\nname = \"chart\"\nedition = \"2021\"\nmaintainers = [\"sample\"]\n[build.options]\nenabled = false\n"
+  ],
+  "T023": [
+    "; Plot outline for example data\n[window]\ntitle=Small preview\nwidth=320\nheight=200\n\n[legend]\nposition=left\nvisible=yes\n",
+    "[display]\nmode=summary\naxes=horizontal\nformat=decimal\n\n[graph]\ncolor=green\nlines=solid\n"
+  ],
+  "T024": [
+    "# Demo display settings\nAPP_MODE=demo\nPLOT_COLOR=blue\nPLOT_WIDTH=320\nPLOT_HEIGHT=200\nDISPLAY_LABEL=sample\nITEM_COUNT=12\n",
+    "THEME_NAME=spring\nCOLOR_MODE=light\nWINDOW_WIDTH=480\nWINDOW_HEIGHT=360\nSHOW_LABELS=yes\n"
+  ],
+  "T025": [
+    "region,station,height,day\nnorth,n01,450,1\nnorth,n02,410,1\nsouth,s01,510,2\nsouth,s02,490,2\nwest,w01,310,3\neast,e01,650,4\n",
+    "name,count,value\n\"West, upland\",305,18.9\n\"South, plain\",284,17.0\n\"East, coast\",72,14.2\n"
+  ],
+  "T026": [
+    "local function total(values)\n    local sum = 0\n    for _, value in ipairs(values) do\n        sum = sum + value\n    end\n    return sum\nend\nprint(total({1, 3, 5}))\n",
+    "local numbers = {4, 7, 9}\nlocal n = 0\nfor index, item in pairs(numbers) do\n    n = n + item\nend\nprint(n)\n"
+  ],
+  "T027": [
+    "package demo\n\ndata class Point(val x: Int, val y: Int)\n\nfun main() {\n    val point = Point(5, 9)\n    println(point.x + point.y)\n}\n",
+    "class Counter(private val items: List<Int>) {\n    fun maximum(): Int? = items.maxOrNull()\n}\nfun main() { println(Counter(listOf(2, 7)).maximum()) }\n"
+  ],
+  "T028": [
+    "import Foundation\n\nstruct Reading {\n    let name: String\n    var count: Int\n}\n\nfunc label(_ row: Reading) -> String {\n    return row.name + String(row.count)\n}\n",
+    "struct Name {\n    let first: String\n    let last: String\n    func description() -> String {\n        return \"\\(first) \\(last)\"\n    }\n}\n"
+  ],
+  "T029": [
+    "package sample\n\nobject Counter extends App {\n  val values: List[Int] = List(12, 7, 3)\n  def add(a: Int, b: Int): Int = a + b\n  println(values.reduce(add))\n}\n",
+    "case class Reading(value: Double)\nobject Stats {\n  def mean(xs: Seq[Reading]): Double = xs.map(_.value).sum / xs.length\n}\n"
+  ],
+  "T030": [
+    "module Main where\n\nimport Data.List (sort)\n\ndouble :: Int -> Int\ndouble n = 2 * n\n\nmain :: IO ()\nmain = do\n    print (map double (sort [5,3,4]))\n",
+    "module Shapes (area) where\ndata Shape = Rectangle Int Int | Square Int\narea :: Shape -> Int\narea (Rectangle a b) = a * b\narea (Square x) = x * x\n"
+  ],
+  "T031": [
+    "library(stats)\nreadings <- c(3, 5, 7, 11)\nscale_value <- function(x) {\n    return((x - mean(x)) / sd(x))\n}\nprint(scale_value(readings))\n",
+    "values <- data.frame(x = c(1, 2, 3), y = c(4, 5, 6))\nresult <- lm(y ~ x, data = values)\nprint(summary(result))\n"
+  ],
+  "T032": [
+    "\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\section{Example}\nThe total is\n\\begin{equation}\nx = 1 + 2 + 3\n\\end{equation}\n\\end{document}\n",
+    "\\documentclass[12pt]{report}\n\\begin{document}\n\\chapter{Notes}\n\\textbf{Example data}\n\\end{document}\n"
+  ],
+  "T033": [
+    "type Reading {\n  id: ID!\n  title: String!\n  height: Int\n}\n\ntype Query {\n  reading(id: ID!): Reading\n  readings: [Reading!]!\n}\n",
+    "query GetRows($amount: Int!) {\n  readings(first: $amount) {\n    id\n    title\n    height\n  }\n}\n"
+  ]
+}
