@@ -47,7 +47,7 @@ def encode(width, near, far, offset, groups, runs=4):
     return disks, owners, bytes(media), body, start
 
 
-def compare(root, report, data, losses, *, rebuilt=0, zero=0):
+def compare(root, report, data, losses, *, rebuilt=0, zero=0, read_offset=0):
     chunks = []
     gaps = []
     prev = 0
@@ -61,7 +61,9 @@ def compare(root, report, data, losses, *, rebuilt=0, zero=0):
         prev = end
     chunks.append(data[prev:])
     hashed = hashlib.sha256(b"".join(chunks)).digest()
-    lost = hashlib.sha256(b"".join(struct.pack(">QQ",a,b-a) for a,b in gaps)).digest()
+    # The byte strings are relative to the read window. The engine records
+    # missing intervals relative to the whole storage view.
+    lost = hashlib.sha256(b"".join(struct.pack(">QQ",read_offset+a,b-a) for a,b in gaps)).digest()
     path = root/"work"/("job-"+report["summary"]["job_id"])/"state.json"
     state = json.loads(path.read_text())["body"]
     assert state["source_digest"] == hashlib.sha256(hashed+lost).hexdigest()

@@ -248,3 +248,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [NT03b 已删除 NTFS 记录映射重叠提示](verification/NT03-overlap.md) pkg/dre/ntfs_overlap.go、test/nthistory.py。继续核对属性列表、命名流、稀疏区和压缩单元的联合缺口。
 
 [NT04b NTFS 多流、属性列表与压缩联合验收](verification/NT04-mixed.md) test/ntmixed.py、test/ntlist.py。下一步用错位、备用引导与缺盘阵列逐流复查。
+
+[NT05c 错位 NTFS 的 RAID6 逐流对照](verification/NT05-array.md) test/ntarray.py、test/mdten.py。继续解决已知相邻区间由于底层条带边界生成过多片段的问题。
