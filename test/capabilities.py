@@ -173,6 +173,9 @@ def main(binary):
         if record.get("inode_inspection"):
             assert record["kind"]=="filesystem" and record["inode_inspection"]
             flags.append("inode_inspection")
+        if record.get("inode_details"):
+            assert record["kind"]=="filesystem" and record["inode_inspection"]
+            flags.append("inode_details")
         if record.get("directory_history"):
             assert record.get("directory_inspection")
             flags.append("directory_history")

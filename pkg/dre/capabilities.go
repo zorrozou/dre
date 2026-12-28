@@ -10,6 +10,7 @@ import (
 // DriverInfo records what this particular engine can offer before any
 // input is selected. Absent Features means no declaration is available.
 type DriverInfo struct {
+	InodeDetails        bool               `json:"inode_details,omitempty"`
 	InodeInspection     bool               `json:"inode_inspection,omitempty"`
 	ProbeBackups        bool               `json:"probe_backups,omitempty"`
 	ProbeBlockSizes     []int64            `json:"probe_block_sizes,omitempty"`
@@ -52,6 +53,9 @@ func (e *Engine) Describe() ([]DriverInfo, error) {
 		}
 		_, info.DirectoryHistory = entry.Driver.(fsdriver.DirectoryHistorian)
 		_, info.DirectoryInspection = entry.Driver.(fsdriver.DirectoryInspector)
+		if d, ok := entry.Driver.(fsdriver.InodeDetailInspector); ok {
+			info.InodeDetails = d.SupportsInodeDetails()
+		}
 		_, info.InodeInspection = entry.Driver.(fsdriver.InodeInspector)
 		_, info.Allocation = entry.Driver.(usage.Provider)
 		_, info.AllocationHistory = entry.Driver.(usage.Historian)

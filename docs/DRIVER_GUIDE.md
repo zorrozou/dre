@@ -159,6 +159,8 @@ func recoverTiny(ctx context.Context, q dre.Request,
 - `internal/engine.inspectInodes` 核对探测、驱动、序列化大小和重读结果。`internal/job.ValidInodeReport` 供执行、查询和续跑共用，检查逐项对应、区间、同组表起点及授权状态。离线检查没有读源，无法证明每个原始字节来自该盘。对布局和校验算法的判定仍由驱动负责。
 - 至少验证有无在用授权、单记录损坏时邻居是否保留、共享依据损坏时下级字段是否为空、非法区间、超额、取消、不同规划不可复用、重新计算摘要后的错误状态以及多种存储入口。按实际格式另测版本和特性组合。
 
+需要展示所有者和精确时间时，仅由支持 [Linux 记录详情](verification/ET08-inode-details.md) 的驱动声明 `InodeDetailInspector`。检查 `InodeOptions.Details`，只给本次可观察记录填入 `Fields.Details`。核对卷特性、系统布局、记录有效长度和计量单位。普通编号请求不能附带这些字段。测试须保留未授权报告，按同样编号双向检查授权不可换用。
+
 ## 7. 提交前清单
 
 - [ ] 按 [FS05](FS_ACCEPTANCE.md) 登记造样器、参考原件和关键元数据范围。六项全部通过，包含[同一源文件的不同授权位置](../test/fsranges.py)，独立格式专项无已知退步。每个待验变体单列。

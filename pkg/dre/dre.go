@@ -39,6 +39,10 @@ type (
 	InodeGeometry         = c.InodeGeometry
 	InodeObservation      = c.InodeObservation
 	InodeFields           = c.InodeFields
+	InodeDetails          = c.InodeDetails
+	LinuxInode            = c.LinuxInode
+	InodeTime             = c.InodeTime
+	InodeUsage            = c.InodeUsage
 	DirectoryReport       = c.DirectoryReport
 	DirectoryEntry        = c.DirectoryEntry
 	DirectoryPage         = c.DirectoryPage
