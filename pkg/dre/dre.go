@@ -15,6 +15,7 @@ import (
 const MaxRules = driver.RuleLimit
 
 type (
+	ScanProgress          = c.ScanProgress
 	FileRule              = c.FileRule
 	RuleLength            = c.RuleLength
 	FileKey               = c.FileKey
@@ -147,6 +148,7 @@ var (
 	ErrConflict = c.ErrConflict
 	ErrBusy     = c.ErrBusy
 	ErrBudget   = c.ErrBudget
+	ErrScanTime = c.ErrScanTime
 	ErrCorrupt  = c.ErrCorrupt
 )
 

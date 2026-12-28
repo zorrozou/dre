@@ -18,6 +18,7 @@ var (
 	ErrConflict = errors.New("existing output conflicts with recorded intent")
 	ErrBusy     = errors.New("job is locked")
 	ErrBudget   = errors.New("budget exhausted")
+	ErrScanTime = fmt.Errorf("%w: scan time exhausted", ErrBudget)
 	ErrCorrupt  = errors.New("invalid job record")
 )
 
@@ -75,9 +76,10 @@ type ViewDescriptor struct {
 	Read    Span     `json:"read"`
 }
 type Budget struct {
-	ReadBytes  int64 `json:"read_bytes,omitempty"`
-	WriteBytes int64 `json:"write_bytes,omitempty"`
-	Candidates int   `json:"candidates,omitempty"`
+	ScanSeconds int64 `json:"scan_seconds,omitempty"`
+	ReadBytes   int64 `json:"read_bytes,omitempty"`
+	WriteBytes  int64 `json:"write_bytes,omitempty"`
+	Candidates  int   `json:"candidates,omitempty"`
 }
 type Request struct {
 	CarveFilter        *CarveFilter       `json:"carve_filter,omitempty"`
@@ -240,7 +242,20 @@ type Preview struct {
 	RawFiles    int   `json:"raw_files,omitempty"`
 	RawWritten  int64 `json:"raw_bytes,omitempty"`
 }
+
+// ScanProgress describes the last committed boundary, not an estimate of
+// the total job duration. NextOffset is relative to the job's logical view.
+type ScanProgress struct {
+	Seconds    int64  `json:"seconds"`
+	Phase      string `json:"phase"`
+	NextOffset int64  `json:"next_offset"`
+	Headers    int    `json:"headers"`
+	Checked    int    `json:"checked"`
+	TimedOut   bool   `json:"timed_out"`
+}
+
 type Summary struct {
+	ScanProgress     *ScanProgress   `json:"scan_progress,omitempty"`
 	CarveSelection   *CarveSelection `json:"carve_selection,omitempty"`
 	ReportOnly       bool            `json:"report_only,omitempty"`
 	Preview          *Preview        `json:"preview,omitempty"`

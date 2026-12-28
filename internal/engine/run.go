@@ -282,6 +282,7 @@ func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, 
 		snap, loadErr := s.Load(p.ID)
 		if loadErr == nil {
 			snap.Report.Summary.Status = "interrupted"
+			snap.Report.Summary.ScanProgress = snap.ScanCheckpoint(errors.Is(err, c.ErrScanTime))
 			if p.Request.ProbeBackups {
 				snap.Phase = "scan"
 				snap.Report.Summary.BackupSurvey = &c.BackupSurvey{}
@@ -321,6 +322,7 @@ func (x *run) save(kind string) error {
 	s := &st.Report.Summary
 	s.ReportOnly = st.Plan.Request.ReportOnly
 	s.ListOnly = st.Plan.Request.ListOnly
+	s.ScanProgress = st.ScanCheckpoint(false)
 	s.ReadBytes = x.prior + x.meter.ReadBytes()
 	bound := x.view.Descriptor().Read
 	if s.CarveSelection != nil {
@@ -352,6 +354,126 @@ func (x *run) save(kind string) error {
 		return err
 	}
 	return x.event(kind)
+}
+
+func (x *run) scanPass(ctx context.Context, q c.Request, drivers []driver.Driver) error {
+	st := x.state
+	s := &st.Report.Summary
+	var err error
+	if err = st.Markers.CheckRuns(drivers, q, st.Cursor); err != nil {
+		return err
+	}
+	if st.Phase == "scan" && len(drivers) == 0 {
+		st.Phase = "filesystem"
+	}
+	if st.Phase == "scan" {
+		s.Status = "scanning"
+		batch := 4 << 20
+		// Keep restarts practical for very small reads. Both sizes obey every block grid.
+		if q.Budget.ScanSeconds > 0 && q.Window < 1024 {
+			batch = 256 << 10
+		}
+		stop := q.Read.End()
+		if s.CarveSelection != nil {
+			stop = s.CarveSelection.Discovery.End()
+		}
+		for st.Cursor < stop {
+			n := min(int64(batch), stop-st.Cursor)
+			if e := ctx.Err(); e != nil {
+				return e
+			}
+			allowance := q.Budget.Candidates*4 - st.Markers.Count()
+			e := st.Markers.Extend(ctx, x.view, c.Span{Offset: st.Cursor, Length: n}, allowance, q, drivers...)
+			if e != nil {
+				return e
+			}
+			st.Cursor += n
+			if e = x.file.Check(); e != nil {
+				return e
+			}
+			if e = x.save("batch"); e != nil {
+				return e
+			}
+		}
+		st.Phase = "validate"
+	}
+	if st.Phase == "validate" {
+		s.Status = "validating"
+		pass := carve.NewEvaluator(x.view, q, drivers, st.Markers)
+		for st.Checked < st.Markers.Headers() {
+			if e := ctx.Err(); e != nil {
+				return e
+			}
+			name, start, matches, e := pass.Check(ctx, st.Checked)
+			if e != nil {
+				return e
+			}
+			unused := q.Budget.Candidates - len(st.Report.Candidates)
+			if s.CarveSelection != nil {
+				unused -= s.CarveSelection.Outside + s.CarveSelection.SizeExcluded
+			}
+			if len(matches) > unused {
+				return c.ErrBudget
+			}
+			// Commit all alternatives together. A timed interruption may save a
+			// prefix of checked headers, never part of the current header.
+			accepted := st.Report.Candidates
+			var outside, excluded, withheld int
+			alternative := validate.Alternatives(matches)
+			for _, m := range matches {
+				// Keep the original alternative set even if a later filter hides
+				// one endpoint. A selection cannot make the other end certain.
+				if a := s.CarveSelection; a != nil {
+					span, err := m.Region(q.Read, start, q.MaxRecord)
+					if err != nil {
+						return err
+					}
+					if span.Offset < a.Starts.Offset || span.Offset >= a.Starts.End() {
+						outside++
+						continue
+					}
+					if !q.CarveFilter.SizeAllowed(span.Length) {
+						excluded++
+						continue
+					}
+				}
+				a, e := catalog.Build(ctx, x.view, q, name, start, m, alternative)
+				if e != nil {
+					return e
+				}
+				if x.storageVersion != "" {
+					a.StorageVersion = x.storageVersion
+					a.ID += "-" + x.storageVersion
+				}
+				if a.Disposition == "withheld" {
+					withheld++
+				}
+				accepted = append(accepted, a)
+			}
+			st.Report.Candidates = accepted
+			s.Withheld += withheld
+			if a := s.CarveSelection; a != nil {
+				a.Outside += outside
+				a.SizeExcluded += excluded
+			}
+			st.Checked++
+			if x.hook != nil && q.Budget.ScanSeconds > 0 {
+				if e = x.event("checked"); e != nil {
+					return e
+				}
+			}
+			if st.Checked%32 == 0 {
+				if e = x.save("validation-batch"); e != nil {
+					return e
+				}
+			}
+		}
+		if e := ctx.Err(); e != nil {
+			return e
+		}
+		st.Phase = "filesystem"
+	}
+	return ctx.Err()
 }
 
 func (x *run) process() error {
@@ -435,90 +557,8 @@ func (x *run) process() error {
 	if q.ListOnly {
 		return x.selectObjects(filesystems)
 	}
-	if err = st.Markers.CheckRuns(drivers, q, st.Cursor); err != nil {
+	if err = x.scanWithBudget(q, drivers); err != nil {
 		return err
-	}
-	if st.Phase == "scan" && len(drivers) == 0 {
-		st.Phase = "filesystem"
-	}
-	if st.Phase == "scan" {
-		s.Status = "scanning"
-		const batch = 4 << 20
-		stop := q.Read.End()
-		if s.CarveSelection != nil {
-			stop = s.CarveSelection.Discovery.End()
-		}
-		for st.Cursor < stop {
-			n := min(int64(batch), stop-st.Cursor)
-			allowance := q.Budget.Candidates*4 - st.Markers.Count()
-			e := st.Markers.Extend(x.ctx, x.view, c.Span{Offset: st.Cursor, Length: n}, allowance, q, drivers...)
-			if e != nil {
-				return e
-			}
-			st.Cursor += n
-			if e = x.file.Check(); e != nil {
-				return e
-			}
-			if e = x.save("batch"); e != nil {
-				return e
-			}
-		}
-		st.Phase = "validate"
-	}
-	if st.Phase == "validate" {
-		s.Status = "validating"
-		pass := carve.NewEvaluator(x.view, q, drivers, st.Markers)
-		for st.Checked < st.Markers.Headers() {
-			name, start, matches, e := pass.Check(x.ctx, st.Checked)
-			if e != nil {
-				return e
-			}
-			unused := q.Budget.Candidates - len(st.Report.Candidates)
-			if s.CarveSelection != nil {
-				unused -= s.CarveSelection.Outside + s.CarveSelection.SizeExcluded
-			}
-			if len(matches) > unused {
-				return c.ErrBudget
-			}
-			alternative := validate.Alternatives(matches)
-			for _, m := range matches {
-				// Keep the original alternative set even if a later filter hides
-				// one endpoint. A selection cannot make the other end certain.
-				if a := s.CarveSelection; a != nil {
-					span, err := m.Region(q.Read, start, q.MaxRecord)
-					if err != nil {
-						return err
-					}
-					if span.Offset < a.Starts.Offset || span.Offset >= a.Starts.End() {
-						a.Outside++
-						continue
-					}
-					if !q.CarveFilter.SizeAllowed(span.Length) {
-						a.SizeExcluded++
-						continue
-					}
-				}
-				a, e := catalog.Build(x.ctx, x.view, q, name, start, m, alternative)
-				if e != nil {
-					return e
-				}
-				if x.storageVersion != "" {
-					a.StorageVersion = x.storageVersion
-					a.ID += "-" + x.storageVersion
-				}
-				if a.Disposition == "withheld" {
-					s.Withheld++
-				}
-				st.Report.Candidates = append(st.Report.Candidates, a)
-			}
-			st.Checked++
-			if st.Checked%32 == 0 {
-				if e = x.save("validation-batch"); e != nil {
-					return e
-				}
-			}
-		}
-		st.Phase = "filesystem"
 	}
 	if st.Phase != "filesystem" {
 		if err = x.carveSpace(filesystems, true); err != nil {
