@@ -170,6 +170,8 @@ def main(binary):
             flags.extend(features.get("codecs", []))
             flags.extend(record.get("methods", []))
             flags.extend(k for k, v in features.items() if v is True)
+        if record.get("directory_inspection"):
+            flags.append("directory_inspection")
         if record.get("probe_backups"):
             flags.append("backup_probe")
         if record.get("probe_block_sizes"):

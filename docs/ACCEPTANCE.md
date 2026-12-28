@@ -22,6 +22,8 @@ A、C 还要分别在批次提交后和发布后回执前中断。续跑后的�
 
 ## 29 组功能与对标
 
+[ext4 目录检查](verification/ET08-directories.md)给出 E07、F06 的文件名与父链对照。目录证据、受控内容交付和原始分片分别计数。
+
 [功能和规则逐项表](verification/CP03-rows.md) 标出尚缺的证据。[样本和判定方法](verification/CP03-matrix.md) 区分正例、封装与完整兼容。
 
 [三仓逐对象重跑](verification/CP03-replay.md) 已核对六组受控场景的正确结果并集。尚未逐项通过的能力继续保留为待验。

@@ -1,0 +1,81 @@
+#!/bin/bash
+# Synthetic lab image only. No external paths, existing files or disks.
+set -euo pipefail
+umask 077
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+test "$(id -u)" = 0
+test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
+test "$#" = 2
+case "$1" in 1024|2048|4096) ;; *) exit 2 ;; esac
+case "$2" in small|indexed|legacy) ;; *) exit 2 ;; esac
+lab=$(mktemp -d /tmp/dre-dirs.XXXXXXXX)
+mkdir "$lab/m"
+cleanup(){
+    if mountpoint -q "$lab/m"; then umount "$lab/m" || return 1; fi
+    rm -f -- "$lab/volume.img"
+    rmdir "$lab/m" "$lab"
+}
+trap cleanup EXIT
+trap 'exit 2' INT TERM
+img=$lab/volume.img
+truncate -s 64M "$img"
+test -f "$img" && test ! -L "$img"
+features=metadata_csum,dir_index
+if test "$2" = legacy; then features=^metadata_csum,^uninit_bg,dir_index; fi
+mkfs.ext4 -F -q -b "$1" -O "$features" -E lazy_itable_init=0,lazy_journal_init=0 "$img" >&2
+mount -t ext4 -o loop,noatime,nosuid,nodev,noexec,nodiscard "$img" "$lab/m"
+mountpoint -q "$lab/m"
+python3 -I - "$lab/m" "$2" >&2 <<'PY'
+import json
+import os
+import sys
+
+root = os.fsencode(sys.argv[1])
+os.chdir(root)
+rows = []
+
+
+def remember(path):
+    st = os.stat(path)
+    parent, _, name = path.rpartition(b"/")
+    rows.append([st.st_ino, os.stat(parent or b".").st_ino, name.hex(), st.st_blocks])
+
+
+def add(path, data=None):
+    if data is None:
+        os.mkdir(path)
+    else:
+        with open(path, "xb") as f:
+            f.write(data)
+    remember(path)
+
+
+add(b"kept")
+add(b"kept/visible.dat", b"live")
+add(b"kept/former")
+add(b"kept/former/a.txt", b"first")
+add(b"kept/former/b.txt", b"second")
+add(b"kept/former/nested")
+add(b"kept/former/nested/\xff-old", b"opaque")
+add("kept/former/nested/旧文件.txt".encode(), b"unicode")
+add(b"kept/former/empty")
+add(b"gone")
+add(b"gone/once", b"gone")
+os.link(b"kept/visible.dat", b"gone/old-link")
+remember(b"gone/old-link")
+if sys.argv[2] == "indexed":
+    add(b"big")
+    for i in range(500):
+        add(b"big/known-%04d-data.bin" % i, b"test")
+os.sync()
+print("DRE_TRUTH", json.dumps(rows), flush=True)
+for folder in (b"kept/former", b"gone", b"big"):
+    if os.path.isdir(folder):
+        for base, dirs, files in os.walk(folder, topdown=False):
+            for f in sorted(files):
+                os.unlink(os.path.join(base, f))
+            os.rmdir(base)
+os.sync()
+PY
+umount "$lab/m"
+cat "$img"

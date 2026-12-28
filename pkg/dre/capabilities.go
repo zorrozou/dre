@@ -10,17 +10,18 @@ import (
 // DriverInfo records what this particular engine can offer before any
 // input is selected. Absent Features means no declaration is available.
 type DriverInfo struct {
-	ProbeBackups      bool               `json:"probe_backups,omitempty"`
-	ProbeBlockSizes   []int64            `json:"probe_block_sizes,omitempty"`
-	Methods           []string           `json:"methods,omitempty"`
-	Allocation        bool               `json:"allocation"`
-	AllocationHistory bool               `json:"allocation_history"`
-	Name              string             `json:"name"`
-	Version           string             `json:"version"`
-	Kind              string             `json:"kind"`
-	Locate            bool               `json:"locate"`
-	MultiDevice       bool               `json:"multi_device"`
-	Features          *fsdriver.Features `json:"features,omitempty"`
+	ProbeBackups        bool               `json:"probe_backups,omitempty"`
+	ProbeBlockSizes     []int64            `json:"probe_block_sizes,omitempty"`
+	Methods             []string           `json:"methods,omitempty"`
+	DirectoryInspection bool               `json:"directory_inspection,omitempty"`
+	Allocation          bool               `json:"allocation"`
+	AllocationHistory   bool               `json:"allocation_history"`
+	Name                string             `json:"name"`
+	Version             string             `json:"version"`
+	Kind                string             `json:"kind"`
+	Locate              bool               `json:"locate"`
+	MultiDevice         bool               `json:"multi_device"`
+	Features            *fsdriver.Features `json:"features,omitempty"`
 }
 
 func (e *Engine) Describe() ([]DriverInfo, error) {
@@ -47,6 +48,7 @@ func (e *Engine) Describe() ([]DriverInfo, error) {
 		if err != nil {
 			return nil, err
 		}
+		_, info.DirectoryInspection = entry.Driver.(fsdriver.DirectoryInspector)
 		_, info.Allocation = entry.Driver.(usage.Provider)
 		_, info.AllocationHistory = entry.Driver.(usage.Historian)
 		_, info.Locate = entry.Driver.(fsdriver.Locator)

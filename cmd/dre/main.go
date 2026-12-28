@@ -33,6 +33,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre resume --plan FILE --approve PLAN_ID
   dre query --work DIR --job PLAN_ID [--summary]
   dre query --work DIR --job CURRENT_ID --compare PRIOR_ID [--summary | --offset N --limit N]
+  dre query --work DIR --job PLAN_ID --directory-tree [--summary | --offset N --limit N]
   dre query --work DIR --job PLAN_ID --tree [--directory PATH | --unplaced] [--driver NAME] [--object ID] [--offset N] [--limit N]
   dre explain --work DIR --job PLAN_ID --candidate ID
 Input: a regular image or explicit storage mapping. Work and output: separate, existing directories.
@@ -144,6 +145,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		rawMode := fs.Bool("carve-raw-fragments", false, "export every nonzero block in the selected area, including system and live data (alone unless drivers are selected)")
 		blockSize := fs.Int64("blocksize", 0, "raw fragment block size, power of two from 512 to 65536 (default 4096)")
 		prior := fs.String("prior-file", "", "inspect physical overlap with a pre-format file map in JSON, no export")
+		fs.BoolVar(&q.InspectDirectories, "inspect-directories", false, "inspect directory page evidence only, no export, takes one filesystem driver")
 		fs.Func("inspect-allocation", "report allocation for member-relative START:LENGTH, requires one filesystem driver, no export", func(arg string) error {
 			v, e := parseSpan(arg)
 			if e == nil && !v.Valid() {
@@ -310,6 +312,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		if command == "query" {
 			summary := fs.Bool("summary", false, "only return counters")
 			prior := fs.String("compare", "", "compare committed deliveries against an earlier job")
+			directoryTree := fs.Bool("directory-tree", false, "show directory inspection hints only, never confirmed export paths")
 			tree := fs.Bool("tree", false, "browse a page of confirmed paths in the saved report")
 			var q dre.TreeQuery
 			fs.StringVar(&q.Directory, "directory", "", "exact directory for --tree (default root)")
@@ -327,6 +330,16 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 					comparing = true
 				}
 			})
+			if *directoryTree {
+				if comparing || *tree || q.Unplaced || q.Directory != "" || q.Driver != "" || q.Object != "" {
+					return errors.New("directory evidence cannot use recovery filters")
+				}
+				page, e := dre.QueryDirectoryTree(ctx, *work, *id, dre.DirectoryTreeQuery{Offset: q.Offset, Limit: q.Limit, Summary: *summary})
+				if e != nil {
+					return e
+				}
+				return enc.Encode(page)
+			}
 			if comparing {
 				if *prior == "" || *tree || q.Unplaced || q.Directory != "" || q.Driver != "" || q.Object != "" {
 					return errors.New("--compare requires a prior job ID and cannot use directory filters")
