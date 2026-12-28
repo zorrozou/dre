@@ -26,12 +26,15 @@ type Driver struct {
 	// Alternatives use distinct literals of the same width and share
 	// offset, prefilter, validation and the driver's marker allowance.
 	Alternatives []string
-	Offset       int64             // file-relative location of Header
-	ProbeSize    int               // includes the literal bytes
-	Accept       func([]byte) bool // optional, pure prefilter before charging a marker
-	Footer       string
-	Check        Checker
-	Prepare      func(context.Context, content.View, []int64, []int64, c.Request) (validate.Prepared, error)
+	Offset       int64 // file-relative location of Header
+	// ProbeMin permits a shorter prefix only at the authorized end or a
+	// missing region. Accept must be conservative on incomplete input.
+	ProbeMin  int
+	ProbeSize int               // includes the literal bytes
+	Accept    func([]byte) bool // optional, pure prefilter before charging a marker
+	Footer    string
+	Check     Checker
+	Prepare   func(context.Context, content.View, []int64, []int64, c.Request) (validate.Prepared, error)
 }
 
 var all = []Driver{
@@ -41,6 +44,8 @@ var all = []Driver{
 	{Name: "gzip", Header: "\x1f\x8b\x08", Check: func(ctx context.Context, v content.View, off int64, _ []int64, q c.Request) ([]validate.Match, error) {
 		return gzip.Check(ctx, v, off, q.MaxRecord, q.MaxExpanded)
 	}},
+	{Name: "zlib", Revision: "zlib/1", Header: "\x78\x01", Alternatives: []string{"\x78\x5e", "\x78\x9c", "\x78\xda"}, ProbeMin: 7, ProbeSize: 25, Accept: bin.ZlibHeader, Check: bin.Zlib},
+	{Name: "bzip2", Revision: "bzip2/1", Header: "BZh", ProbeSize: 10, Accept: bin.BzipHeader, Check: bin.Bzip},
 	{Name: "bmp", Revision: "bmp/1", Header: "BM", ProbeSize: 18, Accept: bin.BMPHeader, Check: bin.BMP},
 	{Name: "webp", Revision: "webp/1", Header: "RIFF", ProbeSize: 12, Accept: bin.WebPHeader, Check: bin.WebP},
 	{Name: "wav", Revision: "wav/1", Header: "RIFF", ProbeSize: 12, Accept: bin.WaveHeader, Check: bin.Wave},
