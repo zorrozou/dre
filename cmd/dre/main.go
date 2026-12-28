@@ -45,6 +45,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre query --work DIR --job PLAN_ID --directory-tree [--summary | --offset N --limit N]
   dre query --work DIR --job PLAN_ID --tree [--directory PATH | --unplaced] [--driver NAME] [--object ID] [--offset N] [--limit N]
   dre explain --work DIR --job PLAN_ID --candidate ID
+  dre preview --plan FILE --approve PLAN_ID --snapshot CHECKSUM --take ID@START:LENGTH [--take ...]
 Input: a regular image or explicit storage mapping. Work and output: separate, existing directories.
 Plans and reports are JSON. Use 'dre plan -h' for budgets and other options.`
 
@@ -148,7 +149,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			Drivers   []string         `json:"drivers"`
 			Commands  []string         `json:"commands"`
 			Profiles  []dre.DriverInfo `json:"profiles,omitempty"`
-		}{dre.Schema, dre.Algorithm, []string{"regular-file", "storage-graph"}, dre.Drivers(), []string{"plan", "run", "resume", "query", "explain"}, profiles})
+		}{dre.Schema, dre.Algorithm, []string{"regular-file", "storage-graph"}, dre.Drivers(), []string{"plan", "run", "resume", "query", "explain", "preview"}, profiles})
 	case "plan":
 		var q dre.Request
 		var ruleFiles, streamFiles []string
@@ -216,6 +217,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		noDedup := fs.Bool("no-dedup", false, "retain repeated ext4 aggressive leaf data as separate fragments")
 		dedup := fs.Bool("dedup", true, "suppress overlapping ext4 aggressive leaf data (default)")
 		fs.BoolVar(&q.ScanAllocated, "scan-allocated", false, "use corroborated allocated ext4 extent pages as evidence for free fragments")
+		fs.Int64Var(&q.PreviewBudget, "preview-budget", 0, "total bytes released by explicit preview calls for this report-only job (1 to 65536)")
 		fs.BoolVar(&q.ReportOnly, "report-only", false, "validate content and estimate output, never create recovery files or take an output path")
 		fs.BoolVar(&q.ListOnly, "list-only", false, "enumerate filesystem metadata, no content validation or export")
 		fs.Func("member-sha256", "verify a whole logical input before scanning (repeatable, data=HEX or attachment-ID=HEX)", func(s string) error {
@@ -318,6 +320,9 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		if used["min-grade"] && carve.MinGrade == "" {
 			return dre.ErrRange
 		}
+		if used["preview-budget"] && q.PreviewBudget <= 0 {
+			return dre.ErrRange
+		}
 		if used["jobs"] && q.Jobs <= 0 {
 			return errors.New("--jobs requires 1 to 32 workers")
 		}
@@ -376,6 +381,38 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			return dre.ErrGrant
 		}
 		return enc.Encode(p)
+	case "preview":
+		plan := fs.String("plan", "", "original report-only plan with explicit preview allowance")
+		approval := fs.String("approve", "", "original reviewed plan ID")
+		snapshot := fs.String("snapshot", "", "current snapshot from query --stats")
+		var ranges []dre.SampleRange
+		fs.Func("take", "CANDIDATE@START:LENGTH in logical bytes, repeatable", func(s string) error {
+			id, w, ok := strings.Cut(s, "@")
+			if !ok || id == "" || len(ranges) >= dre.MaxSampleRanges {
+				return dre.ErrRange
+			}
+			span, e := parseSpan(w)
+			if e != nil {
+				return e
+			}
+			ranges = append(ranges, dre.SampleRange{CandidateID: id, Logical: span})
+			return nil
+		})
+		if err := parse(); err != nil {
+			return err
+		}
+		if *approval == "" || *plan == "" || *snapshot == "" || len(ranges) == 0 {
+			return dre.ErrGrant
+		}
+		p, err := readSpec[dre.PlanSpec](*plan)
+		if err != nil {
+			return err
+		}
+		result, err := dre.ReadSamples(ctx, p, dre.Grant{PlanID: *approval}, *snapshot, ranges)
+		if err != nil {
+			return err
+		}
+		return enc.Encode(result)
 	case "run", "resume":
 		plan := fs.String("plan", "", "JSON plan file")
 		approval := fs.String("approve", "", "original reviewed plan ID")

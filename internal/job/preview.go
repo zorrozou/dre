@@ -5,6 +5,9 @@ import "math"
 // ValidPreviewState protects the boundary between delivery and report-only
 // checkpoints. Reopening a report cannot leave a pending publish operation.
 func (st *State) ValidPreviewState() bool {
+	if !st.validSampleState() {
+		return false
+	}
 	q, r := st.Plan.Request, &st.Report
 	s := &r.Summary
 	if !q.ReportOnly {

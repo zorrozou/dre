@@ -63,5 +63,8 @@ func (x *run) preview(parts []export.Part, ordinary, direct int) error {
 		return c.ErrCorrupt
 	}
 	s.Preview = &p
+	if x.inspect != nil {
+		return x.inspect.read(x, parts[:ordinary])
+	}
 	return nil
 }

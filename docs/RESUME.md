@@ -214,3 +214,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [CP02d 按剩余额度交付最后一段](verification/CP02-copy-limit.md) test/copylimit.py 用未限额导出为参照，核对最后一段、缺口、索引、预估、状态与重开。旧工具的稀疏计数和并发导出需另验。
 
 [CP02e 多文件并行准备与有序发布](verification/CP02-workers.md) test/exportworkers.py 和 test/fsquality.py 对照串行、并发、限额、摘要与片段、中断和预留身份。真实磁盘吞吐和旧工具并发仍待比。
+
+[RU03a 按逻辑范围预览正文](verification/RU03-samples.md) test/samples.py、test/fsquality.py、cmd/dre/preview_test.go。复用批准计划和最新查询版本。整批共用输入复核，计量与交付分开。后续补输出复核和诊断。

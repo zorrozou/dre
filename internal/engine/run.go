@@ -32,6 +32,7 @@ import (
 // without source bytes. Production entry points leave it unset.
 type Hook func(event string) error
 type run struct {
+	inspect        *inspection
 	raw            *raw.Plan
 	storageVersion string
 	registry       driver.Registry
@@ -126,6 +127,9 @@ func Run(ctx context.Context, p c.PlanSpec, g c.Grant, resume bool, h Hook) (c.R
 	return RunWith(driver.Registry{}, ctx, p, g, resume, h)
 }
 func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, resume bool, h Hook) (c.Report, error) {
+	return executeJob(reg, ctx, p, g, resume, h, nil)
+}
+func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, resume bool, h Hook, inspect *inspection) (out c.Report, runErr error) {
 	var empty c.Report
 	if err := policy.ValidateWith(reg, p, g); err != nil {
 		return empty, err
@@ -158,17 +162,29 @@ func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, 
 	var st *job.State
 	var prior int64
 	if resume {
-		st, err = s.Load(p.ID)
+		var seal string
+		st, err = s.LoadWithDigest(p.ID, &seal)
 		if err != nil {
 			return empty, err
 		}
+		if inspect != nil && !sameListing(p, st.Plan) {
+			return empty, c.ErrIdentity
+		}
 		if err = policy.ValidateWith(reg, st.Plan, g); err != nil {
 			return empty, err
+		}
+		if inspect != nil {
+			if e := inspect.bind(st, seal); e != nil {
+				return empty, e
+			}
 		}
 		prior = st.Report.Summary.ReadBytes
 	} else {
 		st = &job.State{Plan: p, Phase: "scan", Cursor: p.Request.Read.Offset}
 		st.Report.Summary = c.Summary{JobID: p.ID, Status: "scanning", Unscanned: p.Request.Read.Length}
+		if n := p.Request.PreviewBudget; n > 0 {
+			st.Report.Summary.PreviewUsage = &c.PreviewUsage{Limit: n}
+		}
 		if p.Request.ProbeBackups {
 			st.Report.Summary.BackupSurvey = &c.BackupSurvey{}
 		}
@@ -187,6 +203,13 @@ func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, 
 		limit -= prior
 	}
 	meter := content.NewMeter(limit)
+	if inspect != nil {
+		defer func() {
+			if runErr != nil {
+				runErr = inspect.recordFailure(s, p.ID, meter.ReadBytes(), runErr)
+			}
+		}()
+	}
 	resolver := &graph.Resolver{Context: ctx}
 	v, err := graph.Open(p, f, meter, resolver)
 	if err != nil {
@@ -264,7 +287,7 @@ func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, 
 		return empty, err
 	}
 	st.Digest = digest
-	x := run{raw: checks.raw, storageVersion: storageVersion(p.Request, resolver.LVM), registry: reg, ctx: ctx, hook: h, store: s, state: st, file: f, view: scoped, meter: meter, prior: prior, losses: losses}
+	x := run{inspect: inspect, raw: checks.raw, storageVersion: storageVersion(p.Request, resolver.LVM), registry: reg, ctx: ctx, hook: h, store: s, state: st, file: f, view: scoped, meter: meter, prior: prior, losses: losses}
 	if err = x.bindCarveSelection(resume); err != nil {
 		return empty, err
 	}
@@ -277,6 +300,9 @@ func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, 
 		}
 	}
 	if err = x.process(); err != nil {
+		if inspect != nil {
+			return empty, err
+		}
 		// Never advance an interrupted cursor. The last committed checkpoint
 		// remains authoritative if its own storage became unavailable.
 		snap, loadErr := s.Load(p.ID)

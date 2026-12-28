@@ -71,6 +71,12 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if q.Storage != nil && q.Source != "" {
 		return p, fmt.Errorf("%w: choose one source or a storage graph", c.ErrGrant)
 	}
+	if q.PreviewBudget < 0 || q.PreviewBudget > c.MaxPreviewBudget {
+		return p, c.ErrRange
+	}
+	if q.PreviewBudget > 0 && !q.ReportOnly {
+		return p, fmt.Errorf("%w: preview budget requires report-only", c.ErrGrant)
+	}
 	if q.Jobs < 0 || q.Jobs > c.MaxExportWorkers {
 		return p, fmt.Errorf("%w: jobs must be 1 to 32", c.ErrRange)
 	}
@@ -604,6 +610,12 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 			return p, c.ErrGrant
 		}
 		p.Algorithm += c.ExportVersion
+	}
+	if q.PreviewBudget > 0 {
+		if len(drivers)+len(filesystems) == 0 {
+			return p, c.ErrGrant
+		}
+		p.Algorithm += c.SampleVersion
 	}
 	if q.ReportOnly {
 		p.Algorithm += ReportVersion

@@ -71,6 +71,7 @@ func (x *run) compatibleIndex(old c.PlanSpec) error {
 	q.Trim = old.Request.Trim
 	q.CopyToLimit = old.Request.CopyToLimit
 	q.Jobs = old.Request.Jobs
+	q.PreviewBudget = old.Request.PreviewBudget
 	q.MatchSHA256 = old.Request.MatchSHA256
 	q.StreamFormats = old.Request.StreamFormats
 	q.StreamRules = old.Request.StreamRules
