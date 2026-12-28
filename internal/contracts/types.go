@@ -77,10 +77,11 @@ type ViewDescriptor struct {
 	Read    Span     `json:"read"`
 }
 type Budget struct {
-	ScanSeconds int64 `json:"scan_seconds,omitempty"`
-	ReadBytes   int64 `json:"read_bytes,omitempty"`
-	WriteBytes  int64 `json:"write_bytes,omitempty"`
-	Candidates  int   `json:"candidates,omitempty"`
+	CheckpointBytes int   `json:"checkpoint_bytes,omitempty"`
+	ScanSeconds     int64 `json:"scan_seconds,omitempty"`
+	ReadBytes       int64 `json:"read_bytes,omitempty"`
+	WriteBytes      int64 `json:"write_bytes,omitempty"`
+	Candidates      int   `json:"candidates,omitempty"`
 }
 type Request struct {
 	PreviewBudget      int64              `json:"preview_budget,omitempty"`

@@ -9,7 +9,6 @@ import (
 	"github.com/zorrozou/dre/internal/catalog"
 	c "github.com/zorrozou/dre/internal/contracts"
 	"github.com/zorrozou/dre/internal/driver"
-	"github.com/zorrozou/dre/internal/job"
 	fs "github.com/zorrozou/dre/pkg/fsdriver"
 )
 
@@ -154,7 +153,7 @@ func (x *run) filesystems(selected []driver.Filesystem) error {
 						return e
 					}
 					memory += len(raw)
-					if memory > job.MaxState {
+					if memory > q.Budget.CheckpointLimit() {
 						return limitState
 					}
 				}

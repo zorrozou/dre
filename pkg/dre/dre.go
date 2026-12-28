@@ -18,6 +18,8 @@ type PrefixLimit = c.PrefixLimit
 
 type ValidationWindow = c.ValidationWindow
 
+const DefaultCheckpointBytes = c.DefaultCheckpointBytes
+const MaxCheckpointBytes = c.MaxCheckpointBytes
 const MaxRules = driver.RuleLimit
 const MaxScanWorkers = c.MaxScanWorkers
 

@@ -20,7 +20,7 @@ dre explain --work "$WORK" --job "$JOB" --candidate "$CANDIDATE"
 3. `counts` 统计满足本次查询条件的整个子树或线索集合。`paths` 是候选与确定路径的组合数。`candidates` 每个候选计一次。`deliveries` 和 `written` 按已保存回执计数。目录有交叉硬链接时，不能把子目录的计数直接相加。`rows` 为当前层行数，默认每页 64 行，上限 256。返回 `next` 时用作下一次的 `--offset`。
 4. `--unplaced` 和 `--directory` 分开使用。`hint` 有旧名、缺失的父引用、不可见项或[替代标签](NAMES.md)。`unnamed` 没有名字。`carved` 是雕刻候选。一个拥有有效硬链接的对象也可能有未经证实的旧名，不能将两种视图的对象计数相加。查看 `hint` 的原始证据可以判断不确定原因。
 5. `targets` 给出身份、状态、映射等级、字节数和回执数。`single` 仅在恰有一份已核实回执时出现，它也可能是分片。`fragment` 指定原长未知时的原始窗口。分片细节按 `candidate_id` 对照完整 `query` 的 `receipts`。`via` 指向同一范围合并交付的另一候选，绝不借此给雕刻候选补路径。
-6. [Go API](../pkg/dre/tree.go) 支持 `dre.QueryTree(ctx, work, job, q)` 和 `dre.Browse(ctx, report, q)`。作业仍在执行时，跨次查询可能读取不同进度。需要分页一致性时，在内存中保留一次 `dre.Query` 的结果，然后重复调用 `Browse`。此版查询按需整理整个已保存报告，仍受 16 MiB 断点上限约束，尚无大规模常驻索引。
+6. [Go API](../pkg/dre/tree.go) 支持 `dre.QueryTree(ctx, work, job, q)` 和 `dre.Browse(ctx, report, q)`。作业仍在执行时，跨次查询可能读取不同进度。需要分页一致性时，在内存中保留一次 `dre.Query` 的结果，然后重复调用 `Browse`。此版查询按需整理整个已保存报告，仍受 [断点预算](verification/PF01-capacity.md)（默认 16 MiB）约束，尚无大规模常驻索引。
 
 ## 原件、映射和交付要分开读
 
