@@ -50,6 +50,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 重格式化后可用 `--driver ext4 --probe-backups` [分别列出主卷头和不同卷的备份位置](docs/BACKUPS.md)，无需输出目录。已核实旧 UUID 和现卷类型时，用 [`prior-journal` 或显式 `prior-unmount`](docs/verification/M3-prior-journal.md) 检查删除前后的内联原文。若文件在删除后仍被进程持有，可用 [`prior-orphan`](docs/verification/M3-prior-orphan.md) 核对旧名单。它会保留新卷占用和后来释放的证据，允许按原始逻辑位置提取未冲突的片段。
 
+旧名单或 inode 表已被新卷覆盖时，[`prior-orphan-log`](docs/verification/M3-orphan-log.md) 仅使用最新一笔完整提交里的旧元数据。可提供 `--expect-extent-sha256` 确认一个目标，或用 `--allow-partial` 导出待核验的已知区间。
+
 [ext4 主超级块失效](docs/verification/M3-ext-backup.md)时用 `--driver ext4 --method backup` 检查独立备份、根目录和内部日志。主组描述符表也有损坏时，另用 `--driver ext4 --method backup-gdt` 在内存中核对副本和已提交的日志页。两种方法都只读源卷。
 
 [ext4 外部日志](docs/verification/M3-extjournal.md) 用 `--storage pair.json --driver ext4 --method journal` 读取主卷和单独的日志卷。支持三种块大小的正常卸载样本。无法从待回放的脏卷推断删除历史。
@@ -107,7 +109,7 @@ mkdir -m 700 "$LAB/work" "$LAB/output"
 "$LAB/dre" resume --plan "$LAB/plan.json" --approve "$PLAN_ID"
 ```
 
-`--driver gzip`、`--driver lucene` 可单选或重复指定。`--max-expanded` 限制每个 gzip 成员的解压量。`--read START:LENGTH` 和 `--gap START:LENGTH` 使用镜像绝对字节偏移。`--allow-partial` 允许对边界清楚的缺段件和已知归档前段分片交付。`--directory` 限定交付目录，匿名雕刻结果会被保留为线索。`query` 返回最后提交的记录，`resume` 会复核已交付实物。`summary.delivered` 按回执计数，一个原件可能有多个片段。工作目录和输出目录需要可信且独占，输出需支持硬链接。`plan -h` 可查看读取和写入上限。
+`--driver gzip`、`--driver lucene` 可单选或重复指定。`--max-expanded` 限制每个 gzip 成员的解压量。`--read START:LENGTH` 和 `--gap START:LENGTH` 使用镜像绝对字节偏移。`--allow-partial` 允许对边界清楚的缺段件、已知归档前段和仅供核验的历史片段分开交付。`--directory` 限定交付目录，匿名雕刻结果会被保留为线索。`query` 返回最后提交的记录，`resume` 会复核已交付实物。`summary.delivered` 按回执计数，一个原件可能有多个片段。工作目录和输出目录需要可信且独占，输出需支持硬链接。`plan -h` 可查看读取和写入上限。
 
 ## 从哪里开始
 
@@ -116,7 +118,7 @@ mkdir -m 700 "$LAB/work" "$LAB/output"
 - [文件系统接入矩阵](docs/FILESYSTEMS.md) 逐项列出已有证据、可直接复用的接口和待补的底层方法。`dre capabilities --details` 查询当前构建实际注册的驱动、版本、恢复方式和解码器，不读取源盘。
 - [文件系统驱动开发指南](docs/DRIVER_GUIDE.md) 说明第三方注册、只读视图、批次、目录权限和分层目录，并附 [可运行示例](examples/tinyfs/tinyfs.go)。
 - [驱动一致性检查](docs/DRIVER_CHECKS.md) 说明怎样在自己的 Go 模块里验证读范围、断点续扫、批量变化和原件摘要。
-- [文件系统开发方法与样本索引](docs/FS_METHODS.md) 将 75 项输入对应到 66 个公开入口，提供 46 个仓库外示例。按[来源与架构](docs/SOURCES.md)判断是扩展驱动、存储图还是目录层。
+- [文件系统开发方法与样本索引](docs/FS_METHODS.md) 将 75 项输入对应到 68 个公开入口，提供 46 个仓库外示例。按[来源与架构](docs/SOURCES.md)判断是扩展驱动、存储图还是目录层。
 - [验收清单](docs/ACCEPTANCE.md) 区分 29 组行为、45 组存储用例和 246 个格式登记项。
 - [中断后继续开发](docs/RESUME.md) 说明从最新代码、未决事项和远端验证记录恢复工作的方法。
 - [决策记录](docs/DECISIONS.md) 保留选择技术方案的原因、限制和重新评估条件。

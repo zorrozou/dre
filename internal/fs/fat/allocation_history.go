@@ -71,7 +71,20 @@ func (d *volume) mirroredHistory(ctx context.Context) (bool, error) {
 	}
 	return true, nil
 }
+
+type clusterClaims struct{ Driver }
+
+var _ u.WholeUnitHistory = Driver{}
+
+func (d Driver) WholeUnitHistory() u.Historian { return clusterClaims{d} }
+func (clusterClaims) AllocationHistory(ctx context.Context, v f.Volume, p f.Probe, q u.Query, emit func(u.Observation) error) error {
+	return classicHistory(ctx, v, p, q, emit, true)
+}
+
 func (Driver) AllocationHistory(ctx context.Context, v f.Volume, p f.Probe, q u.Query, emit func(u.Observation) error) error {
+	return classicHistory(ctx, v, p, q, emit, false)
+}
+func classicHistory(ctx context.Context, v f.Volume, p f.Probe, q u.Query, emit func(u.Observation) error, whole bool) error {
 	d, match, err := classic(ctx, v)
 	if err != nil {
 		return err
@@ -86,7 +99,7 @@ func (Driver) AllocationHistory(ctx context.Context, v f.Volume, p f.Probe, q u.
 	if !ok {
 		return emit(u.Observation{Span: q.Span, Kind: u.HistoryGap, Source: "FAT history requires clean FAT32 boot, FSInfo and mirrored tables"})
 	}
-	return d.deletedClaims(ctx, q, emit)
+	return d.deletedClaims(ctx, q, emit, whole)
 }
 func (ExFAT) AllocationHistory(ctx context.Context, v f.Volume, p f.Probe, q u.Query, emit func(u.Observation) error) error {
 	d, match, err := exBoot(ctx, v)
@@ -99,10 +112,10 @@ func (ExFAT) AllocationHistory(ctx context.Context, v f.Volume, p f.Probe, q u.Q
 	if len(d.ex.problems) > 0 {
 		return emit(u.Observation{Span: q.Span, Kind: u.HistoryGap, Source: "exFAT history requires clean and consistent boot regions"})
 	}
-	return d.deletedClaims(ctx, q, emit)
+	return d.deletedClaims(ctx, q, emit, false)
 }
 
-func (d *volume) deletedClaims(ctx context.Context, q u.Query, emit func(u.Observation) error) error {
+func (d *volume) deletedClaims(ctx context.Context, q u.Query, emit func(u.Observation) error, whole bool) error {
 	s, err := d.inventory(ctx)
 	if err != nil {
 		return err
@@ -143,7 +156,11 @@ func (d *volume) deletedClaims(ctx context.Context, q u.Query, emit func(u.Obser
 			incomplete = true
 			continue
 		}
-		span.Length = length
+		if whole {
+			label += " full reserved clusters"
+		} else {
+			span.Length = length
+		}
 		w, ok := q.Clip(span)
 		if !ok {
 			continue

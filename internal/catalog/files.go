@@ -54,6 +54,9 @@ func Allowed(q c.Request, obj c.Object) bool {
 	if q.ListOnly || obj.RequireDigest && len(q.MatchSHA256) == 0 || HasAssumedZero(obj) && !acceptsGap(q, obj) {
 		return false
 	}
+	if obj.RequirePartial && (!q.AllowPartial || q.Directory != "" || len(q.MatchSHA256) != 0 || q.ExpectedFile != nil) {
+		return false
+	}
 	if obj.Fragment != nil && (!q.AllowPartial || q.Directory != "") {
 		return false
 	}
@@ -82,6 +85,9 @@ func FileID(driver string, key c.FileKey) string {
 	return driver + "-" + hex.EncodeToString(id[:])
 }
 func validateObject(obj c.Object, probe c.Probe) error {
+	if obj.RequirePartial && (obj.Size <= 0 || obj.Status != f.Historical || obj.Fragment != nil || obj.RequireDigest || HasAssumedZero(obj) || len(obj.Links) != 0) {
+		return c.ErrCorrupt
+	}
 	if e := f.ValidateFragment(obj); e != nil {
 		return e
 	}
@@ -231,7 +237,7 @@ func File(ctx context.Context, vol f.Volume, q c.Request, driver string, probe c
 		if Allowed(q, obj) {
 			x.Disposition = "hypothesis"
 		}
-	} else if obj.Fragment == nil && x.Readable == obj.Size {
+	} else if obj.Fragment == nil && !obj.RequirePartial && x.Readable == obj.Size {
 		x.Grade = "mapped"
 		x.Evidence = append(x.Evidence, c.Finding{Check: "mapping", Result: "passed", Reason: "all logical spans accounted for, content not independently authenticated"})
 		if Allowed(q, obj) {
@@ -240,6 +246,9 @@ func File(ctx context.Context, vol f.Volume, q c.Request, driver string, probe c
 	} else {
 		x.Grade = "partial"
 		why := "one or more spans unavailable or inferred"
+		if obj.RequirePartial {
+			why = "known logical size but insufficient proof for whole-file delivery"
+		}
 		if obj.Fragment != nil {
 			why = "fragment at " + obj.Fragment.String() + " has no authenticated original length"
 		}
@@ -250,6 +259,9 @@ func File(ctx context.Context, vol f.Volume, q c.Request, driver string, probe c
 	}
 	if !Allowed(q, obj) {
 		reason := "no qualifying directory proof or live object outside request"
+		if obj.RequirePartial {
+			reason = "only an explicitly authorized partial export is eligible"
+		}
 		if obj.RequireDigest && len(q.MatchSHA256) == 0 {
 			reason = "independent whole-file SHA-256 required for this mapping"
 		}

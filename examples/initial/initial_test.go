@@ -107,6 +107,14 @@ func TestInitialMap(t *testing.T) {
 			if e != nil || ok != (start >= 512 && start <= 3072) {
 				t.Fatal(start, ok, e)
 			}
+			review, e := a.Provisional(ctx, v, q, "old", 32)
+			if e != nil {
+				t.Fatal(e)
+			}
+			partial, e := review.Assess(ctx, v, q.Member, old)
+			if e != nil || partial.VerifyContent != 0 || partial.Unknown+partial.CurrentUse != 512 || ok && (partial.Unknown != 512 || partial.Segments[0].Disposition != u.InitialFree) {
+				t.Fatal(e, partial)
+			}
 			// No event history is invented by the initial map.
 			r, e := u.InspectPrior(ctx, d, v, q, old, 32)
 			if e != nil || r.Prior.VerifyContent != 0 {

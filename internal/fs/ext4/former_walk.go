@@ -15,10 +15,12 @@ import (
 // The old allocation bitmaps describe neither ownership on the new
 // filesystem nor the allocation state at the time of the backup.
 type orphanWalk struct {
-	d      *disk
-	claims []u.Claim
-	owners []uint32
-	blocks int64
+	tx                   *orphanCheckpoint
+	listCount, seenPages int64
+	d                    *disk
+	claims               []u.Claim
+	owners               []uint32
+	blocks               int64
 	// Optional readers pin the entire walk to one committed generation.
 	readPage func(context.Context, int64) ([]byte, int64, error)
 }
@@ -76,6 +78,11 @@ func (w *orphanWalk) readInode(ctx context.Context, n uint32) (inode, error) {
 		return d.inodeAt(ctx, int64(n))
 	}
 	i := int64(n) - 1
+	if w.tx != nil {
+		if err := w.tx.checkGroup(ctx, d, i/d.ipg); err != nil {
+			return inode{}, err
+		}
+	}
 	row := d.groupsData[i/d.ipg]
 	off := i % d.ipg * d.inodeSize
 	b, loc, e := w.page(ctx, row.table+off/d.block)
@@ -168,6 +175,7 @@ func (w *orphanWalk) members(ctx context.Context) ([]orphanEntry, error) {
 	if e != nil {
 		return nil, e
 	}
+	w.listCount = in.size / d.block
 	entries := make(map[uint32]string)
 	for _, r := range runs {
 		if r.State != f.Data || r.Length%d.block != 0 || r.Physical%d.block != 0 {
@@ -175,6 +183,11 @@ func (w *orphanWalk) members(ctx context.Context) ([]orphanEntry, error) {
 		}
 		for j := int64(0); j < r.Length; j += d.block {
 			block := (r.Physical + j) / d.block
+			if w.tx != nil {
+				if _, exists := w.tx.refs[uint64(block)]; !exists {
+					continue
+				}
+			}
 			b, loc, e := w.page(ctx, block)
 			if e != nil {
 				return nil, e
@@ -182,6 +195,7 @@ func (w *orphanWalk) members(ctx context.Context) ([]orphanEntry, error) {
 			if e = d.checkOrphanPage(in, block, b); e != nil {
 				return nil, e
 			}
+			w.seenPages++
 			for pos := 0; pos < len(b)-8; pos += 4 {
 				n := u32(b, pos)
 				if n == 0 {
@@ -196,6 +210,9 @@ func (w *orphanWalk) members(ctx context.Context) ([]orphanEntry, error) {
 				entries[n] = fmt.Sprintf("%s at member offset %d", orphanLocation(in.num, block, pos), loc+int64(pos))
 			}
 		}
+	}
+	if w.seenPages == 0 {
+		return nil, fmt.Errorf("%w: no listed page in latest transaction", f.ErrGap)
 	}
 	out := make([]orphanEntry, 0, len(entries))
 	for _, n := range slices.Sorted(maps.Keys(entries)) {

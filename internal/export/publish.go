@@ -48,6 +48,9 @@ func Parts(p c.PlanSpec, x c.Candidate, v content.View) ([]Part, error) {
 	var base int64
 	if x.File != nil {
 		obj := x.File
+		if obj.RequirePartial && (obj.Status != f.Historical || obj.Size <= 0 || obj.RequireDigest || obj.Fragment != nil || len(obj.Links) != 0 || x.Disposition != "fragments" || x.Grade != "partial" || catalog.HasAssumedZero(*obj)) {
+			return nil, c.ErrGrant
+		}
 		if obj.Fragment != nil {
 			if f.ValidateFragment(*obj) != nil || x.Grade != "partial" || x.Disposition != "fragments" || x.Region.Length != obj.Fragment.Length {
 				return nil, c.ErrGrant

@@ -25,6 +25,11 @@ type replacement struct{ version string }
 var _ u.Reformatted = record{}
 var _ u.Historian = replacement{}
 var _ u.PaddingProvider = replacement{}
+var _ u.WholeUnitHistory = replacement{}
+
+// Every record in this sample occupies a complete unit. Real formats
+// must use the actual allocation origin when extending historical claims.
+func (d replacement) WholeUnitHistory() u.Historian { return d }
 
 func (previous) Spec() f.Spec      { return f.Spec{Name: "original", Version: "1"} }
 func (previous) Methods() []string { return []string{"past"} }
