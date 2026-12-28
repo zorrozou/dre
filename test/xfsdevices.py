@@ -30,12 +30,12 @@ def require_lab():
 
 def create(root, mode):
     require_lab()
-    assert mode in ("log","clean","rt","both","mixed","span")
+    assert mode in ("log","clean","rt","both","mixed","span","released")
     script = Path(__file__).with_name("create-xfs-members.sh")
     parts = [("image",SIZE)]
-    if mode not in ("rt","mixed","span"):
+    if mode not in ("rt","mixed","span","released"):
         parts.append(("log",LOG))
-    if mode in ("rt","both","mixed","span"):
+    if mode in ("rt","both","mixed","span","released"):
         parts.append(("rt",SIZE))
     with tempfile.TemporaryFile() as f:
         p = subprocess.run(["sudo","-n","unshare","--mount","--propagation","private",

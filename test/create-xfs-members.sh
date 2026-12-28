@@ -7,7 +7,7 @@ test "$#" = 1 && test "$(id -u)" = 0
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 case "$1" in
     log|clean|rt|both|mixed) mode=$1 ;;
-    span) mode=mixed ;;
+    span|released) mode=mixed ;;
     *) exit 2 ;;
 esac
 lab=$(mktemp -d /tmp/dre-xfs-members.XXXXXXXX)
@@ -88,21 +88,22 @@ import hashlib
 from pathlib import Path
 import sys
 p=Path(sys.argv[1])
-if sys.argv[2] in ("mixed","span"):
+if sys.argv[2] in ("mixed","span","released"):
     (p/"plain-keep").write_bytes(hashlib.shake_256(b"main").digest(9137))
     (p/"rt"/"live").write_bytes(hashlib.shake_256(b"live").digest(115387))
     with (p/"rt"/"sparse").open("xb") as f:
         f.write(b"first")
         f.seek(256*1024)
         f.write(b"last")
-    if sys.argv[2]=="span":
+    if sys.argv[2] in ("span","released"):
         # Retain a live file in each cluster to separate a spanning log
         # transaction from removal of an entire inode chunk.
         for i in range(240):
-            if i%16==0:
+            if sys.argv[2]=="span" and i%16==0:
                 (p/"rt"/f"held-{i}").write_bytes(b"held")
             (p/"rt"/f"stage-{i}").write_bytes(hashlib.shake_256(f"stage-{i}".encode()).digest(71047))
-        (p/"rt"/"held-tail").write_bytes(b"held")
+        if sys.argv[2]=="span":
+            (p/"rt"/"held-tail").write_bytes(b"held")
     else:
         (p/"rt"/"remove").write_bytes(hashlib.shake_256(b"remove").digest(71047))
     sys.exit(0)
@@ -123,7 +124,7 @@ if [ "$mode" = log ] || [ "$mode" = clean ]; then
     frozen=0
     rm -- "$mp"/d/f{1..50}
     rmdir "$mp/d"
-elif [ "$1" = span ]; then
+elif [ "$1" = span ] || [ "$1" = released ]; then
     for i in {0..239}; do
         rm -- "$mp/rt/stage-$i"
         sync -f "$mp"

@@ -1,0 +1,283 @@
+package xfs
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"slices"
+	"sort"
+	"strconv"
+
+	f "github.com/zorrozou/dre/pkg/fsdriver"
+)
+
+// Only retain evidence for the explicit released-chunk pass. Starts
+// and lengths below use the data member's 512-byte basic block units.
+// The initial ICREATE seed is not a per-file identity. Link each file
+// using its own generation, creation stamp and adjacent retirement.
+type releaseIndex struct {
+	complete, invalid  bool
+	created, cancelled map[uint64]uint64
+}
+
+// The initial userspace mkfs marker has no record checksum. Verify
+// this exact envelope independently, without treating it as a commit.
+func (d *disk) releasedAnchor(h, b []byte) bool {
+	return len(h) == 512 && len(b) == 512 && u64(h, 16) == 1<<32 && u64(h, 24) == 1<<32 && u32(h, 44) == 0xb0c0d0d0 && u32(h, 300) == 1 && bytes.Equal(h[304:320], d.uuid) && u32(h, 320) == 32768 && u32(b, 0) == 1 && u32(b, 4) == 8 && u32(b, 8) == 0xaa200000 && le.Uint16(b[12:]) == 0x556e && bytes.Equal(b[14:], make([]byte, 498))
+}
+
+func newReleaseIndex() *releaseIndex {
+	return &releaseIndex{created: make(map[uint64]uint64), cancelled: make(map[uint64]uint64)}
+}
+
+func (x *releaseIndex) add(m map[uint64]uint64, sector, lsn uint64) error {
+	if len(m) >= 1<<16 {
+		return f.ErrBudget
+	}
+	// More than one use of the same range is ambiguous even if the
+	// newest matching retirement happens to be intact.
+	if _, seen := m[sector]; seen {
+		lsn = 0
+	}
+	m[sector] = lsn
+	return nil
+}
+
+func (d *disk) releaseItem(b []byte, parts int, lsn uint64) error {
+	x := d.releases
+	if x == nil || x.invalid {
+		return nil
+	}
+	switch le.Uint16(b) {
+	case 0x123f:
+		// This first profile requires full 64-inode allocations. Reject
+		// mixed/sparse or misaligned allocation ranges in this pass.
+		if parts != 1 || len(b) != 28 || u32(b, 12) != 64 || u32(b, 16) != 512 || u32(b, 20) != 8 {
+			x.invalid = true
+			return nil
+		}
+		a, block := int64(u32(b, 4)), int64(u32(b, 8))
+		if a >= d.ags || block < 8 || block%8 != 0 || block > d.agSize(a)-8 {
+			x.invalid = true
+			return nil
+		}
+		return x.add(x.created, uint64(a*d.agblocks+block)*8, lsn)
+	case 0x123c:
+		if len(b) < 6 {
+			x.invalid = true
+			return nil
+		}
+		flags := le.Uint16(b[4:])
+		if flags&2 == 0 {
+			return nil
+		}
+		if len(b) < 20 || parts != 1 {
+			x.invalid = true
+			return nil
+		}
+		n, sector := uint64(le.Uint16(b[6:])), le.Uint64(b[8:])
+		if n == 0 || n > uint64(d.blocks)*8 || sector > uint64(d.blocks)*8-n {
+			x.invalid = true
+			return nil
+		}
+		// A differently sized cancellation touching either former cluster
+		// invalidates the entire pair. Bound per-item work independently of
+		// how many cancellations the log declares.
+		if n > 64 {
+			x.invalid = true
+			return nil
+		}
+		if n != 32 || sector%32 != 0 {
+			for at := sector &^ 31; at < sector+n; at += 32 {
+				if e := x.add(x.cancelled, at, 0); e != nil {
+					return e
+				}
+			}
+			return nil
+		}
+		if flags != 2 || len(b) != 36 || le.Uint32(b[16:]) != 4 || !bytes.Equal(b[20:], make([]byte, 16)) {
+			x.invalid = true
+			return nil
+		}
+		return x.add(x.cancelled, sector, lsn)
+	}
+	return nil
+}
+
+// The log item's home cluster must agree independently of its core.
+// Only inline extent records and the final empty fork are supported.
+func releasedItemOK(header []byte, parts int, offset int64, in inode) bool {
+	if len(header) != 56 || le.Uint16(header[8:]) != 0 || int(le.Uint16(header[10:])) != len(in.body) {
+		return false
+	}
+	fields := le.Uint32(header[4:])
+	size := len(in.body)
+	if le.Uint32(header[48:]) != 32 || le.Uint32(header[52:]) >= 32*512 || offset < 0 || le.Uint64(header[40:]) != uint64(offset/512)&^31 || uint64(le.Uint32(header[52:])) != uint64(offset)%(32*512) {
+		return false
+	}
+	return (parts == 2 && fields == 1 && size == 0 && in.count == 0) || (parts == 3 && fields == 5 && size > 0 && size%16 == 0 && in.count == uint64(size/16))
+}
+
+type releaseRange struct{ number, created, cancelled uint64 }
+
+func (d *disk) releasedRange(n uint64) (releaseRange, bool) {
+	var none releaseRange
+	x := d.releases
+	if x == nil || x.invalid || !x.complete || d.agblocks < 8 || d.agblocks%8 != 0 || d.inopb != 8 || d.block != 4096 || d.inodeSize != 512 {
+		return none, false
+	}
+	off, e := d.inodeOffset(n)
+	if e != nil {
+		return none, false
+	}
+	start := off / d.block &^ 7
+	agno, block := start/d.agblocks, start%d.agblocks
+	if agno >= int64(len(d.groups)) || block > d.agSize(agno)-8 || d.overlapsLog(start, 8) {
+		return none, false
+	}
+	sector := uint64(start) * 8
+	created, end := x.created[sector], x.cancelled[sector]
+	if created == 0 || created >= end || end >= d.logHead || x.cancelled[sector+32] != end {
+		return none, false
+	}
+	a := &d.groups[agno]
+	if !a.spaceOK || !a.filesOK {
+		return none, false
+	}
+	// No inode chunk (including a partial chunk's holes) may still
+	// intersect these former home blocks, even if all its slots are free.
+	first := block * d.inopb
+	i := sort.Search(len(a.inodes), func(i int) bool { return int64(a.inodes[i].first)+64 > first })
+	if i < len(a.inodes) && int64(a.inodes[i].first) < first+64 {
+		return none, false
+	}
+	if next, reserved := a.boundary(block, block+8); reserved || next != block+8 {
+		return none, false
+	}
+	for k := block; k < block+8; k++ {
+		if ok, e := a.unused(k); e != nil || !ok {
+			return none, false
+		}
+	}
+	return releaseRange{n, created, end}, true
+}
+
+func (s *scanner) prepareReleased(ctx context.Context) error {
+	d := s.d
+	if s.methods&released == 0 {
+		return nil
+	}
+	if s.methods == released {
+		s.chunks = nil
+	}
+	x := d.releases
+	if x == nil || x.invalid || !x.complete || s.rtUsage == nil || !d.rtSpace.spaceOK {
+		s.issues = append(s.issues, f.Finding{Check: "XFS released chunks", Result: "incomplete", Reason: "requires primary V5, 4096/512 layout, a complete clean first-cycle internal log with supported allocations and a checked realtime member"})
+		return nil
+	}
+	for n, h := range s.hist {
+		if e := ctx.Err(); e != nil {
+			return e
+		}
+		if n == 0 || n == d.root || n == d.rbm || n == d.rsum || slices.Contains(d.quotas[:], n) || len(h) < 2 || h[0].mode != 0 {
+			continue
+		}
+		if entry, ok := d.releasedRange(n); ok {
+			s.released = append(s.released, entry)
+		}
+	}
+	slices.SortFunc(s.released, func(a, b releaseRange) int {
+		if a.number < b.number {
+			return -1
+		}
+		if a.number > b.number {
+			return 1
+		}
+		return 0
+	})
+	return nil
+}
+
+// Unlike the ordinary recovery path, this one has NO current inode.
+// Require exactly one linked image in the same committed transaction
+// as the ICREATE, followed only by checked release steps and a unique
+// pair of cluster cancellations. No earlier incarnation may be present.
+func (d *disk) releasedVersion(ctx context.Context, r releaseRange, h []inode) (inode, bool, error) {
+	var none inode
+	if e := ctx.Err(); e != nil {
+		return none, false, e
+	}
+	if r.created == 0 || r.created >= r.cancelled || len(h) < 2 || len(h) > 10 {
+		return none, false, nil
+	}
+	retired, old := h[0], h[len(h)-1]
+	if retired.number != r.number || retired.gen == 0 || retired.birth == 0 || retired.size != 0 || retired.count != 0 || retired.lsn > r.cancelled || !retired.releaseMapped || old.lsn != r.created || old.links == 0 || old.size <= 0 || !old.realtime || old.count == 0 || !old.releaseMapped {
+		return none, false, nil
+	}
+	if _, ok := previous(retired, []inode{retired, old}); !ok {
+		return none, false, nil
+	}
+	limit := retired.lsn
+	cleared := false
+	for _, v := range h[1 : len(h)-1] {
+		if !v.releaseMapped || v.number != r.number || v.birth != old.birth || v.gen != old.gen || v.lsn <= r.created || v.lsn >= limit || v.links != 0 || v.mode != regular || v.format != extents || !v.realtime {
+			return none, false, nil
+		}
+		limit = v.lsn
+		if v.size == 0 {
+			cleared = true
+			continue
+		}
+		if v.size != old.size || v.count != old.count || !bytes.Equal(v.body, old.body) {
+			return none, false, nil
+		}
+	}
+	spans, e := d.fork(ctx, old)
+	if e != nil || !d.completeRealtimeFork(old, spans) {
+		return none, false, e
+	}
+	if cleared {
+		before, proof, e := d.beforeRelease(ctx, retired, h)
+		if e != nil || proof == nil || before.lsn != old.lsn {
+			return none, false, e
+		}
+	}
+	return old, true, nil
+}
+
+func (s *scanner) releasedObject(ctx context.Context, r releaseRange) (f.Object, bool, error) {
+	var none f.Object
+	d := s.d
+	h := s.hist[r.number]
+	old, ok, e := d.releasedVersion(ctx, r, h)
+	if !ok || e != nil {
+		return none, false, e
+	}
+	runs, e := d.mapping(ctx, old, true)
+	if e != nil {
+		return none, false, e
+	}
+	// Include contradictory claims inside the creation transaction.
+	after := logged(old)
+	after.Order--
+	runs, discarded, e := s.rtUsage.RestrictDeleted(ctx, d.rt, after, owner(old), runs)
+	if e != nil || discarded != 0 {
+		return none, false, e
+	}
+	var end int64
+	for _, run := range runs {
+		if run.State != f.Data || run.Member != d.rt.ID || run.Offset != end || run.Length <= 0 || run.Length > old.size-end {
+			return none, false, nil
+		}
+		end += run.Length
+	}
+	if end != old.size {
+		return none, false, nil
+	}
+	key := f.Key{Volume: d.id, Object: strconv.FormatUint(r.number, 10), Generation: strconv.FormatUint(uint64(old.gen), 10), Snapshot: fmt.Sprintf("released-%016x", r.created)}
+	return f.Object{Key: key, Status: f.Historical, Size: old.size, Runs: runs, RequirePartial: true, Evidence: []f.Finding{
+		{Check: "XFS released chunks", Result: "corroborated", Reason: fmt.Sprintf("creation and linked fork %016x, generation %d, birth %016x, retirement %016x, two cancelled clusters %016x, entire former inode chunk absent and free", r.created, old.gen, old.birth, h[0].lsn, r.cancelled)},
+		{Check: "XFS realtime", Result: "supplied", Reason: fmt.Sprintf("member %s, bitmap and summary agree, no other owner observed at creation or later, member identity and original bytes unconfirmed", d.rt.ID)},
+		{Check: "historical ownership", Result: "unknown", Reason: "log-only historical extent hypothesis, no current inode or name proof, contents may have changed after deletion"},
+	}}, true, nil
+}

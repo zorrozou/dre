@@ -19,12 +19,13 @@ const (
 	currentOnly
 	journalOnly
 	withoutLog
+	released
 )
 
 var _ f.MethodSelector = Driver{}
 
 func (Driver) Methods() []string {
-	return []string{"backup", "current", "journal", "no-log", "residue", "residue-trim", "standard", "surviving-groups", "truncated", "v4"}
+	return []string{"backup", "current", "journal", "no-log", "released", "residue", "residue-trim", "standard", "surviving-groups", "truncated", "v4"}
 }
 func (Driver) SelectMethods(names []string) (f.Driver, error) {
 	if len(names) == 1 && names[0] == "v4" {
@@ -51,6 +52,8 @@ func (Driver) SelectMethods(names []string) (f.Driver, error) {
 	for _, name := range names {
 		var add methodSet
 		switch name {
+		case "released":
+			add = released
 		case "journal":
 			add = journalOnly
 		case "standard":
