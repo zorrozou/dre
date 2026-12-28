@@ -187,6 +187,10 @@ def exercise(exe, fc, standalone, oracle):
     suffix = {k: codec[name] for k,name in names.items()}
     report = compare(exe, originals(), fc)
     report.update(compare(exe, items, fc, standalone, suffix))
+    import mp3frames
+    sounds = mp3frames.samples()
+    report.update(compare(exe, {"F021": ("mp3", sounds["cbr"]), "F022": ("mp3", sounds["crc"]),
+                                "F023": ("mp3", sounds["tag"])}, fc))
     import mp4boxes
     report.update(compare(exe, {"F027": ("mp4", mp4boxes.samples()["basic"])}, fc))
     import matroska
@@ -310,7 +314,7 @@ if __name__ == "__main__":
     if len(sys.argv) == 1:
         rows = recorded()
         assert digest(json.dumps(rows, sort_keys=True, separators=(",", ":")).encode()) == (
-            "6ea60836652e713ea8cc3690ca1c5ff6c393fd3a5d0a88a79e122c4a96a986b0")
+            "f9254f00e16f9e29a64aca8375c174ecaf22742b31975edfd381e2f2a3b0f139")
         print("CP03b register 29 groups 246 rules, recorded", len(rows))
     else:
         assert len(sys.argv) in (5, 6)

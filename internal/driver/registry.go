@@ -64,6 +64,7 @@ var all = []Driver{
 	{Name: "webp", Revision: "webp/1", Header: "RIFF", ProbeSize: 12, Accept: bin.WebPHeader, Check: bin.WebP},
 	{Name: "mkv", Revision: "mkv/1", Header: bin.MatroskaMagic, Check: bin.Matroska},
 	{Name: "mp4", Revision: "mp4/1", Header: "ftyp", Offset: 4, PreviousHeaders: true, Prepare: bin.PrepareMP4, Check: bin.MP4},
+	{Name: "mp3", Revision: "mp3/1", Header: "\xff\xfb", Alternatives: []string{"\xff\xfa", "\xff\xf3", "\xff\xf2", "\xff\xe3", "\xff\xe2", "ID"}, ProbeSize: 8, ProbeMin: 4, Accept: bin.MP3Header, PreviousHeaders: true, Prepare: bin.PrepareMP3, Check: bin.MP3},
 	{Name: "flv", Revision: "flv/1", Header: "FLV\x01", ProbeSize: 9, Accept: bin.FLVHeader, Check: bin.FLV},
 	{Name: "ogg", Revision: "ogg/1", Header: "OggS", ProbeSize: 27, Accept: bin.OggHeader, PreviousHeaders: true, Prepare: bin.PrepareOgg, Check: bin.Ogg},
 	{Name: "wav", Revision: "wav/1", Header: "RIFF", ProbeSize: 12, Accept: bin.WaveHeader, Check: bin.Wave},
