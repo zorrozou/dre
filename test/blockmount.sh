@@ -6,10 +6,10 @@ test "${DRE_REMOTE_LAB:-}" = 1
 test "${DRE_PRIVATE_MOUNT:-}" = 1
 test "$(uname -s)" = Linux
 test "$(id -u)" != 0
-test "$#" = 5
+test "$#" = 5 || { test "$#" = 6 && test "$6" = rebind; }
 case "$4" in 1|2) ;; *) exit 2;; esac
 case "$5" in 512|4096) ;; *) exit 2;; esac
-sudo -n unshare --mount --propagation private /bin/bash -s -- "$1" "$2" "$3" "$4" "$5" <<'PRIVATE'
+sudo -n unshare --mount --propagation private /bin/bash -s -- "$1" "$2" "$3" "$4" "$5" "${6:-}" <<'PRIVATE'
 set -euo pipefail
 umask 077
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
@@ -57,6 +57,26 @@ for ((i=0; i<$4; i++)); do
     mknod -m 0444 "$lab/node$i" b 7 "${id#*:}"
 done
 plain "$1" exercise "$2" "$3" "$lab" "$5"
+if test "${6:-}" = rebind; then
+    # Only the last disposable mapping. Release and attach identical bytes
+    # again. Preserve the private node if the kernel recycled the number.
+    i=$(($4-1))
+    own "$i"
+    old=$(cat "/sys/block/$(basename "${dev[$i]}")/dev")
+    seq=$(cat "/sys/block/$(basename "${dev[$i]}")/diskseq")
+    losetup -d "${dev[$i]}"
+    dev[$i]=
+    dev[$i]=$(losetup --find --show --read-only --sector-size "$5" "$lab/$i.bin")
+    own "$i"
+    id=$(cat "/sys/block/$(basename "${dev[$i]}")/dev")
+    [[ $id =~ ^7:[0-9]+$ ]]
+    test "$(cat "/sys/block/$(basename "${dev[$i]}")/diskseq")" != "$seq"
+    if test "$old" != "$id"; then
+        rm "$lab/node$i"
+        mknod -m 0444 "$lab/node$i" b 7 "${id#*:}"
+    fi
+    plain "$1" rebound "$2" "$3" "$lab" "$5"
+fi
 for ((i=0; i<$4; i++)); do
     own "$i"
     test "$(sha256sum "$lab/$i.bin")" = "${before[$i]}"

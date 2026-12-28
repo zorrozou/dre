@@ -264,3 +264,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [OS01e Linux 设备与普通镜像组合](verification/OS01-members.md) test/blockmembers.py、internal/source/location.go、docs/STORAGE.md。下一步用 16 个文件系统的原件复核真实内核读取。
 
 [OS01f 16 个文件系统的内核设备对照](verification/OS01-drivers.md) test/blockdrivers.py、test/blockmount.sh、test/fsquality.py。下一步测试退出重开和设备重新挂接。
+
+[OS01g 设备中断与重新挂接](verification/OS01-restart.md) test/blockrestart.py、test/blockmount.sh。下一步组合 MD、LVM 与文件系统读取。
