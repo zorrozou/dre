@@ -44,6 +44,7 @@ TinyFS 是教学格式，盘面由测试代码独立写入。它没有注册到�
 | 页和带外区分开采集、坏块与代次 | [flash.NewPages 和 Choose](NAND.md) 及[独立示例](../examples/flash/flash_test.go) | 驱动解释标签、序号、搬移证据与校验。缺少最新内容时禁止提升旧内容 |
 | 同一共享卷的多份日志 | [history.NewCut 和 ResolveCut](CUT.md) 及[独立示例](../examples/cut/cut_test.go) | 驱动核实完整成员、槽位代次、可证明同步时点和交接顺序。缺少证据不能跨节点排序 |
 | 按已核实的事务时点查询元数据 | [history.Index](../pkg/history/index.go) 与[外部示例](../examples/history/history_test.go) | 需要应用增量、处理跨卷时钟或重建中断事务时 |
+| 镜像仅保留从卷首开始的一段 | [Volume.Truncated](TRUNCATED.md) 和[独立示例](../examples/truncated/truncated_test.go) | 用核实的原卷长度建立显式缺口。`Translate` 按字节投回授权范围，保留截断后仍有映射的其他逻辑片段 |
 | 用已提交记录覆盖旧位置 | [Volume.Replay](REPLAY.md) 和[独立示例](../examples/replay/replay_test.go) | 驱动先核对时序与撤销，`Translate` 将最终文件逐段定位回原始成员，写入来源缺页时不能回读旧内容 |
 | 日志只保存了元数据页的几个区域 | [history.Buffer](../pkg/history/buffer.go) 和[独立示例](../examples/buffer/buffer_test.go) | 需要经过多笔修改才能凑出字段时必须另行证明基线及顺序 |
 | 同一驱动内选择不同恢复方法 | [fsdriver.MethodSelector](../pkg/fsdriver/features.go) 和[并发示例](../examples/methods/methods_test.go) | 需要新授权、独立来源或新的交付判据时 |

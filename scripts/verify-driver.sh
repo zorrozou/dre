@@ -68,6 +68,8 @@ cp examples/parts/parts_test.go "$dir/parts/"
 mkdir "$dir/conformance"
 sed 's|github.com/zorrozou/dre/examples/tinyfs|example.org/contributor/tinyfs|g' \
     examples/conformance/conformance_test.go > "$dir/conformance/conformance_test.go"
+mkdir "$dir/truncated"
+cp examples/truncated/truncated_test.go "$dir/truncated/"
 mkdir "$dir/replay"
 cp examples/replay/replay_test.go "$dir/replay/"
 mkdir "$dir/buffer"
