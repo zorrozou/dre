@@ -20,7 +20,7 @@ type directory struct {
 func validName(name string) bool { return !strings.ContainsAny(name, "/\\:\x00") }
 
 type scanner struct {
-	inspectInline      func(directory, inode, int64, int64) error
+	inspectInline      func(directory, inode, []f.Span) error
 	scanAllocated      bool
 	leafEvidence       bool
 	tableJournal       []f.Run
@@ -132,22 +132,21 @@ func (s *scanner) readDirectory(ctx context.Context, parent directory, in inode,
 		return f.ErrGap
 	}
 	if in.flags&inlineFlag != 0 {
-		off, size, e := inline(in)
+		parts, e := s.d.inlineAreas(parent, in)
 		if e != nil {
 			return e
 		}
 		if s.inspectInline != nil {
-			if e = s.inspectInline(parent, in, off, size); e != nil {
+			if e = s.inspectInline(parent, in, parts); e != nil {
 				return e
 			}
 		} else {
 			s.rememberInline(parent, in)
 		}
-		if e = s.collect(parent, in.bytes[44:100], queue); e != nil {
-			return e
-		}
-		if size > 0 {
-			return s.collect(parent, in.bytes[off:off+size], queue)
+		for _, a := range parts {
+			if e = s.collect(parent, in.bytes[a.Offset:a.End()], queue); e != nil {
+				return e
+			}
 		}
 		return nil
 	}

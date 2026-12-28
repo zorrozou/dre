@@ -407,3 +407,5 @@
 - [OS01i 跨接收盘使用设备索引](docs/verification/OS01-index.md) 移走原接收目录后复用 ext4、NTFS 设备索引。四组 16 件 524360 字节相同。重新挂接后 8 个过期索引被拒绝。
 
 - [ET08f ext4 内联目录与残留名字节](docs/verification/ET08-inline.md) 9 张镜像 27 个内联区域、72 条当前名字逐字节核对。18 处真实删除位置为零，另造 18 个残留对照。12 类异常隔离。
+
+- [ET08g ext4 内联路径的完整性](docs/verification/ET08-inline-links.md) ext4 驱动 17。三种有效目录分别按目录交付 5 件、按整卷交付 8 件。11 类异常下目录与索引均无交付，整卷 88 份正文仍在。

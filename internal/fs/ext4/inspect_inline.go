@@ -9,38 +9,43 @@ import (
 // The directory in i_block and its optional system.data value occupy
 // separate record areas in one allocated inode. Never parse an entry
 // across their boundary, even when the combined length looks plausible.
-func (s *dirSurvey) inlinePage(parent directory, in inode, off, n int64) error {
-	d := s.d
-	if !d.inlineData || d.systemInode(in.num) || in.flags&(inlineFlag|encryptedFlag|eaInodeFlag|extentFlag|0x1000) != inlineFlag || u32(in.bytes, 40) != parent.parent || in.size != 60+n || !consistentInlineValue(in, off, n) {
-		return f.ErrCorrupt
+func (d *disk) inlineAreas(parent directory, in inode) ([]f.Span, error) {
+	off, n, err := inline(in)
+	if err != nil {
+		return nil, err
 	}
-	loc := f.Span{Offset: in.loc, Length: d.inodeSize}
+	if in.kind != modeDir || in.num != parent.num || in.links == 0 || in.dtime != 0 || !d.inlineData || d.systemInode(in.num) || in.flags&(inlineFlag|encryptedFlag|eaInodeFlag|extentFlag|0x1000) != inlineFlag || u32(in.bytes, 40) != parent.parent || in.size != 60+n || !consistentInlineValue(in, off, n) {
+		return nil, f.ErrCorrupt
+	}
 	parts := []f.Span{{Offset: 44, Length: 56}}
 	if n > 0 {
 		parts = append(parts, f.Span{Offset: off, Length: n})
 	}
-	// Validate both areas before appending either to the report. Slack
+	// Validate both areas before publishing links or observations. Slack
 	// observations are separate and never counted as committed names.
 	seen := map[string]bool{}
 	for _, part := range parts {
 		b := in.bytes[part.Offset:part.End()]
-		if err := s.rows(b, -1); err != nil {
-			return err
-		}
 		for len(b) > 0 {
 			ino, step, name, ok := d.entry(b)
-			if !ok {
-				return f.ErrCorrupt
+			if !ok || int64(ino) > d.inodes {
+				return nil, f.ErrCorrupt
 			}
 			if ino != 0 {
-				if name == "." || name == ".." || strings.ContainsAny(name, "/\x00") || seen[name] {
-					return f.ErrCorrupt
+				if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\x00") || seen[name] {
+					return nil, f.ErrCorrupt
 				}
 				seen[name] = true
 			}
 			b = b[step:]
 		}
 	}
+	return parts, nil
+}
+
+func (s *dirSurvey) inlinePage(parent directory, in inode, parts []f.Span) error {
+	d := s.d
+	loc := f.Span{Offset: in.loc, Length: d.inodeSize}
 	for i, part := range parts {
 		if e := s.room(); e != nil {
 			return e

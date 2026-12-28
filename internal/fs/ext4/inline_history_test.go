@@ -11,7 +11,7 @@ import (
 )
 
 func smallDirectory() (*disk, inlineDir, []byte) {
-	d := &disk{geometry: geometry{inodes: 64, inodeSize: 512, block: 1024, metadata: true, filetype: true, seed: 0xcdabcdab}}
+	d := &disk{geometry: geometry{inlineData: true, inodes: 64, inodeSize: 512, block: 1024, metadata: true, filetype: true, seed: 0xcdabcdab}}
 	b := make([]byte, 512)
 	le.PutUint16(b, modeDir)
 	le.PutUint32(b[4:], 124)
