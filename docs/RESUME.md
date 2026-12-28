@@ -164,3 +164,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC07d PostgreSQL 堆页](verification/FC07-pgheap.md) 在隔离环境运行 test/pgpages.py、独立 PostgreSQL 18 组及旧入口矩阵。继续 X019、X020，分开说明页面、记录和整文件依据。
 
 [FC07e PostgreSQL 预写日志段](verification/FC07-pgwal.md) 在隔离环境运行 test/pgwal.py、独立 PostgreSQL 18 组及旧入口矩阵。继续 X019，分别核对表空间大小、各页完整性与文件结尾。
+
+[FC07f InnoDB 独立表空间](verification/FC07-innodb.md) 在隔离环境运行 test/innodb.py、独立 MySQL 8.4 组和两种 XFS 入口。继续 FC10 的跨源范围、起点和文件结尾对照，以及 FC06 业务格式和文本规则。

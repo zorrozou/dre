@@ -48,6 +48,8 @@
 
 - [X020 PostgreSQL 预写日志段](FC07-pgwal.md) 两种旧 XFS 入口、跨页、跨段和裁短对照。累计 201 项，余 45 项（11 F、33 T、1 X）。
 
+- [X019 InnoDB 独立表空间](FC07-innodb.md) 两种旧入口、分配位和裁短对照。[21 个 XFS 编号](FC07-xfs.md)均有逐项正例。累计 202 项，余 44 项（11 F、33 T）。
+
 ## 如何复查
 
 1. 在指定实验服务器执行 `scripts/verify.sh`，其中 `python3 test/ruleledger.py` 检查编号集合、重号、关联文件、表格内容和已固定的结果摘要。该步骤不运行任何旧程序。
