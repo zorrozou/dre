@@ -230,3 +230,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [PF01b 雕刻校验复用候选页](verification/PF01-validation.md) test/validationpages.py 和 test/checkpointbench.py --estimate。超过默认检查点容量时检查 checkpoint_size 及未校验头数。
 
 [PF01c 显式大任务断点预算](verification/PF01-capacity.md) test/checkpointcapacity.py 和 internal/job/expanded_test.go。遇到 checkpoint_size 先核对已保存位置，改变额度要使用新计划。
+
+[PF01d 减少密集 GZIP 小件预读](verification/PF01-read.md) test/readprobe.py、test/readbench.py，其他格式及映射视图仍用固定窗口。重复测量应匹配任务和数据分布。

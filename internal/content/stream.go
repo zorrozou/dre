@@ -3,8 +3,9 @@ package content
 import (
 	"context"
 	"errors"
-	c "github.com/zorrozou/dre/internal/contracts"
 	"io"
+
+	c "github.com/zorrozou/dre/internal/contracts"
 )
 
 // ErrGap stops sequential decoders. A hole does not terminate a valid member.
@@ -20,13 +21,50 @@ type Stream struct {
 	buf      []byte
 	next     int
 	after    error
+	probe    int64
 }
 
 func NewStream(ctx context.Context, v View, w c.Span) (*Stream, error) {
 	if v == nil || !v.Descriptor().Read.Contains(w) {
 		return nil, c.ErrRange
 	}
-	return &Stream{ctx: ctx, view: v, pos: w.Offset, end: w.End(), buf: make([]byte, 0, min(w.Length, 32<<10))}, nil
+	return &Stream{ctx: ctx, view: v, pos: w.Offset, end: w.End()}, nil
+}
+
+const streamWindow = 32 << 10
+
+// NewProbingStream reduces unused input for small compressed members. Only
+// split the first window of a direct source. A translated or decoded view
+// may have to reconstruct whole units again on each small read.
+func NewProbingStream(ctx context.Context, v View, w c.Span) (*Stream, error) {
+	s, e := NewStream(ctx, v, w)
+	if e != nil {
+		return nil, e
+	}
+	if _, ok := v.(*Source); ok {
+		s.probe = 128
+	}
+	return s, nil
+}
+
+// End the first four reads at 128, 1024, 8192 and 32768 relative to
+// the member. Once warmed up, all windows align with ordinary streaming.
+func (s *Stream) window() int64 {
+	n := int64(streamWindow)
+	if s.probe != 0 {
+		n = s.probe
+		switch n {
+		case 128:
+			s.probe = 1024 - 128
+		case 1024 - 128:
+			s.probe = 8192 - 1024
+		case 8192 - 1024:
+			s.probe = streamWindow - 8192
+		default:
+			s.probe = 0
+		}
+	}
+	return min(n, s.end-s.pos)
 }
 func (s *Stream) Position() int64 { return s.pos }
 func (s *Stream) ready() error {
@@ -43,8 +81,12 @@ func (s *Stream) ready() error {
 		return io.EOF
 	}
 	s.next = 0
-	s.buf = s.buf[:0]
-	span := c.Span{Offset: s.pos, Length: min(s.end-s.pos, int64(cap(s.buf)))}
+	span := c.Span{Offset: s.pos, Length: s.window()}
+	if int64(cap(s.buf)) < span.Length {
+		s.buf = make([]byte, 0, span.Length)
+	} else {
+		s.buf = s.buf[:0]
+	}
 	s.after = s.view.Read(s.ctx, span, func(p Piece) error {
 		if len(p.Bytes) == 0 {
 			return ErrGap
