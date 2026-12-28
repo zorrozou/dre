@@ -45,6 +45,19 @@ func ValidInodeReport(r *c.InodeReport, w c.Span, q c.Request) bool {
 		if i > 0 && o.Number <= q.InspectInodes[i-1] || o.Number != q.InspectInodes[i] || !v.accepts(o, q.IncludeLive) {
 			return false
 		}
+		if o.Fields != nil {
+			if q.InodeDetails != (o.Fields.Details != nil) {
+				return false
+			}
+			if x := o.Fields.Details; x != nil {
+				if !validInodeDetails(o, g) {
+					return false
+				}
+				if x.State != "decoded" {
+					partial = true
+				}
+			}
+		}
 		switch o.State {
 		case "observed", "unused", "uninitialized", "live_not_requested", "reserved":
 		default:
@@ -186,7 +199,7 @@ func (st *State) validInodes() bool {
 	if !q.InodeInspection() {
 		return r.Inodes == nil
 	}
-	if !strings.Contains(p.Algorithm, "+inode-inspection/1") || !policy.BoundPlan(p, c.Grant{PlanID: p.ID}) || len(p.Filesystems) != 1 ||
+	if q.InodeDetails != strings.Contains(p.Algorithm, "+inode-details/1") || !strings.Contains(p.Algorithm, "+inode-inspection/1") || !policy.BoundPlan(p, c.Grant{PlanID: p.ID}) || len(p.Filesystems) != 1 ||
 		st.Phase != "scan" && st.Phase != "done" || st.Batch != nil || st.Staging != nil || st.Pending != nil || st.Cleanup != "" || len(r.Candidates) != 0 || len(r.Receipts) != 0 || len(r.Trimmed) != 0 || len(r.Filesystems) != 0 || len(r.Volumes) != 0 || len(r.BackupLayouts) != 0 || len(r.BlockSizes) != 0 || r.Coverage != nil || r.Directories != nil || r.Allocation != nil || r.MD != nil || r.LVM != nil || r.RawFragments != nil || r.Summary.Written != 0 || r.Summary.Delivered != 0 || r.Summary.Candidates != 0 {
 		return false
 	}

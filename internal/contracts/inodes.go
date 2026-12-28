@@ -48,15 +48,16 @@ type InodeObservation struct {
 // Preserve the low time and block words, without assuming an epoch,
 // host time zone, interpretation of i_dtime or block-count unit.
 type InodeFields struct {
-	Kind       string `json:"kind"`
-	Mode       uint16 `json:"mode"`
-	Size       int64  `json:"size"`
-	Links      uint16 `json:"links"`
-	Generation uint32 `json:"generation"`
-	Flags      uint32 `json:"flags"`
-	BlocksLow  uint32 `json:"blocks_lo"`
-	ATimeLow   uint32 `json:"atime_lo"`
-	CTimeLow   uint32 `json:"ctime_lo"`
-	MTimeLow   uint32 `json:"mtime_lo"`
-	DTimeRaw   uint32 `json:"dtime_raw"`
+	Details    *InodeDetails `json:"details,omitempty"`
+	Kind       string        `json:"kind"`
+	Mode       uint16        `json:"mode"`
+	Size       int64         `json:"size"`
+	Links      uint16        `json:"links"`
+	Generation uint32        `json:"generation"`
+	Flags      uint32        `json:"flags"`
+	BlocksLow  uint32        `json:"blocks_lo"`
+	ATimeLow   uint32        `json:"atime_lo"`
+	CTimeLow   uint32        `json:"ctime_lo"`
+	MTimeLow   uint32        `json:"mtime_lo"`
+	DTimeRaw   uint32        `json:"dtime_raw"`
 }

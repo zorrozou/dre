@@ -66,6 +66,7 @@ def reference(path,no,v,geo):
     assert r["size_bytes"]==v["fields"]["size"]
     for key in ("mode","blocks_lo","links","flags","generation"):
         assert r[key]==v["fields"][key]
+    return ref
 
 
 def checks(exe,raw,truth,block,kind):

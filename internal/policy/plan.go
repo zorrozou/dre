@@ -212,6 +212,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		q.StreamFormats = nil
 		q.StreamRules = nil
 	}
+	if q.InodeDetails && len(q.InspectInodes) == 0 {
+		return p, fmt.Errorf("%w: inode details require record numbers", c.ErrGrant)
+	}
 	if q.DirectoryHistory && !q.InspectDirectories {
 		return p, fmt.Errorf("%w: directory history requires a directory inspection", c.ErrGrant)
 	}
@@ -242,6 +245,12 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 			return p, fmt.Errorf("%w: driver does not inspect directory history", c.ErrGrant)
 		}
 		if q.InodeInspection() {
+			if q.InodeDetails {
+				d, ok := filesystems[0].Driver.(f.InodeDetailInspector)
+				if !ok || !d.SupportsInodeDetails() {
+					return p, fmt.Errorf("%w: driver does not inspect record details", c.ErrGrant)
+				}
+			}
 			if _, ok := filesystems[0].Driver.(f.InodeInspector); !ok {
 				return p, fmt.Errorf("%w: driver does not inspect inodes", c.ErrGrant)
 			}
@@ -536,6 +545,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	}
 	if q.InodeInspection() {
 		p.Algorithm += "+inode-inspection/1"
+		if q.InodeDetails {
+			p.Algorithm += "+inode-details/1"
+		}
 	}
 	if q.InspectDirectories {
 		p.Algorithm += "+directory/2"

@@ -411,3 +411,5 @@
 - [ET08g ext4 内联路径的完整性](docs/verification/ET08-inline-links.md) ext4 驱动 17。三种有效目录分别按目录交付 5 件、按整卷交付 8 件。11 类异常下目录与索引均无交付，整卷 88 份正文仍在。
 
 - [ET08h ext4 指定编号与卷布局](docs/verification/ET08-inodes.md) 只读检查几何或 1 到 128 个 inode。9 卷 99 条与旧工具核对，未授权的 81 条在用记录不读字段，保留 18 条已删记录。
+
+- [ET08i ext4 所有者、时间与块计量](docs/verification/ET08-inode-details.md) 单独授权的记录详情。99 条记录，396 项时间。9 档扩展长度、3 种额外计量组合、4 项超界纳秒和 14 份错误状态均已验证。
