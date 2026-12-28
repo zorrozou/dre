@@ -492,6 +492,11 @@ func (x *run) process() error {
 		}
 		st.Phase = "filesystem"
 	}
+	if st.Phase != "filesystem" {
+		if err = x.carveSpace(filesystems, true); err != nil {
+			return err
+		}
+	}
 	if st.Phase == "filesystem" {
 		if q.Selecting() || q.FromIndex != "" {
 			err = x.selectObjects(filesystems)
@@ -499,6 +504,9 @@ func (x *run) process() error {
 			err = x.filesystems(filesystems)
 		}
 		if err != nil {
+			return err
+		}
+		if err = x.carveSpace(filesystems, false); err != nil {
 			return err
 		}
 		if err = checkDigests(q, &st.Report, false); err != nil {
@@ -550,6 +558,9 @@ func (x *run) process() error {
 		}
 	}
 	for _, item := range st.Report.Candidates {
+		if item.CarveSpace != nil && (item.CarveSpace.State == "unknown" || item.CarveSpace.State == "conflict") {
+			s.Status = "partial"
+		}
 		if item.Grade == "partial" || item.File != nil && (item.Grade == "unverified" || item.Grade == "hypothesis") {
 			s.Status = "partial"
 		}

@@ -154,3 +154,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [CP03c 重叠签名和完整校验尾](verification/CP03-overlap.md) 在实验服务器按文档运行 Java 封装对照和逐项重放。另 5 个 Lucene 标签及 gzip 宽头仍需独立证据。
 
 [FC04q MySQL 二进制日志](verification/M3-binlog.md) 在实验机运行 `test/binlog.py`。可选 `DRE_MYSQL_BASE` 生成独立样本，`DRE_BINLOG_STRESS=1` 验证事件数限制。没有做事务回放。
+
+[FC07a 空闲雕刻交付](verification/FC07-free.md) 在指定服务器运行 `test/freecarves.py` 和文件系统回归。核对 `carve_space` 状态与 blocker，继续以 XFS 专用入口对照 21 个 X 编号。

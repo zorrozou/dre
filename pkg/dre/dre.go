@@ -22,6 +22,7 @@ type (
 	DirectoryReport       = c.DirectoryReport
 	DirectoryEntry        = c.DirectoryEntry
 	DirectoryPage         = c.DirectoryPage
+	CarveSpace            = c.CarveSpace
 	AllocationReport      = c.AllocationReport
 	AllocationSegment     = c.AllocationSegment
 	AllocationObservation = c.AllocationObservation

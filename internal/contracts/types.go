@@ -107,6 +107,7 @@ type Request struct {
 	LVMHistory         bool               `json:"lvm_history,omitempty"`
 	InspectMD          bool               `json:"inspect_md,omitempty"`
 	Storage            *Storage           `json:"storage,omitempty"`
+	FreeCarvesOnly     bool               `json:"free_carves_only,omitempty"`
 	OuterOnly          bool               `json:"outer_only,omitempty"`
 	FindVolumes        bool               `json:"find_volumes,omitempty"`
 	LayoutOnly         bool               `json:"layout_only,omitempty"`
@@ -171,7 +172,16 @@ type FormatHeader struct {
 	ExtensionHint  string `json:"extension_hint"`
 }
 
+// CarveSpace is a delivery restriction, not a claim about past ownership.
+// Blocker is the first conflicting span in the candidate's view.
+type CarveSpace struct {
+	Driver  DriverSpec `json:"driver"`
+	State   string     `json:"state"`
+	Blocker Span       `json:"blocker,omitzero"`
+}
+
 type Candidate struct {
+	CarveSpace       *CarveSpace   `json:"carve_space,omitempty"`
 	AssumedZero      int64         `json:"inferred_zero_bytes,omitempty"`
 	HypothesisSHA256 string        `json:"hypothesis_sha256,omitempty"`
 	Stream           *StreamReport `json:"stream_check,omitempty"`

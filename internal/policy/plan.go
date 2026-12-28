@@ -267,6 +267,18 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 			}
 		}
 	}
+	if q.FreeCarvesOnly {
+		if len(filesystems) != 1 || len(drivers) == 0 || q.ListOnly || q.LayoutOnly || q.FindVolumes || q.InspectMD || q.InspectLVM || q.ProbeBackups || len(q.ProbeBlockSizes) > 0 || q.RawBlockSize != 0 || q.InspectAllocation.Valid() || q.PriorVolume != "" || q.CurrentDriver != "" || q.PriorChain != nil {
+			return p, fmt.Errorf("%w: free-carves-only needs one current filesystem and at least one carving driver", c.ErrGrant)
+		}
+		d, ok := filesystems[0].Driver.(usage.Provider)
+		if !ok {
+			return p, fmt.Errorf("%w: no allocation provider", c.ErrGrant)
+		}
+		if scope, ok := d.(usage.MemberScope); ok && !scope.AcceptAllocation(f.Slot{ID: "data", Role: "data", Size: q.Read.Length}) {
+			return p, fmt.Errorf("%w: no data member allocation", c.ErrGrant)
+		}
+	}
 	if q.OuterOnly && len(drivers) == 0 {
 		return p, fmt.Errorf("%w: outer-only requires a carving driver", c.ErrGrant)
 	}
@@ -418,6 +430,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	}
 	if len(drivers) > 0 && len(filesystems) > 0 {
 		p.Algorithm += "+correlate/1"
+	}
+	if q.FreeCarvesOnly {
+		p.Algorithm += "+free-carves/1"
 	}
 	if q.OuterOnly {
 		p.Algorithm += "+outer-only/1"
