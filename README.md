@@ -28,6 +28,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [归档](docs/verification/M3-records.md) 可用 `--driver tar --driver cpio --driver ar` 找回连续的多成员归档。只保存原始字节，不把成员名当作本地路径。中间损坏时，`--allow-partial` 可另存损坏处之前完整记录覆盖的范围。后续能独立读通的记录仍保留。
 
+[7z 和 RAR](docs/verification/M3-containers.md) 使用 `--driver 7z --driver rar`。识别连续单卷的实际边界，输出保留原始归档。压缩成员内容需要另行核对。
+
 [压缩流](docs/verification/M3-packed.md) 可用 `--driver zlib --driver bzip2 --driver gzip --driver zstd --driver lz4 --driver lzop` 逐个找回相邻压缩件。输出保留压缩字节。Zstandard 和 LZ4 未带整帧内容校验时仅标记结构可读。lzop 的逐块校验也单独列明。使用 `--check-stream` 还可以在已选文件的逻辑内容上单独验证。
 
 [Mach-O](docs/verification/M3-macho.md) 用 `--driver macho`。单架构与通用文件一同保留，只想交付完整外层可加 `--outer-only`。

@@ -34,6 +34,8 @@
 | 驱动 | 版本 | 类别 | 声明与接口 | 已验边界 |
 | --- | --- | --- | --- | --- |
 | `lucene` | `lucene/3` | carver | — | [123 项分类、后缀提示和索引复核](verification/M3-lucene.md)与[多尾校验](CRC.md)，不证明原路径 |
+| `7z` | `7z/1` | carver | — | [起始头与后继头双 CRC](verification/M3-containers.md) |
+| `rar` | `rar/1` | carver | — | [RAR 4 和 RAR 5 单卷、成员与结束记录](verification/M3-containers.md) |
 | `ar` | `ar/1` | carver | — | [成员边界、长名表和嵌套](verification/M3-records.md) |
 | `cpio` | `cpio/1` | carver | — | [两种端序二进制、odc、newc、crc](verification/M3-records.md) |
 | `tar` | `tar/1` | carver | — | [多成员、局部扩展和已知前段](verification/M3-records.md) |

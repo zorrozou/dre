@@ -53,6 +53,8 @@ var all = []Driver{
 	{Name: "lzop", Revision: "lzop/1", Header: bin.LzopMagic, Check: bin.Lzop},
 	{Name: "lz4", Revision: "lz4/1", Header: bin.LZ4Magic, Check: bin.LZ4},
 	{Name: "cpio", Revision: "cpio/1", Header: "07", Alternatives: []string{"\xc7\x71", "\x71\xc7"}, ProbeSize: 256, ProbeMin: 28, Accept: bin.CPIOHeader, PreviousHeaders: true, Prepare: bin.PrepareCPIO, Check: bin.CPIO},
+	{Name: "7z", Revision: "7z/1", Header: bin.SevenMagic, Check: bin.SevenZip},
+	{Name: "rar", Revision: "rar/1", Header: bin.RAR4Magic, Alternatives: []string{bin.RAR5Marker}, Check: bin.RAR},
 	{Name: "ar", Revision: "ar/1", Header: bin.ArMagic, PreviousHeaders: true, Prepare: bin.PrepareAr, Check: bin.Ar},
 	{Name: "tar", Revision: "tar/1", Header: "ustar", Offset: 257, PreviousHeaders: true, Prepare: bin.PrepareTar, Check: bin.Tar},
 	{Name: "bmp", Revision: "bmp/1", Header: "BM", ProbeSize: 18, Accept: bin.BMPHeader, Check: bin.BMP},
