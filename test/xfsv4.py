@@ -207,7 +207,7 @@ def dense(exe,older):
         print("XF06c.2d dense V5",len(files),sum(map(len,files)),"bytes, first chunk",field(x.raw,56,8),flush=True)
         if not older:
             return
-        for owner,other,version in ((older,exe,"9"),(exe,older,"10")):
+        for owner,other,version in ((older,exe,"9"),(exe,older,"11")):
             job.exe=owner
             report,none=job.run(*args,"--list-only","--save-index")
             assert not none and report["filesystems"][0]["driver"]["version"]==version
@@ -218,7 +218,7 @@ def dense(exe,older):
             job.exe=owner
             _,got=job.run(*args,"--from-index",key)
             assert sorted(got)==([] if version=="9" else x.outputs(x.want))
-    print("XF06c.2d XFS 9/10 reject foreign plans and indexes, dense layout from zero to 30",flush=True)
+    print("XF06c.2d XFS 9/11 reject foreign plans and indexes, dense layout from zero to 30",flush=True)
 
 
 if __name__=="__main__":

@@ -306,8 +306,16 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 			}
 			continue
 		}
+		var transition *f.Finding
 		if free {
 			old, ok := previous(in, s.hist[n])
+			if !ok {
+				old, transition, e = d.beforeRelease(ctx, in, s.hist[n])
+				if e != nil {
+					return b, e
+				}
+				ok = transition != nil
+			}
 			if !ok {
 				if len(s.hist[n]) > 1 && s.hist[n][1].mode == regular {
 					note(n, "unproven historical incarnation or unsupported fork")
@@ -342,6 +350,9 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 			}
 			note(n, e.Error())
 			continue
+		}
+		if transition != nil {
+			o.Evidence = append(o.Evidence, *transition)
 		}
 		if s.backup != "" && o.Status == f.Live && !slices.ContainsFunc(o.Links, func(l f.Link) bool { return (l.Proven || d.detached()) && l.Visibility == f.Visible }) {
 			// Historical secondary copies may omit internal inode numbers.

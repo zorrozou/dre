@@ -194,3 +194,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC09f 分别筛选证据等级和规则参考分](verification/FC09-thresholds.md) 用 test/thresholds.py 实测等于门槛与门槛提高 1 分的输出，继续核对按格式限界和其余变体。
 
 [FC09g 单件输出前缀和缺口核对](verification/FC09-prefix.md) test/outputprefix.py 区分输出前缀和读取限制。继续分开核对向前解析记录和按标记查找尾部的窗口。
+
+[XF06d 实时区分阶段释放](verification/XF06-rt-retirement.md) XFS 驱动升至 11，旧计划与索引需重新生成。test/xfsretirements.py 用真实卷和固定时序核对映射。单一大批写入的多记录事务仍需单验。
