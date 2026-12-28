@@ -48,7 +48,7 @@ func (cfg Driver) WithExpectedFile(t f.ExpectedFile) (f.Driver, error) {
 }
 
 func (cfg formerDriver) WithExpectedFile(t f.ExpectedFile) (f.Driver, error) {
-	if cfg.orphans || cfg.prior == "" || cfg.current == nil {
+	if cfg.home || cfg.orphans || cfg.prior == "" || cfg.current == nil {
 		return nil, f.ErrRange
 	}
 	v, e := parseExpected(t)
