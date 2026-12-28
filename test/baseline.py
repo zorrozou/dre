@@ -29,12 +29,24 @@ def save(path, obj):
         stream.write("\n")
 
 
-def store_image(root, name, body, targets):
+def store_image(root, name, body, targets, *, sparse=False):
     base = root / name
     base.mkdir(mode=0o700)
     path = base / "image"
     with path.open("xb") as image:
-        image.write(body)
+        if not sparse:
+            image.write(body)
+        else:
+            # Only elide already-known zeros from a complete, pinned test
+            # fixture. Never apply this shortcut to recovery candidates.
+            block = bytes(65536)
+            for i in range(0, len(body), len(block)):
+                data = body[i:i+len(block)]
+                if data == block:
+                    image.seek(len(data), os.SEEK_CUR)
+                else:
+                    image.write(data)
+            image.truncate(len(body))
     path.chmod(0o400)
     (base / "originals").mkdir()
     for key, value in targets.items():
@@ -150,13 +162,17 @@ def manual_deletion(root):
     return new.read_bytes()
 
 
-def cases(args, root):
+def cases(args, root, *, reference=None, sparse=False):
     old = args.tools
     dre = args.dre
     results = []
 
     def execute(label, data, truth, target, commands, extra=()):
-        image = store_image(root, label, data, truth)
+        body = reference(label, truth) if reference is not None else data()
+        image = store_image(root, label, body, truth, sparse=sparse)
+        if sparse:
+            assert digest(image.read_bytes()) == digest(body)
+        del body
         outcomes = []
         for name, argv, count, create in commands:
             outcomes.append(run_one(image, name, argv, truth, count, create))
@@ -182,21 +198,21 @@ def cases(args, root):
             command = [old / "xfsrecover", "-q", "-o", "$OUT", "$INPUT"]
         return ("previous-"+name, command, lambda path: path.startswith(("files/", "partial/", "raw/")), False)
 
-    execute("ext-unlink", kernel_image("ext4"), COMMON, ["--driver", "ext4"],
+    execute("ext-unlink", lambda: kernel_image("ext4"), COMMON, ["--driver", "ext4"],
             [ext("journal"), ext("normal")])
-    execute("ext-retained", manual_deletion(root), COMMON, ["--driver", "ext4"],
+    execute("ext-retained", lambda: manual_deletion(root), COMMON, ["--driver", "ext4"],
             [ext("normal"), ext("journal")])
-    execute("xfs-share", kernel_image("xfs"), COMMON | SHARED, ["--driver", "xfs", "--allow-partial"],
+    execute("xfs-share", lambda: kernel_image("xfs"), COMMON | SHARED, ["--driver", "xfs", "--allow-partial"],
             [xfs("c"), xfs("go"), xfs("go-partial", "-partial")],
             [("dre-default", ["--driver", "xfs"])])
-    execute("xfs-lucene", kernel_image("xfs-join"), {"lucene": record()},
+    execute("xfs-lucene", lambda: kernel_image("xfs-join"), {"lucene": record()},
             ["--driver", "xfs", "--driver", "lucene"], [xfs("c"), xfs("go")])
     compressed = gzip.compress(Random(2).randbytes(9000), mtime=0)
     for name, item in [("envelope", record()), ("compound", args.fixture.read_bytes() if args.fixture else None)]:
         if not item:
             continue
         full = bytes(4096)+compressed+bytes(-len(compressed)%4096)+item+bytes(4096)
-        execute(name, full, {"gzip": compressed, "lucene": item},
+        execute(name, lambda full=full: full, {"gzip": compressed, "lucene": item},
                 ["--driver", "gzip", "--driver", "lucene"],
                 [("previous-carve", [old / "file_carver", "$INPUT", "--recover", "$OUT", "--json"],
                   lambda path: True, False)])
@@ -236,11 +252,12 @@ if __name__ == "__main__":
     for opt in ("dre", "tools", "evidence"):
         p.add_argument("--"+opt, type=Path, required=True)
     p.add_argument("--fixture", type=Path)
+    p.add_argument("--sparse", action="store_true", help="Store known zero blocks sparsely and verify copies")
     p.add_argument("--ext-runner", type=Path)
     p.add_argument("--versions", type=Path, help="optional pinned revision list for private evidence only")
     args = p.parse_args()
     for key, path in vars(args).items():
-        if path is not None:
+        if isinstance(path, Path):
             setattr(args, key, path.resolve(strict=True))
     if args.fixture and (not args.fixture.is_file() or args.fixture.stat().st_size != 4272
                          or digest(args.fixture.read_bytes()) !=
@@ -256,4 +273,4 @@ if __name__ == "__main__":
     with (dest / "signature_inventory.txt").open("xb") as inventory:
         subprocess.run([args.tools / "file_carver", "--self-check"], cwd=dest,
                        stdout=inventory, stderr=subprocess.STDOUT, timeout=45, check=True)
-    cases(args, dest)
+    cases(args, dest, sparse=args.sparse)
