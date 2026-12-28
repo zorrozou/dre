@@ -26,6 +26,31 @@ type Active struct {
 // on-disk header. Only checksum-v3, one registered filesystem and a bounded
 // ring are accepted. A failed scan never returns a usable partial prefix.
 func ActiveLog(ctx context.Context, v f.View, uuid []byte, bs int64, blocks uint64) (Active, error) {
+	return activeLog(ctx, v, uuid, bs, blocks, nil)
+}
+
+// FastWindow is a half-open interval in journal blocks. Sequence comes
+// from the ordinary journal, never from the fast-commit area itself.
+type FastWindow struct {
+	First, End, Sequence uint32
+}
+
+// FastLog validates the ordinary transactions before interpreting any
+// ext4-specific records. The separate entry point leaves ActiveLog strict.
+func FastLog(ctx context.Context, v f.View, uuid []byte, bs int64, blocks uint64) (Active, FastWindow, error) {
+	var window FastWindow
+	a, err := activeLog(ctx, v, uuid, bs, blocks, &window)
+	if err != nil {
+		return Active{}, FastWindow{}, err
+	}
+	if a.Pending == 0 || a.Incomplete {
+		return Active{}, FastWindow{}, f.ErrCorrupt
+	}
+	window.Sequence = a.FirstSequence + uint32(a.Pending)
+	return a, window, nil
+}
+
+func activeLog(ctx context.Context, v f.View, uuid []byte, bs int64, blocks uint64, window *FastWindow) (Active, error) {
 	if ctx == nil || v == nil || len(uuid) != 16 || bs < 1024 || bs > 65536 || blocks == 0 {
 		return Active{}, f.ErrRange
 	}
@@ -44,6 +69,28 @@ func ActiveLog(ctx context.Context, v f.View, uuid []byte, bs int64, blocks uint
 	flags, start, head := get(s, 40), get(s, 28), get(s, 88)
 	if l.first != 1 || l.last < 4 || l.last > 131072 || l.last > uint32((1<<30)/bs) || int64(l.last)*bs != v.Descriptor().Read.Length || start >= l.last || head >= l.last {
 		return Active{}, f.ErrCorrupt
+	}
+	if window != nil {
+		if flags&32 == 0 || start == 0 {
+			return Active{}, ErrUnsupported
+		}
+		// The ordinary ring wraps *before* s_maxlen - s_num_fc_blks.
+		// The FC region starts one slot later. Do not use the separator
+		// or access slot s_maxlen, even when the last slot has no tail.
+		count := get(s, 84)
+		if count == 0 {
+			count = 256
+		}
+		if count < 2 || count > l.last-4 {
+			return Active{}, f.ErrCorrupt
+		}
+		window.End = l.last
+		l.last -= count
+		window.First = l.last + 1
+		if start >= l.last || head >= l.last {
+			return Active{}, f.ErrCorrupt
+		}
+		flags &^= 32
 	}
 	if get(s, 32) != 0 || get(s, 36) != 0 || get(s, 44) != 0 || flags&16 == 0 || flags&^uint32(19) != 0 || s[80] != 4 {
 		return Active{}, ErrUnsupported
