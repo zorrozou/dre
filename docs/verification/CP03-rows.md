@@ -107,7 +107,7 @@
 | F061 | Lucene-dvd | 正例通过 | - | - |
 | F062 | Lucene-kdd | 对应扩展名已核，旧专用标签待证 |  |  |
 | F063 | ES-translog | 未运行 |  |  |
-| F064 | MySQL-binlog | 未运行 |  |  |
+| F064 | MySQL-binlog | 正例通过 | - | - |
 | F065 | Lucene | 正例通过 | 0ABCD | - |
 | F066 | SSHKey | 未运行 |  |  |
 | F067 | PGPKey | 未运行 |  |  |
