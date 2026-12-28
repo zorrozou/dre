@@ -280,3 +280,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET08h ext4 指定编号与卷布局](verification/ET08-inodes.md) test/inodes.py。12 个局部故障不影响邻居，6 个上层故障限制下级字段，继续复核扩展时间、块计量与残留映射。
 
 [ET08i ext4 所有者、时间与块计量](verification/ET08-inode-details.md) test/inode_details.py。旧工具对照未见额外读盘，仍需对照非活动映射槽和手工记录位置。
+
+[ET08j ext4 映射根的声明与残留](verification/ET08-extent-slots.md) test/inode_map.py。核对 4 个长度边界、5 类坏头、10 项冲突和 16 份错误状态。下一步核对 XFS 稀疏计量与交付。

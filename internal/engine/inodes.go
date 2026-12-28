@@ -38,7 +38,7 @@ func inspectInodes(ctx context.Context, reg driver.Registry, st *job.State, v co
 	}
 	report := c.InodeReport{Driver: fs[0].Spec, Probe: probe, Status: "partial"}
 	if probe.Matched && probe.Unsupported == "" {
-		report, e = provider.InspectInodes(ctx, vol, probe, f.InodeOptions{Details: q.InodeDetails, Numbers: slices.Clone(q.InspectInodes), IncludeLive: q.IncludeLive})
+		report, e = provider.InspectInodes(ctx, vol, probe, f.InodeOptions{Map: q.InodeMap, Details: q.InodeDetails, Numbers: slices.Clone(q.InspectInodes), IncludeLive: q.IncludeLive})
 		if e != nil {
 			return "", e
 		}

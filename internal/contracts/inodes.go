@@ -48,6 +48,7 @@ type InodeObservation struct {
 // Preserve the low time and block words, without assuming an epoch,
 // host time zone, interpretation of i_dtime or block-count unit.
 type InodeFields struct {
+	Map        *InodeMap     `json:"map,omitempty"`
 	Details    *InodeDetails `json:"details,omitempty"`
 	Kind       string        `json:"kind"`
 	Mode       uint16        `json:"mode"`

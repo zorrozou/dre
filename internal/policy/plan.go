@@ -212,6 +212,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		q.StreamFormats = nil
 		q.StreamRules = nil
 	}
+	if q.InodeMap && len(q.InspectInodes) == 0 {
+		return p, fmt.Errorf("%w: inode mapping requires record numbers", c.ErrGrant)
+	}
 	if q.InodeDetails && len(q.InspectInodes) == 0 {
 		return p, fmt.Errorf("%w: inode details require record numbers", c.ErrGrant)
 	}
@@ -249,6 +252,12 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 				d, ok := filesystems[0].Driver.(f.InodeDetailInspector)
 				if !ok || !d.SupportsInodeDetails() {
 					return p, fmt.Errorf("%w: driver does not inspect record details", c.ErrGrant)
+				}
+			}
+			if q.InodeMap {
+				m, ok := filesystems[0].Driver.(f.InodeMapInspector)
+				if !ok || !m.SupportsInodeMap() {
+					return p, fmt.Errorf("%w: driver does not inspect record mappings", c.ErrGrant)
 				}
 			}
 			if _, ok := filesystems[0].Driver.(f.InodeInspector); !ok {
@@ -545,6 +554,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	}
 	if q.InodeInspection() {
 		p.Algorithm += "+inode-inspection/1"
+		if q.InodeMap {
+			p.Algorithm += "+inode-map/1"
+		}
 		if q.InodeDetails {
 			p.Algorithm += "+inode-details/1"
 		}
