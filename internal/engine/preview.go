@@ -43,6 +43,10 @@ func (x *run) preview(parts []export.Part, ordinary, direct int) error {
 		if i == 0 || part.ID != parts[i-1].ID {
 			p.Candidates++
 		}
+		if part.LimitedFrom != 0 {
+			p.Fragments++
+			continue
+		}
 		switch decisions[part.ID] {
 		case "fragments":
 			p.Fragments++

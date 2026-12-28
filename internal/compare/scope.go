@@ -32,7 +32,7 @@ func validate(st *job.State) error {
 	if q.ProbeBackups || len(q.ProbeBlockSizes) > 0 || q.ListOnly || s.ListOnly || q.ReportOnly || s.ReportOnly || q.LayoutOnly || q.FindVolumes || q.InspectMD || q.InspectLVM || q.InspectAllocation.Valid() {
 		return fmt.Errorf("%w: compare delivery jobs only", c.ErrGrant)
 	}
-	if !st.ValidTrimState() || p.ID != s.JobID || s.Delivered != len(st.Report.Receipts) || s.Candidates != len(st.Report.Candidates) || s.Written < 0 {
+	if !st.ValidCopyState() || !st.ValidTrimState() || p.ID != s.JobID || s.Delivered != len(st.Report.Receipts) || s.Candidates != len(st.Report.Candidates) || s.Written < 0 {
 		return c.ErrCorrupt
 	}
 	p.ID = ""
@@ -52,6 +52,7 @@ func normalized(q c.Request) c.Request {
 	q.Storage = nil
 	q.Output = ""
 	q.Budget = c.Budget{}
+	q.CopyToLimit = false
 	q.FromIndex = ""
 	q.SaveIndex = false
 	q.Gaps = nil
@@ -180,6 +181,14 @@ func compatibleMembers(a, b c.PlanSpec, additions []Addition) bool {
 
 func scope(a, b *job.State) ([]Addition, error) {
 	x, y := a.Plan, b.Plan
+	// A copy limit affects the receipts, never what was discovered. Keep every other discovery version exact.
+	if x.Request.CopyToLimit != y.Request.CopyToLimit {
+		if x.Request.CopyToLimit {
+			y.Algorithm += c.CopyLimitVersion
+		} else {
+			x.Algorithm += c.CopyLimitVersion
+		}
+	}
 	if x.Algorithm != y.Algorithm || x.Schema != y.Schema || !reflect.DeepEqual(x.Filesystems, y.Filesystems) || !reflect.DeepEqual(x.Anchors, y.Anchors) || !reflect.DeepEqual(normalized(x.Request), normalized(y.Request)) {
 		return nil, fmt.Errorf("%w: different selection or driver scope", c.ErrIdentity)
 	}

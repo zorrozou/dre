@@ -126,6 +126,7 @@ type (
 	StreamRecord      = c.StreamRecord
 	FormatHeader      = c.FormatHeader
 	Candidate         = c.Candidate
+	CopyLimit         = c.CopyLimit
 	Receipt           = c.Receipt
 	RawReport         = c.RawReport
 	RawSummary        = c.RawSummary

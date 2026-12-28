@@ -271,6 +271,8 @@ def exercise(exe, worker, root, driver, originals):
     names, count, _ = full(job, main, report, driver, originals)
     from trimcopies import verify_driver
     verify_driver(job, driver, checks, report)
+    from copylimit import verify_driver as verify_copy
+    verify_copy(job,driver,checks)
     estimate = job.plan(*checks, "--report-only")
     job.call("run", estimate)
     reviewed = job.report(estimate)

@@ -89,14 +89,14 @@ func TrimCopy(ctx context.Context, original Part) (Part, string, error) {
 		// Preserve compressed-input identities and the whole decoder digest.
 		// The proof at the two window boundaries must now describe the slice.
 		if v, ok := original.View.(checkedUnits); ok {
-			extra.View = v.trim(original.Source, extra.Source)
+			extra.View = v.narrow(original.Source, extra.Source)
 		}
 	}
 	extra.Expected = hex.EncodeToString(kept.Sum(nil))
 	return extra, digest, nil
 }
 
-func (v checkedUnits) trim(origin, retained c.Span) checkedUnits {
+func (v checkedUnits) narrow(origin, retained c.Span) checkedUnits {
 	narrowed := checkedUnits{View: v.View, proofs: map[c.Span]*c.Decoding{}}
 	add := func(w c.Span, d *c.Decoding) {
 		start, end := max(w.Offset, retained.Offset), min(w.End(), retained.End())

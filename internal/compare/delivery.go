@@ -49,6 +49,7 @@ type Counts struct {
 }
 
 type Delivery struct {
+	CopyLimited bool   `json:"copy_limited,omitempty"`
 	TrimFiles   int    `json:"trim_files,omitempty"`
 	TrimWritten int64  `json:"trim_written,omitempty"`
 	AssumedZero int64  `json:"inferred_zero_bytes,omitempty"`
@@ -82,10 +83,12 @@ type Page struct {
 }
 
 type entry struct {
-	x        *c.Candidate
-	window   c.Span
-	receipts []c.Receipt
-	delivery Delivery
+	planned      int64
+	plannedFiles int
+	x            *c.Candidate
+	window       c.Span
+	receipts     []c.Receipt
+	delivery     Delivery
 }
 
 func inventory(ctx context.Context, r c.Report, q c.Request) (map[string]*entry, Totals, error) {
@@ -131,6 +134,9 @@ func inspect(ctx context.Context, r c.Report, q c.Request, pending bool) (map[st
 			return nil, zero, c.ErrCorrupt
 		}
 		entries[x.ID] = &entry{x: x, window: window, delivery: Delivery{Grade: x.Grade, Disposition: x.Disposition}}
+	}
+	if err := applyCopyLimit(r, q, entries, pending); err != nil {
+		return nil, zero, err
 	}
 	var clipped int64
 	for _, rec := range r.Trimmed {
@@ -190,7 +196,7 @@ func inspect(ctx context.Context, r c.Report, q c.Request, pending bool) (map[st
 		}
 		suppressed := e.x.NestedReportOnly || e.x.Correlation != nil && e.x.Correlation.DeliverVia != "" && e.x.Correlation.DeliverVia != e.x.ID
 		if len(e.receipts) == 0 {
-			if !pending && e.x.Disposition != "withheld" && !suppressed {
+			if !pending && e.delivery.Disposition != "withheld" && !suppressed && !(e.delivery.CopyLimited && e.plannedFiles == 0) {
 				return nil, zero, c.ErrCorrupt
 			}
 			continue
@@ -202,6 +208,9 @@ func inspect(ctx context.Context, r c.Report, q c.Request, pending bool) (map[st
 		}
 		if p := e.x.PrefixLimit; p != nil {
 			expected = p.Eligible
+		}
+		if e.delivery.CopyLimited {
+			expected = e.planned
 		}
 		if suppressed || observed != expected && !(pending && e.x.Disposition == "fragments" && observed < expected) {
 			return nil, zero, c.ErrCorrupt
@@ -221,6 +230,12 @@ func inspect(ctx context.Context, r c.Report, q c.Request, pending bool) (map[st
 				}
 			} else if e.x.Disposition != "mapped" || e.x.Grade != "mapped" {
 				return nil, zero, c.ErrCorrupt
+			}
+			if e.delivery.CopyLimited {
+				if len(e.receipts) != 1 || e.receipts[0].LimitedFrom != e.window.Length || e.receipts[0].Logical.Offset != e.window.Offset || e.delivery.Written >= e.window.Length {
+					return nil, zero, c.ErrCorrupt
+				}
+				break
 			}
 			if len(e.receipts) != 1 || e.receipts[0].Logical != e.window || e.x.File != nil && e.x.File.Fragment != nil {
 				return nil, zero, c.ErrCorrupt

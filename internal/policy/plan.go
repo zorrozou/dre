@@ -71,11 +71,14 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if q.Storage != nil && q.Source != "" {
 		return p, fmt.Errorf("%w: choose one source or a storage graph", c.ErrGrant)
 	}
+	if q.CopyToLimit && !q.ValidCopyScope() {
+		return p, fmt.Errorf("%w: copy-to-limit requires --allow-partial, positive --max-write and ordinary content recovery without exact-file requirements, raw blocks, trim or zero hypotheses", c.ErrGrant)
+	}
 	if q.Trim && (q.ListOnly || q.InspectMD || q.InspectLVM || q.LayoutOnly || q.FindVolumes || q.InspectDirectories || q.InspectAllocation.Valid() || q.ProbeBackups || len(q.ProbeBlockSizes) != 0) {
 		return p, fmt.Errorf("%w: trimmed copies require a content recovery plan", c.ErrGrant)
 	}
-	if q.ReportOnly && (q.Output != "" || q.Budget.WriteBytes != 0 || q.ListOnly || q.InspectMD || q.InspectLVM || q.LayoutOnly || q.FindVolumes || q.InspectDirectories || q.InspectAllocation.Valid() || q.ProbeBackups || len(q.ProbeBlockSizes) != 0) {
-		return p, fmt.Errorf("%w: report-only validates recovery content without output, write budget, listing or inspection", c.ErrGrant)
+	if q.ReportOnly && (q.Output != "" || !q.CopyToLimit && q.Budget.WriteBytes != 0 || q.ListOnly || q.InspectMD || q.InspectLVM || q.LayoutOnly || q.FindVolumes || q.InspectDirectories || q.InspectAllocation.Valid() || q.ProbeBackups || len(q.ProbeBlockSizes) != 0) {
+		return p, fmt.Errorf("%w: report-only excludes output, listing, inspection and write budgets other than explicit copy-to-limit simulation", c.ErrGrant)
 	}
 	q.Work, p.WorkObject, err = source.Directory(q.Work)
 	if err != nil {
@@ -583,6 +586,12 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	}
 	if q.ScanWorkers > 0 {
 		p.Algorithm += "+parallel-search/1"
+	}
+	if q.CopyToLimit {
+		if len(drivers)+len(filesystems) == 0 {
+			return p, c.ErrGrant
+		}
+		p.Algorithm += c.CopyLimitVersion
 	}
 	if q.ReportOnly {
 		p.Algorithm += ReportVersion

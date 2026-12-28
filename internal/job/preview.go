@@ -10,7 +10,7 @@ func (st *State) ValidPreviewState() bool {
 	if !q.ReportOnly {
 		return !s.ReportOnly && s.Preview == nil
 	}
-	if !s.ReportOnly || q.ListOnly || q.Output != "" || st.Plan.OutputObject != "" || q.Budget.WriteBytes != 0 ||
+	if !s.ReportOnly || q.ListOnly || q.Output != "" || st.Plan.OutputObject != "" || !q.CopyToLimit && q.Budget.WriteBytes != 0 ||
 		st.Pending != nil || st.Staging != nil || st.Cleanup != "" || len(r.Receipts) != 0 || r.RawFragments != nil && len(r.RawFragments.Receipts) != 0 ||
 		s.Delivered != 0 || s.Written != 0 || s.RawWritten != 0 || s.RawFiles != 0 || s.Hypotheses != 0 || s.AssumedZero != 0 {
 		return false
