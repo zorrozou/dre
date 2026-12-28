@@ -50,6 +50,7 @@
 | `mkv` | `mkv/1` | carver | — | [Matroska 与 WebM 的分段、轨道和媒体块](verification/M3-mkv.md) |
 | `mp4` | `mp4/1` | carver | — | [MP4、MOV、M4A、3GP 与分段媒体](verification/M3-mp4.md) |
 | `rpm` | `rpm/1` | carver | — | [RPM v4、v6 包边界与正文摘要](verification/FC07-rpm.md) |
+| `pgheap` | `pgheap/1` | carver | — | [PostgreSQL 堆页与页校验](verification/FC07-pgheap.md) |
 | `binlog` | `binlog/1` | carver | — | [MySQL 二进制日志与事件校验](verification/M3-binlog.md) |
 | `mp3` | `mp3/1` | carver | — | [MP3 音频帧、ID3 与校验](verification/M3-mp3.md) |
 | `flv` | `flv/1` | carver | — | [FLV 标签、元数据长度和前缀](verification/M3-flv.md) |
