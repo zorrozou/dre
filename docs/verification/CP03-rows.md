@@ -72,7 +72,7 @@
 | F026 | Matroska | 正例通过 | - | - |
 | F027 | MP4 | 正例通过 | 0ABCD | - |
 | F028 | gzip | 正例通过 | - | - |
-| F029 | gzip-any | 宽头与标准 gzip 重叠，待单独判定 |  |  |
+| F029 | gzip-any | 已核 256 种方法值，仅与 F028 重合 |  |  |
 | F030 | bzip2 | 正例通过 | - | - |
 | F031 | bzip2-any | 正例通过 | - | - |
 | F032 | xz | 正例通过 | - | - |
@@ -93,19 +93,19 @@
 | F047 | cpio-newc | 正例通过 | - | - |
 | F048 | ISO9660 | 正例通过 | 0ABCD | - |
 | F049 | ar | 正例通过 | - | - |
-| F050 | Lucene-fdt | 具体签名与优先级待核，编码名另计 |  |  |
-| F051 | Lucene-fdt-high | 具体签名与优先级待核，编码名另计 |  |  |
-| F052 | Lucene-fdt-zstd | 具体签名与优先级待核，编码名另计 |  |  |
-| F053 | Lucene-fdx | 具体签名与优先级待核，编码名另计 |  |  |
-| F054 | Lucene-fnm | 具体签名与优先级待核，编码名另计 |  |  |
-| F055 | Lucene-si | 具体签名与优先级待核，编码名另计 |  |  |
-| F056 | Lucene-cfs | 具体签名与优先级待核，编码名另计 |  |  |
-| F057 | Lucene-cfe | 具体签名与优先级待核，编码名另计 |  |  |
-| F058 | Lucene-dvm | 具体签名与优先级待核，编码名另计 |  |  |
-| F059 | Lucene-tim | 具体签名与优先级待核，编码名另计 |  |  |
-| F060 | Lucene-tip | 具体签名与优先级待核，编码名另计 |  |  |
-| F061 | Lucene-dvd | 具体签名与优先级待核，编码名另计 |  |  |
-| F062 | Lucene-kdd | 具体签名与优先级待核，编码名另计 |  |  |
+| F050 | Lucene-fdt | 正例通过 | - | - |
+| F051 | Lucene-fdt-high | 正例通过 | - | - |
+| F052 | Lucene-fdt-zstd | 正例通过 | - | - |
+| F053 | Lucene-fdx | 对应扩展名已核，旧专用标签待证 |  |  |
+| F054 | Lucene-fnm | 正例通过 | - | - |
+| F055 | Lucene-si | 正例通过 | - | - |
+| F056 | Lucene-cfs | 正例通过 | - | - |
+| F057 | Lucene-cfe | 正例通过 | - | - |
+| F058 | Lucene-dvm | 对应扩展名已核，旧专用标签待证 |  |  |
+| F059 | Lucene-tim | 对应扩展名已核，旧专用标签待证 |  |  |
+| F060 | Lucene-tip | 对应扩展名已核，旧专用标签待证 |  |  |
+| F061 | Lucene-dvd | 正例通过 | - | - |
+| F062 | Lucene-kdd | 对应扩展名已核，旧专用标签待证 |  |  |
 | F063 | ES-translog | 未运行 |  |  |
 | F064 | MySQL-binlog | 未运行 |  |  |
 | F065 | Lucene | 正例通过 | 0ABCD | - |

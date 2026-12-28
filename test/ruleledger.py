@@ -187,6 +187,8 @@ def exercise(exe, fc, standalone, oracle):
     suffix = {k: codec[name] for k,name in names.items()}
     report = compare(exe, originals(), fc)
     report.update(compare(exe, items, fc, standalone, suffix))
+    import ruleoverlap
+    report.update(compare(exe, ruleoverlap.positive(fc), fc))
     import mp3frames
     sounds = mp3frames.samples()
     report.update(compare(exe, {"F021": ("mp3", sounds["cbr"]), "F022": ("mp3", sounds["crc"]),
@@ -247,9 +249,9 @@ def pending(key):
     if key.startswith("X"):
         return "XFS 专项待对照"
     if key == "F029":
-        return "宽头与标准 gzip 重叠，待单独判定"
+        return "已核 256 种方法值，仅与 F028 重合"
     if "F050" <= key <= "F062":
-        return "具体签名与优先级待核，编码名另计"
+        return "对应扩展名已核，旧专用标签待证"
     return "未运行"
 
 
@@ -314,7 +316,7 @@ if __name__ == "__main__":
     if len(sys.argv) == 1:
         rows = recorded()
         assert digest(json.dumps(rows, sort_keys=True, separators=(",", ":")).encode()) == (
-            "f9254f00e16f9e29a64aca8375c174ecaf22742b31975edfd381e2f2a3b0f139")
+            "39bb8c120020ebf35056bfd295b197d5c6fb7dfb01c50654edec3af882c55bb5")
         print("CP03b register 29 groups 246 rules, recorded", len(rows))
     else:
         assert len(sys.argv) in (5, 6)
