@@ -373,3 +373,5 @@
 - [SN02a LVM2 快照版本来源](docs/verification/SN02-lvm.md) 6 个逻辑卷，4 份不同正文，3 份快照存活交付。36 种记录不一致被拒绝，验证旧记录读取。
 
 - [SN01b 多视图的流名与状态筛选](docs/verification/SN01-streams.md) ext4、XFS 和 NTFS 合计 7 份视图，核对 NTFS 命名流与 XFS 稀疏空洞。16 驱动 297 条关系按流名和存活状态核验。
+
+- [SN02b 按对象号查找失名版本](docs/verification/SN02-objects.md) 传统与精简卷共 6 份视图，2 条无法证实名字，5 份完整交付，3 份快照存活。16 个驱动按对象号核验 287 条存活候选。

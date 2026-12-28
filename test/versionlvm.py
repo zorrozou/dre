@@ -102,7 +102,7 @@ def changed(exe,work,ids,index):
 
 def main(exe,root):
     from restart import snapshot
-    work,jobs,refs=views(Path(sys.argv[2]).resolve() if len(sys.argv)>2 else exe,root)
+    work,jobs,refs=views(exe,root)
     ids=[k for k,r in jobs]
     for item in root.iterdir():
         if item!=work and item.is_dir():item.rename(item.with_suffix(".absent"))

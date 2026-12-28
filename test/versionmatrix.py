@@ -43,6 +43,8 @@ def simple(exe,root,driver,ids,paths,expected,aliases):
     assert all_rows["contents"]==len({b for v in expected for b in v.values()})
     assert versions(*args,"--driver",driver,"--status","live")==all_rows
     assert versions(*args,"--status","deleted")["rows"]==versions(*args,"--status","historical")["rows"]==0
+    num=all_rows["items"][0]["key"]["object"]
+    assert versions(*args,"--object",num)==all_rows
     streams=set(k for v in expected for k in v.keys())
     for name in streams:
         x=versions(*args,"--stream="+name,"--status","live")
@@ -124,6 +126,13 @@ def xfs(exe,root):
         bodies.append(content)
     simple(exe,root,"xfs",ids,names,bodies,names[:2])
     assert not versions(exe,root/"work",ids,names[2:])["rows"]
+    by_object=versions(exe,root/"work",ids,[],"--object",f["file"]["key"]["object"])
+    assert by_object["rows"]==by_object["whole"]==by_object["contents"]==2
+    for row in by_object["items"]:
+        assert row["paths_truncated"] and not row.get("name_unconfirmed")
+        assert len(set(row["paths"]))==len(row["paths"])==16
+        assert all(p.startswith("medium/") for p in row["paths"])
+        assert all(p not in names[2:] for p in row["paths"])
     print("SN01b xfs 2 views, 172 names, 40 holes and two selected medium aliases",flush=True)
 
 
