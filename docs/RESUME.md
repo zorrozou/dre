@@ -158,3 +158,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC07a 空闲雕刻交付](verification/FC07-free.md) 在指定服务器运行 `test/freecarves.py` 和文件系统回归。核对 `carve_space` 状态与 blocker，继续以 XFS 专用入口对照 21 个 X 编号。
 
 [FC07b XFS 双入口逐项对照](verification/FC07-xfs.md) 运行 test/xfscases.py 和 ruleledger.py 对照两种旧入口，继续 X017、X019～X021、残留 inode 及共享区间。
+
+[FC07c RPM v4 和 v6](verification/FC07-rpm.md) 在隔离环境运行 test/rpmpackages.py、独立 RPM 6.0.1 组和两种 XFS 入口。余 X019、X020、X021 需按数据库页、记录和原始范围分别核对。
