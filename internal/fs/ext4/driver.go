@@ -40,6 +40,19 @@ func (cfg Driver) open(ctx context.Context, v f.Volume, p f.Probe, at int64) (f.
 	if cfg.backup {
 		s.backup = p.Reason
 		s.issues = append(s.issues, f.Finding{Check: "ext4 backup geometry", Result: "incomplete", Reason: p.Reason})
+		if cfg.recoverGDT {
+			proof, why, err := s.recoverTables(ctx)
+			if err != nil {
+				return nil, err
+			}
+			if why != "" {
+				s.withhold = true
+				s.issues = append(s.issues, f.Finding{Check: "ext4 group table recovery", Result: "incomplete", Reason: why})
+				return s, nil
+			}
+			s.descriptorEvidence = proof
+			s.issues = append(s.issues, f.Finding{Check: "ext4 group table recovery", Result: "corroborated", Reason: proof})
+		}
 		why, err := s.secondaryReady(ctx)
 		if err != nil {
 			return nil, err
@@ -289,6 +302,9 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 					continue
 				}
 				o.Evidence = append(o.Evidence, f.Finding{Check: "ext4 backup geometry", Result: "corroborated", Reason: s.backup})
+				if s.descriptorEvidence != "" {
+					o.Evidence = append(o.Evidence, f.Finding{Check: "ext4 group table recovery", Result: "corroborated", Reason: s.descriptorEvidence})
+				}
 			}
 			batch.Objects = append(batch.Objects, o)
 		}

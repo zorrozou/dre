@@ -29,7 +29,7 @@ func (cfg backupDriver) Prepare(ctx context.Context, v f.Volume) (f.Probe, f.Sta
 		return f.Probe{}, nil, e
 	}
 	var at int64
-	_, p, e := checkSecondary(ctx, m, 0, &at)
+	_, p, e := cfg.checkSecondary(ctx, m, 0, &at)
 	if e != nil || !p.Matched || p.Unsupported != "" {
 		return p, nil, e
 	}

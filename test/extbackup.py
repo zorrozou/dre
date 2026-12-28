@@ -206,7 +206,7 @@ def faults(exe,image,groups):
         assert path.read_bytes()==image
         print("ET06 sparse copy count, valid conflicts, location, GDT, bitmaps, root, journal, 5 single-byte gaps and short view passed",flush=True)
 
-def recovery(exe,raw,worker):
+def recovery(exe,raw,worker,mode=MODE):
     data=raw[:1024]+bytes(1024)+raw[2048:]
     with tempfile.TemporaryDirectory() as tmp:
         root=Path(tmp)
@@ -214,7 +214,7 @@ def recovery(exe,raw,worker):
         opts=("--driver","ext4","--include-live")
         def execute(stage=None):
             j=Job(exe,worker,root/(stage or "direct"),spec,opts)
-            p=j.plan(*MODE,"--save-index")
+            p=j.plan(*mode,"--save-index")
             if stage:
                 j.stop(p,stage)
                 j.call("resume",p)
@@ -230,14 +230,15 @@ def recovery(exe,raw,worker):
             compare(execute(stage)[1],ref)
         key=ref["summary"]["index_id"]
         which=next(c["id"] for c in ref["candidates"] if c["readable"]==len(REPORT))
-        p=j.plan(*MODE,"--from-index",key,"--candidate",which,"--match-sha256",digest(REPORT))
+        p=j.plan(*mode,"--from-index",key,"--candidate",which,"--match-sha256",digest(REPORT))
         j.call("run",p)
         assert j.files(p,j.report(p))==[REPORT]
-        for opts in ((),("--method","normal"),("--method","journal")):
+        for opts in ((),("--method","normal"),("--method","journal"),
+                     ("--method","backup-gdt" if mode==MODE else "backup")):
             p=j.plan(*opts,"--from-index",key)
             j.call("run",p,fail=True)
             assert not j.output(p).exists()
-        p=j.plan(*MODE,"--max-read",len(data)+512)
+        p=j.plan(*mode,"--max-read",len(data)+512)
         j.call("run",p,fail=True)
         result=j.report(p)["summary"]
         assert not j.output(p).exists() and result["status"]=="budget_exhausted" and not j.report(p).get("receipts")
@@ -246,11 +247,11 @@ def recovery(exe,raw,worker):
         root=Path(tmp)
         shift=513
         j=Pick(exe,root,"ext4",b"!"*shift+data+b"?"*113)
-        for name in ("backup","normal","journal","aggressive","orphan","raw-tree","raw-leaves"):
-            j.plan(*MODE,"--method",name,fail=True)
-        r,b=j.run(*MODE,"--read",f"{shift}:{len(data)}")
+        for name in ("backup","backup-gdt","normal","journal","aggressive","orphan","raw-tree","raw-leaves"):
+            j.plan(*mode,"--method",name,fail=True)
+        r,b=j.run(*mode,"--read",f"{shift}:{len(data)}")
         assert sorted(b)==sorted(LOST)
-        r,b=j.run(*MODE)
+        r,b=j.run(*mode)
         assert not b and not r.get("candidates")
         print("ET06 unaligned bounded view, explicit range required",flush=True)
 

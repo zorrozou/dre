@@ -15,11 +15,11 @@ const (
 var _ f.MethodSelector = Driver{}
 
 func (Driver) Methods() []string {
-	return []string{"aggressive", "backup", "journal", "normal", "orphan", "raw-leaves", "raw-tree"}
+	return []string{"aggressive", "backup", "backup-gdt", "journal", "normal", "orphan", "raw-leaves", "raw-tree"}
 }
 func (Driver) SelectMethods(names []string) (f.Driver, error) {
-	if len(names) == 1 && names[0] == "backup" {
-		return backupDriver{Driver{methods: currentMethod | journalMethod, backup: true}}, nil
+	if len(names) == 1 && (names[0] == "backup" || names[0] == "backup-gdt") {
+		return backupDriver{Driver{methods: currentMethod | journalMethod, backup: true, recoverGDT: names[0] == "backup-gdt"}}, nil
 	}
 	if len(names) == 1 && (names[0] == "raw-tree" || names[0] == "raw-leaves") {
 		return rawDriver{leaves: names[0] == "raw-leaves"}, nil

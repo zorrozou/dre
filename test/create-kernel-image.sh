@@ -8,7 +8,7 @@ test "$(id -u)" = 0
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 test "$#" = 1
 case "$1" in
-  ext4|ext4-reuse|ext4-sparse1|ext4-sparse2|ext4-sparse4|ext4-all|ext4-ends|ext4-seed) size=48M ;;
+  ext4|ext4-reuse|ext4-sparse1|ext4-sparse2|ext4-sparse4|ext4-all|ext4-ends|ext4-seed|ext4-narrow) size=48M ;;
   ntfs|ntfs-lz|ntfs-list|ntfs-list-deleted) size=64M ;;
   xfs|xfs-tree|xfs-join|xfs-reuse) size=384M ;;
   xfs-small|xfs-large) size=387M ;;
@@ -33,12 +33,13 @@ verify_fixture_mount() {
     awk -v m="$lab/m" -v dev="$source" '$5 == m && $(NF-1)==dev {ok=1} END {exit !ok}' /proc/self/mountinfo
 }
 case "$1" in
-  ext4-sparse1|ext4-sparse2|ext4-sparse4|ext4-all|ext4-ends|ext4-seed)
+  ext4-sparse1|ext4-sparse2|ext4-sparse4|ext4-all|ext4-ends|ext4-seed|ext4-narrow)
     block=4096
     features=metadata_csum,^metadata_csum_seed,^sparse_super2
     case "$1" in
       ext4-sparse1) block=1024 ;;
       ext4-sparse2) block=2048 ;;
+      ext4-narrow) features=metadata_csum,^64bit,^metadata_csum_seed,^sparse_super2 ;;
       ext4-ends) features=metadata_csum,sparse_super2 ;;
       ext4-seed) features=metadata_csum,metadata_csum_seed ;;
       ext4-all) features=metadata_csum,^resize_inode,^sparse_super,^sparse_super2 ;;

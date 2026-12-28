@@ -48,7 +48,7 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [OverlayFS 目录合并](docs/OVERLAY.md) 可用 `--driver overlay --include-live` 读取已知层和目录，分别保留属性来源和正文来源。已测带元数据校验的 ext4 后端、已确认挂载规则的目录改名（`redirect_dir`）以及独立的 OCI 未压缩 tar 变更层。
 
-[ext4 主超级块失效](docs/verification/M3-ext-backup.md)时用 `--driver ext4 --method backup` 检查独立备份、根目录和内部日志。
+[ext4 主超级块失效](docs/verification/M3-ext-backup.md)时用 `--driver ext4 --method backup` 检查独立备份、根目录和内部日志。主组描述符表也有损坏时，另用 `--driver ext4 --method backup-gdt` 在内存中核对副本和已提交的日志页。两种方法都只读源卷。
 
 [ext4 外部日志](docs/verification/M3-extjournal.md) 用 `--storage pair.json --driver ext4 --method journal` 读取主卷和单独的日志卷。支持三种块大小的正常卸载样本。无法从待回放的脏卷推断删除历史。
 

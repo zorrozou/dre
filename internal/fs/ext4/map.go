@@ -54,6 +54,12 @@ func (d *disk) metadataBlock(b int64) bool {
 	if b < d.first+1+(d.groups*d.descSize+d.block-1)/d.block || d.reservedBlocks[b] {
 		return true
 	}
+	if t := d.tablesBackup; t != nil && b >= d.first {
+		x := b - d.first
+		if t.slots[x/d.bpg] && x%d.bpg < t.span(d.geometry) {
+			return true
+		}
+	}
 	i := sort.Search(len(d.tables), func(i int) bool { return d.tables[i] > b }) - 1
 	return i >= 0 && b-d.tables[i] < (d.ipg*d.inodeSize+d.block-1)/d.block
 }
@@ -63,6 +69,15 @@ func (m *mapper) available(no int64) (bool, error) {
 	}
 	if m.d.metadataBlock(no) {
 		return false, nil
+	}
+	if m.d.locatingJournal {
+		// This provisional mapping only supplies a JBD2 metadata reader.
+		// secondaryReady must obtain the exact same mapping with normal
+		// allocation checks before any object can be enumerated.
+		if m.d.tablesBackup == nil || !m.d.metadata || m.d.journalInode != 8 || m.in.num != 8 || m.in.deleted || m.in.dtime != 0 || m.in.flags&extentFlag == 0 || m.in.size > 131072*m.d.block {
+			return false, f.ErrCorrupt
+		}
+		return true, nil
 	}
 	used, e := m.d.blockUsed(m.ctx, no)
 	if e != nil {
