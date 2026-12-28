@@ -34,7 +34,10 @@ type Driver struct {
 	Accept    func([]byte) bool // optional, pure prefilter before charging a marker
 	Footer    string
 	Check     Checker
-	Prepare   func(context.Context, content.View, []int64, []int64, c.Request) (validate.Prepared, error)
+	// PreviousHeaders is needed if a record may be part of an archive that
+	// started before a validation checkpoint.
+	PreviousHeaders bool
+	Prepare         func(context.Context, content.View, []int64, []int64, c.Request) (validate.Prepared, error)
 }
 
 var all = []Driver{
@@ -48,6 +51,7 @@ var all = []Driver{
 	{Name: "bzip2", Revision: "bzip2/1", Header: "BZh", ProbeSize: 10, Accept: bin.BzipHeader, Check: bin.Bzip},
 	{Name: "zstd", Revision: "zstd/1", Header: bin.ZstdMagic, Check: bin.Zstd},
 	{Name: "lz4", Revision: "lz4/1", Header: bin.LZ4Magic, Check: bin.LZ4},
+	{Name: "tar", Revision: "tar/1", Header: "ustar", Offset: 257, PreviousHeaders: true, Prepare: bin.PrepareTar, Check: bin.Tar},
 	{Name: "bmp", Revision: "bmp/1", Header: "BM", ProbeSize: 18, Accept: bin.BMPHeader, Check: bin.BMP},
 	{Name: "webp", Revision: "webp/1", Header: "RIFF", ProbeSize: 12, Accept: bin.WebPHeader, Check: bin.WebP},
 	{Name: "wav", Revision: "wav/1", Header: "RIFF", ProbeSize: 12, Accept: bin.WaveHeader, Check: bin.Wave},

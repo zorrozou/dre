@@ -76,3 +76,5 @@ Btrfs 成员身份升级的双向对照使用 `DRE_BEFORE_BTRFS_LOCATOR`。见 [
 Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_FRAME_LIBS=1` 以参考库生成边界样本，另跑 `python3 test/zstd.py`，并复查 Btrfs、SquashFS 和 EROFS 的单元读法。详见 [FC04b](verification/M3-packed.md)。
 
 [FC04c](verification/M3-packed.md) 的 LZ4 帧同样可用 `DRE_FRAME_LIBS=1`，需实验机的 liblz4 和 libxxhash。文件系统单元对照另跑 `python3 test/lz4.py`、SquashFS 和 EROFS。
+
+[FC04d 归档](verification/M3-records.md) 复核 `test/tararchives.py`、`test/oci.py`、`test/overlay.py`。`DRE_ARCHIVE=1` 加入 GNU tar 样本，`DRE_RESTART_TEST` 指向同一源码编译的 pkg/dre 测试程序。多成员归档必须从验证中途退出，确认后续成员没有重复交付。勿使用提取到宿主路径的方式核验。
