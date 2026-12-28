@@ -57,6 +57,7 @@
 | `pdf` | `pdf/1` | carver | — | [交叉引用、线性化和增量版本](verification/M3-pdf.md) |
 | `elf` | `elf/1` | carver | — | [ELF 32 和 64 位](verification/M3-elf.md) |
 | `pe` | `pe/1` | carver | — | [PE32 和 PE32+](verification/M3-pe.md) |
+| `class` | `class/1` | carver | — | [Java 类常量池、成员与属性边界](verification/M3-class.md) |
 | `macho` | `macho/1` | carver | — | [Mach-O 和多架构容器](verification/M3-macho.md) |
 | `btrfs` | `12` | filesystem | live locate lzo1x multi_device retained_snapshots zlib zstd | [已提交树、子卷、可达快照与混合块组的已知树页](verification/BT-btrfs.md)，未检索释放的旧根 |
 | `cramfs` | `1` | filesystem | live zlib | [FSID v2、两种字节序、空洞与数据共享](verification/CR-cramfs.md) |

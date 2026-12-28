@@ -122,3 +122,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF06c.2d V4 与 V5 非稀疏卷](verification/M3-xfs-v4.md) 先读 `internal/fs/xfs/v4.go`、`v4_inode.go` 和 `test/xfsv4.py`。XFS 10 重新建立计划与索引。指定机需 `DRE_XFS_V4=1 DRE_PRIVATE_MOUNT=1`，`DRE_BEFORE_V4` 取 #159 的 CLI，`DRE_RESTART_TEST` 取同代码树的作业测试程序。V4 的日志确认、短目录和常规文件范围不能扩展为已验证的所有旧卷。接着检查块目录、多级分配树与历史卷。
 
 [FC04h 7z 和 RAR](verification/M3-containers.md) 运行 `test/containers.py` 和 `test/streams.py`。设置 `DRE_ARCHIVE=1` 开启外部读回，外部写入 7z 时用可定位的文件。
+
+[FC04i Java 类文件](verification/M3-class.md) 运行 `test/javaclasses.py`，可用 `DRE_CLASS_JARS` 指定材料。注意独立目录长度核对与磁盘交付数量分开统计。

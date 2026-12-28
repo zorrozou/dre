@@ -32,6 +32,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [压缩流](docs/verification/M3-packed.md) 可用 `--driver zlib --driver bzip2 --driver gzip --driver zstd --driver lz4 --driver lzop` 逐个找回相邻压缩件。输出保留压缩字节。Zstandard 和 LZ4 未带整帧内容校验时仅标记结构可读。lzop 的逐块校验也单独列明。使用 `--check-stream` 还可以在已选文件的逻辑内容上单独验证。
 
+[Java 类文件](docs/verification/M3-class.md) 用 `--driver class`。按常量、成员与属性表确定边界，不加载或执行文件。
+
 [Mach-O](docs/verification/M3-macho.md) 用 `--driver macho`。单架构与通用文件一同保留，只想交付完整外层可加 `--outer-only`。
 
 [PDF 版本恢复](docs/verification/M3-pdf.md) 用 `--driver pdf`。默认保留有引用关系的历史版本，`--outer-only` 只交付最外层的完整范围。正文和页面完整性需另验。
