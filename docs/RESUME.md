@@ -202,3 +202,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC09h 每个候选的校验距离](verification/FC09-window.md) test/validationwindows.py 核对两类校验窗口与相邻记录。继续核对原始分片和多项扫描参数的组合。
 
 [CP01b 附加裁零副本](verification/CP01-trim.md) test/trimcopies.py 核对普通、深度及组合，额外副本、写入预算及五个中断点。继续核对同一映射、同一叶与历史版本的去重差异。
+
+[CP01c 复查 ext4 重复映射](verification/CP01-repeated.md) test/repeatedleaves.py 含日志与残页同位置、已知文件尾、索引、分片筛选和中断。继续复核已分配区域能否作为额外的元数据来源。

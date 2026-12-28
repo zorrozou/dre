@@ -29,6 +29,7 @@ type pageHeader struct {
 }
 
 type brief struct {
+	RepeatedBytes  int64           `json:"repeated_bytes,omitempty"`
 	PrefixLimit    *PrefixLimit    `json:"prefix_limit,omitempty"`
 	ReferenceScore *ReferenceScore `json:"reference_score,omitempty"`
 	Event          string          `json:"event"`
@@ -106,7 +107,9 @@ func (p snapshot) writePage(ctx context.Context, w io.Writer, q JSONLQuery) erro
 		if x.AssumedZero > 0 {
 			row.AssumedZero = x.AssumedZero
 		}
-		if x.File == nil {
+		if x.File != nil {
+			row.RepeatedBytes = x.File.RepeatedBytes
+		} else {
 			row.Offset = &x.Region.Offset
 		}
 		if x.Stream != nil {

@@ -39,7 +39,7 @@ func (cfg Driver) open(ctx context.Context, v f.Volume, p f.Probe, at int64) (f.
 	if cfg.methods == 0 {
 		cfg.methods = defaultMethods
 	}
-	s := &scanner{methods: cfg.methods, d: d, vol: v, directories: make(map[uint64]dirLocation), links: make(map[uint32][]f.Link)}
+	s := &scanner{leafEvidence: cfg.leafEvidence, methods: cfg.methods, d: d, vol: v, directories: make(map[uint64]dirLocation), links: make(map[uint32][]f.Link)}
 	if cfg.backup {
 		s.backup = p.Reason
 		s.issues = append(s.issues, f.Finding{Check: "ext4 backup geometry", Result: "incomplete", Reason: p.Reason})

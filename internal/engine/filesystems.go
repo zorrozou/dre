@@ -115,7 +115,7 @@ func (x *run) filesystems(selected []driver.Filesystem) error {
 					continue
 				}
 				obj.Key.StorageVersion = x.storageVersion
-				removed, duplicate, e := covered.Restrict(x.ctx, entry.Spec.Name, p.Probe, report.Candidates, &obj)
+				removed, repeated, duplicate, e := covered.RestrictRepeated(x.ctx, entry.Spec.Name, p.Probe, report.Candidates, &obj, q.NoDedup)
 				if e != nil {
 					return e
 				}
@@ -123,6 +123,13 @@ func (x *run) filesystems(selected []driver.Filesystem) error {
 					return c.ErrBudget
 				}
 				p.SuppressedBytes += removed
+				if repeated > 0 {
+					if repeated > math.MaxInt64-p.RepeatedBytes {
+						return c.ErrBudget
+					}
+					p.RepeatedFragments++
+					p.RepeatedBytes += repeated
+				}
 				if duplicate {
 					p.SuppressedFragments++
 					continue

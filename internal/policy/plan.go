@@ -391,6 +391,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if err = q.NormalizeChain(); err != nil {
 		return p, err
 	}
+	if err = driver.BindLeafEvidence(filesystems, q); err != nil {
+		return p, err
+	}
 	if err = driver.BindPrior(filesystems, q); err != nil {
 		return p, err
 	}
@@ -466,6 +469,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	}
 	if q.Selecting() {
 		p.Algorithm += "+selection/1"
+	}
+	if q.NoDedup {
+		p.Algorithm += "+keep-leaves/1"
 	}
 	if len(q.Methods) != 0 {
 		p.Algorithm += "+methods/1"

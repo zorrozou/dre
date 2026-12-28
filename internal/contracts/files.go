@@ -18,6 +18,8 @@ type Probe struct {
 }
 
 type Progress struct {
+	RepeatedFragments   int        `json:"repeated_fragments,omitempty"`
+	RepeatedBytes       int64      `json:"repeated_bytes,omitempty"`
 	Filtered            int        `json:"filtered,omitempty"`
 	SuppressedFragments int        `json:"suppressed_fragments,omitempty"`
 	SuppressedBytes     int64      `json:"suppressed_bytes,omitempty"`
@@ -63,6 +65,8 @@ type Run struct {
 }
 
 type Object struct {
+	// RepeatedBytes counts observed overlap in an authorized detached mapping, before reading its content.
+	RepeatedBytes int64 `json:"repeated_bytes,omitempty"`
 	// RequirePartial restricts a known-length historical mapping to an
 	// explicitly requested partial export, even if every byte is readable.
 	RequirePartial bool `json:"require_partial,omitempty"`

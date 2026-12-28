@@ -53,17 +53,19 @@ type JobStats struct {
 // DriverCounts keeps filesystem progress visible even for a negative probe.
 // Multiple paths, stream records and block artifacts add no candidates.
 type DriverCounts struct {
-	TrimFiles   int    `json:"trim_files,omitempty"`
-	TrimWritten int64  `json:"trim_written,omitempty"`
-	Status      string `json:"status,omitempty"`
-	Issues      int    `json:"issues,omitempty"`
-	Filtered    int    `json:"filtered,omitempty"`
-	Candidates  int    `json:"candidates"`
-	Delivered   int    `json:"delivered_candidates"`
-	Receipts    int    `json:"receipts"`
-	Written     int64  `json:"written"`
-	Whole       int    `json:"whole"`
-	Withheld    int    `json:"withheld,omitempty"`
+	RepeatedFragments int    `json:"repeated_fragments,omitempty"`
+	RepeatedBytes     int64  `json:"repeated_bytes,omitempty"`
+	TrimFiles         int    `json:"trim_files,omitempty"`
+	TrimWritten       int64  `json:"trim_written,omitempty"`
+	Status            string `json:"status,omitempty"`
+	Issues            int    `json:"issues,omitempty"`
+	Filtered          int    `json:"filtered,omitempty"`
+	Candidates        int    `json:"candidates"`
+	Delivered         int    `json:"delivered_candidates"`
+	Receipts          int    `json:"receipts"`
+	Written           int64  `json:"written"`
+	Whole             int    `json:"whole"`
+	Withheld          int    `json:"withheld,omitempty"`
 }
 
 type snapshot struct {
@@ -124,7 +126,7 @@ func summarize(ctx context.Context, st *job.State, seal string) (snapshot, error
 		if !safefs.Name(name) || !safefs.Name(p.Status) || a.Drivers[name].Status != "" || p.Filtered < 0 {
 			return snapshot{}, ErrCorrupt
 		}
-		a.Drivers[name] = DriverCounts{Status: p.Status, Issues: len(p.Issues), Filtered: p.Filtered}
+		a.Drivers[name] = DriverCounts{Status: p.Status, Issues: len(p.Issues), Filtered: p.Filtered, RepeatedFragments: p.RepeatedFragments, RepeatedBytes: p.RepeatedBytes}
 	}
 	streams, records := 0, 0
 	for i := range r.Candidates {
