@@ -125,6 +125,31 @@ func TestTrimDecodedUnits(t *testing.T) {
 		t.Fatal(e)
 	}
 	p := Part{View: read, ID: "one", Name: "one.bin", Source: w, Logical: w}
+	// A cap inside a compressed unit retains the full decoder digest and
+	// all input identities. The unbounded view must remain unchanged.
+	for bound := int64(1); bound < w.Length; bound++ {
+		prefix := p
+		if e := prefix.LimitPrefix(bound); e != nil {
+			t.Fatal(bound, e)
+		}
+		got, ok, e := f.Exact(ctx, prefix.View, 0, bound)
+		if e != nil || !ok || !bytes.Equal(got, original[:bound]) || prefix.LimitedFrom != w.Length {
+			t.Fatal(bound, e)
+		}
+		for _, proof := range prefix.View.(checkedUnits).proofs {
+			proof.OutputSHA256 = trimDigest(nil)
+			break
+		}
+		if _, _, e = f.Exact(ctx, prefix.View, 0, bound); !errors.Is(e, c.ErrIdentity) {
+			t.Fatal("changed decoder digest", bound, e)
+		}
+	}
+	for _, bound := range []int64{-1, 0, w.Length, w.Length + 1} {
+		bad := p
+		if e := bad.LimitPrefix(bound); !errors.Is(e, c.ErrGrant) {
+			t.Fatal(bound, e)
+		}
+	}
 	d, sum, e := TrimCopy(ctx, p)
 	want := bytes.Trim(original, "\x00")
 	if e != nil || sum != trimDigest(original) || d.Expected != trimDigest(want) {

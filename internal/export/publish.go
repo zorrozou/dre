@@ -21,6 +21,7 @@ import (
 )
 
 type Part struct {
+	LimitedFrom     int64
 	View            content.View
 	ID, Name        string
 	Source, Logical c.Span
@@ -105,7 +106,7 @@ func Parts(p c.PlanSpec, x c.Candidate, v content.View) ([]Part, error) {
 			return []Part{{View: content.ZeroHypothesis{View: v}, ID: x.ID, Name: x.ID + ".hypothesis.bin", Source: x.Region, Logical: x.Region, Expected: x.HypothesisSHA256, AssumedZero: x.AssumedZero}}, nil
 		}
 		if x.Disposition == "mapped" && x.Grade == "mapped" && x.Readable == obj.Size {
-			return []Part{{v, x.ID, x.ID + ".bin", x.Region, x.Region, x.CheckedSHA256, 0}}, nil
+			return []Part{{View: v, ID: x.ID, Name: x.ID + ".bin", Source: x.Region, Logical: x.Region, Expected: x.CheckedSHA256}}, nil
 		}
 	} else if p.Request.Directory != "" || !p.View.Read.Contains(x.Region) {
 		return nil, c.ErrGrant
@@ -124,35 +125,19 @@ func Parts(p c.PlanSpec, x c.Candidate, v content.View) ([]Part, error) {
 		return nil, c.ErrGrant
 	}
 	if x.Disposition == "complete" && x.CarvedWhole() {
-		return []Part{{v, x.ID, x.ID + ".bin", x.Region, c.Span{Length: x.Region.Length}, x.CheckedSHA256, 0}}, nil
+		return []Part{{View: v, ID: x.ID, Name: x.ID + ".bin", Source: x.Region, Logical: c.Span{Length: x.Region.Length}, Expected: x.CheckedSHA256}}, nil
 	}
 	if x.Disposition != "fragments" || !p.Request.AllowPartial || x.Grade != "partial" {
 		return nil, c.ErrGrant
 	}
+	spans, err := catalog.FragmentRanges(&x, base)
+	if err != nil {
+		return nil, err
+	}
 	var parts []Part
-	for _, e := range x.Content {
-		if !(c.Span{Length: x.Region.Length}).Contains(e.Span) {
-			return nil, c.ErrRange
-		}
-		if e.State != c.Data && !(e.State == c.Zero && x.File != nil) && !content.Reconstructed(e) && !(x.File != nil && content.Decoded(e)) {
-			continue
-		}
-		if cap := x.PrefixLimit; cap != nil {
-			if e.Offset >= cap.Bytes {
-				continue
-			}
-			e.Length = min(e.Length, cap.Bytes-e.Offset)
-		}
-		logical := c.Span{Offset: base + e.Offset, Length: e.Length}
-		// A text run is a single logical fragment. Its physical extents
-		// are still recorded in the candidate. Never cross a missing or
-		// skipped logical byte just to reduce the number of output files.
-		if n := len(parts); text && n > 0 && parts[n-1].Logical.End() == logical.Offset {
-			parts[n-1].Source.Length += logical.Length
-			parts[n-1].Logical.Length += logical.Length
-			continue
-		}
-		parts = append(parts, Part{v, x.ID, fmt.Sprintf("%s.at-%016x.part", x.ID, logical.Offset), c.Span{Offset: x.Region.Offset + e.Offset, Length: e.Length}, logical, "", 0})
+	for _, logical := range spans {
+		source := c.Span{Offset: x.Region.Offset + (logical.Offset - base), Length: logical.Length}
+		parts = append(parts, Part{View: v, ID: x.ID, Name: fmt.Sprintf("%s.at-%016x.part", x.ID, logical.Offset), Source: source, Logical: logical})
 	}
 	return parts, nil
 }
@@ -269,7 +254,7 @@ func Stage(ctx context.Context, dir *os.Root, v content.View, part Part, reserve
 	if err != nil || !os.SameFile(info, now) || !now.Mode().IsRegular() {
 		return nil, c.ErrConflict
 	}
-	r := c.Receipt{AssumedZero: part.AssumedZero, CandidateID: part.ID, File: part.Name, Logical: part.Logical, SHA256: hex.EncodeToString(h.Sum(nil))}
+	r := c.Receipt{LimitedFrom: part.LimitedFrom, AssumedZero: part.AssumedZero, CandidateID: part.ID, File: part.Name, Logical: part.Logical, SHA256: hex.EncodeToString(h.Sum(nil))}
 	if part.Expected != "" && part.Expected != r.SHA256 {
 		return nil, c.ErrIdentity
 	}

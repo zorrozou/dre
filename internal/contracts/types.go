@@ -83,6 +83,7 @@ type Budget struct {
 	Candidates  int   `json:"candidates,omitempty"`
 }
 type Request struct {
+	CopyToLimit        bool               `json:"copy_to_limit,omitempty"`
 	ScanAllocated      bool               `json:"scan_allocated,omitempty"`
 	NoDedup            bool               `json:"no_dedup,omitempty"`
 	Trim               bool               `json:"trim,omitempty"`
@@ -229,6 +230,7 @@ func (x Candidate) CarvedWhole() bool {
 }
 
 type Receipt struct {
+	LimitedFrom int64  `json:"limited_from,omitempty"`
 	AssumedZero int64  `json:"inferred_zero_bytes,omitempty"`
 	CandidateID string `json:"candidate_id"`
 	File        string `json:"file"`
@@ -264,6 +266,7 @@ type ScanProgress struct {
 }
 
 type Summary struct {
+	CopyLimit        *CopyLimit      `json:"copy_limit,omitempty"`
 	TrimFiles        int             `json:"trim_files,omitempty"`
 	TrimWritten      int64           `json:"trim_written,omitempty"`
 	ScanProgress     *ScanProgress   `json:"scan_progress,omitempty"`

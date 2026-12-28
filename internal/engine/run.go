@@ -659,6 +659,9 @@ func (x *run) process() error {
 			s.Status = "partial"
 		}
 	}
+	if s.CopyLimit != nil && s.CopyLimit.OmittedBytes > 0 {
+		s.Status = "partial"
+	}
 	if st.Report.RawFragments != nil && st.Report.RawFragments.MissingBytes > 0 {
 		s.Status = "partial"
 	}
@@ -716,6 +719,10 @@ func (x *run) publish() error {
 			continue
 		}
 		parts = append(parts, more...)
+	}
+	parts, err := x.limitCopy(parts)
+	if err != nil {
+		return err
 	}
 	ordinary := len(parts)
 	parts, receipts, err := x.withRaw(parts)
@@ -858,7 +865,7 @@ func (x *run) publish() error {
 	return nil
 }
 func matches(a export.Part, r c.Receipt) bool {
-	return r.AssumedZero == a.AssumedZero && r.CandidateID == a.ID && r.File == a.Name && r.Logical == a.Logical && job.ValidID(r.SHA256) && (a.Expected == "" || a.Expected == r.SHA256)
+	return r.LimitedFrom == a.LimitedFrom && r.AssumedZero == a.AssumedZero && r.CandidateID == a.ID && r.File == a.Name && r.Logical == a.Logical && job.ValidID(r.SHA256) && (a.Expected == "" || a.Expected == r.SHA256)
 }
 
 func (x *run) cleanup(dir *os.Root, r c.Receipt) error {

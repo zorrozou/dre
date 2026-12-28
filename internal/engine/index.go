@@ -60,13 +60,16 @@ func (x *run) compatibleIndex(old c.PlanSpec) error {
 	// old output path. Compare approved input scope, never delivery authority.
 	if q.ReportOnly && !old.Request.ReportOnly && !old.Request.ListOnly {
 		old.Request.ReportOnly = true
-		old.Request.Budget.WriteBytes = 0
+		if !old.Request.CopyToLimit {
+			old.Request.Budget.WriteBytes = 0
+		}
 		old.Algorithm += policy.ReportVersion
 	}
 	q.ReportOnly = old.Request.ReportOnly
 	q.ListOnly = old.Request.ListOnly
 	// The current delivery grant, not the index, selects any extra copy.
 	q.Trim = old.Request.Trim
+	q.CopyToLimit = old.Request.CopyToLimit
 	q.MatchSHA256 = old.Request.MatchSHA256
 	q.StreamFormats = old.Request.StreamFormats
 	q.StreamRules = old.Request.StreamRules
@@ -78,7 +81,7 @@ func (x *run) compatibleIndex(old c.PlanSpec) error {
 	if q.ListOnly || q.ReportOnly {
 		q.Output = ""
 	}
-	q.AllowPartial = false
+	q.AllowPartial = q.CopyToLimit
 	q.Budget = old.Request.Budget
 	q.MaxRecord = old.Request.MaxRecord
 	q.MaxExpanded = old.Request.MaxExpanded
@@ -91,7 +94,7 @@ func (x *run) compatibleIndex(old c.PlanSpec) error {
 	old.ID = ""
 	old.Request.Output = want.Request.Output
 	old.OutputObject = want.OutputObject
-	old.Request.AllowPartial = false
+	old.Request.AllowPartial = old.Request.CopyToLimit
 	if !sameListing(want, old) {
 		return fmt.Errorf("%w: incompatible filesystem index scope", c.ErrIdentity)
 	}
