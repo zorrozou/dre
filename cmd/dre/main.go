@@ -45,6 +45,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre query --work DIR --job PLAN_ID --directory-tree [--summary | --offset N --limit N]
   dre query --work DIR --job PLAN_ID --tree [--directory PATH | --unplaced] [--driver NAME] [--object ID] [--offset N] [--limit N]
   dre explain --work DIR --job PLAN_ID --candidate ID
+  dre verify --plan FILE --approve PLAN_ID --snapshot CHECKSUM [--offset N --limit N --max-bytes N --details]
   dre preview --plan FILE --approve PLAN_ID --snapshot CHECKSUM --take ID@START:LENGTH [--take ...]
 Input: a regular image or explicit storage mapping. Work and output: separate, existing directories.
 Plans and reports are JSON. Use 'dre plan -h' for budgets and other options.`
@@ -55,6 +56,9 @@ func main() {
 	if err := execute(ctx, os.Args[1:], os.Stdout, os.Stderr); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return
+		}
+		if code, ok := err.(verifyExit); ok {
+			os.Exit(int(code))
 		}
 		if code, ok := err.(probeExit); ok {
 			os.Exit(int(code))
@@ -149,7 +153,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			Drivers   []string         `json:"drivers"`
 			Commands  []string         `json:"commands"`
 			Profiles  []dre.DriverInfo `json:"profiles,omitempty"`
-		}{dre.Schema, dre.Algorithm, []string{"regular-file", "storage-graph"}, dre.Drivers(), []string{"plan", "run", "resume", "query", "explain", "preview"}, profiles})
+		}{dre.Schema, dre.Algorithm, []string{"regular-file", "storage-graph"}, dre.Drivers(), []string{"plan", "run", "resume", "query", "explain", "preview", "verify"}, profiles})
 	case "plan":
 		var q dre.Request
 		var ruleFiles, streamFiles []string
@@ -381,6 +385,8 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			return dre.ErrGrant
 		}
 		return enc.Encode(p)
+	case "verify":
+		return verifyOutput(ctx, fs, parse, enc)
 	case "preview":
 		plan := fs.String("plan", "", "original report-only plan with explicit preview allowance")
 		approval := fs.String("approve", "", "original reviewed plan ID")

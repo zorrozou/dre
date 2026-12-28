@@ -94,6 +94,26 @@ func Open(work, object, id string, write, create bool) (*Store, error) {
 	return s, nil
 }
 
+// OpenReview locks an existing job without creating any files. This
+// prevents publication and receipt updates while an output is checked.
+func OpenReview(work, object, id string) (*Store, error) {
+	s, e := Open(work, object, id, false, false)
+	if e != nil {
+		return nil, e
+	}
+	f, e := safefs.OpenRegular(s.root, "job.lock")
+	if e != nil {
+		s.Close()
+		return nil, e
+	}
+	s.lock = f
+	if e = lockFile(f); e != nil {
+		s.Close()
+		return nil, fmt.Errorf("%w: %v", c.ErrBusy, e)
+	}
+	return s, nil
+}
+
 func (s *Store) acquire() error {
 	const name = "job.lock"
 	f, err := s.root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)

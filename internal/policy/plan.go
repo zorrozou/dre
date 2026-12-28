@@ -632,6 +632,22 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	return p, nil
 }
 
+// BoundPlan checks only the approved plan's serialized identity. It
+// may be used for offline receipt verification, never to authorize source
+// access. ValidateWith must still rebuild before opening image content.
+func BoundPlan(p c.PlanSpec, g c.Grant) bool {
+	if p.Schema != c.Schema || p.ID == "" || p.ID != g.PlanID {
+		return false
+	}
+	p.ID = ""
+	b, e := json.Marshal(p)
+	if e != nil || len(b) > 1<<20 {
+		return false
+	}
+	h := sha256.Sum256(b)
+	return g.PlanID == hex.EncodeToString(h[:])
+}
+
 func Validate(p c.PlanSpec, g c.Grant) error { return ValidateWith(driver.Registry{}, p, g) }
 func ValidateWith(reg driver.Registry, p c.PlanSpec, g c.Grant) error {
 	if g.PlanID == "" || g.PlanID != p.ID {
