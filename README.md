@@ -52,6 +52,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 旧名单或 inode 表已被新卷覆盖时，[`prior-orphan-log`](docs/verification/M3-orphan-log.md) 仅使用最新一笔完整提交里的旧元数据。可提供 `--expect-extent-sha256` 确认一个目标，或用 `--allow-partial` 导出待核验的已知区间。
 
+旧日志最后一笔缺提交块时，[`prior-orphan-home`](docs/verification/M3-orphan-home.md) 可在新 ext4 的初始分配可核实时检查原位置。未提交记录只用于排除矛盾，非空对象仅按片段交付。
+
 [ext4 主超级块失效](docs/verification/M3-ext-backup.md)时用 `--driver ext4 --method backup` 检查独立备份、根目录和内部日志。主组描述符表也有损坏时，另用 `--driver ext4 --method backup-gdt` 在内存中核对副本和已提交的日志页。两种方法都只读源卷。
 
 [ext4 外部日志](docs/verification/M3-extjournal.md) 用 `--storage pair.json --driver ext4 --method journal` 读取主卷和单独的日志卷。支持三种块大小的正常卸载样本。无法从待回放的脏卷推断删除历史。

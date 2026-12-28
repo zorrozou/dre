@@ -155,9 +155,9 @@ func (o *formerVolume) orphanFiles(ctx context.Context, w *orphanWalk, list *f.O
 		} else if e = o.checkOrphanData(ctx, index, &obj); e != nil {
 			return e
 		}
-		if w.tx != nil && obj.Size != 0 && o.target == nil {
+		if (w.tx != nil || o.home) && obj.Size != 0 && o.target == nil {
 			obj.RequirePartial = true
-			obj.Evidence = append(obj.Evidence, f.Finding{Check: "prior membership", Result: "partial review", Reason: "retained transaction is not proof of surviving payload, external verification required"})
+			obj.Evidence = append(obj.Evidence, f.Finding{Check: "prior membership", Result: "partial review", Reason: "prior membership is not proof of surviving payload, external verification required"})
 		}
 		list.Objects = append(list.Objects, obj)
 	}
@@ -199,7 +199,7 @@ func (o *formerVolume) checkOrphanData(ctx context.Context, index *u.PriorMap, o
 		case s.Physical < 0:
 			e = out.push(s.End(), 0, f.Zero, "explicit prior sparse or unwritten range")
 		case s.Disposition == u.InitialFree:
-			if !o.checkpoint || o.initial == nil || o.target != nil {
+			if (!o.checkpoint && !o.home) || o.initial == nil || o.target != nil {
 				return f.ErrCorrupt
 			}
 			initial += s.Length

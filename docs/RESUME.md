@@ -97,4 +97,6 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 
 [ET06b.6 原位旧孤儿](verification/M3-prior-orphan.md) 用 `test/oldorphans.py`，与上项同样传入 `DRE_PRIVATE_MOUNT=1` 和 `DRE_RESTART_TEST`。`orphanWalk` 只负责旧名单、inode、索引和完整分配声明。`formerVolume.checkOrphanData` 独立切分新卷冲突。先用单个已封口 JBD2 事务核对旧 GDT、名单、inode 以及撤销和新代次反例，再开放新 ext4、XFS 的组合。对错误、未知和实际覆盖分别评分，禁止发布隐含补零的整件。
 
-[ET06b.7 旧名单日志](verification/M3-orphan-log.md) 在同一环境运行 `test/orphanlog.py`。先从 `committedOrphans` 看同一笔事务内的名单、组表、索引和独立摘要限定。新卷占用和历史不确定仍分别记入 `missing` 和片段限制。下一步验证新 ext4 上末笔事务没有提交块时的 8 组原位用例。不得从未提交日志取正文、名单或 inode 作为恢复依据。先验证提交槽为空、有无更新版本冲突，再对原位置逐区间核对新卷。
+[ET06b.7 旧名单日志](verification/M3-orphan-log.md) 在同一环境运行 `test/orphanlog.py`。先从 `committedOrphans` 看同一笔事务内的名单、组表、索引和独立摘要限定。新卷占用和历史不确定仍分别记入 `missing` 和片段限制。
+
+[ET06b.8 末笔缺提交块](verification/M3-orphan-home.md) 用 `test/orphanhome.py` 验证。8 次同图均已核对。先查 `jbd2.CheckUncommitted` 与 `homeOrphans`。未提交的事务只用于发现冲突，不能充当原件或覆盖原位元数据。下一步分别复核旧链式名单和外部日志留存样本。

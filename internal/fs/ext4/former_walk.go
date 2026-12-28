@@ -15,6 +15,7 @@ import (
 // The old allocation bitmaps describe neither ownership on the new
 // filesystem nor the allocation state at the time of the backup.
 type orphanWalk struct {
+	homeLists            map[int64]bool
 	tx                   *orphanCheckpoint
 	listCount, seenPages int64
 	d                    *disk
@@ -196,6 +197,9 @@ func (w *orphanWalk) members(ctx context.Context) ([]orphanEntry, error) {
 				return nil, e
 			}
 			w.seenPages++
+			if w.homeLists != nil {
+				w.homeLists[block] = true
+			}
 			for pos := 0; pos < len(b)-8; pos += 4 {
 				n := u32(b, pos)
 				if n == 0 {

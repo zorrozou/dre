@@ -16,6 +16,7 @@ import (
 )
 
 type formerDriver struct {
+	home       bool
 	checkpoint bool
 	orphans    bool
 	target     *extentTarget
@@ -81,7 +82,7 @@ func (d formerDriver) survey(ctx context.Context, v f.Volume) (*formerVolume, f.
 		return nil, f.Probe{}, e
 	}
 	var initial *u.InitialMap
-	if d.target != nil || d.checkpoint {
+	if d.target != nil || d.checkpoint || d.home {
 		initial, e = u.VerifyInitial(ctx, d.current, v, cp)
 		if e != nil {
 			if !isolated(e) {
@@ -275,7 +276,7 @@ func (o *formerVolume) checkLogAllocation(ctx context.Context, runs []f.Run) (st
 		return "", e
 	}
 	if o.initial != nil {
-		if o.target == nil && !o.checkpoint {
+		if o.target == nil && !o.checkpoint && !o.home {
 			return "", f.ErrCorrupt
 		}
 		free, e := o.initial.CheckFree(ctx, o.vol, u.Query{Member: o.m.ID, Span: span}, in, 1<<19)
@@ -303,7 +304,7 @@ func (o *formerVolume) checkLogAllocation(ctx context.Context, runs []f.Run) (st
 func (o *formerVolume) open(ctx context.Context, p f.Probe) (f.Scanner, error) {
 	list := &f.ObjectList{Issues: []f.Finding{{Check: "prior ext4 identity", Result: "historical", Reason: p.Reason}}}
 	method := "prior journal"
-	if o.orphans || o.checkpoint {
+	if o.orphans || o.checkpoint || o.home {
 		method = "prior orphan file"
 	}
 	stop := func(why string, e error) (f.Scanner, error) {
@@ -328,6 +329,9 @@ func (o *formerVolume) open(ctx context.Context, p f.Probe) (f.Scanner, error) {
 		}
 		return list, nil
 	}
+	if o.home && (o.initial == nil || o.current.Spec().Name != "ext4") {
+		return stop("checked replacement ext4 initial state required", nil)
+	}
 	if why, e := o.checkLogAllocation(ctx, runs); e != nil {
 		return stop("current allocation check unavailable", e)
 	} else if why != "" {
@@ -337,7 +341,7 @@ func (o *formerVolume) open(ctx context.Context, p f.Probe) (f.Scanner, error) {
 	if o.initial != nil {
 		allocation = "initial allocation free, no verified write history, independent digest required"
 		why := "; only a matching independent expected file is eligible"
-		if o.checkpoint && o.target == nil {
+		if (o.checkpoint || o.home) && o.target == nil {
 			allocation = "initial allocation free, write history not verified, nonempty candidates limited to fragments"
 			why = "; explicit partial review only for nonempty content"
 		}
@@ -355,6 +359,12 @@ func (o *formerVolume) open(ctx context.Context, p f.Probe) (f.Scanner, error) {
 	be := binary.BigEndian
 	if !ok || int64(be.Uint32(header[16:])) != size/d.block || be.Uint32(header[20:]) != 1 || be.Uint32(header[64:]) != 1 || be.Uint32(header[40:])&16 == 0 {
 		return stop("prior log length, checksum feature or owner count", nil)
+	}
+	if o.home {
+		if e = o.homeOrphans(ctx, d, sb, runs, v, list); e != nil {
+			return stop(e.Error(), e)
+		}
+		return list, nil
 	}
 	ix, e := jbd2.Scan(ctx, v, sb[104:120], d.block, uint64(d.blocks))
 	if e != nil {

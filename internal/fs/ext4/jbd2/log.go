@@ -213,7 +213,7 @@ func assemble(id uint32, g *group) (Transaction, bool) {
 // Scan accepts an internal journal with no pending recovery. Transaction age
 // uses modular subtraction bounded by the ring, including sequence wrap.
 func Scan(ctx context.Context, v f.View, uuid []byte, blockSize int64, deviceBlocks uint64) (Index, error) {
-	return scan(ctx, v, uuid, nil, blockSize, deviceBlocks)
+	return scan(ctx, v, uuid, nil, blockSize, deviceBlocks, nil)
 }
 
 // ScanExternal validates a single registered filesystem on a journal device.
@@ -223,10 +223,10 @@ func ScanExternal(ctx context.Context, v f.View, uuid, owner []byte, blockSize i
 	if len(owner) != 16 || bytes.Equal(owner, make([]byte, 16)) || bytes.Equal(owner, uuid) {
 		return Index{}, ErrOwner
 	}
-	return scan(ctx, v, uuid, owner, blockSize, deviceBlocks)
+	return scan(ctx, v, uuid, owner, blockSize, deviceBlocks, nil)
 }
 
-func scan(ctx context.Context, v f.View, uuid, owner []byte, blockSize int64, deviceBlocks uint64) (Index, error) {
+func scan(ctx context.Context, v f.View, uuid, owner []byte, blockSize int64, deviceBlocks uint64, open *Uncommitted) (Index, error) {
 	var idx Index
 	if v == nil || len(uuid) != 16 || blockSize < 1024 || blockSize > 65536 || deviceBlocks == 0 {
 		return idx, f.ErrRange
@@ -314,6 +314,14 @@ func scan(ctx context.Context, v f.View, uuid, owner []byte, blockSize int64, de
 		g.records = append(g.records, r)
 	}
 	sort.Slice(order, func(i, j int) bool { return l.sequence-order[i] < l.sequence-order[j] })
+	if open != nil {
+		tail, err := l.uncommitted(s, groups, order)
+		if err != nil {
+			return Index{}, err
+		}
+		*open = tail
+		return Index{}, nil
+	}
 	// Check sequence and physical placement independently. With an older
 	// superblock lacking s_head, only a near-current commit can seed this
 	// search. An intact later prefix survives a break further back.
