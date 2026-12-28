@@ -389,3 +389,5 @@
 - [OS01a Linux 块设备身份](docs/verification/OS01-linux.md) 512 B 和 4 KiB 逻辑扇区，整盘和分区在无读权限下取得几何信息，拒绝可写设备与 24 种模拟异常。
 
 - [OS01b Linux 设备独占只读与复核](docs/verification/OS01-read.md) 两种扇区逐一比对整盘和分区共 96 MiB，8 个冲突与 16 次越界被拒。共用读取接口另验 17/27 字节短读。
+
+- [OS01c Linux 设备与写入目录隔离](docs/verification/OS01-placement.md) 临时映射整盘和分区，8 次独立路径通过，36 次路径拒绝、4 次成员身份变化。另验分区、MD 与映射依赖图。
