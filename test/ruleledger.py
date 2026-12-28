@@ -187,6 +187,8 @@ def exercise(exe, fc, standalone, oracle):
     suffix = {k: codec[name] for k,name in names.items()}
     report = compare(exe, originals(), fc)
     report.update(compare(exe, items, fc, standalone, suffix))
+    import xfscases
+    report.update(xfscases.report(exe, fc.parent))
     import binlog
     report.update(compare(exe, {"F064": ("binlog", binlog.samples()["CRC32-rotate-1500"])}, fc))
     import ruleoverlap
@@ -223,7 +225,7 @@ GROUPS = {
     "E06": ("M4-restart", "裁零副本、指纹去重和扫描状态的旧入口待对照"),
     "E07": ("ET08-directories", "补查 inode 字段、几何、校验诊断和内联目录输出"),
     "X01": ("M2-xfs", "外部日志、反向映射及扩展属性仍需逐证据破坏"),
-    "X02": ("CP03-replay", "共享对象有对照，物理扫描及未认领区间未逐项比对"),
+    "X02": ("FC07-xfs", "已核 17 项空闲区与 EOF，仍需残留 inode、共享和区间重叠对照"),
     "X03": ("M2-xfs", "按版本对照截断前后、复用中段及估计尾部"),
     "X04": ("M3-xfs-truncated", "核对错位、旧卷、实时区与继续读取的退出语义"),
     "X05": ("M3-xfs-v4", "父指针、内部目录和区间交换需要专用对照"),
@@ -234,7 +236,7 @@ GROUPS = {
     "F04": ("FC08-raw", "五档块长和末尾差异有记录，仍需叠加扫描选项"),
     "F05": ("FC08-raw", "范围与块长已抽查，未逐项核对旧参数和并发输出"),
     "F06": ("ET08-history", "相邻提交的旧名已核，仍需对照多时点改名、复用和断链"),
-    "F07": ("", "通用内容识别结果不代替 XFS 专用适用范围及逻辑流边界"),
+    "F07": ("FC07-xfs", "两种旧 XFS 入口已对照 17 项，RPM 及三种数据库专用项待核"),
     "N01": ("M2-ntfs", "补充删除路径、别名、空文件和分段的组合样本"),
     "N02": ("M3-ntboot", "需同名、多版本、父记录与簇复用联合回放"),
     "N03": ("M3-ntlist", "核对属性列表、命名流、稀疏和压缩的联合损坏"),
@@ -243,6 +245,13 @@ GROUPS = {
 }
 MODES = ["0", "512", "1024", "2048", "4096", "65536", "codec"]
 ROWS = REPORT / "CP03-rows.md"
+
+
+def symbols(key):
+    if key.startswith("X"):
+        return ["xfs-c","xfs-go"],"XG"
+    return MODES,"0ABCDEL"
+
 
 
 def pending(key):
@@ -277,7 +286,7 @@ def render(report):
     out += [
         "", "## 规则", "",
         "两列旧结果按原件长度和摘要判断。0 是默认配置，A 到 E 是 512、1024、2048、4096、65536 字节档，"
-        "L 是原有 Lucene 专用程序。短横线表示运行后没有同长同摘要的产物，空白表示未比较。", "",
+        "L 是原有 Lucene 专用程序。X 编号单独用 X、G 表示旧 XFS C 版和 Go 版。短横线表示运行后没有同长同摘要的产物，空白表示未比较。", "",
         "| 编号 | 登记名称 | DRE 两种布局 | 旧结果对齐 | 旧结果错位 |",
         "| --- | --- | --- | --- | --- |",
     ]
@@ -288,9 +297,10 @@ def render(report):
             assert set(case) == {"sector", "shift"}
             def encode(layout):
                 modes = case[layout]
-                assert modes == [m for m in MODES if m in modes]
+                choices,letters = symbols(key)
+                assert modes == [m for m in choices if m in modes]
                 assert ("codec" in modes) == key.startswith("L")
-                return "".join("0ABCDEL"[MODES.index(m)] for m in modes) or "-"
+                return "".join(letters[choices.index(m)] for m in modes) or "-"
             first, second = encode("sector"), encode("shift")
             status = "封装样本通过" if key.startswith("L") else "正例通过"
         out.append(f"| {key} | {name} | {status} | {first} | {second} |")
@@ -306,7 +316,8 @@ def recorded():
         if status not in ("正例通过", "封装样本通过"):
             continue
         def decode(value):
-            return [] if value == "-" else [MODES["0ABCDEL".index(c)] for c in value]
+            choices,letters = symbols(key)
+            return [] if value == "-" else [choices[letters.index(c)] for c in value]
         assert key not in rows
         rows[key] = {"sector": decode(a), "shift": decode(b)}
     assert render(rows) == ROWS.read_text(), "Stale or incomplete CP03b table"
@@ -318,7 +329,7 @@ if __name__ == "__main__":
     if len(sys.argv) == 1:
         rows = recorded()
         assert digest(json.dumps(rows, sort_keys=True, separators=(",", ":")).encode()) == (
-            "f7450b240bb61c478ab78b0b5de84858e17b9792e4167b2e5af2622c6726b8a8")
+            "27a258f7a2ae1173d02b8064e47fcd1ca76e62a5dcfce63279df362a6140713f")
         print("CP03b register 29 groups 246 rules, recorded", len(rows))
     else:
         assert len(sys.argv) in (5, 6)
