@@ -85,22 +85,34 @@ func (st *State) ValidBatch() bool {
 			return false
 		}
 	}
-	return st.validBatchOrder()
+	return st.validOrder(false)
+}
+
+// ValidReceiptOrder validates every expected ordinary output, including
+// its deterministic name, before an offline audit opens the first file.
+func (st *State) ValidReceiptOrder() bool {
+	return st.Phase == "done" && st.Batch == nil && st.Staging == nil && st.Pending == nil && st.Cleanup == "" && st.validOrder(true)
 }
 
 // Verify the ordered prefix in memory even for queries, including
 // individual fragments of the same object. The publisher additionally
 // rebuilds Views and checks source identities on resume.
-func (st *State) validBatchOrder() bool {
+func (st *State) validOrder(complete bool) bool {
 	q := st.Plan.Request
 	r := &st.Report
 	index := 0
 	shift := len(r.Receipts)
-	end := shift + len(st.Batch.Items)
+	end := shift
+	if st.Batch != nil {
+		end += len(st.Batch.Items)
+	}
 	if st.Pending != nil {
 		end++
 	}
 	next := func(u CopyUnit, zeros int64, expected string) bool {
+		if index >= end {
+			return false
+		}
 		var a c.Receipt
 		published := index < shift
 		if published {
@@ -119,7 +131,7 @@ func (st *State) validBatchOrder() bool {
 	}
 	if q.CopyToLimit {
 		plan, e := BuildCopyPlan(q, r.Candidates)
-		if e != nil || r.Summary.CopyLimit == nil || plan.Summary != *r.Summary.CopyLimit || end > len(plan.Units) {
+		if e != nil || r.Summary.CopyLimit == nil || plan.Summary != *r.Summary.CopyLimit || end > len(plan.Units) || complete && end != len(plan.Units) {
 			return false
 		}
 		for _, u := range plan.Units[:end] {
@@ -130,7 +142,7 @@ func (st *State) validBatchOrder() bool {
 		return true
 	}
 	for i := range r.Candidates {
-		if index == end {
+		if index == end && !complete {
 			return true
 		}
 		x := &r.Candidates[i]
@@ -164,7 +176,7 @@ func (st *State) validBatchOrder() bool {
 				return false
 			}
 			for _, w := range spans {
-				if index == end {
+				if index == end && !complete {
 					return true
 				}
 				u.Name = fmt.Sprintf("%s.at-%016x.part", x.ID, w.Offset)

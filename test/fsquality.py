@@ -277,6 +277,8 @@ def exercise(exe, worker, root, driver, originals):
     verify_workers(job,driver,checks,report)
     from samples import verify_driver as verify_samples
     verify_samples(job,driver,checks,main,report)
+    from receiptcheck import verify_driver as verify_output,check_difference
+    verify_output(job,main,report,driver)
     estimate = job.plan(*checks, "--report-only")
     job.call("run", estimate)
     reviewed = job.report(estimate)
@@ -338,6 +340,7 @@ def exercise(exe, worker, root, driver, originals):
     exported.write_bytes(b"?"*len(data))
     altered = snapshot(job.output(plan))
     assert existing != altered
+    check_difference(job,plan,driver)
     job.call("resume", plan, fail=True)
     assert altered == snapshot(job.output(plan))
 

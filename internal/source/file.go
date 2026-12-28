@@ -69,6 +69,12 @@ func object(fi fs.FileInfo, dir bool) string {
 	return out
 }
 
+// Unchanged compares two observations of the same ordinary file,
+// including the change stamp when the platform exposes one.
+func Unchanged(a, b fs.FileInfo) bool {
+	return a != nil && b != nil && a.Mode().IsRegular() && b.Mode().IsRegular() && os.SameFile(a, b) && a.Mode() == b.Mode() && a.Size() == b.Size() && a.ModTime().Equal(b.ModTime()) && object(a, false) == object(b, false)
+}
+
 // StableObject omits mutable metadata so an interrupted new file can be
 // recognized while its size and change time are still evolving.
 func StableObject(fi fs.FileInfo) string { return object(fi, true) }
