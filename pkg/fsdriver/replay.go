@@ -83,7 +83,16 @@ func (r *ReplayView) Member() Member { return r.member }
 // Translate the physical inputs before constructing any decoded units.
 // Missing, unreadable and explicit zero runs retain their original meaning.
 func (r *ReplayView) Translate(ctx context.Context, runs []Run) ([]Run, error) {
-	if ctx == nil || r == nil || r.table == nil {
+	if r == nil {
+		return nil, ErrRange
+	}
+	return translateProjection(ctx, r.member.ID, r.table, runs, r.writes, false)
+}
+
+// Both overlays and short captures must return only positions that the
+// original volume can address. Apply the same ordering and run limits.
+func translateProjection(ctx context.Context, member string, table *AddressMap, runs, writes []Run, missingTail bool) ([]Run, error) {
+	if ctx == nil || table == nil {
 		return nil, ErrRange
 	}
 	if err := ctx.Err(); err != nil {
@@ -116,26 +125,35 @@ func (r *ReplayView) Translate(ctx context.Context, runs []Run) ([]Run, error) {
 			out = append(out, b)
 			continue
 		}
-		if a.Member != r.member.ID || !ValidText(a.Reason, 2048) {
+		if a.Member != member || !ValidText(a.Reason, 2048) {
 			return nil, ErrCorrupt
 		}
-		e := r.table.Walk(ctx, Span{Offset: a.Physical, Length: a.Length}, func(b Run) error {
+		e := table.Walk(ctx, Span{Offset: a.Physical, Length: a.Length}, func(b Run) error {
 			if len(out) >= 32768 {
 				return ErrBudget
 			}
-			if b.State != Data {
+			switch b.State {
+			case Data:
+				i := sort.Search(len(writes), func(i int) bool { return writes[i].End() > b.Offset })
+				if i < len(writes) && writes[i].Contains(b.Span) {
+					b.Reason = writes[i].Reason
+				}
+			case Missing:
+				if !missingTail {
+					return ErrCorrupt
+				}
+			default:
 				return ErrCorrupt
 			}
-			i := sort.Search(len(r.writes), func(i int) bool { return r.writes[i].End() > b.Offset })
-			b.Reason = a.Reason
-			if i < len(r.writes) && r.writes[i].Contains(b.Span) {
+			if a.Reason != "" {
 				if b.Reason != "" {
-					b.Reason += ", "
+					b.Reason = a.Reason + ", " + b.Reason
+				} else {
+					b.Reason = a.Reason
 				}
-				b.Reason += r.writes[i].Reason
-				if !ValidText(b.Reason, 2048) {
-					return ErrBudget
-				}
+			}
+			if !ValidText(b.Reason, 2048) {
+				return ErrBudget
 			}
 			b.Offset = a.Offset + (b.Offset - a.Physical)
 			out = append(out, b)
