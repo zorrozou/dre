@@ -269,6 +269,8 @@ def exercise(exe, worker, root, driver, originals):
     assert {r["id"]: (r["sha256"], r["bytes"]) for r in report["verified_members"]} == {
         k: (v[0], v[3]) for k, v in before.items()}
     names, count, _ = full(job, main, report, driver, originals)
+    from trimcopies import verify_driver
+    verify_driver(job, driver, checks, report)
     estimate = job.plan(*checks, "--report-only")
     job.call("run", estimate)
     reviewed = job.report(estimate)

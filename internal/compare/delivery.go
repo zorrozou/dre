@@ -49,6 +49,8 @@ type Counts struct {
 }
 
 type Delivery struct {
+	TrimFiles   int    `json:"trim_files,omitempty"`
+	TrimWritten int64  `json:"trim_written,omitempty"`
 	AssumedZero int64  `json:"inferred_zero_bytes,omitempty"`
 	Grade       string `json:"grade"`
 	Disposition string `json:"disposition"`
@@ -130,6 +132,22 @@ func inspect(ctx context.Context, r c.Report, q c.Request, pending bool) (map[st
 		}
 		entries[x.ID] = &entry{x: x, window: window, delivery: Delivery{Grade: x.Grade, Disposition: x.Disposition}}
 	}
+	var clipped int64
+	for _, rec := range r.Trimmed {
+		if err := ctx.Err(); err != nil {
+			return nil, zero, err
+		}
+		e := entries[rec.CandidateID]
+		if e == nil || !q.Trim || !rec.Verified || !rec.Logical.Valid() || !e.window.Contains(rec.Logical) || rec.Logical.Length > math.MaxInt64-clipped {
+			return nil, zero, c.ErrCorrupt
+		}
+		e.delivery.TrimFiles++
+		e.delivery.TrimWritten += rec.Logical.Length
+		clipped += rec.Logical.Length
+	}
+	if clipped != r.Summary.TrimWritten || r.Summary.TrimFiles != len(r.Trimmed) {
+		return nil, zero, c.ErrCorrupt
+	}
 	t := Totals{Candidates: len(entries), Files: len(r.Receipts)}
 	seen := make(map[string]bool)
 	for _, rec := range r.Receipts {
@@ -163,7 +181,7 @@ func inspect(ctx context.Context, r c.Report, q c.Request, pending bool) (map[st
 		e.delivery.Receipts++
 		e.delivery.Written += rec.Logical.Length
 	}
-	if t.Written != r.Summary.Written || t.Hypotheses != r.Summary.Hypotheses || t.AssumedZero != r.Summary.AssumedZero {
+	if t.Written != r.Summary.Written-r.Summary.TrimWritten || t.Hypotheses != r.Summary.Hypotheses || t.AssumedZero != r.Summary.AssumedZero {
 		return nil, zero, c.ErrCorrupt
 	}
 	for _, e := range entries {

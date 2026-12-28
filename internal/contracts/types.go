@@ -83,6 +83,7 @@ type Budget struct {
 	Candidates  int   `json:"candidates,omitempty"`
 }
 type Request struct {
+	Trim               bool               `json:"trim,omitempty"`
 	ScanWorkers        int                `json:"scan_workers,omitempty"`
 	CarveFilter        *CarveFilter       `json:"carve_filter,omitempty"`
 	Rules              []FileRule         `json:"rules,omitempty"`
@@ -237,6 +238,8 @@ type Receipt struct {
 // Preview counts potential output units under the current filters. These
 // estimates are never verification receipts or permission to write.
 type Preview struct {
+	TrimFiles   int   `json:"trim_files,omitempty"`
+	TrimWritten int64 `json:"trim_written,omitempty"`
 	Candidates  int   `json:"candidates"`
 	Files       int   `json:"files"`
 	Fragments   int   `json:"fragments"`
@@ -259,6 +262,8 @@ type ScanProgress struct {
 }
 
 type Summary struct {
+	TrimFiles        int             `json:"trim_files,omitempty"`
+	TrimWritten      int64           `json:"trim_written,omitempty"`
 	ScanProgress     *ScanProgress   `json:"scan_progress,omitempty"`
 	CarveSelection   *CarveSelection `json:"carve_selection,omitempty"`
 	ReportOnly       bool            `json:"report_only,omitempty"`
@@ -304,6 +309,7 @@ type Summary struct {
 	Withheld         int             `json:"withheld"`
 }
 type Report struct {
+	Trimmed         []Receipt          `json:"trimmed,omitempty"`
 	Directories     *DirectoryReport   `json:"directories,omitempty"`
 	RawFragments    *RawReport         `json:"raw_fragments,omitempty"`
 	BackupLayouts   []BackupLayout     `json:"backup_layouts,omitempty"`

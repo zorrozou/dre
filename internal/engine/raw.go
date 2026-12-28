@@ -74,7 +74,7 @@ func (x *run) withRaw(parts []export.Part) ([]export.Part, []c.Receipt, error) {
 			}
 		}
 	}
-	if written != r.Summary.Written || packed != r.Summary.RawWritten {
+	if written != r.Summary.Written-r.Summary.TrimWritten || packed != r.Summary.RawWritten {
 		return nil, nil, c.ErrCorrupt
 	}
 	// Do not start a combined delivery when the indices or map would

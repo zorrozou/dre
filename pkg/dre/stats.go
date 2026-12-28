@@ -12,8 +12,10 @@ import (
 
 // JobStats describes the last saved checkpoint. Whole counts mapped and
 // bounded whole deliveries, not independent original-file verification.
-// Written includes raw data and indexes. Receipt counts below exclude both.
+// Written includes raw data, indexes and trimmed copies. Ordinary receipt counts exclude them.
 type JobStats struct {
+	TrimFiles      int             `json:"trim_files,omitempty"`
+	TrimWritten    int64           `json:"trim_written,omitempty"`
 	ScanProgress   *ScanProgress   `json:"scan_progress,omitempty"`
 	CarveSelection *CarveSelection `json:"carve_selection,omitempty"`
 	ReportOnly     bool            `json:"report_only,omitempty"`
@@ -51,15 +53,17 @@ type JobStats struct {
 // DriverCounts keeps filesystem progress visible even for a negative probe.
 // Multiple paths, stream records and block artifacts add no candidates.
 type DriverCounts struct {
-	Status     string `json:"status,omitempty"`
-	Issues     int    `json:"issues,omitempty"`
-	Filtered   int    `json:"filtered,omitempty"`
-	Candidates int    `json:"candidates"`
-	Delivered  int    `json:"delivered_candidates"`
-	Receipts   int    `json:"receipts"`
-	Written    int64  `json:"written"`
-	Whole      int    `json:"whole"`
-	Withheld   int    `json:"withheld,omitempty"`
+	TrimFiles   int    `json:"trim_files,omitempty"`
+	TrimWritten int64  `json:"trim_written,omitempty"`
+	Status      string `json:"status,omitempty"`
+	Issues      int    `json:"issues,omitempty"`
+	Filtered    int    `json:"filtered,omitempty"`
+	Candidates  int    `json:"candidates"`
+	Delivered   int    `json:"delivered_candidates"`
+	Receipts    int    `json:"receipts"`
+	Written     int64  `json:"written"`
+	Whole       int    `json:"whole"`
+	Withheld    int    `json:"withheld,omitempty"`
 }
 
 type snapshot struct {
@@ -102,7 +106,7 @@ func summarize(ctx context.Context, st *job.State, seal string) (snapshot, error
 	t.Written = s.Written
 	a := JobStats{ScanProgress: s.ScanProgress, CarveSelection: s.CarveSelection, ReportOnly: s.ReportOnly, Preview: s.Preview, JobID: s.JobID, Snapshot: seal, Status: s.Status, Finished: done, Publishing: st.Staging != nil || st.Pending != nil, ListOnly: s.ListOnly,
 		Scanned: s.Scanned, Unscanned: s.Unscanned, ReadBytes: s.ReadBytes, Gaps: len(s.Gaps),
-		DeliveryTotals: t, Withheld: s.Withheld, RawFiles: s.RawFiles, RawWritten: s.RawWritten,
+		DeliveryTotals: t, Withheld: s.Withheld, RawFiles: s.RawFiles, RawWritten: s.RawWritten, TrimFiles: s.TrimFiles, TrimWritten: s.TrimWritten,
 		DigestChecks: s.DigestChecks, DigestMatches: s.DigestMatches, MissingDigests: len(s.UnmatchedSHA256),
 		Ambiguous: len(s.AmbiguousObjects), Unmatched: len(s.Unmatched), Streams: s.StreamsChecked, StreamRecords: s.StreamRecords,
 		Suppressed: s.SuppressedNested, Coalesced: s.Coalesced, Conflicts: s.Conflicts,
@@ -139,6 +143,8 @@ func summarize(ctx context.Context, st *job.State, seal string) (snapshot, error
 		}
 		c.Receipts += d.Receipts
 		c.Written += d.Written
+		c.TrimFiles += d.TrimFiles
+		c.TrimWritten += d.TrimWritten
 		if d.Whole {
 			c.Whole++
 		}

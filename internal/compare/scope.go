@@ -32,7 +32,7 @@ func validate(st *job.State) error {
 	if q.ProbeBackups || len(q.ProbeBlockSizes) > 0 || q.ListOnly || s.ListOnly || q.ReportOnly || s.ReportOnly || q.LayoutOnly || q.FindVolumes || q.InspectMD || q.InspectLVM || q.InspectAllocation.Valid() {
 		return fmt.Errorf("%w: compare delivery jobs only", c.ErrGrant)
 	}
-	if p.ID != s.JobID || s.Delivered != len(st.Report.Receipts) || s.Candidates != len(st.Report.Candidates) || s.Written < 0 {
+	if !st.ValidTrimState() || p.ID != s.JobID || s.Delivered != len(st.Report.Receipts) || s.Candidates != len(st.Report.Candidates) || s.Written < 0 {
 		return c.ErrCorrupt
 	}
 	p.ID = ""

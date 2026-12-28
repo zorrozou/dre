@@ -200,3 +200,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF06e 核对 XFS 跨记录提交](verification/XF06-spanning.md) XFS 驱动更新至 12，旧计划及索引重新生成。test/xfslogspan.py 检查三条物理记录、7 个反例及中断。继续核对已释放整组的历史记录。
 
 [FC09h 每个候选的校验距离](verification/FC09-window.md) test/validationwindows.py 核对两类校验窗口与相邻记录。继续核对原始分片和多项扫描参数的组合。
+
+[CP01b 附加裁零副本](verification/CP01-trim.md) test/trimcopies.py 核对普通、深度及组合，额外副本、写入预算及五个中断点。继续核对同一映射、同一叶与历史版本的去重差异。

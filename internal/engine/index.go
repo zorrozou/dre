@@ -65,6 +65,8 @@ func (x *run) compatibleIndex(old c.PlanSpec) error {
 	}
 	q.ReportOnly = old.Request.ReportOnly
 	q.ListOnly = old.Request.ListOnly
+	// The current delivery grant, not the index, selects any extra copy.
+	q.Trim = old.Request.Trim
 	q.MatchSHA256 = old.Request.MatchSHA256
 	q.StreamFormats = old.Request.StreamFormats
 	q.StreamRules = old.Request.StreamRules

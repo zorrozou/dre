@@ -719,11 +719,16 @@ func (x *run) publish() error {
 	if err != nil {
 		return err
 	}
+	direct := len(parts)
+	parts, receipts, err = x.withTrim(parts, receipts, ordinary)
+	if err != nil {
+		return err
+	}
 	if len(parts) < len(receipts) {
 		return c.ErrCorrupt
 	}
 	if p.Request.ReportOnly {
-		return x.preview(parts, ordinary)
+		return x.preview(parts, ordinary, direct)
 	}
 	if len(parts) == 0 {
 		if st.Pending != nil || st.Cleanup != "" || st.Staging != nil {
@@ -818,7 +823,11 @@ func (x *run) publish() error {
 			return err
 		}
 		r.Verified = true
-		if i >= ordinary {
+		if i >= direct {
+			st.Report.Trimmed = append(st.Report.Trimmed, r)
+			st.Report.Summary.TrimFiles++
+			st.Report.Summary.TrimWritten += r.Logical.Length
+		} else if i >= ordinary {
 			a := st.Report.RawFragments
 			a.Receipts = append(a.Receipts, r)
 			st.Report.Summary.RawFiles++

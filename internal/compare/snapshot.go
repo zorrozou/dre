@@ -19,7 +19,7 @@ func Snapshot(ctx context.Context, st *job.State) ([]Delivery, Totals, error) {
 	r, q := st.Report, st.Plan.Request
 	s := r.Summary
 	done := st.Phase == "done"
-	if !st.ValidPreviewState() || s.Candidates != len(r.Candidates) || s.Delivered != len(r.Receipts) || s.RawWritten < 0 || s.Written < s.RawWritten ||
+	if !st.ValidTrimState() || !st.ValidPreviewState() || s.Candidates != len(r.Candidates) || s.Delivered != len(r.Receipts) || s.RawWritten < 0 || s.Written < s.RawWritten ||
 		s.ListOnly && (len(r.Receipts) > 0 || r.RawFragments != nil) || done && s.ListOnly != q.ListOnly ||
 		!rawReceipts(r.RawFragments, q.RawBlockSize, s, done && !q.ReportOnly) {
 		return nil, zero, c.ErrCorrupt
