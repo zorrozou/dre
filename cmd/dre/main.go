@@ -21,6 +21,7 @@ import (
 const usage = `dre · Data Recovery Engine (experimental)
   dre capabilities [--details]
   dre selftest [--work DIR]
+  dre plan --device NODE --work DIR --output DIR [--driver NAME] [--partition N]  (Linux, read-only, offline)
   dre plan --source IMAGE --work DIR --output DIR [--max-checkpoint-bytes N] [--read START:LENGTH] [--gap START:LENGTH] [--allow-partial [--join-fragments]] [--layout | --find-volumes | --partition N]
   dre plan --source IMAGE --work DIR --driver FORMAT [--blocksize N] [--scan-block N | --scan-from N --scan-to N --limit N] [--min-size N] [--max-size N] [--max-file-blocks N] [--max-stream-blocks N] [--max-footer-search-blocks N] [--max-scan-seconds S] [--scan-workers N] [--min-grade GRADE] [--min-conf N] [--report-only | --output DIR]
   dre plan --source IMAGE --work DIR --driver FS --probe-block-sizes BYTES,...
@@ -181,7 +182,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			Drivers   []string         `json:"drivers"`
 			Commands  []string         `json:"commands"`
 			Profiles  []dre.DriverInfo `json:"profiles,omitempty"`
-		}{dre.Schema, dre.Algorithm, []string{"regular-file", "storage-graph"}, dre.Drivers(), []string{"plan", "run", "resume", "query", "explain", "preview", "verify", "diagnose", "versions"}, profiles})
+		}{dre.Schema, dre.Algorithm, dre.Sources(), dre.Drivers(), []string{"plan", "run", "resume", "query", "explain", "preview", "verify", "diagnose", "versions"}, profiles})
 	case "plan":
 		var q dre.Request
 		var ruleFiles, streamFiles []string
@@ -280,6 +281,14 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		fs.Func("driver", "enable a recovery driver (repeatable, defaults to lucene and gzip)", func(s string) error { q.Drivers = append(q.Drivers, s); return nil })
 		fs.Int64Var(&q.MaxExpanded, "max-expanded", 0, "maximum expanded bytes per compressed stream, ZIP archive, PDF cross-reference chain or sum of compression units per file (default 256 MiB)")
 		fs.StringVar(&q.Source, "source", "", "read-only regular image")
+		var device string
+		fs.Func("device", "offline kernel read-only block device (Linux amd64 or arm64)", func(v string) error {
+			if v == "" || device != "" {
+				return dre.ErrGrant
+			}
+			device = v
+			return nil
+		})
 		fs.StringVar(&q.Work, "work", "", "private existing job root")
 		fs.StringVar(&q.Output, "output", "", "separate existing output root (optional with --list-only)")
 		fs.StringVar(&q.Directory, "directory", "", "restrict delivery to a relative directory with proven attribution")
@@ -329,6 +338,12 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		}
 		used := map[string]bool{}
 		fs.Visit(func(f *flag.Flag) { used[f.Name] = true })
+		if device != "" {
+			if used["source"] || used["storage"] {
+				return errors.New("choose one of --device, --source or --storage")
+			}
+			q.Source, q.Device = device, true
+		}
 		if used["no-trim"] && used["trim"] {
 			return errors.New("choose --trim or --no-trim")
 		}

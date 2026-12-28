@@ -68,7 +68,7 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 			return p, e
 		}
 	}
-	if q.Storage != nil && q.Source != "" {
+	if q.Storage != nil && (q.Source != "" || q.Device) {
 		return p, fmt.Errorf("%w: choose one source or a storage graph", c.ErrGrant)
 	}
 	if q.PreviewBudget < 0 || q.PreviewBudget > c.MaxPreviewBudget {
@@ -115,7 +115,14 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		return c.PlanSpec{}, c.ErrUnsafe
 	}
 	if q.Storage == nil {
-		p.Origin, err = source.Metadata(q.Source)
+		if q.Device {
+			if !source.BlockSupported() {
+				return p, fmt.Errorf("%w: block input unavailable for this host", c.ErrUnsafe)
+			}
+			p.Origin, err = source.BlockMetadata(q.Source)
+		} else {
+			p.Origin, err = source.Metadata(q.Source)
+		}
 		if err != nil {
 			return c.PlanSpec{}, err
 		}
@@ -169,6 +176,13 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		if len(q.Drivers) == 0 {
 			return p, fmt.Errorf("%w: no volume locators", c.ErrGrant)
 		}
+	}
+	if q.Device && (q.LayoutOnly || q.Partition != 0) {
+		sector := p.Origin.Block.Logical
+		if q.SectorSize != 0 && q.SectorSize != sector {
+			return p, fmt.Errorf("%w: logical sector differs from device", c.ErrGrant)
+		}
+		q.SectorSize = sector
 	}
 	if q.Partition < 0 || q.Partition > 16384 || q.SectorSize != 0 && q.SectorSize != 512 && q.SectorSize != 4096 {
 		return p, c.ErrRange
@@ -544,6 +558,18 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		p.Algorithm += "+outer-only/1"
 	}
 	p.View = c.ViewDescriptor{ID: "raw-0", Version: "raw/1", Kind: "file", Read: q.Read}
+	origins := p.Origins
+	if q.Device {
+		origins = []c.Origin{p.Origin}
+		p.View.Kind = "block"
+	}
+	p.Placement, err = source.BlockPlacement(origins, q.Work, q.Output)
+	if err != nil {
+		return c.PlanSpec{}, err
+	}
+	if p.Placement != "" {
+		p.Algorithm += "+linux-block/1"
+	}
 	if root != nil {
 		p.Algorithm += "+" + graph.Version
 		hasUBI := false

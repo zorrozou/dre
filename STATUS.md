@@ -391,3 +391,5 @@
 - [OS01b Linux 设备独占只读与复核](docs/verification/OS01-read.md) 两种扇区逐一比对整盘和分区共 96 MiB，8 个冲突与 16 次越界被拒。共用读取接口另验 17/27 字节短读。
 
 - [OS01c Linux 设备与写入目录隔离](docs/verification/OS01-placement.md) 临时映射整盘和分区，8 次独立路径通过，36 次路径拒绝、4 次成员身份变化。另验分区、MD 与映射依赖图。
+
+- [OS01d Linux 只读块设备单源恢复](docs/verification/OS01-source.md) §--device§ 与 Go 请求接入计划、独占读取、保存和续跑。两种扇区，整盘范围、分区节点和分区表三条路径共 6 次交付、6 次离线验收、74 次拒绝。
