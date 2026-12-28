@@ -84,13 +84,44 @@ def controls(program):
     return trials
 
 
-if __name__=="__main__":
-    assert __debug__ and os.getuid()!=0 and os.getenv("DRE_REMOTE_LAB")=="1"
-    fc=Path(sys.argv[1]).resolve()
+def frozen(fc):
     data=measure(fc)
     trials=controls(fc)
     assert digest(json.dumps([data,trials],sort_keys=True,separators=(",",":")).encode())==(
         "8f4628120fdff193adcb54f3f62ce0692a5c5d9ef73803f79a9f170234175c7c")
     print("FC06a checked 36 groups, 1188 blocks, 696 same length and digest, 564 matching labels")
+    return data,trials
+
+
+def report(exe,fc):
+    import binary
+    import textcarves
+    data,_=frozen(fc)
+    textcarves.corpus(exe)
+    result={k:{} for k in textcarves.KINDS}
+    assert tuple(MODES)==("auto","512","1024","2048","4096","65536")
+    for name,shape,prefix in (("sector","dense",0),("shift","shift",73)):
+        # A prior hit in either example obliges the new driver to deliver
+        # both. The label and the number of correct bytes are separate.
+        for k in result:
+            result[k][name]=[m for m in MODES if any(k in data[f"{m}-{which}-{shape}"]
+                                                       for which in ("first","second"))]
+        for which in ("first","second"):
+            raw,at=layout(4096,which,prefix)
+            gaps=[v for pos in at for v in ("--gap",f"{pos+prefix}:1")]
+            for flags in (gaps,["--directory","selected"],[]):
+                opts=["--allow-partial",*flags] if flags else []
+                _,c,r=binary.trial(exe,raw,["text"],*opts)
+                assert not r
+                if flags==gaps:assert not c
+                else:assert len(c)==33 and all(x["disposition"]=="withheld" for x in c)
+        print("FC06c",name,"DRE",len(result),"old union",sum(bool(obj[name]) for obj in result.values()),flush=True)
+    return result
+
+
+if __name__=="__main__":
+    assert __debug__ and os.getuid()!=0 and os.getenv("DRE_REMOTE_LAB")=="1"
+    fc=Path(sys.argv[1]).resolve()
+    data,trials=frozen(fc)
     if len(sys.argv)==3:
         with Path(sys.argv[2]).open("x") as out:json.dump([data,trials],out,sort_keys=True,indent=2)

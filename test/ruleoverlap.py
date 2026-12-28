@@ -111,6 +111,52 @@ def canonical(exe, legacy, oracle):
     print("CP03c 123 names, 8 special labels, 5 generic targets, 2 layouts",flush=True)
 
 
+def variants():
+    # Use actual lengths and versions in self-consistent CodecUtil envelopes.
+    # A shared prefix is never enough to assert an extension or index type.
+    _,nm=r.register()
+    labels=[
+        ("F053",nm["L015"],29),
+        ("F058",nm["L062"],23),
+        ("F059","Lucene90"+nm["L055"],16),
+        ("F060","Lucene90"+nm["L056"],18),
+        ("F062",nm["L093"],17),
+    ]
+    out={}
+    for i,(key,text,length) in enumerate(labels,1):
+        seed=(text+"TrialOfSmallCustomType").encode("ascii")
+        name=seed[:length]
+        version=int.from_bytes(seed[length:length+4],"big")
+        assert len(name)==length and 0<version<2**31
+        out[key]=lucene.make(name,version,bytes([i])*6021)
+    return out
+
+
+def special(exe,legacy,oracle):
+    values=variants()
+    _,names=r.register()
+    assert set(values)==set(FAMILIES) and len(set(map(digest,values.values())))==5
+    with TemporaryDirectory() as tmp:
+        p=Path(tmp)
+        rows=[lucene.envelope(v) for v in values.values()]
+        assert not {name for name,_ in rows}.intersection(names.values())
+        (p/"list").write_text("".join(f"{version} {name}\n" for name,version in rows),encoding="ascii")
+        lucene.java(oracle.parent,"variants",p/"list",p/"output")
+        assert [(p/"output"/f"V{i}").read_bytes() for i in range(1,6)]==list(values.values())
+    for aligned in (True,False):
+        for n in (0,512,1024,2048,4096,65536):
+            with TemporaryDirectory() as tmp:
+                labels,raw,short=prior(legacy,Path(tmp),values,aligned,n)
+                want={k:names[k] for k in values} if aligned and n!=65536 else {}
+                assert labels==want and not raw and short==set(want),(aligned,n,labels,raw,short)
+        with TemporaryDirectory() as tmp:
+            for damage in (False,True):
+                _,inner,extra=lucene.recover(exe,Path(tmp)/str(damage),values,{},aligned=aligned,damage=damage,window=239)
+                assert not inner and not extra
+    print("CP03d five legacy labels, 2 placements, 6 modes, 5 full footers and 5 rejected corruptions per placement",flush=True)
+    return {key:("lucene",data) for key,data in values.items()}
+
+
 def methods():
     exact=gzip.compress(b"one independent marker\n"*660,mtime=0)
     assert exact[0:3]==b"\x1f\x8b\x08" and b"\x1f\x8b" not in exact[3:]
@@ -142,4 +188,5 @@ if __name__=="__main__":
     assert digest(old.read_bytes())==r.OLD[0]
     assert digest(dictionary.read_bytes())==r.OLD[2]
     canonical(exe.resolve(),old.resolve(),dictionary)
+    special(exe.resolve(),old.resolve(),dictionary)
     check_methods(exe.resolve(),old.resolve())
