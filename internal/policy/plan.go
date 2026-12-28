@@ -156,6 +156,18 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if err != nil {
 		return c.PlanSpec{}, err
 	}
+	if q.InspectDirectories {
+		if len(q.Drivers) != 1 || len(filesystems) != 1 || len(drivers) != 0 || len(graph.Companions(root)) != 0 ||
+			q.RawBlockSize != 0 || q.InspectAllocation != (c.Span{}) || q.InspectMD || q.InspectLVM || q.LayoutOnly || q.FindVolumes ||
+			q.OuterOnly || q.Directory != "" || q.AllowPartial || q.ListOnly || q.SaveIndex || q.FromIndex != "" ||
+			q.Selecting() || len(q.MatchSHA256) != 0 || len(q.Methods) != 0 || len(q.StreamFormats) != 0 || q.ExpectedFile != nil ||
+			q.PriorVolume != "" || q.PriorChain != nil || q.PriorBlockSize != 0 || q.CurrentDriver != "" || q.ProbeBackups || len(q.ProbeBlockSizes) != 0 {
+			return p, fmt.Errorf("%w: directory inspection needs a separate metadata grant and exactly one filesystem", c.ErrGrant)
+		}
+		if _, ok := filesystems[0].Driver.(f.DirectoryInspector); !ok {
+			return p, fmt.Errorf("%w: driver does not inspect directories", c.ErrGrant)
+		}
+	}
 	drivers, err = rawDrivers(q, drivers, filesystems)
 	if err != nil {
 		return p, err
@@ -370,6 +382,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	}
 	if len(q.Methods) != 0 {
 		p.Algorithm += "+methods/1"
+	}
+	if q.InspectDirectories {
+		p.Algorithm += "+directory/1"
 	}
 	if q.InspectAllocation.Valid() {
 		p.Algorithm += "+allocation/1"

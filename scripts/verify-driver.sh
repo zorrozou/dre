@@ -11,6 +11,8 @@ root=$(pwd -P)
 dir=$(mktemp -d)
 trap 'rm -rf -- "$dir"' EXIT
 trap 'exit 1' INT TERM
+mkdir "$dir/directory"
+cp examples/directory/inspect_test.go "$dir/directory/"
 mkdir "$dir/rawindex"
 cp examples/rawindex/lookup_test.go "$dir/rawindex/"
 mkdir "$dir/locator"

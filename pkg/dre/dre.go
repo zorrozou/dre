@@ -17,6 +17,9 @@ type (
 	PriorExtent           = c.PriorExtent
 	PriorAssessment       = c.PriorAssessment
 	PriorSegment          = c.PriorSegment
+	DirectoryReport       = c.DirectoryReport
+	DirectoryEntry        = c.DirectoryEntry
+	DirectoryPage         = c.DirectoryPage
 	AllocationReport      = c.AllocationReport
 	AllocationSegment     = c.AllocationSegment
 	AllocationObservation = c.AllocationObservation

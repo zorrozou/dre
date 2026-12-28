@@ -28,6 +28,7 @@
 | `CheckGeometry` | [`fsdriver.CheckGeometry`](../pkg/fsdriver/geometry.go) | 对不同位置的卷头比较相同身份与稳定字段。保留坏页、缺口和有效分歧 | [仓库外示例](../examples/geometry/geometry_test.go) |
 | `BackupProber` | [`fsdriver.BackupProber`](../pkg/fsdriver/backups.go) | 在单个成员按位置列举有效的卷头，提供稳定布局和校验页 | [仓库外示例](../examples/backups/backups_test.go) |
 | `SurveyBackups` | [`fsdriver.SurveyBackups`](../pkg/fsdriver/backups.go) | 复读每个页面，分开标记主位置、单份、印证和冲突 | [仓库外示例](../examples/backups/backups_test.go) |
+| `DirectoryInspector` | [`fsdriver.DirectoryInspector`](../pkg/fsdriver/directory.go) | 提供只读的目录页、原始名字节和当前分配依据。与对象恢复及导出授权隔离 | [仓库外示例](../examples/directory/inspect_test.go) |
 | `BlockProber` | [`fsdriver.BlockProber`](../pkg/fsdriver/blockprobe.go) | 只读检查指定块长，驱动报告每一种尺寸的依据，引擎核对样页并限定结论范围 | [仓库外示例](../examples/blockprobe/blockprobe_test.go) |
 | `PriorChains` | [`fsdriver.PriorChains`](../pkg/fsdriver/prior.go) | 仅为支持历史区间组合的方法绑定搜索预算。未知间隔需要显式选择零假设，读到的范围与假设范围分开记录 | [仓库外示例](../examples/hypotheses/hypotheses_test.go) |
 | `WalkChains` | [`fsdriver.WalkChains`](../pkg/fsdriver/chains.go) | 在相同地址空间内，枚举没有可信父索引的区间页。按全段交集判断冲突，显式区分空洞、未写入与推测 | [仓库外示例](../examples/chains/chains_test.go) |
@@ -101,7 +102,7 @@
 
 | 输入 | 优先复用 | 专有工作或前置资料 | 样本驱动 |
 | --- | --- | --- | --- |
-| ext2、ext3、ext4 | `Replay` `LocatingDriver` `CheckLocator` `CRC16IBM` `PreparedDriver` `CheckGeometry` `BackupProber` `SurveyBackups` `Targeted` `InitialVerifier` `VerifyInitial` `Provisional` `Reformatted` `PreparePrior` `BlockProber` `PriorChains` `WalkChains` `PriorLayout` `WalkPages` `filecheck.Scan` `WalkGuard` `usage.Index` `NewRing` `history.Index` `FragmentObject` `MultiDevice` | 块组、extent 与间接页、JBD2 等 | [`ext4`](../test/ext4.py) |
+| ext2、ext3、ext4 | `DirectoryInspector` `Replay` `LocatingDriver` `CheckLocator` `CRC16IBM` `PreparedDriver` `CheckGeometry` `BackupProber` `SurveyBackups` `Targeted` `InitialVerifier` `VerifyInitial` `Provisional` `Reformatted` `PreparePrior` `BlockProber` `PriorChains` `WalkChains` `PriorLayout` `WalkPages` `filecheck.Scan` `WalkGuard` `usage.Index` `NewRing` `history.Index` `FragmentObject` `MultiDevice` | 块组、extent 与间接页、JBD2 等 | [`ext4`](../test/ext4.py) |
 | XFS | `Truncated` `BackupProber` `SurveyBackups` `PreparedDriver` `Replay` `InitialVerifier` `VerifyInitial` `Provisional` `LocatingDriver` `CheckLocator` `CheckGeometry` `WalkChains` `WalkPages` `filecheck.Scan` `MultiDevice` `MemberDigest` `Bitmap` `Buffer` `usage.Index` `FragmentObject` | 分配组、外置日志和传统实时区，按成员分开归属 | [`xfs`](../test/xfs.py) |
 | NTFS | `Replay` `LocatingDriver` `CheckLocator` `WalkPages` `filecheck.Scan` `JoinParts` `Key` `Path` `Table` `usage.Index` `Unit` | MFT、属性、流、更新序列和压缩单元 | [`ntfs`](../test/ntfs.py) |
 | FAT12 / FAT16 / FAT32、VFAT | `WholeUnitHistory` `Grid` `Table` `Path` `usage.Index` | FAT12 跨字节、长短名字、链终止和副本裁决 | [`fat`](../test/fat.py) |

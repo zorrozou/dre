@@ -1,0 +1,269 @@
+package dre
+
+import (
+	"context"
+	"encoding/hex"
+	"sort"
+	"strings"
+
+	"github.com/zorrozou/dre/pkg/names"
+)
+
+// DirectoryTreeQuery pages through diagnostic evidence only. It is not a
+// directory grant and cannot select objects for a recovery job.
+type DirectoryTreeQuery struct {
+	Offset  int  `json:"offset,omitempty"`
+	Limit   int  `json:"limit,omitempty"`
+	Summary bool `json:"summary,omitempty"`
+}
+
+type DirectoryTreePage struct {
+	JobID         string             `json:"job_id"`
+	Status        string             `json:"status"`
+	Rows          int                `json:"rows"`
+	Directories   int                `json:"directories"`
+	FileNames     int                `json:"file_names"`
+	Observations  int                `json:"observations"`
+	DistinctNames int                `json:"distinct_names"`
+	Generated     int                `json:"generated"`
+	Detached      int                `json:"detached"`
+	Next          int                `json:"next,omitempty"`
+	Entries       []DirectoryTreeRow `json:"entries,omitempty"`
+}
+
+// DisplayPath can contain generated components. References are zero-based
+// indexes into the saved DirectoryReport. No row establishes file ownership.
+type DirectoryTreeRow struct {
+	Kind        string `json:"kind"`
+	Object      string `json:"object"`
+	Parent      string `json:"parent,omitempty"`
+	State       string `json:"state"`
+	DisplayPath string `json:"display_path"`
+	NameSource  string `json:"name_source"`
+	Detached    bool   `json:"detached,omitempty"`
+	PageRefs    []int  `json:"page_refs,omitempty"`
+	EntryRefs   []int  `json:"entry_refs,omitempty"`
+}
+
+type directoryNode struct {
+	row      DirectoryTreeRow
+	conflict bool
+	label    string
+}
+type directoryIdentity struct {
+	parent, object, kind, raw, target string
+}
+
+func QueryDirectoryTree(ctx context.Context, work, id string, q DirectoryTreeQuery) (DirectoryTreePage, error) {
+	if e := ctx.Err(); e != nil {
+		return DirectoryTreePage{}, e
+	}
+	r, e := Query(work, id)
+	if e != nil {
+		return DirectoryTreePage{}, e
+	}
+	return BrowseDirectories(ctx, r, q)
+}
+
+func directoryIdentifier(s string) bool {
+	p, ok := (names.Path{}).Child(s)
+	return len(s) <= 128 && ok && p.Exact()
+}
+
+// BrowseDirectories uses current allocation only as a label. It never
+// fills an absent generation from a live file or uses a name for I/O.
+func BrowseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery) (DirectoryTreePage, error) {
+	var out DirectoryTreePage
+	if e := ctx.Err(); e != nil {
+		return out, e
+	}
+	if q.Limit < 0 || q.Limit > 256 || q.Offset < 0 || q.Summary && (q.Limit != 0 || q.Offset != 0) {
+		return out, ErrRange
+	}
+	if q.Limit == 0 {
+		q.Limit = 64
+	}
+	d := r.Directories
+	if d == nil || len(r.Candidates) != 0 || len(r.Receipts) != 0 {
+		return out, ErrGrant
+	}
+	if len(d.Pages)+len(d.Entries) > 32768 {
+		return out, ErrBudget
+	}
+	out.JobID = r.Summary.JobID
+	out.Status = r.Summary.Status
+	out.Observations = len(d.Entries)
+	nodes := map[string]*directoryNode{}
+	var order []string
+	for i, p := range d.Pages {
+		if !directoryIdentifier(p.Owner) || p.Parent != "" && !directoryIdentifier(p.Parent) {
+			return out, ErrCorrupt
+		}
+		n := nodes[p.Owner]
+		if n == nil {
+			n = &directoryNode{row: DirectoryTreeRow{Kind: "directory", Object: p.Owner, State: p.State}}
+			nodes[p.Owner] = n
+			order = append(order, p.Owner)
+		}
+		if p.State != n.row.State || len(n.row.PageRefs) != 0 && p.Generation != d.Pages[n.row.PageRefs[0]].Generation {
+			n.conflict = true
+		}
+		n.row.PageRefs = append(n.row.PageRefs, i)
+		if p.Parent != "" {
+			if n.row.Parent != "" && p.Parent != n.row.Parent {
+				n.conflict = true
+			}
+			n.row.Parent = p.Parent
+		}
+	}
+	// Collapse the same (parent, inode, raw name, kind, target state) only.
+	// Keep aliases and identical display labels with different bytes distinct.
+	grouped := map[directoryIdentity]int{}
+	var namesSeen []DirectoryTreeRow
+	var labels []string
+	for i, x := range d.Entries {
+		if i&255 == 0 {
+			if e := ctx.Err(); e != nil {
+				return out, e
+			}
+		}
+		if x.Page < 0 || x.Page >= len(d.Pages) || len(x.NameHex) > 510 || !directoryIdentifier(x.Object) || x.Kind != "file" && x.Kind != "directory" {
+			return out, ErrCorrupt
+		}
+		b, e := hex.DecodeString(x.NameHex)
+		p, ok := (names.Path{}).Child(string(b))
+		if e != nil || !ok || p.String() != x.Display || hex.EncodeToString(b) != x.NameHex {
+			return out, ErrCorrupt
+		}
+		parent := d.Pages[x.Page].Owner
+		key := directoryIdentity{parent, x.Object, x.Kind, x.NameHex, x.Target}
+		if ix, found := grouped[key]; found {
+			namesSeen[ix].EntryRefs = append(namesSeen[ix].EntryRefs, i)
+			continue
+		}
+		grouped[key] = len(namesSeen)
+		namesSeen = append(namesSeen, DirectoryTreeRow{Kind: x.Kind, Object: x.Object, Parent: parent, State: x.Target, NameSource: "observed", EntryRefs: []int{i}})
+		labels = append(labels, x.Display)
+	}
+	out.DistinctNames = len(namesSeen)
+	for i, x := range namesSeen {
+		n := nodes[x.Object]
+		if x.Kind != "directory" || n == nil || n.row.Parent != x.Parent {
+			continue
+		}
+		if n.label != "" {
+			n.conflict = true
+		}
+		n.label = labels[i]
+		n.row.EntryRefs = append(n.row.EntryRefs, x.EntryRefs...)
+	}
+	for _, id := range order {
+		n := nodes[id]
+		switch {
+		case n.conflict:
+			n.label = "[directory-" + id + "]"
+			n.row.NameSource = "conflict"
+			n.row.EntryRefs = nil
+			n.row.Parent = ""
+		case n.row.Parent == id && n.row.State == "active":
+			n.label = "."
+			n.row.NameSource = "root"
+			n.row.EntryRefs = nil
+		case n.label == "":
+			n.label = "[directory-" + id + "]"
+			n.row.NameSource = "generated"
+		default:
+			n.row.NameSource = "observed"
+		}
+	}
+	// Follow at most 128 parents per displayed row. A cycle or absent
+	// parent leaves the row detached, never attached to an arbitrary root.
+	var rows []DirectoryTreeRow
+	bytesLeft := 32 << 20
+	emit := func(row DirectoryTreeRow, label string) error {
+		if e := ctx.Err(); e != nil {
+			return e
+		}
+		parts := []string{label}
+		seen := map[string]bool{}
+		id := row.Parent
+		if len(row.PageRefs) != 0 {
+			seen[row.Object] = true
+		}
+		row.Detached = row.NameSource != "root"
+		size := len(label)
+		for row.Detached && id != "" && len(parts) <= 128 && !seen[id] {
+			seen[id] = true
+			n := nodes[id]
+			if n == nil {
+				break
+			}
+			if n.row.NameSource == "root" {
+				row.Detached = false
+				break
+			}
+			if size+1+len(n.label) > 4096 {
+				break
+			}
+			parts = append(parts, n.label)
+			size += 1 + len(n.label)
+			id = n.row.Parent
+		}
+		for i, j := 0, len(parts)-1; i < j; i, j = i+1, j-1 {
+			parts[i], parts[j] = parts[j], parts[i]
+		}
+		row.DisplayPath = strings.Join(parts, "/")
+		bytesLeft -= len(row.DisplayPath)
+		if bytesLeft < 0 {
+			return ErrBudget
+		}
+		if row.Detached {
+			out.Detached++
+		}
+		if row.NameSource == "generated" || row.NameSource == "conflict" {
+			out.Generated++
+		}
+		if row.Kind == "directory" {
+			out.Directories++
+		} else {
+			out.FileNames++
+		}
+		rows = append(rows, row)
+		return nil
+	}
+	for _, id := range order {
+		n := nodes[id]
+		if e := emit(n.row, n.label); e != nil {
+			return DirectoryTreePage{}, e
+		}
+	}
+	for i, row := range namesSeen {
+		n := nodes[row.Object]
+		if row.Kind == "directory" && n != nil && n.row.Parent == row.Parent && n.row.NameSource == "observed" {
+			continue
+		}
+		if e := emit(row, labels[i]); e != nil {
+			return DirectoryTreePage{}, e
+		}
+	}
+	out.Rows = len(rows)
+	if q.Summary || q.Offset >= out.Rows {
+		return out, nil
+	}
+	sort.SliceStable(rows, func(i, j int) bool {
+		a, b := rows[i], rows[j]
+		if a.DisplayPath != b.DisplayPath {
+			return a.DisplayPath < b.DisplayPath
+		}
+		if a.Parent != b.Parent {
+			return a.Parent < b.Parent
+		}
+		return a.Object < b.Object
+	})
+	stop := min(q.Offset+q.Limit, len(rows))
+	out.Entries = append([]DirectoryTreeRow(nil), rows[q.Offset:stop]...)
+	if stop < len(rows) {
+		out.Next = stop
+	}
+	return out, nil
+}
