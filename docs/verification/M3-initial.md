@@ -39,3 +39,7 @@
 在指定隔离测试机设置 `DRE_REMOTE_LAB=1 DRE_PRIVATE_MOUNT=1` 运行 `scripts/verify-filesystems.sh`。可选 `DRE_BEFORE_INITIAL` 指向 `5f45dae` 构建的命令。单独运行 `python3 test/initial.py "$DRE"` 时还需设置 `DRE_RESTART_TEST`。此处结果仅适用于所列布局，不能外推为任意新卷、已运行过的生产系统或商业恢复工具的比较结论。
 
 [ET06b.7 旧名单事务](M3-orphan-log.md)另作了区间级核验。只允许明确授权的片段导出。`InitialFree` 仍计入未知。这里的整件交付必须提供独立摘要的条件不变。
+
+## ext4/14 计划隔离复核
+
+外部日志的终态核对升至 ext4/14 后，旧检查仍假设非定向计划与 ext4/13 逐字相同。三版命令对同一输入核实，`5f45dae` 与 `70bacf4` 的普通计划完全一致，`f6b16be` 的目标驱动、现卷驱动版本从 13 变为 14，计划标识随之改变。此次验收分别断言两个版本与标识变化，其余全部字段仍须一致。定向计划的跨版本执行仍须双向拒绝。使用 `DRE_BEFORE_INITIAL` 及 `DRE_BEFORE_TERMINAL` 指定前两版，保留两次变更的独立对照。生产逻辑没有变化。

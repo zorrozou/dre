@@ -215,3 +215,5 @@
 - [ET06b.8 末笔未提交的原位名单](docs/verification/M3-orphan-home.md) 补齐上述 8 次对照。合计 75 次、43 个对象、48 个实物共 766434 字节，保留 4096 字节冲突缺口。另 28 组控制、5 处中断和 30 万次变异通过。
 
 - [ET05a.2 外部日志终态](docs/verification/M3-extjournal.md) 修复另一份日志副本误交付 3 件的问题，16 次对照符合，另 45 次逐件改动、5 处退出和 30 万次变异通过。ext4/14，旧计划和旧索引须重建。[ET03d 传统孤儿链](docs/verification/M3-orphan.md) 14 次同图核对，独立原件无遗漏。
+
+- [ET06b.5 与 ET05a.2 的版本交接](docs/verification/M3-initial.md) 分开核对 ext4/13 内部的普通计划稳定性，以及 ext4/14 的两处驱动版本和计划标识变化，其他字段逐项相同。
