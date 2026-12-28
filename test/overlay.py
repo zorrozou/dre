@@ -341,7 +341,7 @@ def user_restart(exe, p, expected):
         assert rejected["id"] != task["id"]
         prev.call("run", rejected, fail=True)
         assert not prev.output(rejected).exists() and snapshot(prev.out) == original
-        print("OV03 overlay/3 selected the 5-byte lower payload, old plan and index refused by overlay/4", flush=True)
+        print("OV03 overlay/3 selected the 5-byte lower payload, old plan and index refused by overlay/5", flush=True)
 
 
 def repeat_user_meta(n):

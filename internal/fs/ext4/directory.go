@@ -236,5 +236,6 @@ func (s *scanner) names(ctx context.Context) error {
 			s.issue(item.num, "directory mapping unavailable")
 		}
 	}
+	s.d.directoryBlocks = s.directories
 	return nil
 }

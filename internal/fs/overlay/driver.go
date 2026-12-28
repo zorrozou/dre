@@ -38,7 +38,7 @@ type order struct {
 	Layers      []layer `json:"layers"`
 }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "overlay", Version: "4"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "overlay", Version: "5"} }
 func (Driver) ValidateMembers(slots []f.Slot) error {
 	if len(slots) < 2 || len(slots) > 129 {
 		return f.ErrRange

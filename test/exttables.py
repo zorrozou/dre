@@ -106,7 +106,7 @@ def upgrade(exe,previous,image,before="12"):
         root = Path(tmp)
         j = Job(previous,root,"ext4",raw)
         keys = []
-        for owner,other,version in ((previous,exe,before),(exe,previous,"15")):
+        for owner,other,version in ((previous,exe,before),(exe,previous,"16")):
             j.exe = owner
             report,_ = j.run(*flags,"--list-only","--save-index")
             assert report["filesystems"][0]["driver"]["version"]==version

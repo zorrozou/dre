@@ -264,7 +264,7 @@ def upgrade(exe,older,raw,want):
         root=Path(tmp)
         job=Job(exe,root,"ext4",raw)
         ids=[]
-        for owner,other,version in ((older,exe,"14"),(exe,older,"15")):
+        for owner,other,version in ((older,exe,"14"),(exe,older,"16")):
             job.exe=owner
             r,none=job.run(*METHOD,"--list-only","--save-index")
             assert not none and r["filesystems"][0]["driver"]["version"]==version
@@ -278,7 +278,7 @@ def upgrade(exe,older,raw,want):
             assert report["summary"]["reused_index"]==key
             assert sorted(bodies)==(sorted(want) if owner==exe else [])
         assert ids[0]!=ids[1]
-    print("ET05b.5 ext4 14/15 both reject other plans and indexes, own index matches each revision",flush=True)
+    print("ET05b.5 ext4 14/16 both reject other plans and indexes, own index matches each revision",flush=True)
 
 
 def controls(exe,p,tree):
