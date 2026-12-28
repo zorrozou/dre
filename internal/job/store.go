@@ -177,6 +177,9 @@ func (s *Store) LoadWithDigest(id string, digest *string) (*State, error) {
 			}
 		}
 	}
+	if !st.ValidPreviewState() {
+		return nil, c.ErrCorrupt
+	}
 	if digest != nil {
 		*digest = d.Digest
 	}

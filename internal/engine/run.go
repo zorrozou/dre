@@ -316,6 +316,7 @@ func (x *run) event(kind string) error {
 func (x *run) save(kind string) error {
 	st := x.state
 	s := &st.Report.Summary
+	s.ReportOnly = st.Plan.Request.ReportOnly
 	s.ListOnly = st.Plan.Request.ListOnly
 	s.ReadBytes = x.prior + x.meter.ReadBytes()
 	bound := x.view.Descriptor().Read
@@ -347,6 +348,9 @@ func (x *run) process() error {
 	st := x.state
 	q := st.Plan.Request
 	s := &st.Report.Summary
+	if !st.ValidPreviewState() {
+		return c.ErrCorrupt
+	}
 	if !q.ProbeBackups && (s.BackupSurvey != nil || len(st.Report.BackupLayouts) > 0) {
 		return c.ErrCorrupt
 	}
@@ -516,6 +520,9 @@ func (x *run) process() error {
 		}
 		st.Phase = "export"
 		s.Status = "exporting"
+		if q.ReportOnly {
+			s.Status = "reviewing"
+		}
 		if e := x.save("validated"); e != nil {
 			return e
 		}
@@ -620,6 +627,9 @@ func (x *run) publish() error {
 	}
 	if len(parts) < len(receipts) {
 		return c.ErrCorrupt
+	}
+	if p.Request.ReportOnly {
+		return x.preview(parts, ordinary)
 	}
 	if len(parts) == 0 {
 		if st.Pending != nil || st.Cleanup != "" || st.Staging != nil {

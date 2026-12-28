@@ -269,6 +269,14 @@ def exercise(exe, worker, root, driver, originals):
     assert {r["id"]: (r["sha256"], r["bytes"]) for r in report["verified_members"]} == {
         k: (v[0], v[3]) for k, v in before.items()}
     names, count, _ = full(job, main, report, driver, originals)
+    estimate = job.plan(*checks, "--report-only")
+    job.call("run", estimate)
+    reviewed = job.report(estimate)
+    assert reviewed["candidates"] == report["candidates"] and not reviewed["receipts"]
+    assert reviewed["summary"]["report_only"] and not job.output(estimate).exists()
+    plan_totals = reviewed["summary"]["preview"]
+    assert plan_totals["files"] == count and plan_totals["bytes"] == report["summary"]["written"]
+    assert plan_totals["candidates"] == len({r["candidate_id"] for r in report["receipts"]})
     pos = proof(job, main, key, "not_checked", delivered=True, level="mapped")
     assert pos["readable"] > 1
     # A wrong source reference blocks discovery, not just publication.

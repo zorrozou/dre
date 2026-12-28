@@ -98,6 +98,7 @@ type Request struct {
 	MatchSHA256        []string           `json:"match_sha256,omitempty"`
 	SaveIndex          bool               `json:"save_index,omitempty"`
 	FromIndex          string             `json:"from_index,omitempty"`
+	ReportOnly         bool               `json:"report_only,omitempty"`
 	ListOnly           bool               `json:"list_only,omitempty"`
 	ObjectIDs          []string           `json:"object_ids,omitempty"`
 	CandidateIDs       []string           `json:"candidate_ids,omitempty"`
@@ -223,7 +224,22 @@ type Receipt struct {
 	SHA256      string `json:"sha256"`
 	Verified    bool   `json:"verified"` // Output read-back only. A reference digest is a separate candidate check.
 }
+
+// Preview counts potential output units under the current filters. These
+// estimates are never verification receipts or permission to write.
+type Preview struct {
+	Candidates  int   `json:"candidates"`
+	Files       int   `json:"files"`
+	Fragments   int   `json:"fragments"`
+	Hypotheses  int   `json:"hypotheses,omitempty"`
+	AssumedZero int64 `json:"inferred_zero_bytes,omitempty"`
+	Written     int64 `json:"bytes"`
+	RawFiles    int   `json:"raw_files,omitempty"`
+	RawWritten  int64 `json:"raw_bytes,omitempty"`
+}
 type Summary struct {
+	ReportOnly       bool           `json:"report_only,omitempty"`
+	Preview          *Preview       `json:"preview,omitempty"`
 	RawWritten       int64          `json:"raw_written,omitempty"`
 	RawFiles         int            `json:"raw_files,omitempty"`
 	BackupSurvey     *BackupSurvey  `json:"backup_survey,omitempty"`

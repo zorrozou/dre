@@ -24,6 +24,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre plan --source IMAGE --work DIR --driver FS --probe-backups
   dre plan --source IMAGE --work DIR --output DIR --driver ext4 --method journal --expect-extent-sha256 INODE:GENERATION:SIZE:HEX
   dre plan --source IMAGE --work DIR --driver ext4 --method prior-journal --prior-volume UUID --current-driver FS --list-only
+  dre plan --source IMAGE --work DIR --driver NAME --report-only [--allow-partial]
   dre plan --source IMAGE --work DIR --driver FS --list-only [--save-index] [--include-live]
   dre plan --source IMAGE --work DIR --output DIR --driver FS [--check-stream FORMAT] [--save-index | --from-index KEY] [--object ID | --candidate ID]
   dre plan --storage MEMBERS.json --work DIR --output DIR --inspect-md
@@ -188,6 +189,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			q.FromIndex = s
 			return nil
 		})
+		fs.BoolVar(&q.ReportOnly, "report-only", false, "validate content and estimate output, never create recovery files or take an output path")
 		fs.BoolVar(&q.ListOnly, "list-only", false, "enumerate filesystem metadata, no content validation or export")
 		fs.Func("member-sha256", "verify a whole logical input before scanning (repeatable, data=HEX or attachment-ID=HEX)", func(s string) error {
 			id, v, ok := strings.Cut(s, "=")

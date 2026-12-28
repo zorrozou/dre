@@ -114,6 +114,7 @@ type (
 	Receipt           = c.Receipt
 	RawReport         = c.RawReport
 	RawSummary        = c.RawSummary
+	Preview           = c.Preview
 	Summary           = c.Summary
 	Report            = c.Report
 )

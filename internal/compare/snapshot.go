@@ -19,9 +19,9 @@ func Snapshot(ctx context.Context, st *job.State) ([]Delivery, Totals, error) {
 	r, q := st.Report, st.Plan.Request
 	s := r.Summary
 	done := st.Phase == "done"
-	if s.Candidates != len(r.Candidates) || s.Delivered != len(r.Receipts) || s.RawWritten < 0 || s.Written < s.RawWritten ||
+	if !st.ValidPreviewState() || s.Candidates != len(r.Candidates) || s.Delivered != len(r.Receipts) || s.RawWritten < 0 || s.Written < s.RawWritten ||
 		s.ListOnly && (len(r.Receipts) > 0 || r.RawFragments != nil) || done && s.ListOnly != q.ListOnly ||
-		!rawReceipts(r.RawFragments, q.RawBlockSize, s, done) {
+		!rawReceipts(r.RawFragments, q.RawBlockSize, s, done && !q.ReportOnly) {
 		return nil, zero, c.ErrCorrupt
 	}
 	// Work on local value copies. Never alter the checkpoint or change the
@@ -29,7 +29,7 @@ func Snapshot(ctx context.Context, st *job.State) ([]Delivery, Totals, error) {
 	r.RawFragments = nil
 	r.Summary.Written -= s.RawWritten
 	q.RawBlockSize = 0
-	entries, t, err := inspect(ctx, r, q, !done || q.ListOnly)
+	entries, t, err := inspect(ctx, r, q, !done || q.ListOnly || q.ReportOnly)
 	if err != nil {
 		return nil, zero, err
 	}
