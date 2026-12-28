@@ -295,3 +295,5 @@
 - [FC07c RPM v4 和 v6](docs/verification/FC07-rpm.md) X017 空闲区和逻辑结尾通过，10 件独立生成、17 件构造、103 个损坏变体和 145 件断点复核。只核存储摘要。累计 199/246。
 
 - [FC07d PostgreSQL 堆页](docs/verification/FC07-pgheap.md) X021 每页独立判断，332 页已校验，332 页仅结构匹配，44 个索引页无误交付。两种旧 XFS 入口和 145 页断点通过，累计 200/246。
+
+- [FC07e PostgreSQL 预写日志段](docs/verification/FC07-pgwal.md) X020 逐页核对连续性与记录 CRC32C，13 段独立原件，21 项截断及异常前缀和 67 段续跑。累计 201/246。

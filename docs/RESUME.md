@@ -162,3 +162,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC07c RPM v4 和 v6](verification/FC07-rpm.md) 在隔离环境运行 test/rpmpackages.py、独立 RPM 6.0.1 组和两种 XFS 入口。余 X019、X020、X021 需按数据库页、记录和原始范围分别核对。
 
 [FC07d PostgreSQL 堆页](verification/FC07-pgheap.md) 在隔离环境运行 test/pgpages.py、独立 PostgreSQL 18 组及旧入口矩阵。继续 X019、X020，分开说明页面、记录和整文件依据。
+
+[FC07e PostgreSQL 预写日志段](verification/FC07-pgwal.md) 在隔离环境运行 test/pgwal.py、独立 PostgreSQL 18 组及旧入口矩阵。继续 X019，分别核对表空间大小、各页完整性与文件结尾。

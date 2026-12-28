@@ -66,6 +66,7 @@ var all = []Driver{
 	{Name: "mp4", Revision: "mp4/1", Header: "ftyp", Offset: 4, PreviousHeaders: true, Prepare: bin.PrepareMP4, Check: bin.MP4},
 	{Name: "rpm", Revision: "rpm/1", Header: bin.RPMMagic, ProbeSize: 6, Accept: bin.RPMHeader, Check: bin.RPM},
 	{Name: "pgheap", Revision: "pgheap/1", Header: bin.PGHeapMagic, Offset: 16, Check: bin.PGHeap},
+	{Name: "pgwal", Revision: "pgwal/1", Header: "\x18\xd1", Alternatives: []string{"\x01\xd1", "\x06\xd1", "\x0d\xd1", "\x10\xd1", "\x13\xd1", "\x16\xd1"}, ProbeSize: 40, Accept: bin.PGWALHeader, Check: bin.PGWAL},
 	{Name: "binlog", Revision: "binlog/1", Header: bin.BinlogMagic, ProbeSize: 9, Accept: bin.BinlogHeader, Check: bin.Binlog},
 	{Name: "mp3", Revision: "mp3/1", Header: "\xff\xfb", Alternatives: []string{"\xff\xfa", "\xff\xf3", "\xff\xf2", "\xff\xe3", "\xff\xe2", "ID"}, ProbeSize: 8, ProbeMin: 4, Accept: bin.MP3Header, PreviousHeaders: true, Prepare: bin.PrepareMP3, Check: bin.MP3},
 	{Name: "flv", Revision: "flv/1", Header: "FLV\x01", ProbeSize: 9, Accept: bin.FLVHeader, Check: bin.FLV},
