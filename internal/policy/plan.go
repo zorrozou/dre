@@ -71,6 +71,12 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if q.Storage != nil && q.Source != "" {
 		return p, fmt.Errorf("%w: choose one source or a storage graph", c.ErrGrant)
 	}
+	if q.Jobs < 0 || q.Jobs > c.MaxExportWorkers {
+		return p, fmt.Errorf("%w: jobs must be 1 to 32", c.ErrRange)
+	}
+	if q.Jobs != 0 && (q.LayoutOnly || q.InspectDirectories || q.InspectAllocation.Valid() || q.InspectMD || q.InspectLVM || q.FindVolumes || q.ProbeBackups || len(q.ProbeBlockSizes) != 0) {
+		return p, fmt.Errorf("%w: jobs requires a recovery plan", c.ErrGrant)
+	}
 	if q.CopyToLimit && !q.ValidCopyScope() {
 		return p, fmt.Errorf("%w: copy-to-limit requires --allow-partial, positive --max-write and ordinary content recovery without exact-file requirements, raw blocks, trim or zero hypotheses", c.ErrGrant)
 	}
@@ -592,6 +598,12 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 			return p, c.ErrGrant
 		}
 		p.Algorithm += c.CopyLimitVersion
+	}
+	if q.Jobs > 0 {
+		if len(drivers)+len(filesystems) == 0 {
+			return p, c.ErrGrant
+		}
+		p.Algorithm += c.ExportVersion
 	}
 	if q.ReportOnly {
 		p.Algorithm += ReportVersion

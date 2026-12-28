@@ -320,6 +320,7 @@ func (x *run) event(kind string) error {
 func (x *run) save(kind string) error {
 	st := x.state
 	s := &st.Report.Summary
+	s.ExportWorkers = st.Plan.Request.ExportWidth()
 	s.ReportOnly = st.Plan.Request.ReportOnly
 	s.ListOnly = st.Plan.Request.ListOnly
 	s.ScanProgress = st.ScanCheckpoint(false)
@@ -741,7 +742,7 @@ func (x *run) publish() error {
 		return x.preview(parts, ordinary, direct)
 	}
 	if len(parts) == 0 {
-		if st.Pending != nil || st.Cleanup != "" || st.Staging != nil {
+		if st.Batch != nil || st.Pending != nil || st.Cleanup != "" || st.Staging != nil {
 			return c.ErrCorrupt
 		}
 		return nil
@@ -752,7 +753,7 @@ func (x *run) publish() error {
 	}
 	defer root.Close()
 	folder := job.Folder(p.ID)
-	dir, err := source.Subdir(root, folder, st.Pending == nil && st.Staging == nil && len(receipts) == 0)
+	dir, err := source.Subdir(root, folder, st.Pending == nil && st.Staging == nil && st.Batch == nil && len(receipts) == 0)
 	if err != nil {
 		return err
 	}
@@ -785,30 +786,20 @@ func (x *run) publish() error {
 		if st.Phase == "done" {
 			return c.ErrCorrupt
 		}
+		if i == len(receipts) && st.Batch != nil {
+			if err := x.reopenBatch(dir, parts[:ordinary], i); err != nil {
+				return err
+			}
+		}
 		if cap := p.Request.Budget.WriteBytes; cap > 0 && part.Logical.Length > cap-st.Report.Summary.Written {
 			return c.ErrBudget
 		}
 		if st.Pending == nil {
-
-			if st.Staging != nil {
-				if e := export.Discard(dir, part, *st.Staging); e != nil {
-					return e
-				}
-				st.Staging = nil
+			var remaining []export.Part
+			if i < ordinary {
+				remaining = parts[i:ordinary]
 			}
-			pending, e := export.Stage(x.ctx, dir, part.View, part, func(stage job.Stage) error {
-				st.Staging = &stage
-				return x.save("reserved")
-			}, func() error { return x.event("writing") })
-			if e != nil {
-				return e
-			}
-			if err = x.file.Check(); err != nil {
-				return err
-			}
-			st.Staging = nil
-			st.Pending = pending
-			if err = x.save("intent"); err != nil {
+			if err := x.stageNext(dir, part, remaining); err != nil {
 				return err
 			}
 		}
@@ -859,7 +850,7 @@ func (x *run) publish() error {
 			return err
 		}
 	}
-	if st.Pending != nil || st.Cleanup != "" || st.Staging != nil {
+	if st.Batch != nil || st.Pending != nil || st.Cleanup != "" || st.Staging != nil {
 		return c.ErrCorrupt
 	}
 	return nil

@@ -28,7 +28,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre plan --source IMAGE --work DIR --output DIR --driver ext4 --method journal --expect-extent-sha256 INODE:GENERATION:SIZE:HEX
   dre plan --source IMAGE --work DIR --driver ext4 --method prior-journal --prior-volume UUID --current-driver FS --list-only
   dre plan --source IMAGE --work DIR --driver NAME --report-only [--allow-partial] [--trim]
-  dre plan --source IMAGE --work DIR --driver NAME --output DIR [--trim | --no-trim]
+  dre plan --source IMAGE --work DIR --driver NAME --output DIR [--trim | --no-trim] [--jobs N]
   dre plan --source IMAGE --work DIR --driver NAME --allow-partial --max-write N --copy-to-limit [--output DIR | --report-only]
   dre plan --source IMAGE --work DIR --rule RULE.json [--report-only | --output DIR --allow-partial]
   dre plan --source IMAGE --work DIR --driver FS --stream-rule RULE.json [--report-only | --output DIR]
@@ -259,6 +259,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		fs.IntVar(&q.TextMinScore, "text-min-score", 0, "text: minimum heuristic score (default 70, use 40 to include unclassified readable blocks)")
 		fs.Int64Var(&q.MaxRecord, "max-record", 0, "maximum record size to inspect (default 256 MiB)")
 		fs.Int64Var(&q.Budget.ScanSeconds, "max-scan-seconds", 0, "seconds per carving attempt for discovery and validation, 0 = unlimited")
+		fs.IntVar(&q.Jobs, "jobs", 0, "output files to stage concurrently (1 to 32, default 1), finite input budgets force serial reads")
 		fs.IntVar(&q.ScanWorkers, "scan-workers", 0, "maximum workers for signature search, 0 or 1 = serial, up to 16")
 		fs.Int64Var(&q.Budget.ReadBytes, "max-read", 0, "cumulative source byte budget, 0 = unlimited")
 		fs.BoolVar(&q.CopyToLimit, "copy-to-limit", false, "use remaining positive --max-write for one final fragment, requires --allow-partial")
@@ -316,6 +317,9 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		}
 		if used["min-grade"] && carve.MinGrade == "" {
 			return dre.ErrRange
+		}
+		if used["jobs"] && q.Jobs <= 0 {
+			return errors.New("--jobs requires 1 to 32 workers")
 		}
 		if used["max-file-blocks"] && carve.MaxFileBlocks <= 0 {
 			return dre.ErrRange

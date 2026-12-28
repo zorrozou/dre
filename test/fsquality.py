@@ -273,6 +273,8 @@ def exercise(exe, worker, root, driver, originals):
     verify_driver(job, driver, checks, report)
     from copylimit import verify_driver as verify_copy
     verify_copy(job,driver,checks)
+    from exportworkers import verify_driver as verify_workers
+    verify_workers(job,driver,checks,report)
     estimate = job.plan(*checks, "--report-only")
     job.call("run", estimate)
     reviewed = job.report(estimate)
