@@ -86,6 +86,7 @@ func Batch(ctx context.Context, v content.View, w c.Span, remaining int, selecte
 	type needle struct {
 		pattern []byte
 		width   int
+		minimum int
 		delta   int64
 		accept  func([]byte) bool
 		dst     *[]int64
@@ -106,7 +107,10 @@ func Batch(ctx context.Context, v content.View, w c.Span, remaining int, selecte
 		if d.ProbeSize != 0 {
 			width = d.ProbeSize
 		}
-		needles = append(needles, needle{[]byte(d.Header), width, d.Offset, d.Accept, &g.Headers})
+		if d.ProbeMin != 0 && (d.ProbeMin < len(d.Header) || d.ProbeMin >= width || d.Accept == nil) {
+			return m, c.ErrCorrupt
+		}
+		needles = append(needles, needle{[]byte(d.Header), width, d.ProbeMin, d.Offset, d.Accept, &g.Headers})
 		if len(d.Alternatives) > 31 {
 			return m, c.ErrCorrupt
 		}
@@ -114,10 +118,10 @@ func Batch(ctx context.Context, v content.View, w c.Span, remaining int, selecte
 			if len(h) != len(d.Header) || h == d.Header || slices.Contains(d.Alternatives[:j], h) {
 				return m, c.ErrCorrupt
 			}
-			needles = append(needles, needle{[]byte(h), width, d.Offset, d.Accept, &g.Headers})
+			needles = append(needles, needle{[]byte(h), width, d.ProbeMin, d.Offset, d.Accept, &g.Headers})
 		}
 		if d.Footer != "" {
-			needles = append(needles, needle{[]byte(d.Footer), len(d.Footer), 0, nil, &g.Footers})
+			needles = append(needles, needle{[]byte(d.Footer), len(d.Footer), 0, 0, nil, &g.Footers})
 		}
 		halo = max(halo, width-1, len(d.Footer)-1)
 	}
@@ -126,8 +130,51 @@ func Batch(ctx context.Context, v content.View, w c.Span, remaining int, selecte
 	tail := make([]byte, halo)
 	seam := make([]byte, 2*halo)
 	size := 0
+	search := func(nd needle, b []byte, base, split int64, partial bool) error {
+		width := nd.width
+		if partial {
+			width = nd.minimum
+		}
+		for len(b) >= width {
+			j := bytes.Index(b, nd.pattern)
+			if j < 0 || j > len(b)-width {
+				break
+			}
+			pos := base + int64(j)
+			if pos >= w.End() || split >= 0 && pos >= split {
+				break
+			}
+			if pos-bound.Offset >= nd.delta && (split < 0 || pos+int64(width) > split) && (nd.accept == nil || nd.accept(b[j:j+min(nd.width, len(b)-j)])) {
+				if remaining <= 0 {
+					return fmt.Errorf("%w: marker count", c.ErrBudget)
+				}
+				remaining--
+				*nd.dst = append(*nd.dst, pos-nd.delta)
+			}
+			b = b[j+1:]
+			base = pos + 1
+		}
+		return nil
+	}
+	// Only an actual gap or the end of the authorized view can shorten a
+	// variable probe. A read window or batch boundary must never do so.
+	finish := func(end int64) error {
+		for _, nd := range needles {
+			if nd.minimum == 0 || size < nd.minimum {
+				continue
+			}
+			n := min(size, nd.width-1)
+			if err := search(nd, tail[size-n:size], end-int64(n), -1, true); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	err := v.Read(ctx, scan, func(p content.Piece) error {
 		if len(p.Bytes) == 0 {
+			if e := finish(p.Offset); e != nil {
+				return e
+			}
 			size = 0
 			if p.Offset < w.End() {
 				m.Gaps = AddGap(m.Gaps, c.Span{Offset: p.Offset, Length: min(w.End(), p.End()) - p.Offset})
@@ -137,32 +184,10 @@ func Batch(ctx context.Context, v content.View, w c.Span, remaining int, selecte
 		n := copy(seam, tail[:size])
 		n += copy(seam[n:], p.Bytes[:min(halo, len(p.Bytes))])
 		for _, nd := range needles {
-			detect := func(b []byte, base int64, crossing bool) error {
-				for len(b) >= nd.width {
-					j := bytes.Index(b, nd.pattern)
-					if j < 0 || j > len(b)-nd.width {
-						break
-					}
-					pos := base + int64(j)
-					if pos >= w.End() || crossing && pos >= p.Offset {
-						break
-					}
-					if pos-bound.Offset >= nd.delta && (!crossing || pos+int64(nd.width) > p.Offset) && (nd.accept == nil || nd.accept(b[j:j+nd.width])) {
-						if remaining <= 0 {
-							return fmt.Errorf("%w: marker count", c.ErrBudget)
-						}
-						remaining--
-						*nd.dst = append(*nd.dst, pos-nd.delta)
-					}
-					b = b[j+1:]
-					base = pos + 1
-				}
-				return nil
-			}
-			if err := detect(seam[:n], p.Offset-int64(size), true); err != nil {
+			if err := search(nd, seam[:n], p.Offset-int64(size), p.Offset, false); err != nil {
 				return err
 			}
-			if err := detect(p.Bytes, p.Offset, false); err != nil {
+			if err := search(nd, p.Bytes, p.Offset, -1, false); err != nil {
 				return err
 			}
 		}
@@ -174,6 +199,9 @@ func Batch(ctx context.Context, v content.View, w c.Span, remaining int, selecte
 		return nil
 	})
 	if err != nil {
+		return Markers{}, err
+	}
+	if err = finish(scan.End()); err != nil {
 		return Markers{}, err
 	}
 	// Several literals may hit the same read window in a different

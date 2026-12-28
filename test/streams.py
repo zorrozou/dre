@@ -255,6 +255,29 @@ def mixed(exe):
           "additional slices,", len(results)-len(found), "uncertain, exact grades and offsets, one delivery", len(data), flush=True)
 
 
+def packed_streams(exe):
+    from compressed import originals, RULES
+    streams = originals()
+    data, pos = packed(streams)
+    # Include compressible middle sections on both sides of a block seam.
+    padding = b"unrelated-content"*4000
+    data = padding + data + padding
+    disk = squashfs.make({"container":data}, alias=False, block=65536)
+    assert data not in disk
+    s, c, r = exercise(exe, disk, "squashfs", formats=RULES)
+    obj = one(c)
+    assert one(r)["sha256"]==digest(data) and s["written"]==len(data)
+    assert any(p["state"]=="decoded" for p in obj["content"])
+    records = obj["stream_check"]["records"]
+    assert len(records)==len(pos)
+    for rec in records:
+        off = rec["region"]["offset"]
+        key = pos.pop(off-len(padding))
+        verified(rec,key.split("-")[0],streams[key],off)
+    assert not pos
+    print("FC04a",len(records),"compressed streams inside one delivered SquashFS file",len(data),flush=True)
+
+
 def kernel(exe):
     image = kernel_image("xfs-join")
     body = record()
@@ -274,6 +297,7 @@ if __name__ == "__main__":
     resident(exe)
     sparse(exe)
     compressed(exe, worker)
+    packed_streams(exe)
     limits(exe, worker)
     if os.environ.get("DRE_MIXED") == "1":
         mixed(exe)
