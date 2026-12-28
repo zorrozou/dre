@@ -1,0 +1,70 @@
+#!/bin/sh
+# Run only on the isolated lab. No existing block device is an input.
+set -eu
+test "${DRE_REMOTE_LAB:-}" = 1
+test "${DRE_PRIVATE_MOUNT:-}" = 1
+test "$(uname -s)" = Linux
+test "$(id -u)" != 0
+test "$#" = 1
+case "$1" in /*) ;; *) exit 2;; esac
+test -x "$1"
+sudo -n unshare --mount --propagation private /bin/bash -s -- "$1" <<'PRIVATE'
+set -euo pipefail
+umask 077
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+test "$(id -u)" = 0
+test "$SUDO_UID" -gt 0
+test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
+lab=$(mktemp -d /dev/shm/dre-read-XXXXXXXX)
+dev=
+mounted=
+own(){
+    [[ $dev =~ ^/dev/loop[0-9]+$ ]] && test "$(losetup -n -O BACK-FILE "$dev")" = "$lab/whole"
+}
+cleanup(){
+    if own; then losetup -d "$dev"; fi
+    if test -n "$mounted"; then umount "$lab"; fi
+    rmdir "$lab"
+}
+trap cleanup EXIT
+mount -t tmpfs -o size=64m,nosuid,noexec,mode=0711 tmpfs "$lab"
+mounted=yes
+cd /
+# Only disposable, complete file-backed disks. All setup precedes binding.
+for block in 512 4096; do
+    truncate -s 32M "$lab/whole"
+    printf 'label: dos\nstart=%s,size=%s,type=83\n' "$((1048576/block))" "$((16777216/block))" |
+        sfdisk -q --no-reread --no-tell-kernel --sector-size "$block" "$lab/whole"
+    chmod 0444 "$lab/whole"
+    before=$(sha256sum "$lab/whole")
+    for kind in ro rw; do
+        opts=()
+        if test "$kind" = ro; then opts+=(--read-only); fi
+        dev=$(losetup --find --show --partscan --sector-size "$block" "${opts[@]}" "$lab/whole")
+        own
+        sys=/sys/block/$(basename "$dev")
+        for label in disk part; do
+            if test "$label" = part; then
+                id=$(cat "$sys/$(basename "$dev")p1/dev")
+            else
+                id=$(cat "$sys/dev")
+            fi
+            [[ $id =~ ^[0-9]+:[0-9]+$ ]]
+            mknod -m 000 "$lab/$label" b "${id%:*}" "${id#*:}"
+        done
+        ln -s disk "$lab/link"
+        # Never run the client under sudo. The test user has no read
+        # permission on either private node during the observation.
+        setpriv --reuid "$SUDO_UID" --regid "$SUDO_GID" --clear-groups --no-new-privs \
+            env -i PATH="$PATH" DRE_TEST_DISK="$lab" DRE_TEST_MODE="$kind" DRE_TEST_SECTOR="$block" \
+            "$1" -test.run '^TestPrivateBlockMetadata$' -test.v
+        own
+        losetup -d "$dev"
+        dev=
+        rm "$lab/disk" "$lab/part" "$lab/link"
+        test "$(sha256sum "$lab/whole")" = "$before"
+    done
+    rm "$lab/whole"
+    echo "OS01a kernel $block whole partition unprivileged read-only and writable, image unchanged"
+done
+PRIVATE

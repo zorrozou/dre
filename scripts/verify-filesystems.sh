@@ -143,6 +143,8 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     DRE_RESTART_TEST="$temp/restart" python3 test/copylimit.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/exportworkers.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/joined.py "$temp/dre"
+    CGO_ENABLED=0 go test -c -o "$temp/observe" ./internal/source
+    sh test/readonly.sh "$temp/observe"
     DRE_RESTART_TEST="$temp/restart" python3 test/samples.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/receiptcheck.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/diagnose.py "$temp/dre"
