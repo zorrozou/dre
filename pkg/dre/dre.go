@@ -17,6 +17,8 @@ type (
 	PriorExtent           = c.PriorExtent
 	PriorAssessment       = c.PriorAssessment
 	PriorSegment          = c.PriorSegment
+	DirectoryJournal      = c.DirectoryJournal
+	DirectoryRelease      = c.DirectoryRelease
 	DirectoryReport       = c.DirectoryReport
 	DirectoryEntry        = c.DirectoryEntry
 	DirectoryPage         = c.DirectoryPage

@@ -13,6 +13,7 @@ type DriverInfo struct {
 	ProbeBackups        bool               `json:"probe_backups,omitempty"`
 	ProbeBlockSizes     []int64            `json:"probe_block_sizes,omitempty"`
 	Methods             []string           `json:"methods,omitempty"`
+	DirectoryHistory    bool               `json:"directory_history,omitempty"`
 	DirectoryInspection bool               `json:"directory_inspection,omitempty"`
 	Allocation          bool               `json:"allocation"`
 	AllocationHistory   bool               `json:"allocation_history"`
@@ -48,6 +49,7 @@ func (e *Engine) Describe() ([]DriverInfo, error) {
 		if err != nil {
 			return nil, err
 		}
+		_, info.DirectoryHistory = entry.Driver.(fsdriver.DirectoryHistorian)
 		_, info.DirectoryInspection = entry.Driver.(fsdriver.DirectoryInspector)
 		_, info.Allocation = entry.Driver.(usage.Provider)
 		_, info.AllocationHistory = entry.Driver.(usage.Historian)

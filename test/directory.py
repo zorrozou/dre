@@ -92,6 +92,8 @@ def exercise(exe, raw, *extra, live=True, browse=False, members=False, retry=Fal
             args.append("--include-live")
         p = cli(exe, "plan", *args, *extra)
         assert "+directory/" in p["algorithm"] and p["request"]["inspect_directories"]
+        assert ("+directory-history/" in p["algorithm"]) == ("--directory-history" in extra)
+        assert p["request"].get("directory_history", False) == ("--directory-history" in extra)
         assert not list(work.iterdir()) and not list(out.iterdir())
         plan.write_text(json.dumps(p))
         auth = ["--plan", plan, "--approve", p["id"]]
@@ -183,6 +185,8 @@ def denial(exe, raw):
             ["--method", "normal"], ["--inspect-allocation", "10:128"], ["--inspect-md"], ["--layout"],
             ["--list-only"], ["--outer-only"], ["--carve-raw-fragments"], ["--probe-backups"],
         ]
+        for flags in ([], ["--driver", "ext4"], ["--driver", "ext4", "--method", "journal"], ["--driver", "xfs"]):
+            cli(exe, *base[:-1], "--directory-history", *flags, fail=True)
         for extra in invalid:
             cli(exe, *base, "--driver", "ext4", *extra, fail=True)
         for args in ([], ["--driver", "xfs"], ["--driver", "ntfs"], ["--driver", "gzip"]):

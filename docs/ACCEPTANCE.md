@@ -22,7 +22,7 @@ A、C 还要分别在批次提交后和发布后回执前中断。续跑后的�
 
 ## 29 组功能与对标
 
-[ext4 目录检查](verification/ET08-directories.md)给出 E07、F06 的文件名与父链对照。目录证据、受控内容交付和原始分片分别计数。
+[ext4 目录检查](verification/ET08-directories.md)给出 E07、F06 的文件名与父链对照。[目录的日志证据](verification/ET08-history.md)单独核对删除前后两次提交。目录证据、受控内容交付和原始分片分别计数。
 
 [功能和规则逐项表](verification/CP03-rows.md) 标出尚缺的证据。[样本和判定方法](verification/CP03-matrix.md) 区分正例、封装与完整兼容。
 
