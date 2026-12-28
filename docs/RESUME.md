@@ -130,3 +130,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [CP03a 三仓同图重跑](verification/CP03-replay.md) 按 `test/replay.py` 对两个锁定批次独立检查，另用 `test/baseline.py --sparse` 复造。BA02 的汇总与 CP03 的逐项记录分开。新增模式先补独立原件与受损反例。
 
 [FC08 原始分片和反查](verification/FC08-raw.md) 按文档核对 `.bin`、`.idx`、`.map` 和可选 `.part`，结合 `pkg/rawindex` 独立反查。变更引擎公共发布路径后重跑 FS05 与 QA06。
+
+[CP03b 功能组与规则逐项对照](verification/CP03-matrix.md) 先核对 CP03-rows.md，再用两份冻结程序和独立字典复跑。追加样本时按编号复查差异，不借用其他入口的成绩。
