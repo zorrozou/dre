@@ -7,11 +7,22 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
 test "$(id -u)" = 0
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 test "$#" = 1
+block=4096
+extra=()
 case "$1" in
   file) flags=orphan_file ;;
   chain) flags=^orphan_file ;;
   inline) flags=orphan_file,inline_data ;;
   indirect) flags=^orphan_file,^extent,^64bit ;;
+  prior1k|prior2k|prior4k|prior32|priorsmall|priortree)
+    flags=orphan_file,metadata_csum,^sparse_super2
+    extra=(-g 1024 -I 256)
+    case "$1" in
+      prior1k) block=1024 ;;
+      prior2k) block=2048 ;;
+      prior32) flags=$flags,^64bit ;;
+      priorsmall) flags=$flags,inline_data,^metadata_csum_seed ;;
+    esac ;;
   *) exit 2 ;;
 esac
 lab=$(mktemp -d /tmp/dre-orphan.XXXXXXXXXX)
@@ -28,14 +39,14 @@ trap cleanup EXIT
 trap 'exit 2' INT TERM
 truncate -s 64M "$lab/disk.img"
 test -f "$lab/disk.img" && test ! -L "$lab/disk.img"
-mkfs.ext4 -Fq -b 4096 -O "$flags" -E lazy_itable_init=0,lazy_journal_init=0 "$lab/disk.img" >&2
+mkfs.ext4 -Fq -b "$block" "${extra[@]}" -O "$flags" -E lazy_itable_init=0,lazy_journal_init=0 "$lab/disk.img" >&2
 mount -t ext4 -o loop,nosuid,nodev,noexec,noatime,nodiscard "$lab/disk.img" "$lab/m"
 mountpoint -q "$lab/m"
 test "$(findmnt -n -o FSTYPE --mountpoint "$lab/m")" = ext4
 leased=$(findmnt -n -o SOURCE --mountpoint "$lab/m")
 case "$leased" in /dev/loop[0-9]*) ;; *) exit 3 ;; esac
 test "$(losetup -j "$lab/disk.img" | cut -d: -f1)" = "$leased"
-python3 -I - "$lab/m" >&2 <<'PY'
+python3 -I - "$lab/m" "$1" >&2 <<'PY'
 import ctypes
 import hashlib
 import os
@@ -52,7 +63,14 @@ def commit():
 held = []
 for name, n in [("stable", 5237), ("large", 161201), ("short", 65), ("empty", 0), ("closed", 3431)]:
     p = root/name
-    p.write_bytes(hashlib.shake_256(name.encode()).digest(n))
+    if sys.argv[2]=="priortree" and name=="large":
+        with p.open("xb") as out:
+            for i in range(9):
+                out.seek(8192*i)
+                out.write(hashlib.shake_256(bytes([i])).digest(4096))
+            out.truncate(n)
+    else:
+        p.write_bytes(hashlib.shake_256(name.encode()).digest(n))
     if name not in {"stable", "closed"}:
         held.append(p.open("rb"))
     print(name, p.stat().st_ino)

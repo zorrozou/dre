@@ -18,6 +18,7 @@ func (ExFAT) Spec() f.Spec         { return f.Spec{Name: "exfat", Version: "3"} 
 func (ExFAT) Features() f.Features { return f.Features{Live: true, Deleted: true} }
 
 type extended struct {
+	padding  f.Span
 	active   int
 	count    int
 	problems []string
@@ -147,6 +148,9 @@ func exBoot(ctx context.Context, v f.Volume) (*volume, f.Probe, error) {
 		return reject("invalid exFAT table or cluster heap geometry")
 	}
 	grid := c.Grid{First: 2, Area: f.Span{Offset: heap * sector, Length: count * per * sector}, Unit: per * sector}
+	if end := (fat + int64(ex.count)*tableSectors) * sector; end < heap*sector && pair.main != nil && pair.backup != nil && u16(pair.main, 106) == 0 && u16(pair.backup, 106) == 0 {
+		ex.padding = f.Span{Offset: end, Length: heap*sector - end}
+	}
 	root := uint64(u32(b, 96))
 	if _, err := grid.Range(root, 1); err != nil {
 		return reject("invalid exFAT root directory cluster")

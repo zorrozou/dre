@@ -16,6 +16,7 @@ import (
 )
 
 type formerDriver struct {
+	orphans bool
 	target  *extentTarget
 	unmount bool
 	prior   string
@@ -291,12 +292,16 @@ func (o *formerVolume) checkLogAllocation(ctx context.Context, runs []f.Run) (st
 
 func (o *formerVolume) open(ctx context.Context, p f.Probe) (f.Scanner, error) {
 	list := &f.ObjectList{Issues: []f.Finding{{Check: "prior ext4 identity", Result: "historical", Reason: p.Reason}}}
+	method := "prior journal"
+	if o.orphans {
+		method = "prior orphan file"
+	}
 	stop := func(why string, e error) (f.Scanner, error) {
 		if e != nil && !isolated(e) && !errors.Is(e, jbd2.ErrUnsupported) {
 			return nil, e
 		}
 		list.Objects = nil
-		list.Issues = append(list.Issues, f.Finding{Check: "prior journal", Result: "unavailable", Reason: why})
+		list.Issues = append(list.Issues, f.Finding{Check: method, Result: "unavailable", Reason: why})
 		return list, nil
 	}
 	d, sb, e := o.tables(ctx)
@@ -306,6 +311,12 @@ func (o *formerVolume) open(ctx context.Context, p f.Probe) (f.Scanner, error) {
 	runs, e := d.formerLogRuns(ctx, sb)
 	if e != nil {
 		return stop("unsupported or overlapping prior journal mapping", e)
+	}
+	if o.orphans {
+		if e = o.recoverOrphans(ctx, d, sb, runs, list); e != nil {
+			return stop(e.Error(), e)
+		}
+		return list, nil
 	}
 	if why, e := o.checkLogAllocation(ctx, runs); e != nil {
 		return stop("current allocation check unavailable", e)

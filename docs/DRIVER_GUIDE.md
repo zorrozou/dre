@@ -191,6 +191,8 @@ func recoverTiny(ctx context.Context, q dre.Request,
 
 [`fsdriver.Targeted`](../pkg/fsdriver/target.go) 为主动查找指定版本的可选接口。调用方设置 `dre.Request.ExpectedFile`。`WithExpectedFile` 只接收不可变值，必须保留驱动版本与成员约束。驱动只能枚举指定对象、代次、长度及主数据流，需在 `Historical` 或 `Deleted` 候选上设置 `RequireDigest`。记录来源，不自行落盘。引擎还会独立检查歧义、缺口、全文摘要与发布收据。见[仓库外示例](../examples/targeted/targeted_test.go)与[内置恢复路径](verification/M3-extent-digest.md)。
 
+[`usage.PreparePrior`](../pkg/usage/prior_map.go) 为同一批旧文件构建只读分配索引。传入覆盖旧文件的成员范围、旧卷标识和条数上限，用 `Assess` 分别核对各个 `PriorFile`。跨度只覆盖实际映射。只有旧格式能确认文件内的洞，分配索引对未映射部分始终给出未知。不得从自由空间直接推断正文未变化。`PaddingProvider` 是独立可选接口。只有现卷确认对齐保留区且整个旧元数据记录得到保留区印证，才可用 `ReservedPadding` 辅助核对旧内联值。调用方仍须自行验证卷、校验和、映射和成员资格，不能用它放行普通数据块。参见[外部示例](../examples/reformatted/reformatted_test.go)和[真实文件系统应用](verification/M3-prior-orphan.md)。
+
 [`usage.Reformatted`](../pkg/usage/reformatted.go) 由显式历史方法返回的驱动实现。`WithCurrentVolume` 在规划和枚举前各按需调用，接收 `PriorVolume` 与 `CurrentDriver` 选定的 `usage.Historian`。只创建私有副本，不可改变 `Spec` 或多成员约定。计划把现卷名称和版本存入 `CurrentFilesystem`。先核实旧身份、现卷身份与读区间原点，再用 `usage.InspectPrior` 对每个待核验字节检查现卷占用。只有通过内容校验才可产出对象。当前驱动仅用于探测、分配和历史查询，不能把其目录作为旧路径。参考[外部驱动](../examples/reformatted/reformatted_test.go)和[旧 ext4 日志](verification/M3-prior-journal.md)。
 
 [`BackupProber`](BACKUPS.md) 用于单独盘点主位置和旧副本。驱动逐页核验并报告实际位置、身份与规范化的稳定字段。公共层复读每个页面，对同一 UUID 下的不同布局分别列证，不根据票数选择。可直接参考[仓库外示例](../examples/backups/backups_test.go)。

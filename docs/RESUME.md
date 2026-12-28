@@ -94,3 +94,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET06b.4 指定 extent 正文](verification/M3-extent-digest.md) 用 `test/extentdigest.py`、`test/extjournal.py`、`test/formerlog.py`，同样传入隔离挂载和重启程序。44 项同图与旧实现一致。另 15 张跨格式镜像有 7 张仍缺交付。先分别检查新 XFS 的空日志、ext4 无留存或无日志、延迟初始化和大簇的现卷分配证据。不能把无法读取和没有记录合并。下游以明确指定的整件摘要同时核实身份与内容。
 
 [ET06b.5 初始分配](verification/M3-initial.md) 已补足前述 7 张漏恢复。31 组相符。用 `test/initial.py`，可选 `DRE_BEFORE_INITIAL` 指向 `5f45dae` 版本。下一步检查早期内核的旧卷定向选择、重格式化前的孤儿证明和独立旧卷身份。新卷初始状态检查必须保留历史未知，禁止推广至无独立摘要的恢复。
+
+[ET06b.6 原位旧孤儿](verification/M3-prior-orphan.md) 用 `test/oldorphans.py`，与上项同样传入 `DRE_PRIVATE_MOUNT=1` 和 `DRE_RESTART_TEST`。`orphanWalk` 只负责旧名单、inode、索引和完整分配声明。`formerVolume.checkOrphanData` 独立切分新卷冲突。先用单个已封口 JBD2 事务核对旧 GDT、名单、inode 以及撤销和新代次反例，再开放新 ext4、XFS 的组合。对错误、未知和实际覆盖分别评分，禁止发布隐含补零的整件。

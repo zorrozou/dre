@@ -113,3 +113,22 @@ func (ExFAT) Allocation(ctx context.Context, v f.Volume, p f.Probe, q u.Query, e
 		return u.Used, nil
 	}, emit)
 }
+
+var _ u.PaddingProvider = ExFAT{}
+
+// The FAT offset and length exclude sectors between the end of the last
+// FAT and the start of the cluster heap. Still classify them as reserved
+// in normal queries. Only two agreeing, clean boot regions qualify here.
+func (ExFAT) AlignmentPadding(ctx context.Context, v f.Volume, p f.Probe, member string) (f.Span, error) {
+	d, found, e := exBoot(ctx, v)
+	if e != nil {
+		return f.Span{}, e
+	}
+	if d == nil || found != p || p.Unsupported != "" || d.member.ID != member {
+		return f.Span{}, f.ErrCorrupt
+	}
+	if len(d.ex.problems) != 0 || d.ex.count != 1 {
+		return f.Span{}, nil
+	}
+	return d.ex.padding, nil
+}
