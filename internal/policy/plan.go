@@ -325,7 +325,7 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if q.Window < 1 || q.Window > 16<<20 || q.MaxRecord < 25 || q.Budget.Candidates < 1 || q.Budget.Candidates > MaxCandidates || q.Budget.ReadBytes < 0 || q.Budget.WriteBytes < 0 {
 		return c.PlanSpec{}, c.ErrRange
 	}
-	if err = driver.TextOptions(&q); err != nil {
+	if err = driver.CarveOptions(&q); err != nil {
 		return p, err
 	}
 	if err = q.NormalizeChain(); err != nil {

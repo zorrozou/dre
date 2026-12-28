@@ -307,3 +307,7 @@
 - [FC06b 文本片段扫描与交付](docs/verification/FC06-blocks.md) 33 类 1188 个受控块全部原样交付。四成员 600 个物理来源形成 73 段文本，3 个阶段中断后与直跑一致。
 
 - [FC06c、CP03d 逐项核对文本与五个 Lucene 旧标签](docs/verification/CP03-variants.md) 33 项文本片段和 5 个独立封装进入账本，202 项历史记录保持一致。累计 240/246 个编号有受控正例。
+
+- [FC06d Elasticsearch v3 连续操作](docs/verification/FC06-translog.md) 7 份官方写入、回读的日志共 918 条操作，21 份独立原件，交付 CRC32 正确的连续前缀。没有确认持久化终点。
+
+- [FC06e F063 旧分块线索](docs/verification/FC06-hint.md) 按块估计与正式日志分开，六组参数两种布局，142 份混合片段三处进程退出后复核。累计 241/246 项。

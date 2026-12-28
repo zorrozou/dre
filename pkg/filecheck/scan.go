@@ -22,6 +22,7 @@ type Options struct {
 	Formats               []string
 	MaxBytes, MaxExpanded int64
 	MaxRecords            int
+	HintBlockSize         int64 // requires translog-hint
 	// TextBlockSize and TextMinScore require the text format.
 	TextBlockSize int64
 	TextMinScore  int
@@ -110,7 +111,8 @@ func Scan(ctx context.Context, view f.View, opts Options) (Report, error) {
 	q := c.Request{MaxRecord: max(int64(25), opts.MaxBytes), MaxExpanded: opts.MaxExpanded}
 	q.StreamFormats = opts.Formats
 	q.TextBlockSize, q.TextMinScore = opts.TextBlockSize, opts.TextMinScore
-	if err = driver.TextOptions(&q); err != nil {
+	q.HintBlockSize = opts.HintBlockSize
+	if err = driver.CarveOptions(&q); err != nil {
 		return Report{}, err
 	}
 	var m carve.Markers
