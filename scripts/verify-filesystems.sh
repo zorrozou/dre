@@ -149,6 +149,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 test/readprobe.py "$temp/dre"
     python3 test/storagestop.py "$temp/dre"
     python3 test/versions.py "$temp/dre"
+    python3 test/versionlvm.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsbackup.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsgroups.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfstruncated.py "$temp/dre"

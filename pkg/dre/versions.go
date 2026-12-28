@@ -36,6 +36,9 @@ type VersionQuery struct {
 }
 
 type VersionSource struct {
+	StorageVersion string          `json:"storage_version,omitempty"`
+	Volumes        []VersionVolume `json:"volumes,omitempty"`
+	SnapshotLive   int             `json:"snapshot_live,omitempty"`
 	VersionRef
 	Mode   string `json:"mode"`
 	Status string `json:"status"`
@@ -63,13 +66,16 @@ type VersionItem struct {
 }
 
 type VersionPage struct {
-	Sources  []VersionSource `json:"sources"`
-	Rows     int             `json:"rows"`
-	Whole    int             `json:"whole"`
-	Contents int             `json:"contents"`
-	Offset   int             `json:"offset"`
-	Next     int             `json:"next,omitempty"`
-	Items    []VersionItem   `json:"items,omitempty"`
+	// SnapshotLive is a subset of Whole, restricted to live files delivered
+	// from a directly selected classic or thin LVM snapshot.
+	SnapshotLive int             `json:"snapshot_live,omitempty"`
+	Sources      []VersionSource `json:"sources"`
+	Rows         int             `json:"rows"`
+	Whole        int             `json:"whole"`
+	Contents     int             `json:"contents"`
+	Offset       int             `json:"offset"`
+	Next         int             `json:"next,omitempty"`
+	Items        []VersionItem   `json:"items,omitempty"`
 }
 
 type versionContent struct {
@@ -161,6 +167,10 @@ func (v *VersionPage) readVersion(ctx context.Context, work string, ref VersionR
 	if req.Storage != nil {
 		source.Target = req.Storage.Target
 	}
+	directSnapshot, e := source.volumes(req, a.report)
+	if e != nil {
+		return e
+	}
 	receipts := make(map[string]*Receipt)
 	for i := range a.report.Receipts {
 		r := &a.report.Receipts[i]
@@ -172,6 +182,9 @@ func (v *VersionPage) readVersion(ctx context.Context, work string, ref VersionR
 		}
 		x := &a.report.Candidates[i]
 		obj := x.File
+		if obj != nil && obj.Key.StorageVersion != source.StorageVersion {
+			return ErrCorrupt
+		}
 		if obj == nil || q.Driver != "" && q.Driver != x.Driver || obj.Status == f.Live && !req.IncludeLive {
 			continue
 		}
@@ -196,6 +209,10 @@ func (v *VersionPage) readVersion(ctx context.Context, work string, ref VersionR
 			row.ContentGroup = groups[key]
 			row.SHA256 = r.SHA256
 			row.File = r.File
+			if directSnapshot && obj.Status == f.Live {
+				source.SnapshotLive++
+				v.SnapshotLive++
+			}
 			source.Whole++
 			v.Whole++
 		}
