@@ -18,8 +18,9 @@ type InitialVerifier interface {
 	InitialAllocation(context.Context, f.Volume) (Provider, string, error)
 }
 
-// InitialMap never proves absence of past writes. Use only for independent
-// whole-file verification under an explicit expected-file grant.
+// InitialMap never proves absence of past writes. Whole-file delivery
+// requires independent verification under an explicit expected-file grant.
+// A separate provisional projection cannot establish historical freedom.
 type InitialMap struct {
 	provider        Provider
 	spec            f.Spec
@@ -120,4 +121,44 @@ func (a *InitialMap) CheckFree(ctx context.Context, v f.Volume, q Query, in Prio
 		}
 	}
 	return true, nil
+}
+
+// InitialFree means currently free in a corroborated initial layout, but
+// retained history is unknown. It counts towards Unknown, never
+// VerifyContent. A consumer must not treat this as a normal free range.
+const InitialFree = "initial_free"
+
+// Provisional marks available intervals of a known former object for
+// partial review only. Unlike PreparePrior it never confirms history.
+func (a *InitialMap) Provisional(ctx context.Context, v f.Volume, q Query, old string, limit int) (*PriorMap, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if a == nil || a.provider == nil || v.ID() != a.volume || v.Version() != a.version || canonicalVolume(old) == "" || strings.TrimSpace(old) != old || !f.ValidText(old, 256) || canonicalVolume(old) == canonicalVolume(a.probe.VolumeID) {
+		return nil, f.ErrRange
+	}
+	r, e := Inspect(ctx, a.provider, v, q, false, limit)
+	if e != nil {
+		return nil, e
+	}
+	if r.Probe != a.probe || r.Driver != a.spec || a.provider.Spec() != a.spec || r.History {
+		return nil, f.ErrCorrupt
+	}
+	classes := make([]string, len(r.Segments))
+	for i, s := range r.Segments {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		classes[i] = Unresolved
+		if s.Unconfirmed || len(s.References) == 0 {
+			continue
+		}
+		switch s.Allocation {
+		case Free:
+			classes[i] = InitialFree
+		case Used, Reserved, Shared:
+			classes[i] = CurrentUse
+		}
+	}
+	return &PriorMap{report: r, kinds: classes, old: old, volume: a.volume, version: a.version}, nil
 }

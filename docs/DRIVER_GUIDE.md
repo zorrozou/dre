@@ -135,7 +135,7 @@ func recoverTiny(ctx context.Context, q dre.Request,
 1. `Key` 用 Volume、Tree、Snapshot、Object、Generation、Stream 区分一个版本中的数据流。Volume 必须与 Probe 一致。目录链接集中放在同一 Object.Links。同一对象不能按硬链接数重复提交。相同摘要和物理地址都不足以合并不同版本。
 2. `Status` 为 Deleted、Historical 或 Live。默认跳过仍在使用的文件，显式 `--include-live` 才纳入。当前回收目标为普通文件流，不创建设备节点、符号链接或镜像里的路径。
 3. 路径用无盘符的规范相对名。父链未知可以不填，磁盘名字无法按原样表示时可用 [原始名字节接口](NAMES.md) 保留路径线索。检查 [目录页和单列线索](TREE.md)，确保未核实的链接不混进确定目录。只有驱动核实每一级父对象、代次和版本，才能将 Link.Proven 设为 true 并写出 Reason。限定目录时还要满足可见或曾在该目录删除的证据，隐藏项、未知项和同名前缀不通过。
-4. `mapped` 表示映射完整，内容仍可能已陈旧。`partial` 表示有缺失或推断区间。只有允许片段才按逻辑偏移分开输出。回执的 Verified 表示复读实物与本次写入摘要相同。格式校验和版本正确性另计。
+4. `mapped` 表示映射完整，内容仍可能已陈旧。`partial` 表示有缺失、推断区间或需要独立核对的历史字节。`Object.RequirePartial` 可将已知长度但历史证据不足的匿名对象限制为片段，即使全部字节可读也必须经 `--allow-partial` 才能分段交付。禁止与 `Fragment`、命名路径、假设填零和独立摘要交付混用。只有允许片段才按逻辑偏移分开输出。回执的 Verified 表示复读实物与本次写入摘要相同。格式校验和版本正确性另计。
 5. 在 Probe、Issues 和 Evidence 中只保留结构化的定位和判定理由。禁止把原始正文、密钥或完整原始缓冲放进报告。
 
 ## 6. 三个容易踩坑的扩展
@@ -190,6 +190,8 @@ func recoverTiny(ctx context.Context, q dre.Request,
 [`usage.InitialVerifier`](../pkg/usage/initial.go) 是新卷的可选分配核对接口。在明确指定旧目标和独立摘要后，`VerifyInitial` 先核对新卷身份、驱动版本和已验证的格式化特征。`InitialMap.CheckFree` 检查旧日志的每个区间。缺口和分配冲突均不能算空闲，仍需保留历史未知的说明。没有可确认的初始状态应返回空提供者。见[外部示例](../examples/initial/initial_test.go)和[两种新卷](verification/M3-initial.md)。
 
 [`fsdriver.Targeted`](../pkg/fsdriver/target.go) 为主动查找指定版本的可选接口。调用方设置 `dre.Request.ExpectedFile`。`WithExpectedFile` 只接收不可变值，必须保留驱动版本与成员约束。驱动只能枚举指定对象、代次、长度及主数据流，需在 `Historical` 或 `Deleted` 候选上设置 `RequireDigest`。记录来源，不自行落盘。引擎还会独立检查歧义、缺口、全文摘要与发布收据。见[仓库外示例](../examples/targeted/targeted_test.go)与[内置恢复路径](verification/M3-extent-digest.md)。
+
+使用 [`InitialMap.Provisional`](../pkg/usage/initial.go) 时，`InitialFree` 计入 `Unknown`，不能算入 `VerifyContent`。旧名单日志方法只把这些区间作为待核验片段。需要按完整分配单元保护时，检查 [`WholeUnitHistory`](../pkg/usage/reformatted.go)，取同一身份、同一版本下按簇报告的历史，不能把常规的逻辑长度向上对齐到错误的坐标原点。示例见[旧名单事务](verification/M3-orphan-log.md)。
 
 [`usage.PreparePrior`](../pkg/usage/prior_map.go) 为同一批旧文件构建只读分配索引。传入覆盖旧文件的成员范围、旧卷标识和条数上限，用 `Assess` 分别核对各个 `PriorFile`。跨度只覆盖实际映射。只有旧格式能确认文件内的洞，分配索引对未映射部分始终给出未知。不得从自由空间直接推断正文未变化。`PaddingProvider` 是独立可选接口。只有现卷确认对齐保留区且整个旧元数据记录得到保留区印证，才可用 `ReservedPadding` 辅助核对旧内联值。调用方仍须自行验证卷、校验和、映射和成员资格，不能用它放行普通数据块。参见[外部示例](../examples/reformatted/reformatted_test.go)和[真实文件系统应用](verification/M3-prior-orphan.md)。
 

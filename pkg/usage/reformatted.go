@@ -10,3 +10,12 @@ type Reformatted interface {
 	f.Driver
 	WithCurrentVolume(priorID string, current Historian) (f.Driver, error)
 }
+
+// WholeUnitHistory optionally offers a conservative historian for previous
+// mappings. A retained file shorter than a cluster may still have claimed
+// that entire cluster. Observed logical bytes in normal history queries
+// stay unchanged. The provider must keep the same identity and scope.
+type WholeUnitHistory interface {
+	Historian
+	WholeUnitHistory() Historian
+}

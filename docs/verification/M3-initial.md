@@ -37,3 +37,5 @@
 - [共用接口](../../pkg/usage/initial.go)及[第三方示例](../../examples/initial/initial_test.go)覆盖换卷、空范围、不同驱动版本、不连续映射、空白区间、部分证据与计数上限。`FuzzInitialCoverage` 完成 30 万次变异。
 
 在指定隔离测试机设置 `DRE_REMOTE_LAB=1 DRE_PRIVATE_MOUNT=1` 运行 `scripts/verify-filesystems.sh`。可选 `DRE_BEFORE_INITIAL` 指向 `5f45dae` 构建的命令。单独运行 `python3 test/initial.py "$DRE"` 时还需设置 `DRE_RESTART_TEST`。此处结果仅适用于所列布局，不能外推为任意新卷、已运行过的生产系统或商业恢复工具的比较结论。
+
+[ET06b.7 旧名单事务](M3-orphan-log.md)另作了区间级核验。只允许明确授权的片段导出。`InitialFree` 仍计入未知。这里的整件交付必须提供独立摘要的条件不变。

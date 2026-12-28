@@ -16,11 +16,12 @@ import (
 )
 
 type formerDriver struct {
-	orphans bool
-	target  *extentTarget
-	unmount bool
-	prior   string
-	current u.Historian
+	checkpoint bool
+	orphans    bool
+	target     *extentTarget
+	unmount    bool
+	prior      string
+	current    u.Historian
 }
 
 var _ u.Reformatted = formerDriver{}
@@ -37,6 +38,15 @@ func (d formerDriver) WithCurrentVolume(id string, current u.Historian) (f.Drive
 	}
 	if _, e := hex.DecodeString(id); e != nil {
 		return nil, f.ErrRange
+	}
+	if d.checkpoint {
+		if provider, ok := current.(u.WholeUnitHistory); ok {
+			expanded := provider.WholeUnitHistory()
+			if expanded == nil || expanded.Spec() != current.Spec() {
+				return nil, f.ErrCorrupt
+			}
+			current = expanded
+		}
 	}
 	d.prior = strings.ToLower(id)
 	d.current = current
@@ -71,7 +81,7 @@ func (d formerDriver) survey(ctx context.Context, v f.Volume) (*formerVolume, f.
 		return nil, f.Probe{}, e
 	}
 	var initial *u.InitialMap
-	if d.target != nil {
+	if d.target != nil || d.checkpoint {
 		initial, e = u.VerifyInitial(ctx, d.current, v, cp)
 		if e != nil {
 			if !isolated(e) {
@@ -265,7 +275,7 @@ func (o *formerVolume) checkLogAllocation(ctx context.Context, runs []f.Run) (st
 		return "", e
 	}
 	if o.initial != nil {
-		if o.target == nil {
+		if o.target == nil && !o.checkpoint {
 			return "", f.ErrCorrupt
 		}
 		free, e := o.initial.CheckFree(ctx, o.vol, u.Query{Member: o.m.ID, Span: span}, in, 1<<19)
@@ -293,7 +303,7 @@ func (o *formerVolume) checkLogAllocation(ctx context.Context, runs []f.Run) (st
 func (o *formerVolume) open(ctx context.Context, p f.Probe) (f.Scanner, error) {
 	list := &f.ObjectList{Issues: []f.Finding{{Check: "prior ext4 identity", Result: "historical", Reason: p.Reason}}}
 	method := "prior journal"
-	if o.orphans {
+	if o.orphans || o.checkpoint {
 		method = "prior orphan file"
 	}
 	stop := func(why string, e error) (f.Scanner, error) {
@@ -326,7 +336,12 @@ func (o *formerVolume) open(ctx context.Context, p f.Probe) (f.Scanner, error) {
 	allocation := "current allocation and history checked"
 	if o.initial != nil {
 		allocation = "initial allocation free, no verified write history, independent digest required"
-		list.Issues = append(list.Issues, f.Finding{Check: "current allocation history", Result: "unknown", Reason: o.initial.Reason() + "; only a matching independent expected file is eligible"})
+		why := "; only a matching independent expected file is eligible"
+		if o.checkpoint && o.target == nil {
+			allocation = "initial allocation free, write history not verified, nonempty candidates limited to fragments"
+			why = "; explicit partial review only for nonempty content"
+		}
+		list.Issues = append(list.Issues, f.Finding{Check: "current allocation history", Result: "unknown", Reason: o.initial.Reason() + why})
 	}
 	size := runs[len(runs)-1].End()
 	v, e := o.vol.Map("former-log", size, runs)
@@ -359,6 +374,12 @@ func (o *formerVolume) open(ctx context.Context, p f.Probe) (f.Scanner, error) {
 	}
 	evidence := f.Finding{Check: "prior JBD2", Result: "corroborated", Reason: fmt.Sprintf("journal mapping SHA256 %x, %d bytes in %d extents, %s, %d transactions %d through %d, head %d", sha256.Sum256(sb[268:336]), size, len(runs), allocation, len(ix.Transactions), ix.Transactions[len(ix.Transactions)-1].Sequence, ix.Transactions[0].Sequence, ix.Head)}
 	list.Issues = append(list.Issues, evidence)
+	if o.checkpoint {
+		if e = o.committedOrphans(ctx, d, sb, h, list); e != nil {
+			return stop(e.Error(), e)
+		}
+		return list, nil
+	}
 	if e = o.enumerateFormer(ctx, d, h, list); e != nil {
 		return stop("prior deletion evidence unavailable", e)
 	}

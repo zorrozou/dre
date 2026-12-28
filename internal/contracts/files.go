@@ -63,6 +63,9 @@ type Run struct {
 }
 
 type Object struct {
+	// RequirePartial restricts a known-length historical mapping to an
+	// explicitly requested partial export, even if every byte is readable.
+	RequirePartial bool `json:"require_partial,omitempty"`
 	// RequireDigest can restrict, but never expand, normal delivery rights.
 	// This object requires a matching independent whole-file digest.
 	RequireDigest bool `json:"require_digest,omitempty"`

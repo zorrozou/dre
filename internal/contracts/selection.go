@@ -13,7 +13,7 @@ type ExpectedFile struct {
 
 // Matches never grants access to another stream or a partial representation.
 func (t ExpectedFile) Matches(o Object) bool {
-	return (o.Status == "deleted" || o.Status == "historical") && o.RequireDigest && o.Fragment == nil &&
+	return (o.Status == "deleted" || o.Status == "historical") && o.RequireDigest && !o.RequirePartial && o.Fragment == nil &&
 		o.Size == t.Size && o.Key.Object == t.Object && o.Key.Generation == t.Generation && o.Key.Stream == ""
 }
 

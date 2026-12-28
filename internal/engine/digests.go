@@ -32,7 +32,7 @@ func checkDigests(q c.Request, r *c.Report, verify bool) error {
 			}
 			want = "hypothesis"
 		} else if a.File != nil {
-			if a.Grade != "mapped" || a.File.Fragment != nil || a.File.Unresolved != "" {
+			if a.Grade != "mapped" || a.File.Fragment != nil || a.File.RequirePartial || a.File.Unresolved != "" {
 				return c.ErrCorrupt
 			}
 			want = "mapped"

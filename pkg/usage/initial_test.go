@@ -145,3 +145,34 @@ func FuzzInitialCoverage(fz *testing.F) {
 		}
 	})
 }
+
+func TestProvisionalCannotPromote(t *testing.T) {
+	ctx := t.Context()
+	v := priorVolume(t)
+	d := initial{proof: "new allocation map", provider: probe{obs: []u.Observation{
+		observation(3, 10, u.Free, 0), observation(13, 2, u.Used, 0), observation(15, 4, u.Shared, 0)}}}
+	p, _ := d.Probe(ctx, v)
+	a, e := u.VerifyInitial(ctx, d, v, p)
+	if e != nil {
+		t.Fatal(e)
+	}
+	q := u.Query{Member: "data", Span: f.Span{Offset: 3, Length: 20}}
+	m, e := a.Provisional(ctx, v, q, "prior", 50)
+	if e != nil {
+		t.Fatal(e)
+	}
+	in := u.PriorFile{Key: f.Key{Volume: "prior", Object: "n"}, Size: 20, Extents: []u.PriorExtent{fileRun(0, 3, 20)}}
+	report, e := m.Assess(ctx, v, q.Member, in)
+	if e != nil || report.VerifyContent != 0 || report.Unknown != 14 || report.CurrentUse != 6 || report.Status != "partial" || report.Segments[0].Disposition != u.InitialFree {
+		t.Fatal(report, e)
+	}
+	if _, e = a.Provisional(ctx, v, q, "sam-ple", 50); e == nil {
+		t.Fatal("same volume")
+	}
+	if _, e = a.Provisional(ctx, f.Volume{}, q, "prior", 50); e == nil {
+		t.Fatal("different view")
+	}
+	if _, e = a.Provisional(ctx, v, q, "prior", 1); !errors.Is(e, f.ErrBudget) {
+		t.Fatal(e)
+	}
+}
