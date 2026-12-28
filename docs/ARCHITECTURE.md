@@ -22,7 +22,7 @@
 
 ## 一次恢复的契约
 
-运行前可先调用 [SelfTest](verification/RU03-selftest.md)。默认只给内置驱动传入合成内存视图，独立检查驱动清单、识别和退化处理。自检不授予任务访问权限。
+运行前可先调用 [SelfTest](verification/RU03-selftest.md)。默认只给内置驱动传入合成内存视图，独立检查驱动清单、识别和退化处理。内存自检不授予任务访问权限。显式提供可信工作目录时，[SelfTestIn](verification/RU03-workspace.md) 仅在新建私有子目录中执行固定的合成任务，通过同一组 Plan、Run、ReadSamples、Resume、Diagnose、Verify 检查目标环境。
 
 1. Plan 标识来源、大小、角色、范围、目标、选项和算法版本。首次读取前由调用者确认具体计划。
 2. Run 生成任务，发现、验证、分级和导出自动推进。中断后 Resume 校验计划与源版本，已发布但尚无回执的文件先复核。
