@@ -20,7 +20,7 @@ import (
 const usage = `dre · Data Recovery Engine (experimental)
   dre capabilities [--details]
   dre plan --source IMAGE --work DIR --output DIR [--read START:LENGTH] [--gap START:LENGTH] [--allow-partial] [--layout | --find-volumes | --partition N]
-  dre plan --source IMAGE --work DIR --driver FORMAT [--blocksize N] [--scan-block N | --scan-from N --scan-to N --limit N] [--min-size N] [--max-size N] [--report-only | --output DIR]
+  dre plan --source IMAGE --work DIR --driver FORMAT [--blocksize N] [--scan-block N | --scan-from N --scan-to N --limit N] [--min-size N] [--max-size N] [--max-scan-seconds S] [--report-only | --output DIR]
   dre plan --source IMAGE --work DIR --driver FS --probe-block-sizes BYTES,...
   dre plan --source IMAGE --work DIR --driver FS --probe-backups
   dre plan --source IMAGE --work DIR --output DIR --driver ext4 --method journal --expect-extent-sha256 INODE:GENERATION:SIZE:HEX
@@ -244,6 +244,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		fs.Int64Var(&q.TextBlockSize, "text-block-size", 0, "text: bytes per block (default 4096, power of two 512..65536)")
 		fs.IntVar(&q.TextMinScore, "text-min-score", 0, "text: minimum heuristic score (default 70, use 40 to include unclassified readable blocks)")
 		fs.Int64Var(&q.MaxRecord, "max-record", 0, "maximum record size to inspect (default 256 MiB)")
+		fs.Int64Var(&q.Budget.ScanSeconds, "max-scan-seconds", 0, "seconds per carving attempt for discovery and validation, 0 = unlimited")
 		fs.Int64Var(&q.Budget.ReadBytes, "max-read", 0, "cumulative source byte budget, 0 = unlimited")
 		fs.Int64Var(&q.Budget.WriteBytes, "max-write", 0, "payload byte budget, 0 = unlimited")
 		fs.IntVar(&q.Budget.Candidates, "max-candidates", 0, "maximum candidates (default 4096)")

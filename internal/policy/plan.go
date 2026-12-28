@@ -201,16 +201,21 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 			return p, fmt.Errorf("%w: driver does not inspect directories", c.ErrGrant)
 		}
 	}
+	if q.Budget.ScanSeconds < 0 || q.Budget.ScanSeconds > int64((1<<63-1)/1_000_000_000) {
+		return p, fmt.Errorf("%w: invalid scan duration", c.ErrRange)
+	}
+	if q.CarveFilter != nil || q.Budget.ScanSeconds > 0 {
+		if len(drivers) == 0 || len(filesystems) != 0 || q.RawBlockSize != 0 || q.LayoutOnly || q.FindVolumes || q.InspectMD || q.InspectLVM || q.ListOnly ||
+			q.InspectDirectories || q.InspectAllocation.Valid() || len(q.ProbeBlockSizes) > 0 || q.ProbeBackups {
+			return p, fmt.Errorf("%w: block, size and time controls are for standalone carving only", c.ErrGrant)
+		}
+	}
 	if q.CarveFilter != nil {
 		f := *q.CarveFilter
 		if f.BlockSize == 0 {
 			f.BlockSize = 4096
 		}
 		q.CarveFilter = &f
-		if len(drivers) == 0 || len(filesystems) != 0 || q.RawBlockSize != 0 || q.LayoutOnly || q.FindVolumes || q.InspectMD || q.InspectLVM || q.ListOnly ||
-			q.InspectDirectories || q.InspectAllocation.Valid() || len(q.ProbeBlockSizes) > 0 || q.ProbeBackups {
-			return p, fmt.Errorf("%w: block and size filters are for standalone carving only", c.ErrGrant)
-		}
 		if _, err = f.Starts(q.Read); err != nil {
 			return p, err
 		}
@@ -513,6 +518,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	}
 	if q.CarveFilter != nil {
 		p.Algorithm += "+carve-filter/1"
+	}
+	if q.Budget.ScanSeconds > 0 {
+		p.Algorithm += "+scan-time/1"
 	}
 	if q.ReportOnly {
 		p.Algorithm += ReportVersion
