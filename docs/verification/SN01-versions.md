@@ -12,6 +12,8 @@ dre versions --work "$work" --job "$previous@$previous_seal" \
 
 第一条返回每个任务的 `sources[].job_id`、`snapshot` 和统计。第二条把这些摘要分别绑定到原任务。`snapshot` 指作业检查点摘要，与文件系统快照是两个概念。Go 入口为 [dre.QueryVersions(ctx, work, dre.VersionQuery{...})](../../pkg/dre/versions.go)。每次独立读取各任务，不承诺跨任务的原子时点。逐页查询建议固定每个摘要和输入顺序。
 
+需要[区分状态和命名流](SN01-streams.md)时可以叠加 `--status live`、`--stream notes` 等条件。
+
 ## 数据怎么读
 
 - 每行由 `job_id` 与 `candidate_id` 标识。`key` 保留卷、树、对象、代次、数据流和已有的视图版本。调用顺序不表示年代。程序不依据编号或快照日期推断哪一版是最后版本。
