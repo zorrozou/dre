@@ -13,12 +13,15 @@ import (
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
 
+type FileRule = c.FileRule
+type RuleLength = c.RuleLength
 type Record = c.StreamRecord
 type Report = c.StreamReport
 
-// Options requires explicit format names. Zero limits select 256 MiB for
+// Options requires explicit formats or rules. Zero limits select 256 MiB for
 // each size and 4096 records. The marker allowance is four times MaxRecords.
 type Options struct {
+	Rules                 []FileRule
 	Formats               []string
 	MaxBytes, MaxExpanded int64
 	MaxRecords            int
@@ -84,10 +87,10 @@ func Scan(ctx context.Context, view f.View, opts Options) (Report, error) {
 	if e := ctx.Err(); e != nil {
 		return Report{}, e
 	}
-	if view == nil || len(opts.Formats) == 0 {
+	if view == nil || len(opts.Formats) == 0 && len(opts.Rules) == 0 {
 		return Report{}, f.ErrRange
 	}
-	ds, err := driver.Select(opts.Formats)
+	ds, _, err := (driver.Registry{}).StreamDrivers(opts.Formats, opts.Rules)
 	if err != nil {
 		return Report{}, err
 	}
@@ -109,7 +112,9 @@ func Scan(ctx context.Context, view f.View, opts Options) (Report, error) {
 		return Report{}, f.ErrBudget
 	}
 	q := c.Request{MaxRecord: max(int64(25), opts.MaxBytes), MaxExpanded: opts.MaxExpanded}
-	q.StreamFormats = opts.Formats
+	for _, d := range ds {
+		q.StreamFormats = append(q.StreamFormats, d.Name)
+	}
 	q.TextBlockSize, q.TextMinScore = opts.TextBlockSize, opts.TextMinScore
 	q.HintBlockSize = opts.HintBlockSize
 	if err = driver.CarveOptions(&q); err != nil {

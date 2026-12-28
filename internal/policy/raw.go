@@ -24,7 +24,7 @@ func rawDrivers(q c.Request, formats []driver.Driver, systems []driver.Filesyste
 		q.ListOnly || q.SaveIndex || q.FromIndex != "" || q.InspectMD || q.InspectLVM || q.LayoutOnly || q.FindVolumes || len(q.Methods) != 0 {
 		return nil, fmt.Errorf("%w: raw blocks require a separate grant from filesystem recovery, object filters and inspection", c.ErrGrant)
 	}
-	if len(q.Drivers) == 0 {
+	if len(q.Drivers) == 0 && len(q.Rules) == 0 {
 		return nil, nil
 	}
 	return formats, nil

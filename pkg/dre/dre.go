@@ -6,12 +6,17 @@ import (
 	"context"
 	c "github.com/zorrozou/dre/internal/contracts"
 
+	"github.com/zorrozou/dre/internal/driver"
 	"github.com/zorrozou/dre/internal/engine"
 
 	"os"
 )
 
+const MaxRules = driver.RuleLimit
+
 type (
+	FileRule              = c.FileRule
+	RuleLength            = c.RuleLength
 	FileKey               = c.FileKey
 	PriorFile             = c.PriorFile
 	PriorExtent           = c.PriorExtent

@@ -96,7 +96,7 @@ func (x *run) streams() error {
 	if err != nil {
 		return err
 	}
-	opts := filecheck.Options{Formats: q.StreamFormats, MaxBytes: q.MaxRecord, MaxExpanded: q.MaxExpanded, MaxRecords: q.Budget.Candidates}
+	opts := filecheck.Options{Rules: q.StreamRules, Formats: q.StreamFormats, MaxBytes: q.MaxRecord, MaxExpanded: q.MaxExpanded, MaxRecords: q.Budget.Candidates}
 	if slices.Contains(q.StreamFormats, "translog-hint") {
 		opts.HintBlockSize = q.HintBlockSize
 	}

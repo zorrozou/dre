@@ -398,7 +398,7 @@ func (x *run) process() error {
 		return x.save("done")
 	}
 	q.Read = x.view.Descriptor().Read
-	drivers, filesystems, err := x.registry.Resolve(q.Drivers)
+	drivers, filesystems, _, err := x.registry.ResolveWithRules(q.Drivers, q.Rules)
 	if err != nil {
 		return err
 	}

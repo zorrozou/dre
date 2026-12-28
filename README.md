@@ -120,6 +120,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [Lucene 编码与索引](docs/verification/M3-lucene.md) 给出 123 项精确名称、35 种后缀及 88 和 91 份原件对照。格式版本、名称证据和文件校验分别报告。
 
+[自定义文件规则](docs/verification/FC05-rules.md) 用 `--rule 规则.json` 在原始视图中找候选，`--stream-rule 规则.json` 只核对文件内部记录。提供四份 JSON 示例。最高按片段分级，需要 `--allow-partial` 才输出。
+
 [仅报告模式](docs/verification/FC09-preview.md) 用 `dre plan --source IMAGE --work DIR --driver NAME --report-only` 验证内容、记录证据并估算可交付量，省略输出目录。正常直接恢复仍可一次批准。
 
 [只读统计和候选分页](docs/verification/FC09-query.md) 用 `dre query --work DIR --job PLAN_ID --stats` 区分候选、已交付对象、片段回执和原始块，再用 `--jsonl --grade partial --limit 5` 查看一页。末行 end 表示本页完整，作业是否结束看 finished。

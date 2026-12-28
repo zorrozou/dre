@@ -67,6 +67,7 @@ func (x *run) compatibleIndex(old c.PlanSpec) error {
 	q.ListOnly = old.Request.ListOnly
 	q.MatchSHA256 = old.Request.MatchSHA256
 	q.StreamFormats = old.Request.StreamFormats
+	q.StreamRules = old.Request.StreamRules
 	q.SaveIndex = true
 	q.FromIndex = ""
 	q.ObjectIDs = nil

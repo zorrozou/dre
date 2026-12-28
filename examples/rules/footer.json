@@ -1,0 +1,7 @@
+{
+  "name": "footer",
+  "header_hex": "44726554",
+  "footer_hex": "44656e64",
+  "min_bytes": 12,
+  "max_bytes": 112
+}

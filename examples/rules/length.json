@@ -1,0 +1,8 @@
+{
+  "name": "sized",
+  "header_hex": "44726554",
+  "length": {"offset": 4, "width": 4, "order": "big", "adjust": 12},
+  "min_bytes": 12,
+  "max_bytes": 112,
+  "footer_hex": "44656e64"
+}

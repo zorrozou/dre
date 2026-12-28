@@ -1,0 +1,7 @@
+{
+  "name": "masked",
+  "offset": 2,
+  "header_hex": "447265549000",
+  "mask_hex": "fffffffff000",
+  "fixed_bytes": 32
+}
