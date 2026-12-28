@@ -220,7 +220,7 @@ func (d *disk) fileRuns(ctx context.Context, r record, a attribute) ([]f.Run, er
 			out = appendRun(out, part)
 			continue
 		}
-		out, e = d.appendAllocated(ctx, out, r, part)
+		out, e = d.appendAllocated(ctx, out, r, a.kind, part)
 		if e != nil {
 			return nil, e
 		}
@@ -228,29 +228,36 @@ func (d *disk) fileRuns(ctx context.Context, r record, a attribute) ([]f.Run, er
 	return out, nil
 }
 
-func (d *disk) clusterUsable(ctx context.Context, r record, p int64) (bool, error) {
+const metadataConflict = "reserved NTFS system metadata"
+
+// Only the internal attribute-list reader may consult a list as metadata.
+// File data, including compressed input, must exclude both sets.
+func (d *disk) clusterIssue(ctx context.Context, r record, kind uint32, p int64) (string, error) {
 	if e := ctx.Err(); e != nil {
-		return false, e
+		return "", e
+	}
+	if p == 0 || d.system.contains(p) || ((kind != attrList || !r.live()) && d.lists.contains(p)) {
+		return metadataConflict, nil
 	}
 	used, e := d.allocated.bit(ctx, p/d.cluster)
 	if e != nil && e != f.ErrGap {
-		return false, e
+		return "", e
 	}
-	return e == nil && used == r.live() && p != 0, nil
+	if e != nil || used != r.live() {
+		return "cluster allocation conflict or unknown", nil
+	}
+	return "", nil
 }
-func (d *disk) appendAllocated(ctx context.Context, out []f.Run, r record, part f.Run) ([]f.Run, error) {
+func (d *disk) appendAllocated(ctx context.Context, out []f.Run, r record, kind uint32, part f.Run) ([]f.Run, error) {
 	for at := int64(0); at < part.Length; at += d.cluster {
 		p := part.Physical + at
-		ok, e := d.clusterUsable(ctx, r, p)
+		why, e := d.clusterIssue(ctx, r, kind, p)
 		if e != nil {
 			return nil, e
 		}
 		span := f.Run{Span: f.Span{Offset: part.Offset + at, Length: min(d.cluster, part.Length-at)}, Member: d.m.ID, Physical: p, State: f.Data}
-		if !ok {
-			span.State = f.Missing
-			span.Member = ""
-			span.Physical = 0
-			span.Reason = "cluster allocation conflict or unknown"
+		if why != "" {
+			span = f.Run{Span: span.Span, State: f.Missing, Reason: why}
 		}
 		out = appendRun(out, span)
 		if len(out) > 32768 {

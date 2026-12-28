@@ -14,7 +14,7 @@ import (
 
 type Driver struct{}
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "ntfs", Version: "5"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "ntfs", Version: "6"} }
 
 var le = binary.LittleEndian
 
@@ -28,11 +28,17 @@ type geometry struct {
 }
 
 func boot(ctx context.Context, m f.Member) (geometry, f.Probe, error) {
+	b, ok, e := f.Exact(ctx, m.View, 0, 512)
+	if e != nil || !ok {
+		return geometry{}, f.Probe{Reason: "no complete NTFS boot record"}, e
+	}
+	return decodeBoot(b, m.Size)
+}
+func decodeBoot(b []byte, length int64) (geometry, f.Probe, error) {
 	var g geometry
 	p := f.Probe{Reason: "no complete NTFS boot record"}
-	b, ok, e := f.Exact(ctx, m.View, 0, 512)
-	if e != nil || !ok || string(b[3:11]) != "NTFS    " {
-		return g, p, e
+	if len(b) < 512 || string(b[3:11]) != "NTFS    " {
+		return g, p, nil
 	}
 	p.Matched = true
 	p.Reason = "NTFS OEM identifier"
@@ -58,7 +64,7 @@ func boot(ctx context.Context, m f.Member) (geometry, f.Probe, error) {
 	}
 	g.cluster = g.sector * spc
 	n := u64(b, 40)
-	if n == 0 || n > uint64(m.Size/g.sector) {
+	if n == 0 || n > uint64(length/g.sector) {
 		return bad("declared sector count outside volume")
 	}
 	g.limit = int64(n) * g.sector
