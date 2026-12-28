@@ -303,6 +303,8 @@ def exercise(exe, worker, root, driver, originals):
     assert {r["id"]: (r["sha256"], r["bytes"]) for r in report["verified_members"]} == {
         k: (v[0], v[3]) for k, v in before.items()}
     names, count, _ = full(job, main, report, driver, originals)
+    from portable import verify_driver as verify_labels
+    verify_labels(job,driver,checks,main,report)
     from blockdrivers import check_driver
     check_driver(exe,root,driver,originals,report,main)
     from trimcopies import verify_driver

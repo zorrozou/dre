@@ -78,7 +78,7 @@ func (st *State) ValidTrimState() bool {
 	}
 	next := 0
 	check := func(v c.Receipt, verified bool) bool {
-		if v.Verified != verified || v.AssumedZero != 0 || !safefs.Name(v.File) || !ValidID(v.SHA256) || !v.Logical.Valid() {
+		if v.Verified != verified || v.AssumedZero != 0 || !safefs.DeliveryName(v.File) || !ValidID(v.SHA256) || !v.Logical.Valid() {
 			return false
 		}
 		for next < len(r.Receipts) {

@@ -161,7 +161,7 @@ func inspect(ctx context.Context, r c.Report, q c.Request, pending bool) (map[st
 			return nil, zero, err
 		}
 		e := entries[rec.CandidateID]
-		if e == nil || rec.AssumedZero != e.x.AssumedZero || !rec.Verified || !job.ValidID(rec.SHA256) || !safefs.Name(rec.File) || seen[rec.File] {
+		if e == nil || rec.AssumedZero != e.x.AssumedZero || !rec.Verified || !job.ValidID(rec.SHA256) || !safefs.DeliveryName(rec.File) || seen[rec.File] {
 			return nil, zero, c.ErrCorrupt
 		}
 		seen[rec.File] = true

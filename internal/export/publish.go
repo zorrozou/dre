@@ -106,7 +106,7 @@ func Parts(p c.PlanSpec, x c.Candidate, v content.View) ([]Part, error) {
 			return []Part{{View: content.ZeroHypothesis{View: v}, ID: x.ID, Name: x.ID + ".hypothesis.bin", Source: x.Region, Logical: x.Region, Expected: x.HypothesisSHA256, AssumedZero: x.AssumedZero}}, nil
 		}
 		if x.Disposition == "mapped" && x.Grade == "mapped" && x.Readable == obj.Size {
-			return []Part{{View: v, ID: x.ID, Name: x.ID + ".bin", Source: x.Region, Logical: x.Region, Expected: x.CheckedSHA256}}, nil
+			return []Part{{View: v, ID: x.ID, Name: catalog.WholeName(p.Request, &x), Source: x.Region, Logical: x.Region, Expected: x.CheckedSHA256}}, nil
 		}
 	} else if p.Request.Directory != "" || !p.View.Read.Contains(x.Region) {
 		return nil, c.ErrGrant

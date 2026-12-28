@@ -25,15 +25,14 @@ func Name(s string) bool {
 	return true
 }
 
-// OutputName permits just the four fixed uppercase delivery names in
-// addition to the normal lowercase names. Job records and candidate
-// identifiers keep their original, narrower grammar.
+// OutputName permits raw outputs and readable whole-file labels in addition
+// to machine names. Control files and IDs retain the narrower grammar.
 func OutputName(s string) bool {
 	switch s {
 	case c.RawDataFile, c.RawIndexFile, c.RawPartFile, c.RawMapFile:
 		return true
 	}
-	return Name(s)
+	return DeliveryName(s)
 }
 func Temp(r *os.Root) (*os.File, string, error) {
 	var buf [16]byte
