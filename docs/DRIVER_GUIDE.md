@@ -187,6 +187,8 @@ func recoverTiny(ctx context.Context, q dre.Request,
 
 ## 同一起点残留多个卷头
 
+[`usage.InitialVerifier`](../pkg/usage/initial.go) 是新卷的可选分配核对接口。在明确指定旧目标和独立摘要后，`VerifyInitial` 先核对新卷身份、驱动版本和已验证的格式化特征。`InitialMap.CheckFree` 检查旧日志的每个区间。缺口和分配冲突均不能算空闲，仍需保留历史未知的说明。没有可确认的初始状态应返回空提供者。见[外部示例](../examples/initial/initial_test.go)和[两种新卷](verification/M3-initial.md)。
+
 [`fsdriver.Targeted`](../pkg/fsdriver/target.go) 为主动查找指定版本的可选接口。调用方设置 `dre.Request.ExpectedFile`。`WithExpectedFile` 只接收不可变值，必须保留驱动版本与成员约束。驱动只能枚举指定对象、代次、长度及主数据流，需在 `Historical` 或 `Deleted` 候选上设置 `RequireDigest`。记录来源，不自行落盘。引擎还会独立检查歧义、缺口、全文摘要与发布收据。见[仓库外示例](../examples/targeted/targeted_test.go)与[内置恢复路径](verification/M3-extent-digest.md)。
 
 [`usage.Reformatted`](../pkg/usage/reformatted.go) 由显式历史方法返回的驱动实现。`WithCurrentVolume` 在规划和枚举前各按需调用，接收 `PriorVolume` 与 `CurrentDriver` 选定的 `usage.Historian`。只创建私有副本，不可改变 `Spec` 或多成员约定。计划把现卷名称和版本存入 `CurrentFilesystem`。先核实旧身份、现卷身份与读区间原点，再用 `usage.InspectPrior` 对每个待核验字节检查现卷占用。只有通过内容校验才可产出对象。当前驱动仅用于探测、分配和历史查询，不能把其目录作为旧路径。参考[外部驱动](../examples/reformatted/reformatted_test.go)和[旧 ext4 日志](verification/M3-prior-journal.md)。

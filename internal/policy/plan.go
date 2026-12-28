@@ -314,6 +314,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	}
 	if p.CurrentFilesystem != nil {
 		p.Algorithm += "+prior-volume/1"
+		if q.ExpectedFile != nil {
+			p.Algorithm += "+initial-allocation/1"
+		}
 	}
 	if q.ProbeBackups {
 		p.Algorithm += "+backup-survey/1"

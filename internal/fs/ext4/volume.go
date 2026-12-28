@@ -98,6 +98,12 @@ func geometryOf(ctx context.Context, m f.Member) (geometry, f.Probe, error) {
 }
 
 func decodeSuper(b []byte, limit int64) (geometry, f.Probe, error) {
+	return decodeExt(b, limit, false)
+}
+
+// Clustered bitmaps are only supported for a separately authorized
+// allocation witness. Ordinary metadata walkers still use block units.
+func decodeExt(b []byte, limit int64, allocationOnly bool) (geometry, f.Probe, error) {
 	var g geometry
 	p := f.Probe{Reason: "no complete ext superblock"}
 	if len(b) != 1024 || u16(b, 56) != 0xef53 {
@@ -133,8 +139,15 @@ func decodeSuper(b []byte, limit int64) (geometry, f.Probe, error) {
 	if incompat&^uint32(0x2|0x40|0x80|0x100|0x200|0x400|0x2000|0x4000|0x8000|0x10000|0x20000) != 0 {
 		return unsupported(fmt.Sprintf("incompatible flags %#x, including recovery-required or nonstandard layouts", incompat))
 	}
+	ratio := int64(1)
 	if ro&0x200 != 0 {
-		return unsupported("bigalloc")
+		if !allocationOnly || !g.metadata || incompat&0x40 == 0 || u32(b, 24) > 6 || u32(b, 28) <= u32(b, 24) || u32(b, 28) > 15 {
+			return unsupported("bigalloc")
+		}
+		ratio = 1 << (u32(b, 28) - u32(b, 24))
+		if int64(u32(b, 36))*ratio != int64(u32(b, 32)) {
+			return unsupported("cluster geometry")
+		}
 	}
 	g.lastOrphan = u32(b, 0xe8)
 	g.orphanPresent = ro&0x10000 != 0
@@ -187,7 +200,7 @@ func decodeSuper(b []byte, limit int64) (geometry, f.Probe, error) {
 	if g.inodeSize < 128 || g.inodeSize > g.block || g.block%g.inodeSize != 0 || g.firstInode < 11 || g.inodes < g.firstInode {
 		return unsupported("invalid inode geometry")
 	}
-	if g.bpg < 8 || g.ipg < 8 || g.bpg > 8*g.block || g.ipg > 8*g.block || g.bpg%8 != 0 || g.ipg%8 != 0 {
+	if g.bpg < 8 || g.ipg < 8 || g.bpg > 8*g.block*ratio || g.ipg > 8*g.block || g.bpg%8 != 0 || g.ipg%8 != 0 {
 		return unsupported("invalid bitmap geometry")
 	}
 	g.groups = (g.blocks-g.first-1)/g.bpg + 1
