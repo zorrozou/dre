@@ -6,10 +6,11 @@ import (
 
 	c "github.com/zorrozou/dre/internal/contracts"
 	"github.com/zorrozou/dre/internal/driver"
+	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
 
 func normalizeProbe(q *c.Request, systems []driver.Filesystem, carvers int, hasMembers bool) error {
-	if len(q.ProbeBlockSizes) == 0 {
+	if !q.ProbeBackups && len(q.ProbeBlockSizes) == 0 {
 		q.ProbeBlockSizes = nil
 		return nil
 	}
@@ -18,7 +19,17 @@ func normalizeProbe(q *c.Request, systems []driver.Filesystem, carvers int, hasM
 		q.InspectAllocation.Valid() || q.InspectMD || q.InspectLVM || q.FindVolumes || q.LayoutOnly ||
 		q.IncludeLive || q.AllowPartial || q.ListOnly || q.OuterOnly || q.Directory != "" ||
 		len(q.StreamFormats) != 0 || len(q.MatchSHA256) != 0 || q.Selecting() || q.SaveIndex || q.FromIndex != "" {
-		return fmt.Errorf("%w: block size probing requires one supported filesystem and no recovery options", c.ErrGrant)
+		return fmt.Errorf("%w: metadata probing requires one supported filesystem and no recovery options", c.ErrGrant)
+	}
+	if q.ProbeBackups {
+		if len(q.ProbeBlockSizes) != 0 || q.Output != "" || q.Budget.WriteBytes != 0 {
+			return c.ErrGrant
+		}
+		if _, ok := systems[0].Driver.(f.BackupProber); !ok {
+			return fmt.Errorf("%w: driver cannot survey backup headers", c.ErrGrant)
+		}
+		q.ProbeBlockSizes = nil
+		return nil
 	}
 	supported, e := systems[0].BlockSizes()
 	if e != nil {
