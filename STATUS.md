@@ -371,3 +371,5 @@
 - [SN01a 跨任务路径版本查询](docs/verification/SN01-versions.md) ext4 同号改写和硬链接等 8 个任务，6 个整件，2 个内容组。16 个驱动 297 条路径与流关系复核。
 
 - [SN02a LVM2 快照版本来源](docs/verification/SN02-lvm.md) 6 个逻辑卷，4 份不同正文，3 份快照存活交付。36 种记录不一致被拒绝，验证旧记录读取。
+
+- [SN01b 多视图的流名与状态筛选](docs/verification/SN01-streams.md) ext4、XFS 和 NTFS 合计 7 份视图，核对 NTFS 命名流与 XFS 稀疏空洞。16 驱动 297 条关系按流名和存活状态核验。

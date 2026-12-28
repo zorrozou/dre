@@ -173,6 +173,23 @@ def verify_driver(job,p,report,driver,originals):
             index=page["next"]
     assert seen==set(refs) and seen
     print("SN01a FS05",driver,len(seen),len(ids),flush=True)
+    selected=0
+    for stream in sorted({k[1] for k in refs}):
+        positions=sorted({k[0] for k in refs if k[1]==stream})
+        for i in range(0,len(positions),16):
+            batch=positions[i:i+16]
+            page=versions(job.exe,job.work,[p["id"]],batch,"--stream="+stream,"--status","live","--limit",64)
+            assert page["rows"]==page["whole"] and not page.get("next")
+            got={}
+            for row in page.get("items",[]):
+                assert row["status"]=="live" and row["key"].get("stream","")==stream
+                for path in row["paths"]:
+                    assert path not in got
+                    got[path]=row["sha256"]
+            assert got=={k:refs[k,stream] for k in batch}
+            selected+=len(got)
+    assert selected==len(refs)
+    print("SN01b FS05",driver,selected,flush=True)
 
 
 

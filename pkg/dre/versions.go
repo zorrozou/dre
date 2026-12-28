@@ -27,6 +27,9 @@ type VersionRef struct {
 // VersionQuery selects exact confirmed relative paths in finished filesystem
 // jobs. Each job is loaded independently, in the supplied order.
 type VersionQuery struct {
+	// Nil selects every stream. A pointer to "" selects the unnamed stream.
+	Stream  *string      `json:"stream,omitempty"`
+	Status  string       `json:"status,omitempty"`
 	Jobs    []VersionRef `json:"jobs"`
 	Paths   []string     `json:"paths"`
 	Driver  string       `json:"driver,omitempty"`
@@ -84,6 +87,14 @@ type versionContent struct {
 }
 
 func (q VersionQuery) valid() bool {
+	if q.Stream != nil && !f.ValidText(*q.Stream, 1024) {
+		return false
+	}
+	switch q.Status {
+	case "", f.Live, f.Deleted, f.Historical:
+	default:
+		return false
+	}
 	if len(q.Jobs) == 0 || len(q.Jobs) > MaxVersionJobs || len(q.Paths) == 0 || len(q.Paths) > MaxVersionPaths ||
 		q.Limit < 0 || q.Limit > 64 || q.Offset < 0 || q.Summary && (q.Limit != 0 || q.Offset != 0) || q.Driver != "" && !safefs.Name(q.Driver) {
 		return false
@@ -186,6 +197,9 @@ func (v *VersionPage) readVersion(ctx context.Context, work string, ref VersionR
 			return ErrCorrupt
 		}
 		if obj == nil || q.Driver != "" && q.Driver != x.Driver || obj.Status == f.Live && !req.IncludeLive {
+			continue
+		}
+		if q.Stream != nil && obj.Key.Stream != *q.Stream || q.Status != "" && obj.Status != q.Status {
 			continue
 		}
 		links := q.matching(req.Directory, obj.Links)

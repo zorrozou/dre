@@ -46,7 +46,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre query --work DIR --job PLAN_ID --directory-tree [--summary | --offset N --limit N]
   dre query --work DIR --job PLAN_ID --tree [--directory PATH | --unplaced] [--driver NAME] [--object ID] [--offset N] [--limit N]
   dre explain --work DIR --job PLAN_ID --candidate ID
-  dre versions --work DIR --job ID[@CHECKSUM] [--job ...] --path PATH [--path ...] [--driver NAME] [--summary | --offset N --limit N]
+  dre versions --work DIR --job ID[@CHECKSUM] [--job ...] --path PATH [--path ...] [--driver NAME] [--stream NAME] [--status live|deleted|historical] [--summary | --offset N --limit N]
   dre diagnose --work DIR --job PLAN_ID [--snapshot CHECKSUM]
   dre verify --plan FILE --approve PLAN_ID --snapshot CHECKSUM [--offset N --limit N --max-bytes N --details]
   dre preview --plan FILE --approve PLAN_ID --snapshot CHECKSUM --take ID@START:LENGTH [--take ...]

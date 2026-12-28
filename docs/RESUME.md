@@ -238,3 +238,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [SN01a 跨任务路径版本查询](verification/SN01-versions.md) test/versions.py、test/fsquality.py、cmd/dre/versions_test.go。下一步补 LVM2 传统和精简快照的来源核对。
 
 [SN02a LVM2 快照版本来源](verification/SN02-lvm.md) test/versionlvm.py、internal/layout/lvm2/record_test.go、internal/engine/lvm_saved_test.go。继续核对 XFS、NTFS 及多流和授权目录的历史视图。
+
+[SN01b 多视图的流名与状态筛选](verification/SN01-streams.md) test/versionmatrix.py、pkg/dre/version_filters_test.go。继续核对没有确认路径的对象与父目录失效、分配变化。

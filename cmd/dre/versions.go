@@ -28,6 +28,20 @@ func versions(ctx context.Context, fs *flag.FlagSet, parse func() error, enc *js
 		return nil
 	})
 	fs.StringVar(&q.Driver, "driver", "", "exact filesystem driver")
+	fs.Func("stream", "exact stream name, empty selects unnamed only", func(name string) error {
+		if q.Stream != nil {
+			return dre.ErrRange
+		}
+		q.Stream = &name
+		return nil
+	})
+	fs.Func("status", "object status: live, deleted or historical", func(s string) error {
+		if q.Status != "" || s == "" {
+			return dre.ErrRange
+		}
+		q.Status = s
+		return nil
+	})
 	fs.BoolVar(&q.Summary, "summary", false, "return counts only")
 	fs.IntVar(&q.Limit, "limit", 0, "page size (default 16, maximum 64)")
 	fs.IntVar(&q.Offset, "offset", 0, "first row")
