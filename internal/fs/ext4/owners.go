@@ -15,6 +15,13 @@ import (
 // Cross-check its reservations against other allocated files and directories
 // before producing even the first orphan candidate.
 func (s *scanner) checkOwners(ctx context.Context, entries map[uint32]orphanSource) error {
+	return s.checkReservations(ctx, entries, nil)
+}
+
+// A fast commit can remove one bad slot and independently release
+// unrelated files. The caller must report exclusions and cannot waive
+// a positive conflicting reservation. Orphan scans allow no exclusions.
+func (s *scanner) checkReservations(ctx context.Context, entries map[uint32]orphanSource, excluded map[uint32]bool) error {
 	d := s.d
 	view := d.member.View.Descriptor()
 	var records []u.Observation
@@ -149,6 +156,9 @@ func (s *scanner) checkOwners(ctx context.Context, entries map[uint32]orphanSour
 				}
 				in, e := d.inodeAt(ctx, num)
 				if e != nil {
+					if excluded[uint32(num)] && isolated(e) {
+						continue
+					}
 					return e
 				}
 				e = refs(in, func(w f.Span) error {

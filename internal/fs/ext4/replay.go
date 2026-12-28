@@ -13,12 +13,12 @@ import (
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
 
-func replayGeometry(ctx context.Context, m f.Member, fast bool) (geometry, f.Probe, error) {
+func replayGeometry(ctx context.Context, m f.Member, fast, replayed bool) (geometry, f.Probe, error) {
 	b, ok, e := f.Exact(ctx, m.View, 1024, 1024)
 	if e != nil || !ok {
 		return geometry{}, f.Probe{Reason: "incomplete ext4 header"}, e
 	}
-	return decodeState(b, m.Size, false, true, fast)
+	return decodeState(b, m.Size, false, true, fast, replayed)
 }
 
 type replayState struct {
@@ -175,6 +175,10 @@ func (r *replayState) check(ctx context.Context, d *disk) error {
 	if e != nil {
 		return e
 	}
+	if r.window != nil && u16(dst, 58)&2 != 0 {
+		r.proof.Reason += fmt.Sprintf(", replayed superblock reports filesystem errors (%d)", u32(dst, 0x194))
+		r.proof.Result = "warning"
+	}
 	if !bytes.Equal(fixedGeometry(src), fixedGeometry(dst)) {
 		return f.ErrCorrupt
 	}
@@ -284,6 +288,7 @@ func (cfg Driver) openReplay(ctx context.Context, v f.Volume, p f.Probe) (f.Scan
 	if e != nil {
 		return stop("invalid replay mapping", e)
 	}
+	cfg.replayed = true
 	d, e := cfg.readDisk(ctx, m, p, 0)
 	if e != nil {
 		return stop("replayed geometry", e)

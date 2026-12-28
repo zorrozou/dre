@@ -17,6 +17,7 @@ import (
 
 type Driver struct {
 	fastCommit bool
+	replayed   bool
 	emptyOnly  bool
 	replay     bool
 	target     *extentTarget
@@ -25,7 +26,7 @@ type Driver struct {
 	recoverGDT bool
 }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "ext4", Version: "14"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "ext4", Version: "15"} }
 
 var le = binary.LittleEndian
 var castagnoli = crc32.MakeTable(crc32.Castagnoli)
@@ -107,9 +108,9 @@ func decodeSuper(b []byte, limit int64) (geometry, f.Probe, error) {
 // Clustered bitmaps are only supported for a separately authorized
 // allocation witness. Ordinary metadata walkers still use block units.
 func decodeExt(b []byte, limit int64, allocationOnly bool) (geometry, f.Probe, error) {
-	return decodeState(b, limit, allocationOnly, false, false)
+	return decodeState(b, limit, allocationOnly, false, false, false)
 }
-func decodeState(b []byte, limit int64, allocationOnly, recovery, fast bool) (geometry, f.Probe, error) {
+func decodeState(b []byte, limit int64, allocationOnly, recovery, fast, replayed bool) (geometry, f.Probe, error) {
 	var g geometry
 	p := f.Probe{Reason: "no complete ext superblock"}
 	if len(b) != 1024 || u16(b, 56) != 0xef53 {
@@ -143,7 +144,10 @@ func decodeState(b []byte, limit int64, allocationOnly, recovery, fast bool) (ge
 		}
 	}
 	if recovery {
-		if !g.metadata || incompat&4 == 0 || g.journalInode != 8 || g.journalUUID != ([16]byte{}) || u32(b, 228) != 0 || u16(b, 58)&3 != 1 || (u32(b, 92)&0x400 != 0) != fast || u32(b, 100)&0x100 != 0 {
+		// Some committed superblock images carry a previous filesystem error.
+		// Only the verified overlay can report it; never relax source admission.
+		recordedError := fast && replayed && u16(b, 58) == 3 && u32(b, 0x194) != 0
+		if !g.metadata || incompat&4 == 0 || g.journalInode != 8 || g.journalUUID != ([16]byte{}) || u32(b, 228) != 0 || (u16(b, 58)&3 != 1 && !recordedError) || (u32(b, 92)&0x400 != 0) != fast || u32(b, 100)&0x100 != 0 {
 			if fast {
 				return unsupported("requires checked ext4 metadata and a pending internal journal with fast commit")
 			}
@@ -251,7 +255,7 @@ func (cfg Driver) Probe(ctx context.Context, v f.Volume) (f.Probe, error) {
 		return p, e
 	}
 	if cfg.replay {
-		_, p, e := replayGeometry(ctx, m, cfg.fastCommit)
+		_, p, e := replayGeometry(ctx, m, cfg.fastCommit, cfg.replayed)
 		return p, e
 	}
 	_, p, e := geometryOf(ctx, m)
@@ -267,7 +271,7 @@ func (cfg Driver) readDisk(ctx context.Context, m f.Member, p f.Probe, at int64)
 	if cfg.backup {
 		g, current, e = cfg.checkSecondary(ctx, m, at, nil)
 	} else if cfg.replay {
-		g, current, e = replayGeometry(ctx, m, cfg.fastCommit)
+		g, current, e = replayGeometry(ctx, m, cfg.fastCommit, cfg.replayed)
 	} else {
 		g, current, e = geometryOf(ctx, m)
 	}

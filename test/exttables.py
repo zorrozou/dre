@@ -106,7 +106,7 @@ def upgrade(exe,previous,image,before="12"):
         root = Path(tmp)
         j = Job(previous,root,"ext4",raw)
         keys = []
-        for owner,other,version in ((previous,exe,before),(exe,previous,"14")):
+        for owner,other,version in ((previous,exe,before),(exe,previous,"15")):
             j.exe = owner
             report,_ = j.run(*flags,"--list-only","--save-index")
             assert report["filesystems"][0]["driver"]["version"]==version
@@ -123,7 +123,7 @@ def upgrade(exe,previous,image,before="12"):
             assert report["summary"]["reused_index"]==key and sorted(bodies)==sorted(WANT)
         deny(j,*MODE,"--include-live","--from-index",keys[1])
         assert (root/"source").read_bytes()==raw
-        print(f"ET06b v{before}/v14 reject foreign plans and indexes both ways, own indexes recover originals",flush=True)
+        print(f"ET06b v{before}/v15 reject foreign plans and indexes both ways, own indexes recover originals",flush=True)
 
 
 def faults(exe,image,broken,groups):
@@ -240,6 +240,8 @@ def run(exe):
         upgrade(exe,Path(os.environ["DRE_BEFORE_GDT_RECOVERY"]).resolve(),image)
     if os.getenv("DRE_BEFORE_TERMINAL"):
         upgrade(exe,Path(os.environ["DRE_BEFORE_TERMINAL"]).resolve(),image,"13")
+    if os.getenv("DRE_BEFORE_FAST_HISTORY"):
+        upgrade(exe,Path(os.environ["DRE_BEFORE_FAST_HISTORY"]).resolve(),image,"14")
     recovery(exe,broken,Path(os.environ["DRE_RESTART_TEST"]),MODE)
 
 
