@@ -170,6 +170,9 @@ def main(binary):
             flags.extend(features.get("codecs", []))
             flags.extend(record.get("methods", []))
             flags.extend(k for k, v in features.items() if v is True)
+        if record.get("inode_inspection"):
+            assert record["kind"]=="filesystem" and record["inode_inspection"]
+            flags.append("inode_inspection")
         if record.get("directory_history"):
             assert record.get("directory_inspection")
             flags.append("directory_history")

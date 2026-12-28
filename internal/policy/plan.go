@@ -20,6 +20,7 @@ import (
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 	"github.com/zorrozou/dre/pkg/usage"
 	"io/fs"
+	"slices"
 	"strings"
 )
 
@@ -99,7 +100,7 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if err != nil {
 		return c.PlanSpec{}, err
 	}
-	if q.Output != "" || !q.ReportOnly && !q.ListOnly && !q.ProbeBackups && len(q.ProbeBlockSizes) == 0 {
+	if q.Output != "" || !q.InodeInspection() && !q.ReportOnly && !q.ListOnly && !q.ProbeBackups && len(q.ProbeBlockSizes) == 0 {
 		if q.Output == "" {
 			return p, c.ErrUnsafe
 		}
@@ -214,18 +215,37 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if q.DirectoryHistory && !q.InspectDirectories {
 		return p, fmt.Errorf("%w: directory history requires a directory inspection", c.ErrGrant)
 	}
-	if q.InspectDirectories {
+	if q.InspectDirectories || q.InodeInspection() {
+		if q.InodeInspection() {
+			if q.Output != "" || q.InspectDirectories || q.ReportOnly || q.PortableNames || q.JoinFragments || q.Jobs != 0 || q.Trim || q.CopyToLimit || q.NoDedup || q.FreeCarvesOnly || len(q.Rules) != 0 || len(q.StreamRules) != 0 || q.Budget.WriteBytes != 0 || q.IncludeLive && len(q.InspectInodes) == 0 {
+				return p, fmt.Errorf("%w: inode inspection only permits metadata", c.ErrGrant)
+			}
+			if len(q.InspectInodes) > c.MaxInodeRequests || q.Budget.Candidates > 0 && len(q.InspectInodes) > q.Budget.Candidates {
+				return p, c.ErrBudget
+			}
+			q.InspectInodes = slices.Clone(q.InspectInodes)
+			slices.Sort(q.InspectInodes)
+			for i, n := range q.InspectInodes {
+				if n == 0 || i > 0 && n == q.InspectInodes[i-1] {
+					return p, c.ErrRange
+				}
+			}
+		}
 		if len(q.Drivers) != 1 || len(filesystems) != 1 || len(drivers) != 0 || len(graph.Companions(root)) != 0 ||
 			q.RawBlockSize != 0 || q.InspectAllocation != (c.Span{}) || q.InspectMD || q.InspectLVM || q.LayoutOnly || q.FindVolumes ||
 			q.OuterOnly || q.Directory != "" || q.AllowPartial || q.ListOnly || q.SaveIndex || q.FromIndex != "" ||
 			q.Selecting() || len(q.MatchSHA256) != 0 || len(q.Methods) != 0 || len(q.StreamFormats) != 0 || q.ExpectedFile != nil ||
 			q.PriorVolume != "" || q.PriorChain != nil || q.PriorBlockSize != 0 || q.CurrentDriver != "" || q.ProbeBackups || len(q.ProbeBlockSizes) != 0 {
-			return p, fmt.Errorf("%w: directory inspection needs a separate metadata grant and exactly one filesystem", c.ErrGrant)
+			return p, fmt.Errorf("%w: inspection needs a separate metadata grant and exactly one filesystem", c.ErrGrant)
 		}
 		if _, ok := filesystems[0].Driver.(f.DirectoryHistorian); q.DirectoryHistory && !ok {
 			return p, fmt.Errorf("%w: driver does not inspect directory history", c.ErrGrant)
 		}
-		if _, ok := filesystems[0].Driver.(f.DirectoryInspector); !ok {
+		if q.InodeInspection() {
+			if _, ok := filesystems[0].Driver.(f.InodeInspector); !ok {
+				return p, fmt.Errorf("%w: driver does not inspect inodes", c.ErrGrant)
+			}
+		} else if _, ok := filesystems[0].Driver.(f.DirectoryInspector); !ok {
 			return p, fmt.Errorf("%w: driver does not inspect directories", c.ErrGrant)
 		}
 	}
@@ -513,6 +533,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		if q.ScanAllocated {
 			p.Algorithm += "+allocated-leaves/1"
 		}
+	}
+	if q.InodeInspection() {
+		p.Algorithm += "+inode-inspection/1"
 	}
 	if q.InspectDirectories {
 		p.Algorithm += "+directory/2"

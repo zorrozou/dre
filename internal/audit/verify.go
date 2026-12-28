@@ -29,7 +29,7 @@ func Verify(ctx context.Context, p c.PlanSpec, g c.Grant, opt Options) (Result, 
 		return empty, c.ErrGrant
 	}
 	q := p.Request
-	if q.Output == "" || p.OutputObject == "" || q.Output == q.Work || q.ListOnly || q.ReportOnly || q.InspectMD || q.InspectLVM || q.InspectDirectories || q.InspectAllocation.Valid() || q.ProbeBackups || len(q.ProbeBlockSizes) != 0 || q.FindVolumes || q.LayoutOnly {
+	if q.Output == "" || p.OutputObject == "" || q.Output == q.Work || q.ListOnly || q.ReportOnly || q.InspectMD || q.InspectLVM || q.InspectDirectories || q.InodeInspection() || q.InspectAllocation.Valid() || q.ProbeBackups || len(q.ProbeBlockSizes) != 0 || q.FindVolumes || q.LayoutOnly {
 		return empty, c.ErrGrant
 	}
 	store, e := job.OpenReview(q.Work, p.WorkObject, p.ID)

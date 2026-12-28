@@ -20,7 +20,7 @@ func (checks *memberChecks) resolveView(ctx context.Context, v content.View, q c
 		return v, nil, "", nil
 	}
 	if !q.LayoutOnly && q.Partition == 0 {
-		if (q.InspectAllocation.Valid() || q.InspectDirectories || q.FastListing()) && !checks.wanted("data") {
+		if (q.InspectAllocation.Valid() || q.InspectDirectories || q.InodeInspection() || q.FastListing()) && !checks.wanted("data") {
 			return v, nil, "", nil
 		}
 		id, e := checks.fingerprint(ctx, "data", v, losses, obs)
@@ -42,7 +42,7 @@ func (checks *memberChecks) resolveView(ctx context.Context, v content.View, q c
 			return nil, nil, "", e
 		}
 	}
-	if layout.Selected != nil && (checks.wanted("data") || !q.InspectAllocation.Valid() && !q.InspectDirectories && !q.FastListing()) || q.FindVolumes {
+	if layout.Selected != nil && (checks.wanted("data") || !q.InspectAllocation.Valid() && !q.InspectDirectories && !q.InodeInspection() && !q.FastListing()) || q.FindVolumes {
 		id, e := checks.fingerprint(ctx, "data", v, losses, obs)
 		if e != nil {
 			return nil, nil, "", e

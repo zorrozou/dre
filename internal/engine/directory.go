@@ -165,10 +165,15 @@ func inspectDirectories(ctx context.Context, reg driver.Registry, st *job.State,
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-func (x *run) finishDirectories() error {
+func (x *run) finishMetadataInspection() error {
 	st := x.state
 	r := &st.Report
-	if (r.Directories == nil) != layoutReportOnly(st) || r.MD != nil || r.LVM != nil || r.Allocation != nil || r.RawFragments != nil || len(r.Filesystems) > 0 || len(r.Volumes) > 0 || len(r.Candidates) > 0 || len(r.Receipts) > 0 || st.Pending != nil || st.Staging != nil || st.Cleanup != "" || st.Phase != "scan" && st.Phase != "done" {
+	selected := st.Plan.Request.InodeInspection()
+	missing, complete := r.Directories == nil, r.Directories != nil && r.Directories.Status == "completed"
+	if selected {
+		missing, complete = r.Inodes == nil, r.Inodes != nil && r.Inodes.Status == "completed"
+	}
+	if selected && r.Directories != nil || !selected && r.Inodes != nil || missing != layoutReportOnly(st) || len(r.Trimmed) != 0 || r.Summary.Delivered != 0 || r.Summary.Written != 0 || r.Summary.Candidates != 0 || st.Batch != nil || r.MD != nil || r.LVM != nil || r.Allocation != nil || r.RawFragments != nil || len(r.Filesystems) > 0 || len(r.Volumes) > 0 || len(r.Candidates) > 0 || len(r.Receipts) > 0 || st.Pending != nil || st.Staging != nil || st.Cleanup != "" || st.Phase != "scan" && st.Phase != "done" {
 		return c.ErrCorrupt
 	}
 	if e := x.ctx.Err(); e != nil {
@@ -179,7 +184,7 @@ func (x *run) finishDirectories() error {
 	}
 	st.Phase = "done"
 	r.Summary.Status = "completed"
-	if r.Directories == nil || r.Directories.Status != "completed" || r.Layout != nil && r.Layout.Status != "consistent" {
+	if !complete || r.Layout != nil && r.Layout.Status != "consistent" {
 		r.Summary.Status = "partial"
 	}
 	return x.save("done")

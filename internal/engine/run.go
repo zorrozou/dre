@@ -248,14 +248,14 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 		}
 		st.Report.Coverage = obs.coverage
 	}
-	if !p.Request.InspectDirectories && st.Report.Directories != nil {
+	if !p.Request.InodeInspection() && st.Report.Inodes != nil || !p.Request.InspectDirectories && st.Report.Directories != nil {
 		return empty, c.ErrCorrupt
 	}
 	if p.Request.InspectMD {
 		digest, err = inspectMD(ctx, st, scoped, resume)
 	} else if p.Request.InspectLVM {
 		digest, err = inspectLVM(ctx, st, scoped, resume)
-	} else if p.Request.InspectAllocation.Valid() || p.Request.InspectDirectories {
+	} else if p.Request.InspectAllocation.Valid() || p.Request.InspectDirectories || p.Request.InodeInspection() {
 		if len(p.Request.MemberSHA256) > 0 {
 			digest, err = checks.bindAttachments(ctx, st, scoped, digest, resume)
 			if err != nil {
@@ -263,12 +263,14 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 			}
 		}
 		if layout == nil || layout.Selected != nil {
-			if p.Request.InspectDirectories {
+			if p.Request.InodeInspection() {
+				digest, err = inspectInodes(ctx, reg, st, scoped, resume, digest)
+			} else if p.Request.InspectDirectories {
 				digest, err = inspectDirectories(ctx, reg, st, scoped, resume, digest)
 			} else {
 				digest, err = inspectAllocation(ctx, reg, st, scoped, resume, digest)
 			}
-		} else if st.Report.Allocation != nil || st.Report.Directories != nil {
+		} else if st.Report.Allocation != nil || st.Report.Directories != nil || st.Report.Inodes != nil {
 			return empty, c.ErrIdentity
 		}
 	} else {
@@ -585,8 +587,8 @@ func (x *run) process() error {
 	if q.InspectLVM {
 		return x.finishLVM()
 	}
-	if q.InspectDirectories {
-		return x.finishDirectories()
+	if q.InspectDirectories || q.InodeInspection() {
+		return x.finishMetadataInspection()
 	}
 	if q.InspectAllocation.Valid() {
 		return x.finishAllocation()
