@@ -150,3 +150,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC04o MP4 与分段媒体](verification/M3-mp4.md) 指定实验机用 `test/mp4boxes.py`。需要检查 FFmpeg 原件时另设 `DRE_FFMPEG` 和 `DRE_FFPROBE`。注意零长度媒体箱只能参考已验证数据的位置。
 
 [FC04p MP3 连续帧](verification/M3-mp3.md) 指定实验机执行 `test/mp3frames.py`，可选 LAME 和 FFprobe 对照。长文件注意独立帧头数和标记额度。两段无标签且参数相同的裸流可能只能确认一段连续区间。
+
+[CP03c 重叠签名和完整校验尾](verification/CP03-overlap.md) 在实验服务器按文档运行 Java 封装对照和逐项重放。另 5 个 Lucene 标签及 gzip 宽头仍需独立证据。

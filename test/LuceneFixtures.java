@@ -91,15 +91,46 @@ public class LuceneFixtures {
         }
     }
 
+    // Named, checksum-protected envelopes for the public rule comparison.
+    // The assigned names are data only. Use ordinal numbers for paths.
+    static void envelopes(Path source, Path target) throws Exception {
+        var names = Files.readAllLines(source);
+        if (names.size() != 123 || new HashSet<>(names).size() != names.size())
+            throw new IllegalArgumentException("unexpected registry");
+        try (var dir = FSDirectory.open(Files.createDirectory(target))) {
+            int ordinal = 0;
+            for (String name : names) {
+                String file = String.format(Locale.ROOT, "L%03d", ++ordinal);
+                byte[] body = new byte[6021];
+                Arrays.fill(body, (byte) ordinal);
+                try (var out = dir.createOutput(file, IOContext.DEFAULT)) {
+                    CodecUtil.writeHeader(out, name, 3);
+                    out.writeBytes(body, body.length);
+                    CodecUtil.writeFooter(out);
+                }
+                try (var in = dir.openChecksumInput(file, IOContext.DEFAULT)) {
+                    CodecUtil.checkHeader(in, name, 3, 3);
+                    byte[] got = new byte[body.length];
+                    in.readBytes(got, 0, got.length);
+                    if (!Arrays.equals(got, body)) throw new AssertionError(file);
+                    CodecUtil.checkFooter(in);
+                }
+            }
+            System.out.println("Lucene independent envelopes " + ordinal);
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         if (!"1".equals(System.getenv("DRE_REMOTE_LAB"))) throw new IllegalStateException("remote lab only");
-        if (args.length == 2 && args[0].equals("create")) {
+        if (args.length == 3 && args[0].equals("envelopes")) {
+            envelopes(Path.of(args[1]), Path.of(args[2]));
+        } else if (args.length == 2 && args[0].equals("create")) {
             Path root = Files.createDirectory(Path.of(args[1]));
             protocol(root);
             write(root, false);
             write(root, true);
         } else if (args.length > 1 && args[0].equals("check")) {
             for (int i = 1; i < args.length; i++) inspect(Path.of(args[i]));
-        } else throw new IllegalArgumentException("create or check");
+        } else throw new IllegalArgumentException("create, check or envelopes");
     }
 }
