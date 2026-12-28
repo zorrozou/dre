@@ -265,6 +265,9 @@ func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, 
 	}
 	st.Digest = digest
 	x := run{raw: checks.raw, storageVersion: storageVersion(p.Request, resolver.LVM), registry: reg, ctx: ctx, hook: h, store: s, state: st, file: f, view: scoped, meter: meter, prior: prior, losses: losses}
+	if err = x.bindCarveSelection(resume); err != nil {
+		return empty, err
+	}
 	if err = x.bindRaw(resume); err != nil {
 		return empty, err
 	}
@@ -320,9 +323,16 @@ func (x *run) save(kind string) error {
 	s.ListOnly = st.Plan.Request.ListOnly
 	s.ReadBytes = x.prior + x.meter.ReadBytes()
 	bound := x.view.Descriptor().Read
+	if s.CarveSelection != nil {
+		bound = s.CarveSelection.Discovery
+	}
 	s.Scanned = st.Cursor - bound.Offset
 	s.Unscanned = bound.End() - st.Cursor
 	s.Gaps = st.Markers.Gaps
+	// A selected header may describe bytes beyond the discovery scope.
+	if s.CarveSelection != nil {
+		s.Gaps = x.losses
+	}
 	if x.raw != nil && len(st.Plan.Request.Drivers) == 0 {
 		s.Gaps = x.losses
 	} else if !st.Plan.Request.FindVolumes && len(st.Plan.Filesystems) == len(st.Plan.Request.Drivers) {
@@ -434,8 +444,12 @@ func (x *run) process() error {
 	if st.Phase == "scan" {
 		s.Status = "scanning"
 		const batch = 4 << 20
-		for st.Cursor < q.Read.End() {
-			n := min(int64(batch), q.Read.End()-st.Cursor)
+		stop := q.Read.End()
+		if s.CarveSelection != nil {
+			stop = s.CarveSelection.Discovery.End()
+		}
+		for st.Cursor < stop {
+			n := min(int64(batch), stop-st.Cursor)
 			allowance := q.Budget.Candidates*4 - st.Markers.Count()
 			e := st.Markers.Extend(x.ctx, x.view, c.Span{Offset: st.Cursor, Length: n}, allowance, q, drivers...)
 			if e != nil {
@@ -459,11 +473,31 @@ func (x *run) process() error {
 			if e != nil {
 				return e
 			}
-			if len(matches) > q.Budget.Candidates-len(st.Report.Candidates) {
+			unused := q.Budget.Candidates - len(st.Report.Candidates)
+			if s.CarveSelection != nil {
+				unused -= s.CarveSelection.Outside + s.CarveSelection.SizeExcluded
+			}
+			if len(matches) > unused {
 				return c.ErrBudget
 			}
 			alternative := validate.Alternatives(matches)
 			for _, m := range matches {
+				// Keep the original alternative set even if a later filter hides
+				// one endpoint. A selection cannot make the other end certain.
+				if a := s.CarveSelection; a != nil {
+					span, err := m.Region(q.Read, start, q.MaxRecord)
+					if err != nil {
+						return err
+					}
+					if span.Offset < a.Starts.Offset || span.Offset >= a.Starts.End() {
+						a.Outside++
+						continue
+					}
+					if !q.CarveFilter.SizeAllowed(span.Length) {
+						a.SizeExcluded++
+						continue
+					}
+				}
 				a, e := catalog.Build(x.ctx, x.view, q, name, start, m, alternative)
 				if e != nil {
 					return e
