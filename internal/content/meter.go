@@ -12,6 +12,7 @@ import (
 type Meter struct {
 	mu          sync.Mutex
 	limit, used int64
+	denied      bool
 }
 
 func NewMeter(limit int64) *Meter {
@@ -25,11 +26,14 @@ func (m *Meter) ReadBytes() int64 {
 	defer m.mu.Unlock()
 	return m.used
 }
+func (m *Meter) Denied() bool { m.mu.Lock(); defer m.mu.Unlock(); return m.denied }
+
 func (m *Meter) reserve(n int64) (int64, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	n = min(n, m.limit-m.used)
 	if n <= 0 {
+		m.denied = true
 		return 0, c.ErrBudget
 	}
 	m.used += n

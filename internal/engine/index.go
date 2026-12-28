@@ -142,7 +142,7 @@ func (x *run) fromIndex() (c.Report, error) {
 		return c.Report{}, fmt.Errorf("%w: index contents changed", c.ErrIdentity)
 	}
 	if len(r.Candidates) > q.Budget.Candidates {
-		return c.Report{}, c.ErrBudget
+		return c.Report{}, limitMatches
 	}
 	if e = x.ctx.Err(); e != nil {
 		return c.Report{}, e

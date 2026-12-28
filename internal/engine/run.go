@@ -307,7 +307,8 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 		// remains authoritative if its own storage became unavailable.
 		snap, loadErr := s.Load(p.ID)
 		if loadErr == nil {
-			snap.Report.Summary.Status = "interrupted"
+			snap.Report.Summary.StopPhase = st.Phase
+			snap.Report.Summary.Status, snap.Report.Summary.StopCode = stopReason(err, p.Request.Budget.ReadBytes > 0 && meter.Denied())
 			snap.Report.Summary.ScanProgress = snap.ScanCheckpoint(errors.Is(err, c.ErrScanTime))
 			if p.Request.ProbeBackups {
 				snap.Phase = "scan"
@@ -319,12 +320,7 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 				snap.Report.Summary.BlockProbe = incompleteProbe("the probe did not finish")
 				snap.Report.BlockSizes = nil
 			}
-			if errors.Is(err, c.ErrBudget) {
-				snap.Report.Summary.Status = "budget_exhausted"
-			}
-			if errors.Is(err, c.ErrConflict) || errors.Is(err, c.ErrUnsafe) || errors.Is(err, c.ErrIdentity) {
-				snap.Report.Summary.Status = "blocked"
-			}
+
 			snap.Report.Summary.ReadBytes = prior + meter.ReadBytes()
 			if e := s.Save(snap); e != nil {
 				err = errors.Join(err, e)
@@ -346,6 +342,8 @@ func (x *run) event(kind string) error {
 func (x *run) save(kind string) error {
 	st := x.state
 	s := &st.Report.Summary
+	s.StopCode = ""
+	s.StopPhase = ""
 	s.ExportWorkers = st.Plan.Request.ExportWidth()
 	s.ReportOnly = st.Plan.Request.ReportOnly
 	s.ListOnly = st.Plan.Request.ListOnly
@@ -440,7 +438,7 @@ func (x *run) scanPass(ctx context.Context, q c.Request, drivers []driver.Driver
 				unused = s.CarveSelection.Remaining(unused)
 			}
 			if len(matches) > unused {
-				return c.ErrBudget
+				return limitMatches
 			}
 			// Commit all alternatives together. A timed interruption may save a
 			// prefix of checked headers, never part of the current header.
@@ -818,7 +816,7 @@ func (x *run) publish() error {
 			}
 		}
 		if cap := p.Request.Budget.WriteBytes; cap > 0 && part.Logical.Length > cap-st.Report.Summary.Written {
-			return c.ErrBudget
+			return limitWrite
 		}
 		if st.Pending == nil {
 			var remaining []export.Part
