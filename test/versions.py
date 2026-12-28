@@ -113,6 +113,12 @@ def suite(exe,root):
     assert ask(keys=pinned)==all_rows
     assert ask("--driver","ext4")==all_rows and ask("--driver","xfs")["rows"]==0
     assert ask(select=[SIBLING])["rows"]==1
+    by_num=ask("--object",a["key"]["object"],select=[])
+    assert [v["rows"] for v in by_num["sources"]]==[1,1,1,1,1,1,0,0]
+    assert sorted(by_num["items"][3]["paths"])==sorted([PATH,ALIAS])
+    assert sorted(by_num["items"][4]["paths"])==sorted([PATH,ALIAS,SIBLING])
+    assert all(v["candidate_id"]==a["candidate_id"] for v in by_num["items"])
+    assert ask("--object",a["key"]["object"],select=[COPY])["rows"]==0
     assert all(v["paths"]==[ALIAS] for v in ask(select=[ALIAS])["items"])
     assert ask(select=["docs/Report","docs","docs/*"])["rows"]==0
     summary=ask("--summary")
@@ -190,6 +196,49 @@ def verify_driver(job,p,report,driver,originals):
             selected+=len(got)
     assert selected==len(refs)
     print("SN01b FS05",driver,selected,flush=True)
+    known=set(refs)
+    exact={k:[] for k in ids}
+    short={"project/原件-数据-💾.txt":"__-__-~1.TXT",
+           "project/a long name with spaces and capitals.BIN":"ALONGN~1.BIN"}
+    objects={}
+    for x in report["candidates"]:
+        if x["id"] not in ids:continue
+        key=x["file"]["key"]
+        # Independent 8.3 names on the lab FAT12 fixture. Do not count these
+        # alternate links as extra deliveries or infer any aliases on exFAT.
+        for link in x["file"].get("links",[]):
+            path=link.get("path")
+            if not link.get("proven") or (path,key.get("stream","")) not in known:continue
+            exact[x["id"]].append(path)
+            if driver=="fat" and path.startswith("project/"):
+                alias="project/"+short.get(path,path.split("/")[-1].upper())
+                assert alias!=path and (alias,"") not in refs
+                refs[alias,""]=refs[path,""]
+                exact[x["id"]].append(alias)
+        objects.setdefault((key["volume"],key["object"]),set()).add(x["id"])
+    recovered=set()
+    for (volume,num),expected in objects.items():
+        got=set()
+        index=0
+        while True:
+            page=versions(job.exe,job.work,[p["id"]],[],"--driver",driver,"--volume",volume,
+                          "--object",num,"--status","live","--offset",index,"--limit",64)
+            for v in page.get("items",[]):
+                assert v["job_id"]==p["id"] and v["delivery"]["whole"] and v["driver"]==driver
+                assert v["candidate_id"] not in got and not v.get("name_unconfirmed")
+                assert v["key"]["volume"]==volume and v["key"]["object"]==num
+                assert 1<=len(v["paths"])<=16 and len(set(v["paths"]))==len(v["paths"])
+                assert sorted(v["paths"])==sorted(exact[v["candidate_id"]]),(driver,v["paths"],exact[v["candidate_id"]])
+                for path in v["paths"]:
+                    assert refs[path,v["key"].get("stream","")]==v["sha256"]
+                got.add(v["candidate_id"])
+            if not page.get("next"):break
+            assert index<page["next"]
+            index=page["next"]
+        assert got==expected and not got.intersection(recovered)
+        recovered.update(got)
+    assert recovered==ids
+    print("SN02b FS05",driver,len(objects),len(recovered),flush=True)
 
 
 

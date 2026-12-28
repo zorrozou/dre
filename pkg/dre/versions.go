@@ -24,9 +24,14 @@ type VersionRef struct {
 	Snapshot string `json:"snapshot,omitempty"`
 }
 
-// VersionQuery selects exact confirmed relative paths in finished filesystem
-// jobs. Each job is loaded independently, in the supplied order.
+// VersionQuery selects an exact file object ID or confirmed relative paths,
+// or their intersection. Each job is loaded independently, in supplied order.
 type VersionQuery struct {
+	// Object is the driver's opaque key, not a global identifier. Optional
+	// Volume and Generation predicates require Object; no key implies recency.
+	Object     string `json:"object,omitempty"`
+	Volume     string `json:"volume,omitempty"`
+	Generation string `json:"generation,omitempty"`
 	// Nil selects every stream. A pointer to "" selects the unnamed stream.
 	Stream  *string      `json:"stream,omitempty"`
 	Status  string       `json:"status,omitempty"`
@@ -39,6 +44,7 @@ type VersionQuery struct {
 }
 
 type VersionSource struct {
+	Unplaced       int             `json:"unplaced,omitempty"`
 	StorageVersion string          `json:"storage_version,omitempty"`
 	Volumes        []VersionVolume `json:"volumes,omitempty"`
 	SnapshotLive   int             `json:"snapshot_live,omitempty"`
@@ -55,20 +61,26 @@ type VersionSource struct {
 // selected aliases within the plan's directory. No source path is used as
 // an output path.
 type VersionItem struct {
-	JobID        string        `json:"job_id"`
-	CandidateID  string        `json:"candidate_id"`
-	Driver       string        `json:"driver"`
-	Key          FileKey       `json:"key"`
-	Status       string        `json:"status"`
-	Paths        []string      `json:"paths"`
-	Size         int64         `json:"size"`
-	Delivery     DeliveryState `json:"delivery"`
-	ContentGroup int           `json:"content_group,omitempty"`
-	SHA256       string        `json:"sha256,omitempty"`
-	File         string        `json:"file,omitempty"`
+	// NameUnconfirmed rows have no confirmed paths. PathsTruncated refers to
+	// automatic alias enumeration only, after applying the original scope.
+	NameUnconfirmed bool          `json:"name_unconfirmed,omitempty"`
+	PathsTruncated  bool          `json:"paths_truncated,omitempty"`
+	JobID           string        `json:"job_id"`
+	CandidateID     string        `json:"candidate_id"`
+	Driver          string        `json:"driver"`
+	Key             FileKey       `json:"key"`
+	Status          string        `json:"status"`
+	Paths           []string      `json:"paths"`
+	Size            int64         `json:"size"`
+	Delivery        DeliveryState `json:"delivery"`
+	ContentGroup    int           `json:"content_group,omitempty"`
+	SHA256          string        `json:"sha256,omitempty"`
+	File            string        `json:"file,omitempty"`
 }
 
 type VersionPage struct {
+	// Unplaced counts returned objects without a confirmed name, across pages.
+	Unplaced int `json:"unplaced,omitempty"`
 	// SnapshotLive is a subset of Whole, restricted to live files delivered
 	// from a directly selected classic or thin LVM snapshot.
 	SnapshotLive int             `json:"snapshot_live,omitempty"`
@@ -87,6 +99,14 @@ type versionContent struct {
 }
 
 func (q VersionQuery) valid() bool {
+	if q.Object == "" && (len(q.Paths) == 0 || q.Volume != "" || q.Generation != "") {
+		return false
+	}
+	for _, key := range []string{q.Object, q.Volume, q.Generation} {
+		if !f.ValidText(key, 1024) {
+			return false
+		}
+	}
 	if q.Stream != nil && !f.ValidText(*q.Stream, 1024) {
 		return false
 	}
@@ -95,7 +115,7 @@ func (q VersionQuery) valid() bool {
 	default:
 		return false
 	}
-	if len(q.Jobs) == 0 || len(q.Jobs) > MaxVersionJobs || len(q.Paths) == 0 || len(q.Paths) > MaxVersionPaths ||
+	if len(q.Jobs) == 0 || len(q.Jobs) > MaxVersionJobs || len(q.Paths) > MaxVersionPaths ||
 		q.Limit < 0 || q.Limit > 64 || q.Offset < 0 || q.Summary && (q.Limit != 0 || q.Offset != 0) || q.Driver != "" && !safefs.Name(q.Driver) {
 		return false
 	}
@@ -202,15 +222,22 @@ func (v *VersionPage) readVersion(ctx context.Context, work string, ref VersionR
 		if q.Stream != nil && obj.Key.Stream != *q.Stream || q.Status != "" && obj.Status != q.Status {
 			continue
 		}
-		links := q.matching(req.Directory, obj.Links)
-		if len(links) == 0 {
+		if q.Object != "" && (q.Object != obj.Key.Object || q.Volume != "" && q.Volume != obj.Key.Volume || q.Generation != "" && q.Generation != obj.Key.Generation) {
 			continue
 		}
 		if !validVersionObject(obj) {
 			return ErrCorrupt
 		}
+		links, cut := q.selectLinks(req.Directory, obj.Links)
+		if len(links) == 0 {
+			if len(q.Paths) != 0 || req.Directory != "" {
+				continue
+			}
+			source.Unplaced++
+			v.Unplaced++
+		}
 		d := a.deliveries[i]
-		row := VersionItem{JobID: ref.JobID, CandidateID: x.ID, Driver: x.Driver, Key: obj.Key, Status: obj.Status, Paths: links, Size: obj.Size, Delivery: d}
+		row := VersionItem{NameUnconfirmed: len(links) == 0, PathsTruncated: cut, JobID: ref.JobID, CandidateID: x.ID, Driver: x.Driver, Key: obj.Key, Status: obj.Status, Paths: links, Size: obj.Size, Delivery: d}
 		if d.Whole {
 			r := receipts[x.ID]
 			if mode != "delivery" || r == nil || d.Receipts != 1 || r.Logical.Offset != 0 || r.Logical.Length != obj.Size || !safefs.OutputName(r.File) || !catalog.Allowed(req, *obj) {
@@ -252,6 +279,28 @@ func validVersionObject(o *Object) bool {
 	}
 	return true
 }
+func (q VersionQuery) selectLinks(directory string, links []f.Link) ([]string, bool) {
+	if len(q.Paths) > 0 {
+		return q.matching(directory, links), false
+	}
+	names := make([]string, 0)
+	seen := make(map[string]bool)
+	used := 0
+	for _, link := range links {
+		p := link.Path
+		if !catalog.Confirmed(link) || directory != "" && !strings.HasPrefix(p, directory+"/") || seen[p] {
+			continue
+		}
+		if len(names) >= MaxVersionPaths || used+len(p) > 16<<10 {
+			return names, true
+		}
+		seen[p] = true
+		names = append(names, p)
+		used += len(p)
+	}
+	return names, false
+}
+
 func (q VersionQuery) matching(directory string, links []f.Link) []string {
 	var found []string
 	for _, path := range q.Paths {

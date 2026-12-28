@@ -162,6 +162,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [XFS 实时区删除](docs/verification/XF06-rt-retirement.md) 核对分步释放记录与删除前的完整映射。
 
+[查找失名对象](docs/verification/SN02-objects.md) 支持按对象号比较多份报告，保留卷、代次和原目录限制。
+
 [按流名和状态查询](docs/verification/SN01-streams.md) 区分命名流、未命名流和存活、删除、历史对象。
 
 [快照来源](docs/verification/SN02-lvm.md) 核实 LVM2 逻辑卷与版本，单列快照中仍存活的整件交付。

@@ -27,7 +27,19 @@ func versions(ctx context.Context, fs *flag.FlagSet, parse func() error, enc *js
 		q.Paths = append(q.Paths, path)
 		return nil
 	})
-	fs.StringVar(&q.Driver, "driver", "", "exact filesystem driver")
+	exact := func(flagName, help string, target *string) {
+		fs.Func(flagName, help, func(value string) error {
+			if *target != "" || value == "" {
+				return dre.ErrRange
+			}
+			*target = value
+			return nil
+		})
+	}
+	exact("object", "exact object ID from the file key", &q.Object)
+	exact("volume", "exact file key volume ID (requires --object)", &q.Volume)
+	exact("generation", "exact generation (requires --object)", &q.Generation)
+	exact("driver", "exact filesystem driver", &q.Driver)
 	fs.Func("stream", "exact stream name, empty selects unnamed only", func(name string) error {
 		if q.Stream != nil {
 			return dre.ErrRange
@@ -50,7 +62,7 @@ func versions(ctx context.Context, fs *flag.FlagSet, parse func() error, enc *js
 	}
 	var conflict bool
 	fs.Visit(func(f *flag.Flag) {
-		if q.Summary && (f.Name == "offset" || f.Name == "limit") || f.Name == "driver" && q.Driver == "" {
+		if q.Summary && (f.Name == "offset" || f.Name == "limit") {
 			conflict = true
 		}
 	})
