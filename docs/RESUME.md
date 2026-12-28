@@ -134,3 +134,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [CP03b 功能组与规则逐项对照](verification/CP03-matrix.md) 先核对 CP03-rows.md，再用两份冻结程序和独立字典复跑。追加样本时按编号复查差异，不借用其他入口的成绩。
 
 [FC04k Ogg 页与交错流](verification/M3-ogg.md) 按 F025 重跑 10 件，区分完整组与独立前缀，更新逐项表时保留原有批次。
+
+[FC04l FLV 标签与脚本数据](verification/M3-flv.md) 复核 F024 的结构分级、标签前缀和缺口。独立工具的容器识别与轨道判断分开记录。
