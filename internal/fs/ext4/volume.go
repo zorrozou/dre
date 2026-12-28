@@ -16,6 +16,7 @@ import (
 )
 
 type Driver struct {
+	target     *extentTarget
 	methods    methodSet
 	backup     bool
 	recoverGDT bool

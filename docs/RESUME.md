@@ -90,3 +90,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET06b.2 旧卷盘点](BACKUPS.md) 使用 `test/backups.py`。先检查 `backup_survey.complete` 和 `backup_layouts`。单份不授权，不能按副本票数在多个 UUID 中选取旧卷。用可选探测适配器对照 5 个重格式化样本，已确认副本数量会随新卷布局与写入变化。继续旧日志时独立核对目标身份、分配和释放历史。
 
 [ET06b.3 旧日志内联恢复](verification/M3-prior-journal.md) 用 `test/formerlog.py` 和 `DRE_PRIVATE_MOUNT=1`，传同版本 `DRE_RESTART_TEST`。同图对照 64 组加 9 张内核镜像。严格与显式卸载分开统计。先从 `formerVolume.open` 和 `formerFiles.stableRelease` 检查旧日志、释放和现卷占用，再实现以 inode、代次、长度、原始摘要为条件的定向恢复。现有 `--match-sha256` 只负责收窄，不能单独扩大授权。
+
+[ET06b.4 指定 extent 正文](verification/M3-extent-digest.md) 用 `test/extentdigest.py`、`test/extjournal.py`、`test/formerlog.py`，同样传入隔离挂载和重启程序。44 项同图与旧实现一致。另 15 张跨格式镜像有 7 张仍缺交付。先分别检查新 XFS 的空日志、ext4 无留存或无日志、延迟初始化和大簇的现卷分配证据。不能把无法读取和没有记录合并。下游以明确指定的整件摘要同时核实身份与内容。

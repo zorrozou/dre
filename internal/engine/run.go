@@ -369,6 +369,9 @@ func (x *run) process() error {
 	if err != nil {
 		return err
 	}
+	if err = driver.BindTarget(filesystems, q); err != nil {
+		return err
+	}
 	expected := st.Plan.CurrentFilesystem
 	if (expected == nil) != (current == nil) || current != nil && *expected != *current {
 		return c.ErrIdentity

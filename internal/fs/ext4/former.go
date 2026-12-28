@@ -16,6 +16,7 @@ import (
 )
 
 type formerDriver struct {
+	target  *extentTarget
 	unmount bool
 	prior   string
 	current u.Historian
@@ -301,6 +302,9 @@ func (o *formerVolume) open(ctx context.Context, p f.Probe) (f.Scanner, error) {
 		return stop("unsupported or corrupt prior JBD2 metadata", e)
 	}
 	tail, e := jbd2.CheckClosedTail(ctx, v, d.block, be.Uint32(header[24:]), ix, o.unmount)
+	if e != nil && o.unmount && o.target != nil && ix.Head == 0 && errors.Is(e, f.ErrCorrupt) {
+		tail, e = jbd2.CheckMissingHead(ctx, v, d.block, be.Uint32(header[24:]), ix)
+	}
 	if e != nil {
 		return stop("incomplete or unanchored prior journal", e)
 	}

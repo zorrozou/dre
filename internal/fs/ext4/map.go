@@ -70,6 +70,16 @@ func (m *mapper) available(no int64) (bool, error) {
 	if m.d.metadataBlock(no) {
 		return false, nil
 	}
+	// Only an explicit expected-file job may consider reused blocks.
+	// This produces private alternatives, never an ordinary recovery run.
+	if m.prior != nil && m.prior.verify != nil {
+		t := m.prior.verify
+		if m.in.num != t.num || m.in.gen != t.generation || m.in.size != t.File.Size || m.in.flags&extentFlag == 0 ||
+			m.in.deleted || m.in.links == 0 || m.in.dtime != 0 || !m.d.metadata {
+			return false, f.ErrCorrupt
+		}
+		return true, nil
+	}
 	if m.d.locatingJournal {
 		// This provisional mapping only supplies a JBD2 metadata reader.
 		// secondaryReady must obtain the exact same mapping with normal

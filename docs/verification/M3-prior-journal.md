@@ -18,7 +18,7 @@ dre query --work "$WORK" --job "$PLAN_ID"
 - 仅在操作者有理由认为原卷已正常卸载时，才能将方法改为 `prior-unmount` 另建计划。锚点完整时仍优先使用严格判断。只在序号相差 2 时允许明确的假设，检查每个已用槽、相邻事务、物理环绕和所有剩余槽。头指针须为 0 或与下一槽一致，剩余槽至少一个且必须全零。该模式不能证明卸载，不能排除曾经整段清零的历史。
 - 旧卷 UUID 接受 32 个十六进制字符或标准连字符形式。计划选择一个恢复驱动和一个方法，当前驱动名在本轮验证为 `exfat`、`fat` 和 `ntfs`。拒绝混合在用文件、探测或无关恢复方法。整个卷起点用 `--read` 或分区选择限定，旧卷可以小于新卷。
 - 未授权原名与旧路径。结果使用引擎命名，按 `file.key.volume/object/generation/snapshot` 和时间线证据识别。`filesystems[].issues` 记录门槛和停止原因，`file.evidence` 记录事务号、日志槽、地址和释放连续性。`assumed_clean_unmount` 必须在交付说明中保留。作业为 `partial`，即使本批目标已全部取回，也无法证明盘上没有更多文件。
-- 本步骤仅直接输出同一组证据下可复核的内联内容。由内联扩展为 extent 的文件进入 `withheld`，旧正文地址可能已被重用。普通 `--match-sha256` 只能收窄已有交付。遇到只有线索的对象时，不能用过滤器将线索变成完整文件。
+- 本步骤仅直接输出同一组证据下可复核的内联内容。由内联扩展为 extent 的文件进入 `withheld`，旧正文地址可能已被重用。普通 `--match-sha256` 只能收窄已有交付。遇到只有线索的对象时，不能用过滤器将线索变成完整文件。已知独立原件摘要、代次与长度时，另建[定向恢复计划](M3-extent-digest.md)。
 
 ## 每一步如何约束下一步
 
@@ -47,4 +47,4 @@ dre query --work "$WORK" --job "$PLAN_ID"
 - 四成员条带在探测、第一批候选、验证、发布和建立索引时中断，重新运行并再次续跑。另查 513 字节错位、索引条件和摘要、错误方法与目录选择。
 - [公共扩展示例](../../examples/reformatted/reformatted_test.go)独立编译，覆盖占用、历史缺口、原件副本冲突、现卷改版和旧计划续跑。[尾部单测及变异](../../internal/fs/ext4/jbd2/tail_test.go)包含首尾相接、32 位序号回绕、复用、缺口、取消和 30 万次变异。
 
-在指定隔离远端设置 `DRE_REMOTE_LAB=1 DRE_PRIVATE_MOUNT=1` 运行 `scripts/verify-filesystems.sh`。单独运行 `python3 test/formerlog.py "$DRE"` 另需设置同版本 `DRE_RESTART_TEST`。新 ext4、XFS 作为现卷时的历史缺口、旧孤儿、旧 extent 的摘要定向恢复、日志深层映射和更多内核变体仍需单独验证。
+在指定隔离远端设置 `DRE_REMOTE_LAB=1 DRE_PRIVATE_MOUNT=1` 运行 `scripts/verify-filesystems.sh`。单独运行 `python3 test/formerlog.py "$DRE"` 另需设置同版本 `DRE_RESTART_TEST`。新 ext4、XFS 作为现卷时的历史缺口、旧孤儿、日志深层映射和更多内核变体仍需单独验证。

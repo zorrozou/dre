@@ -5,14 +5,16 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
 umask 077
 test "$(id -u)" = 0
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
-test "$#" = 1
+case "$#" in 1|2) ;; *) exit 2;; esac
+mode=${2:-inline}
+case "$mode" in inline|extent|remount) ;; *) exit 2;; esac
 case "$1" in 1024|2048|4096) ;; *) exit 2;; esac
 root=$(mktemp -d /tmp/dre-log-history.XXXXXXXX)
 img="$root/old"
 mkdir "$root/view"
 cleanup() {
     if mountpoint -q "$root/view"; then umount "$root/view" || return 1; fi
-    rm -f -- "$img"
+    rm -f -- "$img" "$root/before"
     rmdir "$root/view" "$root"
 }
 trap cleanup EXIT
@@ -21,12 +23,19 @@ truncate -s 64M "$img"
 test -f "$img" && test ! -L "$img"
 mkfs.ext4 -q -F -b "$1" -g 1024 -I 256 -O inline_data,metadata_csum,^metadata_csum_seed,^sparse_super2 \
     -E lazy_itable_init=0,lazy_journal_init=0,nodiscard "$img" >&2
-mount -t ext4 -o loop,nosuid,nodev,noexec,noatime,nodiscard "$img" "$root/view"
+opts=loop,nosuid,nodev,noexec,noatime,nodiscard
+if [ "$mode" != inline ]; then opts=$opts,data=journal; fi
+open_image() {
+test -f "$img" && test ! -L "$img"
+mount -t ext4 -o "$opts" "$img" "$root/view"
 dev=$(findmnt -nro SOURCE --mountpoint "$root/view")
 [[ $dev =~ ^/dev/loop[0-9]+$ ]]
 test "$(losetup -n -O BACK-FILE "$dev")" = "$img"
 awk -v m="$root/view" -v dev="$dev" '$5 == m && $(NF-1)==dev {ok=1} END {exit !ok}' /proc/self/mountinfo
-python3 -I - "$root/view" >&2 <<'PY'
+}
+
+open_image
+python3 -I - "$root/view" "$mode" "$1" >&2 <<'PY'
 import ctypes
 import json
 import os
@@ -51,6 +60,27 @@ def put(name,length,seed):
     return path.stat().st_ino
 
 records = {}
+if sys.argv[2]!="inline":
+    bs = int(sys.argv[3])
+    for key,n in (("stream",bs*9+7),("escape",bs*3+27),("empty-tail",bs*3+39),("unused",bs*2+3)):
+        body = bytearray((43*i+131+17*len(records))%251+1 for i in range(n))
+        if key=="escape":
+            body[0:4] = body[bs:bs+4] = bytes.fromhex("c03b3998")
+            body[3*bs:3*bs+4] = bytes.fromhex("c03b3998")
+        if key=="empty-tail":
+            body[bs:] = bytes(len(body)-bs)
+        with (root/key).open("xb") as out:
+            out.write(body[:bs] if key=="empty-tail" else body)
+            out.truncate(n)
+            out.flush()
+            os.fsync(out.fileno())
+        sync()
+        assert (root/key).read_bytes()==body
+        records[key]=(root/key).stat().st_ino
+    assert len(set(records.values()))==4
+    print("DRE-FORMER",json.dumps(records))
+    os.close(fd)
+    sys.exit(0)
 for i,n in enumerate((1,37,60,61,92)):
     records["small"+str(n)] = put("small"+str(n),n,83+i)
 records["alias"] = put("alias",79,34)
@@ -70,7 +100,25 @@ assert (root/"kept").stat().st_nlink==1
 print("DRE-FORMER",json.dumps(records))
 os.close(fd)
 PY
+if [ "$mode" != inline ]; then
+    # Preserve a test oracle after syncfs without forcing a journal
+    # discontinuity in the positive case. Never mount this copy.
+    sync -f "$root/view"
+    cp --sparse=always -- "$img" "$root/before"
+    if [ "$mode" = remount ]; then
+        umount "$root/view"
+        test -z "$(losetup -j "$img")"
+        open_image
+    fi
+    for item in stream escape empty-tail; do
+        rm -- "$root/view/$item"
+        sync -f "$root/view"
+    done
+fi
 umount "$root/view"
 test -f "$img" && test ! -L "$img"
 test -z "$(losetup -j "$img")"
+if [ "$mode" != inline ]; then
+    cat "$root/before"
+fi
 cat "$img"

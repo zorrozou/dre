@@ -68,6 +68,7 @@ type (
 	Correlation       = c.Correlation
 	LocatedVolume     = c.LocatedVolume
 	Anchor            = c.Anchor
+	ExpectedFile      = c.ExpectedFile
 	Request           = c.Request
 	Storage           = c.Storage
 	Binding           = c.Binding

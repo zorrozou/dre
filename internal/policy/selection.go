@@ -5,11 +5,46 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
 
 	c "github.com/zorrozou/dre/internal/contracts"
 	"github.com/zorrozou/dre/internal/driver"
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
+
+// The normalized request carries exactly one ordinary object selector
+// and one digest. This keeps the same pre-publication and resume checks.
+// Planning a saved request must yield the identical request.
+func normalizeTarget(q *c.Request, carvers int, filesystems []driver.Filesystem) error {
+	if q.ExpectedFile == nil {
+		return nil
+	}
+	t := *q.ExpectedFile
+	if carvers != 0 || len(filesystems) != 1 || len(q.Methods) > 1 || len(q.CandidateIDs) != 0 ||
+		q.ListOnly || q.SaveIndex || q.FromIndex != "" || q.Directory != "" || q.AllowPartial || q.IncludeLive ||
+		q.PriorBlockSize != 0 || q.PriorChain != nil || q.ProbeBackups || len(q.ProbeBlockSizes) != 0 ||
+		q.InspectAllocation.Valid() || q.FindVolumes || q.LayoutOnly || q.InspectMD || q.InspectLVM ||
+		len(q.StreamFormats) > 0 || q.OuterOnly {
+		return fmt.Errorf("%w: expected file requires one recovery method and no other selection", c.ErrGrant)
+	}
+	if t.Size <= 0 || t.Size > 1<<50 || t.Object == "" || strings.TrimSpace(t.Object) != t.Object || strings.IndexFunc(t.Object, unicode.IsControl) >= 0 || t.Generation == "" || !f.ValidText(t.Generation, 1024) ||
+		strings.TrimSpace(t.Generation) != t.Generation || strings.IndexFunc(t.Generation, unicode.IsControl) >= 0 ||
+		len(t.SHA256) != 64 {
+		return c.ErrRange
+	}
+	if _, e := hex.DecodeString(t.SHA256); e != nil {
+		return c.ErrRange
+	}
+	t.SHA256 = strings.ToLower(t.SHA256)
+	if len(q.ObjectIDs) != 0 && !slices.Equal(q.ObjectIDs, []string{t.Object}) ||
+		len(q.MatchSHA256) != 0 && !slices.Equal(q.MatchSHA256, []string{t.SHA256}) {
+		return c.ErrGrant
+	}
+	q.ObjectIDs = []string{t.Object}
+	q.MatchSHA256 = []string{t.SHA256}
+	q.ExpectedFile = &t
+	return nil
+}
 
 // Bind all selectors to the plan before reading a byte. Never interpret
 // filesystem IDs as paths, glob patterns or arbitrary-precision numbers.

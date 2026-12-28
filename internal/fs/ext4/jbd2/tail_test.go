@@ -122,6 +122,13 @@ func FuzzClosedTail(fz *testing.F) {
 		}}
 		assume := b[1]&1 == 0
 		tail, e := jbd2.CheckClosedTail(t.Context(), v, bs, seq+u(2), idx, assume)
+		other, err := jbd2.CheckMissingHead(t.Context(), v, bs, seq+u(2), idx)
+		if err == nil && (idx.Head != 0 || b[2] != 1 || other.Empty == 0 || other.Basis != "inferred_missing_head" || e == nil) {
+			t.Fatal(other, tail)
+		}
+		if err != nil && other != (jbd2.Tail{}) {
+			t.Fatal(other)
+		}
 		if e != nil {
 			if tail != (jbd2.Tail{}) {
 				t.Fatal(tail)

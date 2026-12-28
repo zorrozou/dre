@@ -66,7 +66,7 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [核对输入成员](docs/MEMBER_CHECKS.md) 可以在计划里加 `--member-sha256 ID=HEX`，先核实主卷或独立附件与采集摘要一致。没有外部清单时可以省略。
 
-[先列候选和按版本恢复](docs/SELECTION.md) 用 `plan --list-only` 生成文件系统清单，无需输出目录。恢复时用 `--object` 选没有歧义的对象，用 `--candidate` 明确指定一个或多个版本及数据流。已有原件摘要时可用 `--match-sha256` 将交付限制为内容匹配的完整文件或流。
+[先列候选和按版本恢复](docs/SELECTION.md) 用 `plan --list-only` 生成文件系统清单，无需输出目录。恢复时用 `--object` 选没有歧义的对象，用 `--candidate` 明确指定一个或多个版本及数据流。已有原件摘要时可用 `--match-sha256` 将交付限制为内容匹配的完整文件或流。若还知道原 ext4 文件的 inode、代次和字节数，使用 [`--expect-extent-sha256`](docs/verification/M3-extent-digest.md) 核对原位置与已提交的旧日志副本。
 
 [按逻辑文件校验](docs/STREAMS.md) 可用 `--check-stream FORMAT` 检查碎片重组、解压或多成员读取后的文件内容。沿用裸盘格式规则，保留文件内相对位置，交付范围仍由恢复计划决定。
 
@@ -116,7 +116,7 @@ mkdir -m 700 "$LAB/work" "$LAB/output"
 - [文件系统接入矩阵](docs/FILESYSTEMS.md) 逐项列出已有证据、可直接复用的接口和待补的底层方法。`dre capabilities --details` 查询当前构建实际注册的驱动、版本、恢复方式和解码器，不读取源盘。
 - [文件系统驱动开发指南](docs/DRIVER_GUIDE.md) 说明第三方注册、只读视图、批次、目录权限和分层目录，并附 [可运行示例](examples/tinyfs/tinyfs.go)。
 - [驱动一致性检查](docs/DRIVER_CHECKS.md) 说明怎样在自己的 Go 模块里验证读范围、断点续扫、批量变化和原件摘要。
-- [文件系统开发方法与样本索引](docs/FS_METHODS.md) 将 75 项输入对应到 61 个公开入口，提供 44 个仓库外示例。按[来源与架构](docs/SOURCES.md)判断是扩展驱动、存储图还是目录层。
+- [文件系统开发方法与样本索引](docs/FS_METHODS.md) 将 75 项输入对应到 62 个公开入口，提供 45 个仓库外示例。按[来源与架构](docs/SOURCES.md)判断是扩展驱动、存储图还是目录层。
 - [验收清单](docs/ACCEPTANCE.md) 区分 29 组行为、45 组存储用例和 246 个格式登记项。
 - [中断后继续开发](docs/RESUME.md) 说明从最新代码、未决事项和远端验证记录恢复工作的方法。
 - [决策记录](docs/DECISIONS.md) 保留选择技术方案的原因、限制和重新评估条件。
