@@ -71,7 +71,7 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if err != nil {
 		return c.PlanSpec{}, err
 	}
-	if q.Output != "" || !q.ListOnly && len(q.ProbeBlockSizes) == 0 {
+	if q.Output != "" || !q.ListOnly && !q.ProbeBackups && len(q.ProbeBlockSizes) == 0 {
 		if q.Output == "" {
 			return p, c.ErrUnsafe
 		}
@@ -296,6 +296,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	p.Request = q
 	p.Schema = c.Schema
 	p.Algorithm = c.Algorithm
+	if q.ProbeBackups {
+		p.Algorithm += "+backup-survey/1"
+	}
 	if len(q.ProbeBlockSizes) > 0 {
 		p.Algorithm += "+block-probe/1"
 	}

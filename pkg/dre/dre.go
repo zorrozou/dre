@@ -88,6 +88,9 @@ type (
 	EncodedRange      = c.EncodedRange
 	State             = c.State
 	PlanSpec          = c.PlanSpec
+	BackupSurvey      = c.BackupSurvey
+	BackupLayout      = c.BackupLayout
+	BackupCopy        = c.BackupCopy
 	BlockDecision     = c.BlockDecision
 	BlockEvidence     = c.BlockEvidence
 	BlockExample      = c.BlockExample

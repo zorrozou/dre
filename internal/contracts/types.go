@@ -80,6 +80,7 @@ type Budget struct {
 	Candidates int   `json:"candidates,omitempty"`
 }
 type Request struct {
+	ProbeBackups      bool               `json:"probe_backups,omitempty"`
 	ProbeBlockSizes   []int64            `json:"probe_block_sizes,omitempty"`
 	PriorChain        *PriorChainOptions `json:"prior_chain,omitempty"`
 	PriorBlockSize    int64              `json:"prior_block_size,omitempty"`
@@ -203,6 +204,7 @@ type Receipt struct {
 	Verified    bool   `json:"verified"`
 }
 type Summary struct {
+	BackupSurvey     *BackupSurvey  `json:"backup_survey,omitempty"`
 	BlockProbe       *BlockDecision `json:"block_probe,omitempty"`
 	Hypotheses       int            `json:"hypotheses_delivered,omitempty"`
 	AssumedZero      int64          `json:"inferred_zero_bytes,omitempty"`
@@ -241,6 +243,7 @@ type Summary struct {
 	Withheld         int            `json:"withheld"`
 }
 type Report struct {
+	BackupLayouts   []BackupLayout     `json:"backup_layouts,omitempty"`
 	BlockSizes      []BlockEvidence    `json:"block_sizes,omitempty"`
 	VerifiedMembers []VerifiedMember   `json:"verified_members,omitempty"`
 	Allocation      *AllocationReport  `json:"allocation,omitempty"`

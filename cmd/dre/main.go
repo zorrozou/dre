@@ -21,6 +21,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre capabilities [--details]
   dre plan --source IMAGE --work DIR --output DIR [--read START:LENGTH] [--gap START:LENGTH] [--allow-partial] [--layout | --find-volumes | --partition N]
   dre plan --source IMAGE --work DIR --driver FS --probe-block-sizes BYTES,...
+  dre plan --source IMAGE --work DIR --driver FS --probe-backups
   dre plan --source IMAGE --work DIR --driver FS --list-only [--save-index] [--include-live]
   dre plan --source IMAGE --work DIR --output DIR --driver FS [--check-stream FORMAT] [--save-index | --from-index KEY] [--object ID | --candidate ID]
   dre plan --storage MEMBERS.json --work DIR --output DIR --inspect-md
@@ -164,6 +165,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			q.Partition = n
 			return nil
 		})
+		fs.BoolVar(&q.ProbeBackups, "probe-backups", false, "inventory independently checked volume headers, without opening files")
 		fs.Func("probe-block-sizes", "comma-separated historical sizes to check without recovery", func(raw string) error { return parseBlockSizes(raw, &q.ProbeBlockSizes) })
 		chainFlags(fs, &q)
 		fs.Int64Var(&q.PriorBlockSize, "prior-block-size", 0, "historical block size in bytes, requires a prior-layout method")

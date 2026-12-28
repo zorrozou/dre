@@ -145,6 +145,9 @@ func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, 
 	} else {
 		st = &job.State{Plan: p, Phase: "scan", Cursor: p.Request.Read.Offset}
 		st.Report.Summary = c.Summary{JobID: p.ID, Status: "scanning", Unscanned: p.Request.Read.Length}
+		if p.Request.ProbeBackups {
+			st.Report.Summary.BackupSurvey = &c.BackupSurvey{}
+		}
 		if len(p.Request.ProbeBlockSizes) > 0 {
 			st.Report.Summary.BlockProbe = incompleteProbe("not all requested sizes have been checked")
 		}
@@ -242,6 +245,11 @@ func RunWith(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Grant, 
 		snap, loadErr := s.Load(p.ID)
 		if loadErr == nil {
 			snap.Report.Summary.Status = "interrupted"
+			if p.Request.ProbeBackups {
+				snap.Phase = "scan"
+				snap.Report.Summary.BackupSurvey = &c.BackupSurvey{}
+				snap.Report.BackupLayouts = nil
+			}
 			if len(p.Request.ProbeBlockSizes) > 0 {
 				snap.Phase = "scan"
 				snap.Report.Summary.BlockProbe = incompleteProbe("the probe did not finish")
@@ -303,11 +311,17 @@ func (x *run) process() error {
 	st := x.state
 	q := st.Plan.Request
 	s := &st.Report.Summary
+	if !q.ProbeBackups && (s.BackupSurvey != nil || len(st.Report.BackupLayouts) > 0) {
+		return c.ErrCorrupt
+	}
 	if len(q.ProbeBlockSizes) > 0 {
 		return x.probeBlocks()
 	}
 	if st.Report.Summary.BlockProbe != nil || len(st.Report.BlockSizes) > 0 {
 		return c.ErrCorrupt
+	}
+	if q.ProbeBackups {
+		return x.probeBackups()
 	}
 	if q.InspectMD {
 		return x.finishMD()

@@ -184,6 +184,10 @@ func recoverTiny(ctx context.Context, q dre.Request,
 3. 在 Go 请求中传入 `Methods: []string{"ext4.orphan", "ext4.journal"}`，命令行重复指定 `--method`。需要控制范围时请显式选择驱动。选择方法不扩大成员、目录、活文件和残片授权。未指定时按驱动默认值。
 4. 一个对象同时命中多种方法时，由驱动合并证据并给出一个稳定键。不同快照和代次必须保留区别。示例并发执行四个作业并复核相同引擎实例的默认配置、两种选择、组合和重放。
 
+## 同一起点残留多个卷头
+
+[`BackupProber`](BACKUPS.md) 用于单独盘点主位置和旧副本。驱动逐页核验并报告实际位置、身份与规范化的稳定字段。公共层复读每个页面，对同一 UUID 下的不同布局分别列证，不根据票数选择。可直接参考[仓库外示例](../examples/backups/backups_test.go)。
+
 ## 可选的无分区表找卷接口
 
 如果只消费已知逻辑卷，原来的三个方法就够用。希望支持从大镜像查找起始位置时，再实现 [fsdriver.Locator](../pkg/fsdriver/driver.go)。参考 [ext](../internal/fs/ext4/locator.go)、[NTFS](../internal/fs/ntfs/locator.go) 与 [XFS](../internal/fs/xfs/locator.go)。

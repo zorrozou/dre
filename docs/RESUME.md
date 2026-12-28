@@ -86,3 +86,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC04g lzop](verification/M3-packed.md) 的独立程序测试使用 `DRE_LZOP=1`，需 lzop 和 liblzo2。另跑 `python3 test/lzo1x.py`、SquashFS、Btrfs LZO 与 `test/streams.py`。归档实物可增设 `DRE_ARCHIVE=1`。对照库与程序仅供造样，不随 DRE 分发。
 
 [ET06b.1 主组描述符表重建](verification/M3-ext-backup.md) 使用 `test/exttables.py` 和 `DRE_PRIVATE_MOUNT=1`。需要与当前代码配套的 `DRE_RESTART_TEST`。选择 `DRE_BEFORE_GDT_RECOVERY` 指向 `be68bf8` 的 CLI，双向复测计划和索引。后续重格式化场景须独立区分旧 UUID、旧日志与新卷分配证据，不要解除 `backup-gdt` 的同卷限制。
+
+[ET06b.2 旧卷盘点](BACKUPS.md) 使用 `test/backups.py`。先检查 `backup_survey.complete` 和 `backup_layouts`。单份不授权，不能按副本票数在多个 UUID 中选取旧卷。用可选探测适配器对照 5 个重格式化样本，已确认副本数量会随新卷布局与写入变化。继续旧日志时独立核对目标身份、分配和释放历史。
