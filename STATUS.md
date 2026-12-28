@@ -365,3 +365,5 @@
 - [PF01c 显式大任务断点预算](docs/verification/PF01-capacity.md) 默认 16 MiB，按计划至多 64 MiB。10 万个合成 GZIP 候选在预估与重开时全部逐项复核。另测 17 MiB 触限、跨页预览、518 件输出和索引复用。
 
 - [PF01d 减少密集 GZIP 小件预读](docs/verification/PF01-read.md) 20480 件预估三轮配对，读量 667639453 → 6717383 字节。127 件交付与 2048 件预估核对精确、余 1 和少 1 字节的预算。
+
+- [PF01e 存储容量中断与安全续跑](docs/verification/PF01-storage.md) 三类错误在 11 个阶段注入。Linux 子进程单文件上限造成 5 组实际中断，均重新核对 46 份交付。

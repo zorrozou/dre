@@ -297,6 +297,13 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 	}
 	if !resume {
 		if err = x.save("created"); err != nil {
+			if code := StorageStopCode(err); code != "" {
+				s := &st.Report.Summary
+				s.Status = "interrupted"
+				s.StopPhase = st.Phase
+				s.StopCode = code
+				s.StopSaveFailed = true
+			}
 			return st.Report, err
 		}
 	}
@@ -324,6 +331,9 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 
 			snap.Report.Summary.ReadBytes = prior + meter.ReadBytes()
 			if e := s.Save(snap); e != nil {
+				// Replace may have reached the directory sync. Only the live
+				// caller can know that persistence was not confirmed.
+				snap.Report.Summary.StopSaveFailed = true
 				err = errors.Join(err, e)
 			}
 			return snap.Report, err

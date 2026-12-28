@@ -22,6 +22,7 @@ var (
 // No path, parser error text or user-provided fields in stop codes.
 // An unknown cause is deliberately coarse. Old jobs have no stop code.
 func stopReason(err error, readDenied bool) (string, string) {
+	storage := StorageStopCode(err)
 	switch {
 	case errors.Is(err, c.ErrConflict):
 		return "blocked", "output_conflict"
@@ -29,6 +30,8 @@ func stopReason(err error, readDenied bool) (string, string) {
 		return "blocked", "unsafe_object"
 	case errors.Is(err, c.ErrIdentity):
 		return "blocked", "identity_mismatch"
+	case storage != "":
+		return "interrupted", storage
 	case errors.Is(err, c.ErrScanTime):
 		return "budget_exhausted", "scan_time"
 	case errors.Is(err, limitWrite):
