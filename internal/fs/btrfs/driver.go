@@ -81,6 +81,7 @@ func (Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error
 			break
 		}
 	}
+	d.sealPages()
 	return s, nil
 }
 func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, error) {

@@ -50,7 +50,7 @@ def layout(root):
     for member in east, west:
         member.chmod(0o400)
     subprocess.run(["go", "test", "-race", "-count=1", "-v", "./internal/fs/btrfs"],
-                   env=dict(os.environ, DRE_BTRFS_FIXTURE=str(root)),
+                   env=dict(os.environ, DRE_BTRFS_FIXTURE=str(root), DRE_BTRFS_MIXED=""),
                    timeout=120, check=True)
     print("Btrfs layout passed single+DUP, subvolumes, RAID1, unavailable and conflicting copies")
 
@@ -225,7 +225,7 @@ def compressed(exe, root, codec="zlib", sector=4096, level=None):
           "bytes, corrupt unit [131072,262144), partial and expansion budget", flush=True)
 
 
-def upgrade(exe, previous, image, expected):
+def upgrade(exe, previous, image, expected, previous_version="10"):
     from selectfiles import Job
     from indexed import deny
     data = image.read_bytes()
@@ -238,7 +238,7 @@ def upgrade(exe, previous, image, expected):
             if bias:
                 flags += ["--read", f"{bias}:{len(data)}"]
             inventory, _ = j.run(*flags, "--list-only", "--save-index")
-            assert inventory["filesystems"][0]["driver"]["version"] == "10"
+            assert inventory["filesystems"][0]["driver"]["version"] == previous_version
             old = inventory["summary"]["index_id"]
             auth = ["--plan", root/"plan", "--approve", inventory["summary"]["job_id"]]
             j.exe = exe
@@ -246,7 +246,7 @@ def upgrade(exe, previous, image, expected):
             deny(j, *flags, "--from-index", old)
             assert not list(j.out.iterdir())
             current, _ = j.run(*flags, "--list-only", "--save-index")
-            assert current["filesystems"][0]["driver"]["version"] == "11"
+            assert current["filesystems"][0]["driver"]["version"] == "12"
             fresh = current["summary"]["index_id"]
             assert old != fresh
             # The old program must not accept a plan or an index from the future.
@@ -269,9 +269,37 @@ def upgrade(exe, previous, image, expected):
                   len(bodies), "files", sum(map(len, bodies)), "bytes on each version", flush=True)
 
 
+def mixed_blocks(exe):
+    # Original files, aliases, subvolume and inline items come from the
+    # writer. No filesystem structures are modified in this experiment.
+    for profile in ("single", "dup"):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            src, expected = source_tree(root)
+            image = root / "volume.img"
+            blank(image)
+            tool("mkfs.btrfs", "-q", "-f", "-M", "-n", 4096, "-s", 4096,
+                 "-m", profile, "-d", profile, "-r", src, "--subvol", "ro:older", image)
+            tool("btrfs", "check", "--readonly", "--check-data-csum", image)
+            image.chmod(0o400)
+            data = image.read_bytes()
+            r, bodies = job(exe, data, "--include-live")
+            verify(r, bodies, expected)
+            assert not r["filesystems"][0].get("issues")
+            subprocess.run(["go", "test", "-race", "-count=1", "-v",
+                            "-run", "^TestTreeInventory$", "./internal/fs/btrfs"],
+                           env=dict(os.environ, DRE_BTRFS_FIXTURE=str(root), DRE_BTRFS_MIXED=profile),
+                           check=True, timeout=120)
+            if previous := os.getenv("DRE_BEFORE_BTRFS_RESERVATIONS"):
+                upgrade(exe, previous, image, expected, "11")
+            assert image.read_bytes() == data
+            print("BT09 mixed", profile, len(bodies), sum(map(len, bodies)), "bytes", flush=True)
+
+
 def main(exe):
     if os.environ.get("DRE_REMOTE_LAB") != "1" or os.getuid() == 0:
         raise SystemExit("Requires non-root isolated remote lab")
+    mixed_blocks(exe)
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
         src, expected = source_tree(root)

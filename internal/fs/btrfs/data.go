@@ -106,10 +106,18 @@ func (m *mapper) readSector(ctx context.Context, at int64, dst []byte) (f.Run, e
 	if m.invalid+m.checked+m.unchecked >= 1<<20 {
 		return f.Run{}, f.ErrBudget
 	}
+	if err := ctx.Err(); err != nil {
+		return f.Run{}, err
+	}
+	if d.treeSector(at) {
+		m.invalid++
+		return f.Run{State: f.Missing, Reason: "reserved Btrfs tree page"}, nil
+	}
 	runs, err := d.locations(ctx, f.Span{Offset: at, Length: d.sector}, data)
 	if err != nil {
 		return f.Run{}, err
 	}
+	excludeSupers(runs)
 	want := d.sectorSum(at)
 	noSum := m.n.flags&1 != 0
 	if want == nil && !noSum || want != nil && noSum {

@@ -57,6 +57,14 @@ func (d *disk) loadRoots(ctx context.Context) error {
 		switch k.typ {
 		case 132:
 			if k.object != 7 && !fsTree(k.object) {
+				// The committed root item can name a system tree outside
+				// our traversal. Keep its root off the regular data path
+				// without walking that tree or retaining its contents.
+				if k.offset == 0 {
+					if r, err := d.rootRecord(v); err == nil {
+						d.reservePage(r.address)
+					}
+				}
 				return nil
 			}
 			if len(roots) >= 4096 {

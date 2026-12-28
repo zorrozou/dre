@@ -75,7 +75,7 @@
 
 [找卷验收](LOCATOR.md)在远端 `test/driverfixtures.py` 中记录 FS04e。每个新增可定位驱动都要提供独立长度、偏移错误和第二次探测样本。`test/partitions.py` 验证混合无分区表镜像，不得额外写出文件。
 
-Btrfs 成员身份升级的双向对照使用 `DRE_BEFORE_BTRFS_LOCATOR`。见 [BT08a 版本边界](verification/BT-btrfs.md)。旧程序仅用于在隔离环境生成自己的计划和索引。升级时保留输入与既有回执，重新建立计划和索引。
+Btrfs 驱动为 `btrfs/12`。含旧版 Btrfs 驱动的计划和索引请保留归档，从原输入重新建计划、授权和生成索引。复验时把 `DRE_BEFORE_BTRFS_LOCATOR` 指向 `6f85010` 的版本 10 旧程序，`DRE_BEFORE_BTRFS_RESERVATIONS` 指向 `9d3e62e` 的版本 11 旧程序。均使用实验环境内的绝对路径。详见 [BT08a 和 BT09](verification/BT-btrfs.md)。未设置时只跳过各自的双向对照。
 
 继续 FC04 时先看[连续压缩流](verification/M3-packed.md)。`test/compressed.py` 的默认测试只依赖 Python 标准库，另传获准的旧程序即可在同一镜像上执行六种配置。用 `test/streams.py` 核实逻辑流与交付范围，切勿把压缩流内的独立证据混作新增交付。
 
