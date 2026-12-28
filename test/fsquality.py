@@ -83,6 +83,16 @@ def proof(job, plan, key, state, *, delivered, level):
     t, = [c for c in page["targets"] if c["candidate_id"] == x["id"]]
     assert t["original_sha256_result"] == state and t["key"] == x["file"]["key"], t
     assert t["receipts"] == int(delivered)
+    k=x["file"]["key"]
+    by=cli(job.exe,"versions",*ref,"--volume",k["volume"],"--object",k["object"],
+           "--stream="+k.get("stream",""),"--status",x["file"]["status"],"--limit",64)
+    assert not by.get("next")
+    counterpart,=[v for v in by["items"] if v["candidate_id"]==x["id"]]
+    assert counterpart["original_sha256_result"]==state and counterpart["key"]==k
+    assert counterpart["delivery"]["whole"]==delivered
+    assert by["by_original"]==dict(Counter(v["original_sha256_result"] for v in by["items"]))
+    assert by["sources"][0]["by_original"]==by["by_original"]
+    print("NT03a FS05",x["driver"],state,level,int(delivered),flush=True)
     if delivered:
         assert t["single"]["verified"] and t["single"]["logical"] == x["region"]
     return x

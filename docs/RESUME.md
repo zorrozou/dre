@@ -242,3 +242,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [SN01b 多视图的流名与状态筛选](verification/SN01-streams.md) test/versionmatrix.py、pkg/dre/version_filters_test.go。继续核对没有确认路径的对象与父目录失效、分配变化。
 
 [SN02b 按对象号查找失名版本](verification/SN02-objects.md) test/versionobjects.py、pkg/dre/version_objects_test.go。接续验证 NTFS 同名重建、父目录与簇复用。
+
+[NT03a 同名文件重建、记录复用与再释放](verification/NT03-history.md) test/nthistory.py、test/fsquality.py。继续检查两个已删除对象指向同一段可读内容的风险。
