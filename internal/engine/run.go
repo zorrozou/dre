@@ -32,6 +32,7 @@ import (
 // without source bytes. Production entry points leave it unset.
 type Hook func(event string) error
 type run struct {
+	publication    *job.Publication
 	inspect        *inspection
 	raw            *raw.Plan
 	storageVersion string
@@ -375,7 +376,11 @@ func (x *run) save(kind string) error {
 	s.Volumes = len(st.Report.Volumes)
 	s.Candidates = len(st.Report.Candidates)
 	s.Delivered = len(st.Report.Receipts)
-	if err := x.store.Save(st); err != nil {
+	save := x.store.Save
+	if x.publication != nil {
+		save = x.publication.Save
+	}
+	if err := save(st); err != nil {
 		return err
 	}
 	return x.event(kind)
@@ -785,6 +790,11 @@ func (x *run) publish() error {
 	if err = safefs.SyncDir(root); err != nil {
 		return err
 	}
+	// From this point the catalog and markers are fixed and ordinary
+	// receipts are only ever appended. End the writer before the final
+	// checkpoint, including on error.
+	x.publication = x.store.BeginPublication(st)
+	defer func() { x.publication = nil }()
 	for i, part := range parts {
 		if err = x.ctx.Err(); err != nil {
 			return err

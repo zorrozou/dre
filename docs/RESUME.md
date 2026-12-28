@@ -224,3 +224,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [RU03d 可执行文件内置自检](verification/RU03-selftest.md) test/selftest.py、internal/selfcheck 和 cmd/dre/selftest_test.go。用目标主机上的 dre selftest 检查内置能力。成功不能替代独立原件验收。
 
 [RU03e 工作目录合成试跑](verification/RU03-workspace.md) test/workspacetest.py 和 internal/selfcheck/scratch_test.go。仅对可信交付目录做合成试跑，保持失败处的外来文件。
+
+[PF01a 批量导出复用检查点](verification/PF01-publication.md) test/checkpointpages.py、test/checkpointbench.py。复核完整目录以及版本边界。后续检查验证阶段的大清单、16 MiB 限制和小件读取放大。

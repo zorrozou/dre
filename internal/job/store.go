@@ -138,8 +138,9 @@ func (s *Store) Close() {
 }
 
 type document struct {
-	Digest string          `json:"digest"`
-	Body   json.RawMessage `json:"body"`
+	Digest      string          `json:"digest"`
+	Body        json.RawMessage `json:"body,omitempty"`
+	Publication json.RawMessage `json:"publication,omitempty"`
 }
 
 func checksum(b []byte) string { sum := sha256.Sum256(b); return hex.EncodeToString(sum[:]) }
@@ -151,7 +152,7 @@ func (s *Store) Save(st *State) error {
 	if err != nil {
 		return err
 	}
-	b, err := json.Marshal(document{checksum(body), body})
+	b, err := json.Marshal(document{Digest: checksum(body), Body: body})
 	if err != nil {
 		return err
 	}
@@ -178,7 +179,19 @@ func (s *Store) LoadWithDigest(id string, digest *string) (*State, error) {
 	}
 	var d document
 	var st State
-	if len(b) > MaxState || json.Unmarshal(b, &d) != nil || checksum(d.Body) != d.Digest || json.Unmarshal(d.Body, &st) != nil {
+	if len(b) > MaxState || json.Unmarshal(b, &d) != nil {
+		return nil, c.ErrCorrupt
+	}
+	if len(d.Publication) != 0 {
+		if len(d.Body) != 0 || checksum(d.Publication) != d.Digest {
+			return nil, c.ErrCorrupt
+		}
+		p, e := s.restorePublication(id, d.Publication, MaxState-len(b))
+		if e != nil {
+			return nil, e
+		}
+		st = *p
+	} else if checksum(d.Body) != d.Digest || json.Unmarshal(d.Body, &st) != nil {
 		return nil, c.ErrCorrupt
 	}
 	if st.Plan.ID != id || st.Report.Summary.JobID != id || st.Plan.Schema != c.Schema || !ValidID(st.Digest) || !st.Plan.Request.Read.Valid() {
