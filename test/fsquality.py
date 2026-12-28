@@ -1,14 +1,13 @@
 """FS05. End-to-end recovery contract for every registered filesystem, on disposable lab volumes."""
 from collections import Counter
 import copy
-import hashlib
-import json
 import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 
+import fsranges
 from acceptance import cli, digest
 from capabilities import check_recovery_table, profiles
 from driverfixtures import fixtures
@@ -38,18 +37,6 @@ def sources(folder):
         entries.append(row)
     ports = [dict(id=r["id"], role=r["role"], view=r["id"]) for r in entries if r["id"] != "data"]
     return dict(target="data", views=[], members=entries, attachments=ports)
-
-
-def fingerprint(spec):
-    answer = {}
-    for row in spec["members"]:
-        p = Path(row["path"])
-        st = p.stat()
-        assert not st.st_mode & 0o222
-        with p.open("rb") as f:
-            h = hashlib.file_digest(f, "sha256").hexdigest()
-        answer[row["id"]] = (h, st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
-    return answer
 
 
 def confirmed(x):
@@ -104,7 +91,8 @@ def full(job, plan, report, driver, originals):
             for k, v in originals.items()}
     assert len(refs) == len(originals)
     seen, gone, ids = {}, [], set()
-    for rec, data in zip(report["receipts"], job.files(plan, report), strict=True):
+    bodies = job.files(plan, report)
+    for rec, data in zip(report["receipts"], bodies, strict=True):
         x = objects[rec["candidate_id"]]
         assert x["id"] not in ids and x["driver"] == driver
         ids.add(x["id"])
@@ -138,7 +126,7 @@ def full(job, plan, report, driver, originals):
         if x["id"] not in ids:
             assert x["disposition"] == "withheld" and x["grade"] in ("partial", "unverified")
             assert x["readable"] < x["region"]["length"] or x["file"].get("unresolved")
-    return len(refs), len(ids)
+    return len(refs), len(ids), bodies
 
 
 def masked(spec, holes):
@@ -251,7 +239,7 @@ def exercise(exe, worker, root, driver, originals):
     original = origin if isinstance(origin, str) else digest(origin)
     directory = path.rsplit("/", 1)[0]
     spec = sources(root/driver)
-    before = fingerprint(spec)
+    before = fsranges.fingerprint(spec)
     opts = ("--driver", driver, "--include-live")
     lab = root/("job-"+driver)
     job = Job(exe, worker, lab/"positive", spec, opts)
@@ -272,7 +260,7 @@ def exercise(exe, worker, root, driver, originals):
     report = job.report(main)
     assert {r["id"]: (r["sha256"], r["bytes"]) for r in report["verified_members"]} == {
         k: (v[0], v[3]) for k, v in before.items()}
-    names, count = full(job, main, report, driver, originals)
+    names, count, _ = full(job, main, report, driver, originals)
     pos = proof(job, main, key, "not_checked", delivered=True, level="mapped")
     assert pos["readable"] > 1
     # A wrong source reference blocks discovery, not just publication.
@@ -391,10 +379,17 @@ def exercise(exe, worker, root, driver, originals):
     assert not damaged.output(stale).exists()
     body = loss(damaged, key, original, False)
     parts, size = fragments(damaged, key, origin, expected_gaps)
-    assert fingerprint(spec) == before
+
+    def verify(current, request, response):
+        paths, objects, bodies = full(current, request, response, driver, originals)
+        assert (paths, objects) == (names, count)
+        return bodies
+
+    positions = fsranges.check(job, spec, before, verify)
+    assert fsranges.fingerprint(spec) == before
     print("FS05", driver, "names", names, "delivered", count, "bytes", report["summary"]["written"],
           "metadata", meta, "body", body, "parts", parts, "readable", size, flush=True)
-    return names, count, report["summary"]["written"], parts, size
+    return (names, count, report["summary"]["written"], parts, size), positions
 
 
 def main(exe, worker):
@@ -408,12 +403,12 @@ def main(exe, worker):
         root = Path(tmp).resolve()
         all_known = fixtures(root)
         assert active == all_known.keys() == {p.name for p in root.iterdir() if p.is_dir()}
-        observed = {}
+        observed, sources_checked = {}, {}
         failed = []
         for driver in sorted(active):
             print("FS05 checking", driver, flush=True)
             try:
-                observed[driver] = exercise(exe, worker, root, driver, all_known[driver])
+                observed[driver], sources_checked[driver] = exercise(exe, worker, root, driver, all_known[driver])
             except Exception as exc:
                 exc.add_note("FS05 " + driver)
                 failed.append(exc)
@@ -422,9 +417,17 @@ def main(exe, worker):
         # Always compute the observations without consulting the published
         # results. A changed per-driver count needs review even when the
         # grand total is unchanged.
-        recorded = check_recovery_table(Path(__file__).resolve().parents[1], info)
+        repo = Path(__file__).resolve().parents[1]
+        recorded = check_recovery_table(repo, info)
         changed = {d: (recorded[d], observed[d]) for d in sorted(active) if recorded[d] != observed[d]}
         assert not changed, ("FS05 per-driver difference (published, observed)", changed)
+        checks = list(map(sum, zip(*sources_checked.values(), strict=True)))
+        assert sum(checks[1:]) == sum(r[2] for r in observed.values())
+        line = "QA06 all {} drivers {} {} {} {}".format(len(sources_checked), *checks)
+        published = (repo/"docs"/"verification"/"FS05.md").read_text().splitlines()
+        expected, = [s for s in published if s.startswith("QA06 all ")]
+        assert line == expected, ("QA06 source totals (published, observed)", expected, line)
+        print(line, flush=True)
         print("FS05 all", len(observed), "drivers", *map(sum, zip(*observed.values(), strict=True)), flush=True)
 
 
