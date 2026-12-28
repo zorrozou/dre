@@ -32,6 +32,9 @@ func Parts(p c.PlanSpec, x c.Candidate, v content.View) ([]Part, error) {
 	if p.Request.ListOnly || !p.Request.Selects(x) {
 		return nil, c.ErrGrant
 	}
+	if filter := p.Request.CarveFilter; filter != nil && (x.File != nil || !filter.Allows(p.View.Read, x.Region)) {
+		return nil, c.ErrGrant
+	}
 	if x.Disposition == "withheld" {
 		return nil, nil
 	}

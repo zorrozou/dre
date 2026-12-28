@@ -184,3 +184,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC09b 只验证并估算交付](verification/FC09-preview.md) 在隔离环境用 test/preview.py 验证仅报告的独立计划和中断恢复。后续核对 FC05 可配置格式与 FC09 参数、限制和并发分片。
 
 [FC05a 可移植的自定义记录规则](verification/FC05-rules.md) 指定环境执行 test/customrules.py 以及 pkg/filecheck 的 FuzzRuleScan，保留原有 246 项分母。继续核验 FC09 的扫描边界及大小、时间和并发控制。
+
+[FC09c 选择起始块与长度范围](verification/FC09-selection.md) 使用 test/scanselect.py 对照原始冻结程序，单独区分查找起点和读取授权。继续核对扫描时间、分值、格式窗口及分片并发。

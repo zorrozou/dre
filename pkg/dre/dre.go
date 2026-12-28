@@ -36,6 +36,8 @@ type (
 )
 
 type (
+	CarveFilter       = c.CarveFilter
+	CarveSelection    = c.CarveSelection
 	Mapping           = c.Mapping
 	LVMSnapshot       = c.LVMSnapshot
 	LVMThin           = c.LVMThin

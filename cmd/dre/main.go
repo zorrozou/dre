@@ -20,6 +20,7 @@ import (
 const usage = `dre · Data Recovery Engine (experimental)
   dre capabilities [--details]
   dre plan --source IMAGE --work DIR --output DIR [--read START:LENGTH] [--gap START:LENGTH] [--allow-partial] [--layout | --find-volumes | --partition N]
+  dre plan --source IMAGE --work DIR --driver FORMAT [--blocksize N] [--scan-block N | --scan-from N --scan-to N --limit N] [--min-size N] [--max-size N] [--report-only | --output DIR]
   dre plan --source IMAGE --work DIR --driver FS --probe-block-sizes BYTES,...
   dre plan --source IMAGE --work DIR --driver FS --probe-backups
   dre plan --source IMAGE --work DIR --output DIR --driver ext4 --method journal --expect-extent-sha256 INODE:GENERATION:SIZE:HEX
@@ -150,7 +151,14 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		fs.Func("rule", "custom signature JSON for a tentative extent (repeatable)", func(s string) error { ruleFiles = append(ruleFiles, s); return nil })
 		fs.Func("stream-rule", "custom signature JSON for logical body checks only (repeatable)", func(s string) error { streamFiles = append(streamFiles, s); return nil })
 		rawMode := fs.Bool("carve-raw-fragments", false, "export every nonzero block in the selected area, including system and live data (alone unless drivers are selected)")
-		blockSize := fs.Int64("blocksize", 0, "raw fragment block size, power of two from 512 to 65536 (default 4096)")
+		blockSize := fs.Int64("blocksize", 0, "block size for raw fragments or start filtering, power of two from 512 to 65536 (default 4096)")
+		var carve dre.CarveFilter
+		oneBlock := fs.Int64("scan-block", 0, "select carved files starting in this block, relative to the granted view")
+		fs.Int64Var(&carve.From, "scan-from", 0, "first allowed start block, inclusive")
+		fs.Int64Var(&carve.To, "scan-to", 0, "exclusive end block for candidate starts (0 = view end)")
+		fs.Int64Var(&carve.Limit, "limit", 0, "limit the number of consecutive start blocks (0 = no limit)")
+		fs.Int64Var(&carve.MinSize, "min-size", 0, "minimum proposed length of a carved candidate, inclusive")
+		fs.Int64Var(&carve.MaxSize, "max-size", 0, "maximum proposed length of a carved candidate, inclusive (0 = no maximum)")
 		prior := fs.String("prior-file", "", "inspect physical overlap with a pre-format file map in JSON, no export")
 		fs.BoolVar(&q.DirectoryHistory, "directory-history", false, "also check committed historical evidence for missing directory names")
 		fs.BoolVar(&q.InspectDirectories, "inspect-directories", false, "inspect directory page evidence only, no export, takes one filesystem driver")
@@ -265,12 +273,26 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 				*group.rules = append(*group.rules, rule)
 			}
 		}
-		supplied := false
-		fs.Visit(func(f *flag.Flag) {
-			if f.Name == "blocksize" {
-				supplied = true
+		used := map[string]bool{}
+		fs.Visit(func(f *flag.Flag) { used[f.Name] = true })
+		supplied := used["blocksize"]
+		many := used["scan-from"] || used["scan-to"] || used["limit"]
+		if used["scan-block"] && many {
+			return errors.New("choose one block or a start interval")
+		}
+		if used["scan-block"] {
+			carve.From = *oneBlock
+			carve.Limit = 1
+		}
+		if many || used["scan-block"] || used["min-size"] || used["max-size"] {
+			if supplied {
+				if *blockSize <= 0 || !(many || used["scan-block"]) {
+					return dre.ErrRange
+				}
+				carve.BlockSize = *blockSize
 			}
-		})
+			q.CarveFilter = &carve
+		}
 		if *rawMode {
 			q.RawBlockSize = 4096
 			if supplied {
@@ -279,8 +301,8 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			if q.RawBlockSize <= 0 {
 				return dre.ErrRange
 			}
-		} else if supplied {
-			return errors.New("--blocksize requires --carve-raw-fragments")
+		} else if supplied && q.CarveFilter == nil {
+			return errors.New("--blocksize needs a start filter or --carve-raw-fragments")
 		}
 		if *prior != "" {
 			spec, e := readSpec[dre.PriorFile](*prior)
