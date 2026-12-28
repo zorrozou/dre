@@ -217,3 +217,5 @@
 - [ET05a.2 外部日志终态](docs/verification/M3-extjournal.md) 修复另一份日志副本误交付 3 件的问题，16 次对照符合，另 45 次逐件改动、5 处退出和 30 万次变异通过。ext4/14，旧计划和旧索引须重建。[ET03d 传统孤儿链](docs/verification/M3-orphan.md) 14 次同图核对，独立原件无遗漏。
 
 - [ET06b.5 与 ET05a.2 的版本交接](docs/verification/M3-initial.md) 分开核对 ext4/13 内部的普通计划稳定性，以及 ext4/14 的两处驱动版本和计划标识变化，其他字段逐项相同。
+
+- [ET05b.1 只读回放视图](docs/REPLAY.md) 新增公共 `Volume.Replay` 和 `Translate`。用两份独立成员演示原位覆盖与日志切片，30 万组变异核对临时视图和最终字节的物理来源。尚未在此步启用脏卷扫描。
