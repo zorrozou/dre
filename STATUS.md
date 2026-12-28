@@ -375,3 +375,5 @@
 - [SN01b 多视图的流名与状态筛选](docs/verification/SN01-streams.md) ext4、XFS 和 NTFS 合计 7 份视图，核对 NTFS 命名流与 XFS 稀疏空洞。16 驱动 297 条关系按流名和存活状态核验。
 
 - [SN02b 按对象号查找失名版本](docs/verification/SN02-objects.md) 传统与精简卷共 6 份视图，2 条无法证实名字，5 份完整交付，3 份快照存活。16 个驱动按对象号核验 287 条存活候选。
+
+- [NT03a 同名文件重建、记录复用与再释放](docs/verification/NT03-history.md) 6 份正常卸载的 NTFS 视图。重新释放后同一范围可能含有新版内容，原件校验拒绝错误交付，版本页展示每行结果和统计。

@@ -9,7 +9,7 @@ test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 test "$#" = 1
 case "$1" in
   ext4|ext4-reuse|ext4-sparse1|ext4-sparse2|ext4-sparse4|ext4-all|ext4-ends|ext4-seed|ext4-narrow) size=48M ;;
-  ntfs|ntfs-lz|ntfs-list|ntfs-list-deleted) size=64M ;;
+  ntfs|ntfs-history|ntfs-lz|ntfs-list|ntfs-list-deleted) size=64M ;;
   xfs|xfs-tree|xfs-join|xfs-reuse|xfs-groups|xfs-groups-v4) size=384M ;;
   xfs-small|xfs-large|xfs-groups-small|xfs-groups-large|xfs-groups-v4-small|xfs-groups-v4-large|xfs-groups-dense) size=387M ;;
   *) exit 2 ;;
@@ -89,11 +89,71 @@ PY
     ntfscat "$lab/disk.img" /prior | cmp - "$lab/payload"
     ntfscluster -F /prior "$lab/disk.img" >&2
     mount -t ntfs3 -o loop,nosuid,nodev,noexec,noatime "$lab/disk.img" "$lab/m" ;;
-  ntfs|ntfs-list|ntfs-list-deleted)
+  ntfs|ntfs-history|ntfs-list|ntfs-list-deleted)
     mkntfs -Q -F -s 512 -c 4096 -p 0 -H 255 -S 63 -L DRE "$lab/disk.img" >&2
     mount -t ntfs3 -o loop,nosuid,nodev,noexec,noatime "$lab/disk.img" "$lab/m" ;;
 esac
 mountpoint -q "$lab/m"
+if [[ $1 == ntfs-history ]]; then
+    # Emit six detached views from a single temporary filesystem, only
+    # after each clean unmount. Record IDs before deletion independently.
+    for stage in 0 1 2 3 4 5; do
+        if (( stage > 0 )); then
+            mount -t ntfs3 -o loop,nosuid,nodev,noexec,noatime "$lab/disk.img" "$lab/m"
+        fi
+        verify_fixture_mount
+        python3 -I - "$lab/m" "$stage" >&2 <<'PY'
+import hashlib
+import json
+import os
+from pathlib import Path
+import sys
+root=Path(sys.argv[1])
+stage=int(sys.argv[2])
+folder=root/"project"
+path=folder/"report"
+def payload(n):
+    return hashlib.shake_256(("NT03-history-"+str(n)).encode()).digest(8*4096+77 if n==2 else 32*4096+11)
+if stage==0:
+    folder.mkdir()
+    path.write_bytes(payload(0))
+    os.link(path,folder/"alias")
+    (folder/"empty").touch()
+    (folder/"small").write_bytes(b"abc")
+    (root/"remain").write_bytes(b"stable")
+elif stage==1:
+    for name in ("report","alias","small","empty"):
+        (folder/name).unlink()
+elif stage==2:
+    path.write_bytes(payload(stage))
+    os.link(path,folder/"second")
+elif stage==3:
+    for name in ("report","second"):
+        (folder/name).unlink()
+    folder.rmdir()
+    folder.mkdir()
+    path.write_bytes(payload(stage))
+    (folder/"small").write_bytes(b"xyz")
+elif stage==4:
+    for name in ("small","report"):
+        (folder/name).unlink()
+    folder.rmdir()
+    folder.mkdir()
+    path.write_bytes(payload(stage))
+    (folder/"small").write_bytes(b"xyz2")
+else:
+    path.unlink()
+assert (root/"remain").read_bytes()==b"stable"
+if stage not in (1,5):assert path.read_bytes()==payload(stage)
+items={str(p.relative_to(root)):p.stat().st_ino for p in (root/"remain",folder,*folder.iterdir())}
+print("DRE-MAP",stage,json.dumps(items),flush=True)
+PY
+        sync -f "$lab/m"
+        umount "$lab/m"
+        cat "$lab/disk.img"
+    done
+    exit 0
+fi
 python3 -I - "$lab/m" "$1" >&2 <<'PY'
 from pathlib import Path
 import ctypes

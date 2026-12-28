@@ -44,6 +44,8 @@ type VersionQuery struct {
 }
 
 type VersionSource struct {
+	// ByOriginal counts original-file reference outcomes across all rows.
+	ByOriginal     map[string]int  `json:"by_original,omitempty"`
 	Unplaced       int             `json:"unplaced,omitempty"`
 	StorageVersion string          `json:"storage_version,omitempty"`
 	Volumes        []VersionVolume `json:"volumes,omitempty"`
@@ -61,6 +63,9 @@ type VersionSource struct {
 // selected aliases within the plan's directory. No source path is used as
 // an output path.
 type VersionItem struct {
+	// OriginalSHA256Result reports a supplied original-file check separately
+	// from receipt verification and grouping by matching delivered bytes.
+	OriginalSHA256Result string `json:"original_sha256_result"`
 	// NameUnconfirmed rows have no confirmed paths. PathsTruncated refers to
 	// automatic alias enumeration only, after applying the original scope.
 	NameUnconfirmed bool          `json:"name_unconfirmed,omitempty"`
@@ -79,6 +84,8 @@ type VersionItem struct {
 }
 
 type VersionPage struct {
+	// ByOriginal counts original-file reference outcomes across all rows.
+	ByOriginal map[string]int `json:"by_original,omitempty"`
 	// Unplaced counts returned objects without a confirmed name, across pages.
 	Unplaced int `json:"unplaced,omitempty"`
 	// SnapshotLive is a subset of Whole, restricted to live files delivered
@@ -237,7 +244,15 @@ func (v *VersionPage) readVersion(ctx context.Context, work string, ref VersionR
 			v.Unplaced++
 		}
 		d := a.deliveries[i]
-		row := VersionItem{NameUnconfirmed: len(links) == 0, PathsTruncated: cut, JobID: ref.JobID, CandidateID: x.ID, Driver: x.Driver, Key: obj.Key, Status: obj.Status, Paths: links, Size: obj.Size, Delivery: d}
+		row := VersionItem{OriginalSHA256Result: originalResult(a.report.Summary, *x), NameUnconfirmed: len(links) == 0, PathsTruncated: cut, JobID: ref.JobID, CandidateID: x.ID, Driver: x.Driver, Key: obj.Key, Status: obj.Status, Paths: links, Size: obj.Size, Delivery: d}
+		if source.ByOriginal == nil {
+			source.ByOriginal = make(map[string]int)
+		}
+		if v.ByOriginal == nil {
+			v.ByOriginal = make(map[string]int)
+		}
+		source.ByOriginal[row.OriginalSHA256Result]++
+		v.ByOriginal[row.OriginalSHA256Result]++
 		if d.Whole {
 			r := receipts[x.ID]
 			if mode != "delivery" || r == nil || d.Receipts != 1 || r.Logical.Offset != 0 || r.Logical.Length != obj.Size || !safefs.OutputName(r.File) || !catalog.Allowed(req, *obj) {
