@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"github.com/zorrozou/dre/internal/catalog"
+	"github.com/zorrozou/dre/internal/job"
 	"github.com/zorrozou/dre/internal/safefs"
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 	"math"
@@ -59,18 +60,21 @@ type TreeEntry struct {
 }
 
 type TreeTarget struct {
-	AssumedZero int64    `json:"inferred_zero_bytes,omitempty"`
-	ID          string   `json:"candidate_id"`
-	Driver      string   `json:"driver"`
-	Key         *FileKey `json:"key,omitempty"`
-	Status      string   `json:"status,omitempty"`
-	Grade       string   `json:"grade"`
-	Size        int64    `json:"size"`
-	Fragment    *Span    `json:"fragment,omitempty"`
-	Receipts    int      `json:"receipts"`
-	Written     int64    `json:"written"`
-	Single      *Receipt `json:"single,omitempty"`
-	Via         string   `json:"via,omitempty"`
+	// OriginalSHA256Result refers to a supplied whole-file reference.
+	// It is independent of a receipt's output read-back verification.
+	OriginalSHA256Result string   `json:"original_sha256_result"`
+	AssumedZero          int64    `json:"inferred_zero_bytes,omitempty"`
+	ID                   string   `json:"candidate_id"`
+	Driver               string   `json:"driver"`
+	Key                  *FileKey `json:"key,omitempty"`
+	Status               string   `json:"status,omitempty"`
+	Grade                string   `json:"grade"`
+	Size                 int64    `json:"size"`
+	Fragment             *Span    `json:"fragment,omitempty"`
+	Receipts             int      `json:"receipts"`
+	Written              int64    `json:"written"`
+	Single               *Receipt `json:"single,omitempty"`
+	Via                  string   `json:"via,omitempty"`
 }
 
 type treeRow struct {
@@ -84,6 +88,51 @@ type delivered struct {
 	count   int
 	written int64
 	first   *Receipt
+}
+
+// originalResult projects a recorded comparison, never a new content read.
+// A successful export or a format-specific checksum is not a reference.
+// Extension drivers can supply findings, so require the engine's checked
+// digest, disposition and summary before reporting a match.
+func originalResult(s Summary, x Candidate) string {
+	if s.ListOnly || x.Grade == "listed" {
+		return "not_checked"
+	}
+	if s.DigestChecks == 0 && len(s.UnmatchedSHA256) == 0 && x.CheckedSHA256 == "" {
+		return "not_checked"
+	}
+	if s.DigestChecks <= 0 || s.DigestMatches < 0 || s.DigestMatches > s.DigestChecks || !job.ValidID(x.CheckedSHA256) {
+		return "unavailable"
+	}
+	var result string
+	for _, item := range x.Evidence {
+		if item.Check != "original-sha256" {
+			continue
+		}
+		if result != "" || item.Result == "" {
+			return "unavailable"
+		}
+		result = item.Result
+	}
+	if result == "different" && x.Disposition == "withheld" && s.DigestChecks > s.DigestMatches {
+		return "different"
+	}
+	if result != "matched" || s.DigestMatches == 0 {
+		return "unavailable"
+	}
+	if x.Grade == "hypothesis" && x.Disposition == "hypothesis" && x.File != nil && x.AssumedZero > 0 && x.HypothesisSHA256 == x.CheckedSHA256 {
+		return "hypothesis_matched"
+	}
+	if x.AssumedZero != 0 || x.HypothesisSHA256 != "" || x.Readable != x.Region.Length {
+		return "unavailable"
+	}
+	if x.CarvedWhole() && x.Disposition == "complete" {
+		return "matched"
+	}
+	if x.File != nil && x.Grade == "mapped" && x.Disposition == "mapped" && x.File.Size == x.Readable && x.File.Fragment == nil && !x.File.RequirePartial && x.File.Unresolved == "" && !catalog.HasAssumedZero(*x.File) {
+		return "matched"
+	}
+	return "unavailable"
 }
 
 // QueryTree opens the job checkpoint only. It never opens the source or
@@ -241,6 +290,7 @@ func Browse(ctx context.Context, r Report, q TreeQuery) (TreePage, error) {
 				x := r.Candidates[row.at]
 				d := receipts[x.ID]
 				t := TreeTarget{ID: x.ID, AssumedZero: x.AssumedZero, Grade: x.Grade, Size: x.Region.Length, Driver: x.Driver, Receipts: d.count, Written: d.written, Single: d.first}
+				t.OriginalSHA256Result = originalResult(r.Summary, x)
 				if x.File != nil {
 					t.Key = &x.File.Key
 					t.Status = x.File.Status

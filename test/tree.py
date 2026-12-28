@@ -136,10 +136,81 @@ def names(report,page):
     print("tree ext4 substitute and literal directories kept separate",flush=True)
 
 
+def ntfs_reference(exe):
+    from ntboot import ALL, erased, new
+    raw, values = new(512, 4096)
+    damaged = erased(raw, 4)
+    target = values[-1]
+    correct = digest(target)
+    start = raw.index(target)
+    cases = [
+        ([], "not_checked", "not_checked", 3),
+        (["--match-sha256", correct], "matched", "different", 1),
+        (["--match-sha256", digest(b"unknown")], "different", "different", 0),
+        (["--match-sha256", correct, "--gap", f"{start+4096}:73", "--allow-partial"], "unavailable", "different", 0),
+    ]
+    for flags, expect, other, count in cases:
+        def validate(report, page):
+            targets = page()["targets"]
+            assert len(targets) == 3
+            assert sum(x["receipts"] for x in targets) == count
+            for item in targets:
+                is_target = item["size"] == len(target)
+                assert item["original_sha256_result"] == (expect if is_target else other), item
+                if item["receipts"]:
+                    assert item["single"]["verified"]
+                if is_target and expect == "matched":
+                    assert item["single"]["sha256"] == correct and item["grade"] == "mapped"
+                    measure("ntfs-reference", report, page())
+                if is_target and expect == "unavailable":
+                    assert item["grade"] == "partial" and item["written"] == 0
+            for n, item in enumerate(targets):
+                one = page("--limit", 1, "--offset", n)["targets"]
+                assert one == [item]
+        inspect(exe, damaged, ["--driver", "ntfs", *ALL, *flags], validate)
+    print("tree NTFS: offline comparison, three streams, four reference states, paging and receipts passed", flush=True)
+
+
+def old_reports(exe, previous):
+    """Read previously completed NTFS jobs without executing old plans."""
+    from ntboot import new
+    from selectfiles import Job
+    from restart import snapshot
+    image, originals = new(512, 4096)
+    options = [
+        ([], ["not_checked"] * 3),
+        (["--match-sha256", digest(originals[1])], ["different", "different", "matched"]),
+        (["--list-only"], ["not_checked"] * 3),
+    ]
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        job = Job(previous, folder, "ntfs", image)
+        saved = []
+        for flags, expected in options:
+            result, _ = job.run("--include-live", *flags)
+            assert result["filesystems"][0]["driver"]["version"] == "5"
+            ref = ["--work", job.work, "--job", result["summary"]["job_id"]]
+            # Job.run includes a resume. Compare both readers on that same
+            # final checkpoint so cumulative read counts refer to one time.
+            saved.append((ref, cli(previous, "query", *ref), expected))
+        (folder/"source").rename(folder/"offline")
+        job.out.rename(folder/"offsite")
+        before = snapshot(folder)
+        for ref, report, expected in saved:
+            assert cli(exe, "query", *ref) == report
+            page = cli(exe, "query", *ref, "--tree")
+            assert sorted(t["original_sha256_result"] for t in page["targets"]) == expected
+        assert snapshot(folder) == before
+    print("tree ntfs/5: three offline reports, prior read counts and stored files unchanged", flush=True)
+
+
 if __name__=="__main__":
     if not __debug__ or os.getenv("DRE_REMOTE_LAB")!="1" or os.getenv("DRE_PRIVATE_MOUNT")!="1":
         raise SystemExit("isolated lab only")
     exe=Path(sys.argv[1]).resolve()
+    ntfs_reference(exe)
+    if previous := os.getenv("DRE_NTFS_PREVIOUS"):
+        old_reports(exe, previous)
     inspect(exe,kernel_image("xfs-tree"),["--driver","xfs","--include-live"],sparse)
     inspect(exe,kernel_image("xfs"),["--driver","xfs","--allow-partial"],historical)
     inspect(exe,kernel_image("xfs-join"),["--driver","xfs","--driver","lucene"],joined)

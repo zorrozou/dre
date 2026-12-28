@@ -173,6 +173,13 @@ def isolation(exe,worker):
         tree=cli(exe,"query","--work",j.work,"--job",p["id"],"--tree","--unplaced")
         [item]=tree["targets"]
         assert item["inferred_zero_bytes"]==item["single"]["inferred_zero_bytes"]==n and item["grade"]=="hypothesis"
+        assert item["original_sha256_result"] == "not_checked"
+        matched = j.plan(*ZERO, "--match-sha256", digest(body))
+        j.call("run", matched)
+        tree = cli(exe, "query", "--work", j.work, "--job", matched["id"], "--tree", "--unplaced")
+        [result] = tree["targets"]
+        assert result["original_sha256_result"] == "hypothesis_matched"
+        assert result["grade"] == "hypothesis" and result["inferred_zero_bytes"] == n
         stale_evidence(j,p,ref)
         key=ref["summary"]["index_id"]
         for mode in ([],REJECT,[*ZERO,"--max-chain-depth",4]):
