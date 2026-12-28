@@ -97,26 +97,28 @@ def survey(exe,size,kind):
     return raw,expected,r
 
 
-def damage(exe,raw,owner,start,off,pos):
-    def broken(i):
-        v=bytearray(raw)
-        if i==0:
-            v[start+52]^=1
-            return v
-        if i==1:put32(v,start+40,11)
-        if i==2:put16(v,start+48,60)
-        if i==3:put16(v,off+4,80)
-        if i==4:put32(v,pos+8,76)
-        if i==5:put16(v,pos+2,0)
-        if i==6:put32(v,start+4,60)
-        if i==7:v[off+6],v[off+8:off+11]=3,b"one"
-        if i==8:put32(v,start+32,u32(v,start+32)|0x80000)
-        if i==9:put32(v,pos+4,42)
-        if i==10:put32(v,pos+20,0x1234)
-        fix_inode(v,owner)
+def broken(raw,owner,start,off,pos,i):
+    v=bytearray(raw)
+    if i==0:
+        v[start+52]^=1
         return v
+    if i==1:put32(v,start+40,11)
+    if i==2:put16(v,start+48,60)
+    if i==3:put16(v,off+4,80)
+    if i==4:put32(v,pos+8,76)
+    if i==5:put16(v,pos+2,0)
+    if i==6:put32(v,start+4,60)
+    if i==7:v[off+6],v[off+8:off+11]=3,b"one"
+    if i==8:put32(v,start+32,u32(v,start+32)|0x80000)
+    if i==9:put32(v,pos+4,42)
+    if i==10:put32(v,pos+20,0x1234)
+    fix_inode(v,owner)
+    return v
+
+
+def damage(exe,raw,owner,start,off,pos):
     for i in range(12):
-        bad,opts=(broken(i),[]) if i<11 else (raw,["--gap",f"{start+54}:1"])
+        bad,opts=(broken(raw,owner,start,off,pos,i),[]) if i<11 else (raw,["--gap",f"{start+54}:1"])
         r,_=exercise(exe,bad,*opts)
         assert r["status"]=="partial" and r.get("issues"),(i,r["status"])
         assert not any(p["owner"]==str(owner) for p in r.get("pages",[])),i

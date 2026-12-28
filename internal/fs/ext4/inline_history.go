@@ -67,30 +67,22 @@ func (d *disk) committedInline(dir *inlineDir, page []byte) []inlineEntry {
 		return nil
 	}
 	in, e := d.decodeInode(int64(dir.dir.num), i, page[i:i+d.inodeSize])
-	if e != nil || in.kind != modeDir || in.links == 0 || in.dtime != 0 || in.flags&(inlineFlag|extentFlag|encryptedFlag) != inlineFlag || !dir.id.matches(in) || u32(in.bytes, 40) != dir.dir.parent {
+	if e != nil || !dir.id.matches(in) {
 		return nil
 	}
-	off, n, e := inline(in)
-	if e != nil || in.size != 60+n {
+	areas, e := d.inlineAreas(dir.dir, in)
+	if e != nil {
 		return nil
-	}
-	areas := [][]byte{in.bytes[44:100]}
-	if n > 0 {
-		areas = append(areas, in.bytes[off:off+n])
 	}
 	var rows []inlineEntry
-	seen := map[string]bool{}
-	for _, b := range areas {
+	for _, a := range areas {
+		b := in.bytes[a.Offset:a.End()]
 		for len(b) > 0 {
 			id, step, name, ok := d.entry(b)
-			if !ok || int64(id) > d.inodes {
+			if !ok {
 				return nil
 			}
 			if id != 0 {
-				if seen[name] {
-					return nil
-				}
-				seen[name] = true
 				if _, ok := (names.Path{}).Child(name); !ok {
 					return nil
 				}

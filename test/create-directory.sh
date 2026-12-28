@@ -61,7 +61,8 @@ if sys.argv[2].startswith("inline"):
     # The first four names occupy 48 of the 56 bytes following the
     # recorded parent, forcing the next set into system.data.
     for name in (b"one",b"gone",b"sub",b"four",b"five",b"late",b"\xff-x","京".encode()):
-        add(b"box/"+name,None if name==b"sub" else name)
+        payload={b"sub":None,b"gone":b"body-1",b"late":b"body-2"}
+        add(b"box/"+name,payload.get(name,name))
     add(b"box/sub/ok",b"linked")
     os.link(b"box/one",b"box/sub/also")
     remember(b"box/sub/also")

@@ -274,3 +274,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [OS01i 跨接收盘使用设备索引](verification/OS01-index.md) internal/engine/index.go 与 test/blockindex.py。单独绑定源和工作拓扑，保留老索引判据。下一步复核 ext4 内联目录的原始位置与父链。
 
 [ET08f ext4 内联目录与残留名字节](verification/ET08-inline.md) test/dirinline.py、internal/fs/ext4/inspect_inline.go。原始位置和合成残留分开计数。下一步让普通扫描先验证整组内联目录再登记链接。
+
+[ET08g ext4 内联路径的完整性](verification/ET08-inline-links.md) test/inlinelinks.py。16、17 两版各自索引可用，跨版本拒绝。下一步补指定 inode 的几何、分配与校验证据。
