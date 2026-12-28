@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 
 	c "github.com/zorrozou/dre/internal/contracts"
 )
@@ -58,25 +57,4 @@ func (s *Set) Close() error {
 		out = errors.Join(out, s.files[id].Close())
 	}
 	return out
-}
-
-// Distinct compares file identity without opening the image, including hard links.
-func Distinct(origins []c.Origin) error {
-	infos := make([]os.FileInfo, 0, len(origins))
-	for i, o := range origins {
-		path, st, e := Clean(o.Path)
-		if e != nil {
-			return e
-		}
-		if !st.Mode().IsRegular() || !sameOrigin(path, st, o) {
-			return c.ErrIdentity
-		}
-		for j, prev := range infos {
-			if os.SameFile(prev, st) {
-				return fmt.Errorf("%w: members %s and %s refer to one file", c.ErrGrant, origins[j].ID, origins[i].ID)
-			}
-		}
-		infos = append(infos, st)
-	}
-	return nil
 }

@@ -32,7 +32,7 @@ func Prepare(spec *c.Storage, work, output string) (*c.Storage, []c.Origin, Resu
 			return fail(fmt.Errorf("%w: invalid member identity or role", c.ErrGrant))
 		}
 		if m.MissingBytes != 0 {
-			if m.MissingBytes < 0 || m.Path != "" || m.Read != (c.Span{}) || len(m.Gaps) > 0 {
+			if m.MissingBytes < 0 || m.Device || m.Path != "" || m.Read != (c.Span{}) || len(m.Gaps) > 0 {
 				return fail(c.ErrRange)
 			}
 			m.Gaps = nil
@@ -41,7 +41,7 @@ func Prepare(spec *c.Storage, work, output string) (*c.Storage, []c.Origin, Resu
 		if !utf8.ValidString(m.Path) {
 			return fail(c.ErrUnsafe)
 		}
-		o, err := source.Metadata(m.Path)
+		o, err := source.InputMetadata(m.Path, m.Device)
 		if err != nil {
 			return fail(err)
 		}
@@ -106,6 +106,9 @@ func bind(g *c.Storage, origins []c.Origin, files *source.Set, meter *content.Me
 			continue
 		}
 		raw := c.ViewDescriptor{ID: "physical/" + m.ID, Kind: "file", Read: m.Read, Version: d.Version}
+		if m.Device {
+			raw.Kind = "block"
+		}
 		v, e := content.NewMeteredSource(files.Reader(m.ID), m.ID, raw, m.Gaps, chunk, meter)
 		if e != nil {
 			return Result{}, e

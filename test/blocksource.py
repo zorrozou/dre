@@ -62,6 +62,8 @@ def fixture(exe,d,sector,kind,mode,root):
     assert stream.decompress(buf)==TEXT and stream.eof
     expected=buf[:len(buf)-len(stream.unused_data)]
     assert gzip.decompress(expected)==TEXT
+    from blockmembers import members
+    members(exe,d,sector,expected)
     for node,opts in [
         (disk,("--read",f"{OFFSET-3}:511")),
         (part,("--read",f"{OFFSET-M-3}:511")),

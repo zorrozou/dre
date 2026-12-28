@@ -26,6 +26,7 @@ type Storage struct {
 }
 
 type MemberSpec struct {
+	Device       bool   `json:"device,omitempty"`
 	ID           string `json:"id"`
 	Role         string `json:"role,omitempty"`
 	Path         string `json:"path,omitempty"`

@@ -260,3 +260,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [OS01c Linux 设备与写入目录隔离](verification/OS01-placement.md) internal/platform/linux/placement_linux.go、internal/source/placement_linux.go、test/readonly.sh。下一步接入计划、执行与续跑。
 
 [OS01d Linux 只读块设备单源恢复](verification/OS01-source.md) test/readonly.sh、test/blocksource.py、internal/source/guard.go。下一步给存储图加入逐成员的设备授权与重叠校验。
+
+[OS01e Linux 设备与普通镜像组合](verification/OS01-members.md) test/blockmembers.py、internal/source/location.go、docs/STORAGE.md。下一步用 16 个文件系统的原件复核真实内核读取。
