@@ -385,3 +385,5 @@
 - [NT05c 错位 NTFS 的 RAID6 逐流对照](docs/verification/NT05-array.md) 双数据盘缺失、备用引导与主文件表镜像，分别再失去一处校验字节。按流验证未缺失、正文缺口、记录缺口和列表缺口。
 
 - [CP02f 按连续逻辑区间交付片段](docs/verification/CP02-join.md) 新增 §--join-fragments§，16 驱动 80 件降至 30 件、703009 字节不变。双缺盘阵列与直接镜像均输出 20 件，7 次退出各重开两次。
+
+- [OS01a Linux 块设备身份](docs/verification/OS01-linux.md) 512 B 和 4 KiB 逻辑扇区，整盘和分区在无读权限下取得几何信息，拒绝可写设备与 24 种模拟异常。

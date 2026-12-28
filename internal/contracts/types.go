@@ -61,13 +61,29 @@ type Extent struct {
 	Physical int64  `json:"physical"`
 	Reason   string `json:"reason,omitempty"`
 }
+
+// BlockIdentity is zero for ordinary images. Addresses are bytes, even on
+// disks reporting a logical sector larger than the sysfs accounting unit.
+type BlockIdentity struct {
+	Number   string `json:"number"`
+	Disk     string `json:"disk"`
+	Sequence uint64 `json:"sequence"`
+	Start    int64  `json:"start"`
+	Capacity int64  `json:"capacity"`
+	Logical  int64  `json:"logical"`
+	Physical int64  `json:"physical"`
+	ReadOnly bool   `json:"read_only"`
+	Session  string `json:"session"`
+}
+
 type Origin struct {
-	ID         string `json:"id"`
-	Role       string `json:"role"`
-	Path       string `json:"path"`
-	Size       int64  `json:"size"`
-	ModifiedNS int64  `json:"modified_ns"`
-	Object     string `json:"object"`
+	Block      BlockIdentity `json:"block,omitzero"`
+	ID         string        `json:"id"`
+	Role       string        `json:"role"`
+	Path       string        `json:"path"`
+	Size       int64         `json:"size"`
+	ModifiedNS int64         `json:"modified_ns"`
+	Object     string        `json:"object"`
 }
 type ViewDescriptor struct {
 	ID      string   `json:"id"`
