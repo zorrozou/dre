@@ -65,7 +65,11 @@ func main() {
 		if code, ok := err.(probeExit); ok {
 			os.Exit(int(code))
 		}
-		fmt.Fprintln(os.Stderr, "dre:", err)
+		if reason := dre.StorageStopCode(err); reason != "" {
+			fmt.Fprintln(os.Stderr, "dre:", reason)
+		} else {
+			fmt.Fprintln(os.Stderr, "dre:", err)
+		}
 		os.Exit(1)
 	}
 }

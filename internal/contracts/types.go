@@ -269,6 +269,8 @@ type ScanProgress struct {
 }
 
 type Summary struct {
+	// StopSaveFailed is only returned to a live caller when recording the stop failed.
+	StopSaveFailed   bool            `json:"stop_save_failed,omitempty"`
 	StopPhase        string          `json:"stop_phase,omitempty"`
 	StopCode         string          `json:"stop_code,omitempty"`
 	PreviewUsage     *PreviewUsage   `json:"preview_usage,omitempty"`

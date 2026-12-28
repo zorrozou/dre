@@ -162,6 +162,12 @@ var (
 	ErrCorrupt  = c.ErrCorrupt
 )
 
+// StorageStopCode returns storage_full, storage_quota, file_size_limit or
+// the empty string. It also works before a job can save its first report.
+// Keep the original error for errors.Is and inspect the workspace and
+// output independently before resuming.
+func StorageStopCode(err error) string { return engine.StorageStopCode(err) }
+
 // Drivers returns the names in canonical registration order.
 func Drivers() []string                { return defaultEngine().Drivers() }
 func Plan(q Request) (PlanSpec, error) { return defaultEngine().Plan(q) }

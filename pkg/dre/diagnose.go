@@ -257,6 +257,12 @@ func (d JobDiagnosis) suggestion() string {
 			return "review_limit_and_replan"
 		case "checkpoint_size", "listing_size", "other_limit":
 			return "review_resource_limits"
+		case "storage_full":
+			return "check_storage_space"
+		case "storage_quota":
+			return "check_storage_quota"
+		case "file_size_limit":
+			return "check_file_size_limit"
 		case "identity_mismatch":
 			return "check_original_inputs"
 		case "output_conflict", "unsafe_object":

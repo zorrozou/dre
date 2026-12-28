@@ -5,6 +5,9 @@ package job
 func (s *State) validStop() bool {
 	q := s.Plan.Request
 	r := &s.Report.Summary
+	if r.StopSaveFailed {
+		return false
+	}
 	if r.StopCode == "" {
 		return r.StopPhase == ""
 	}
@@ -26,7 +29,7 @@ func (s *State) validStop() bool {
 		return r.Status == "budget_exhausted" && q.Budget.Candidates > 0
 	case "checkpoint_size", "listing_size", "other_limit":
 		return r.Status == "budget_exhausted"
-	case "cancelled", "deadline", "invalid_grant", "invalid_range", "inconsistent", "other":
+	case "storage_full", "storage_quota", "file_size_limit", "cancelled", "deadline", "invalid_grant", "invalid_range", "inconsistent", "other":
 		return r.Status == "interrupted"
 	default:
 		return false

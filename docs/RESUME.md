@@ -232,3 +232,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [PF01c 显式大任务断点预算](verification/PF01-capacity.md) test/checkpointcapacity.py 和 internal/job/expanded_test.go。遇到 checkpoint_size 先核对已保存位置，改变额度要使用新计划。
 
 [PF01d 减少密集 GZIP 小件预读](verification/PF01-read.md) test/readprobe.py、test/readbench.py，其他格式及映射视图仍用固定窗口。重复测量应匹配任务和数据分布。
+
+[PF01e 存储容量中断与安全续跑](verification/PF01-storage.md) test/storagestop.py 和 internal/engine/storage_failure_test.go。保留当次停止码，stop_save_failed 表示记录未确认，应另行核实已保存的现场。
