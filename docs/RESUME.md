@@ -132,3 +132,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC08 原始分片和反查](verification/FC08-raw.md) 按文档核对 `.bin`、`.idx`、`.map` 和可选 `.part`，结合 `pkg/rawindex` 独立反查。变更引擎公共发布路径后重跑 FS05 与 QA06。
 
 [CP03b 功能组与规则逐项对照](verification/CP03-matrix.md) 先核对 CP03-rows.md，再用两份冻结程序和独立字典复跑。追加样本时按编号复查差异，不借用其他入口的成绩。
+
+[FC04k Ogg 页与交错流](verification/M3-ogg.md) 按 F025 重跑 10 件，区分完整组与独立前缀，更新逐项表时保留原有批次。
