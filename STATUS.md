@@ -277,3 +277,5 @@
 - [FC04m XZ 与 LZMA 压缩件](docs/verification/M3-xz.md) 19 件三种布局，319 条独立流实际展开 239126439 字节。两种格式各 10 万次变异、70 件四成员续跑。14 种格式 204 项逻辑内容对照。
 
 - [SQ05 SquashFS XZ](docs/verification/SQ-xz.md) 版本 5 复用纯 Go 解码器，20 种布局逐件复核。另验 522 个对象的索引、24 组选项异常、5 处元数据缺口、共享尾片和进程中断。
+
+- [FC04n Matroska 和 WebM](docs/verification/M3-mkv.md) 18 个构造样本和 6 个独立工具原件，逐件核对三种布局。检查 53 组异常、6 层 CRC、4 成员续跑和 15 类 222 个逻辑与物理边界。
