@@ -60,6 +60,7 @@ var all = []Driver{
 	{Name: "tiff", Revision: "tiff/1", Header: "II*\x00", Alternatives: []string{"MM\x00*", "II+\x00", "MM\x00+"}, ProbeSize: 8, Accept: bin.TIFFHeader, Check: bin.TIFF},
 	{Name: "bmp", Revision: "bmp/1", Header: "BM", ProbeSize: 18, Accept: bin.BMPHeader, Check: bin.BMP},
 	{Name: "webp", Revision: "webp/1", Header: "RIFF", ProbeSize: 12, Accept: bin.WebPHeader, Check: bin.WebP},
+	{Name: "ogg", Revision: "ogg/1", Header: "OggS", ProbeSize: 27, Accept: bin.OggHeader, PreviousHeaders: true, Prepare: bin.PrepareOgg, Check: bin.Ogg},
 	{Name: "wav", Revision: "wav/1", Header: "RIFF", ProbeSize: 12, Accept: bin.WaveHeader, Check: bin.Wave},
 	{Name: "sqlite", Revision: "sqlite/1", Header: "SQLite format 3\x00", Check: bin.SQLite},
 	{Name: "iso", Revision: "iso/1", Header: iso9660.Signature, Offset: iso9660.Primary, Check: bin.ISO},

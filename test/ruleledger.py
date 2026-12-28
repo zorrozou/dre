@@ -187,6 +187,8 @@ def exercise(exe, fc, standalone, oracle):
     suffix = {k: codec[name] for k,name in names.items()}
     report = compare(exe, originals(), fc)
     report.update(compare(exe, items, fc, standalone, suffix))
+    import oggpages
+    report.update(compare(exe, {"F025": ("ogg", oggpages.samples()["interleaved"])}, fc))
     assert set(report) <= rules.keys()
     return report
 
@@ -297,7 +299,7 @@ if __name__ == "__main__":
     if len(sys.argv) == 1:
         rows = recorded()
         assert digest(json.dumps(rows, sort_keys=True, separators=(",", ":")).encode()) == (
-            "6742e47c6f4500681a5c108235b8e6b7641e9b85c246180fb5d4886a1c9a0412")
+            "bffa5de6c0c171931fa6b9cacae933ba3e48c9658d815a6e21607064c4cc4485")
         print("CP03b register 29 groups 246 rules, recorded", len(rows))
     else:
         assert len(sys.argv) in (5, 6)
