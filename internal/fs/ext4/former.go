@@ -45,6 +45,7 @@ func (d formerDriver) WithCurrentVolume(id string, current u.Historian) (f.Drive
 type formerVolume struct {
 	formerDriver
 	currentProbe f.Probe
+	initial      *u.InitialMap
 	header       f.BackupLayout
 	vol          f.Volume
 	m            f.Member
@@ -67,6 +68,20 @@ func (d formerDriver) survey(ctx context.Context, v f.Volume) (*formerVolume, f.
 	cp, e := d.current.Probe(ctx, v)
 	if e != nil {
 		return nil, f.Probe{}, e
+	}
+	var initial *u.InitialMap
+	if d.target != nil {
+		initial, e = u.VerifyInitial(ctx, d.current, v, cp)
+		if e != nil {
+			if !isolated(e) {
+				return nil, p, e
+			}
+			p.Reason = "current initialization evidence damaged or incomplete"
+			return nil, p, nil
+		}
+		if initial != nil {
+			cp = initial.Probe()
+		}
 	}
 	if !cp.Matched || cp.Unsupported != "" || cp.VolumeID == "" || cp.BlockSize <= 0 || !f.ValidText(cp.VolumeID, 256) {
 		p.Reason = "current filesystem identity or geometry unavailable"
@@ -98,7 +113,7 @@ func (d formerDriver) survey(ctx context.Context, v f.Volume) (*formerVolume, f.
 		case row.Fields["journal_inode"] != 8:
 			p.Unsupported = "prior internal journal required"
 		default:
-			return &formerVolume{formerDriver: d, currentProbe: cp, header: row, vol: v, m: m}, p, nil
+			return &formerVolume{formerDriver: d, currentProbe: cp, initial: initial, header: row, vol: v, m: m}, p, nil
 		}
 		return nil, p, nil
 	}
@@ -248,6 +263,19 @@ func (o *formerVolume) checkLogAllocation(ctx context.Context, runs []f.Run) (st
 	if e != nil {
 		return "", e
 	}
+	if o.initial != nil {
+		if o.target == nil {
+			return "", f.ErrCorrupt
+		}
+		free, e := o.initial.CheckFree(ctx, o.vol, u.Query{Member: o.m.ID, Span: span}, in, 1<<19)
+		if e != nil {
+			return "", e
+		}
+		if !free {
+			return "current initial allocation does not confirm the entire prior log free", nil
+		}
+		return "", nil
+	}
 	report, e := u.InspectPrior(ctx, o.current, o.vol, u.Query{Member: o.m.ID, Span: span}, in, 1<<19)
 	if e != nil {
 		return "", e
@@ -284,6 +312,11 @@ func (o *formerVolume) open(ctx context.Context, p f.Probe) (f.Scanner, error) {
 	} else if why != "" {
 		return stop(why, nil)
 	}
+	allocation := "current allocation and history checked"
+	if o.initial != nil {
+		allocation = "initial allocation free, no verified write history, independent digest required"
+		list.Issues = append(list.Issues, f.Finding{Check: "current allocation history", Result: "unknown", Reason: o.initial.Reason() + "; only a matching independent expected file is eligible"})
+	}
 	size := runs[len(runs)-1].End()
 	v, e := o.vol.Map("former-log", size, runs)
 	if e != nil {
@@ -313,7 +346,7 @@ func (o *formerVolume) open(ctx context.Context, p f.Probe) (f.Scanner, error) {
 	if e = h.buildPages(ctx, d.id); e != nil {
 		return stop("invalid history window", e)
 	}
-	evidence := f.Finding{Check: "prior JBD2", Result: "corroborated", Reason: fmt.Sprintf("journal mapping SHA256 %x, %d bytes in %d extents, current allocation and history checked, %d transactions %d through %d, head %d", sha256.Sum256(sb[268:336]), size, len(runs), len(ix.Transactions), ix.Transactions[len(ix.Transactions)-1].Sequence, ix.Transactions[0].Sequence, ix.Head)}
+	evidence := f.Finding{Check: "prior JBD2", Result: "corroborated", Reason: fmt.Sprintf("journal mapping SHA256 %x, %d bytes in %d extents, %s, %d transactions %d through %d, head %d", sha256.Sum256(sb[268:336]), size, len(runs), allocation, len(ix.Transactions), ix.Transactions[len(ix.Transactions)-1].Sequence, ix.Transactions[0].Sequence, ix.Head)}
 	list.Issues = append(list.Issues, evidence)
 	if e = o.enumerateFormer(ctx, d, h, list); e != nil {
 		return stop("prior deletion evidence unavailable", e)

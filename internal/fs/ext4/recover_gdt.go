@@ -12,7 +12,7 @@ import (
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
 
-// Only the explicit backup-gdt method builds this layout. The full
+// Backup and initial-allocation methods use this layout. The full
 // tables are contiguous because decodeSuper already excludes META_BG.
 type tableGeometry struct {
 	copies   []int64        // only slots with corroborated, checksummed superblocks
