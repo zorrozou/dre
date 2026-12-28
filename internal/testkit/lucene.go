@@ -1,5 +1,5 @@
 // Package testkit generates small synthetic codec envelopes with no private input.
-// It is used only by tests and is independent of the production decoder.
+// Tests and the built-in self-test use this independent fixture generator.
 package testkit
 
 import (

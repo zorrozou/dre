@@ -20,6 +20,7 @@ import (
 
 const usage = `dre · Data Recovery Engine (experimental)
   dre capabilities [--details]
+  dre selftest
   dre plan --source IMAGE --work DIR --output DIR [--read START:LENGTH] [--gap START:LENGTH] [--allow-partial] [--layout | --find-volumes | --partition N]
   dre plan --source IMAGE --work DIR --driver FORMAT [--blocksize N] [--scan-block N | --scan-from N --scan-to N --limit N] [--min-size N] [--max-size N] [--max-file-blocks N] [--max-stream-blocks N] [--max-footer-search-blocks N] [--max-scan-seconds S] [--scan-workers N] [--min-grade GRADE] [--min-conf N] [--report-only | --output DIR]
   dre plan --source IMAGE --work DIR --driver FS --probe-block-sizes BYTES,...
@@ -133,6 +134,15 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 	switch command {
 	case "-h", "--help", "help":
 		_, e := fmt.Fprintln(out, usage)
+		return e
+	case "selftest":
+		if e := parse(); e != nil {
+			return e
+		}
+		result, e := dre.SelfTest(ctx)
+		if err := enc.Encode(result); err != nil {
+			return err
+		}
 		return e
 	case "capabilities":
 		details := fs.Bool("details", false, "include per-driver versions, interfaces and declared recovery modes")
