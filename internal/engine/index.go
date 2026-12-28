@@ -11,6 +11,7 @@ import (
 	c "github.com/zorrozou/dre/internal/contracts"
 	"github.com/zorrozou/dre/internal/job"
 	"github.com/zorrozou/dre/internal/policy"
+	"github.com/zorrozou/dre/internal/source"
 )
 
 // Seals bind one completed, unfiltered enumeration to its plan, observed
@@ -33,11 +34,50 @@ func sealIndex(st *job.State) (string, error) {
 	return st.Plan.ID + "." + hex.EncodeToString(digest[:]), nil
 }
 
+// A device delivery includes the write destination in its placement
+// check. An index must additionally bind the input graph and work root
+// independently. Derive that evidence only from the CURRENT approved
+// plan. Never inspect a pathname supplied by a stored index.
+func (x *run) deviceIndexID(base string) (string, error) {
+	p := x.state.Plan
+	if p.Placement == "" {
+		return base, nil
+	}
+	inputs := p.Origins
+	if p.Request.Storage == nil {
+		inputs = []c.Origin{p.Origin}
+	}
+	scope, e := source.BlockPlacement(inputs, p.Request.Work, "")
+	if e != nil {
+		return "", e
+	}
+	if !job.ValidID(scope) {
+		return "", c.ErrIdentity
+	}
+	return scopedIndexID(base, scope), nil
+}
+
+// base already covers the full producer plan (including its original
+// placement), inventory and authorized source bytes. Preserve the job
+// prefix used to open the index under the current work root.
+func scopedIndexID(base, scope string) string {
+	id, _, _ := strings.Cut(base, ".")
+	hash := sha256.Sum256([]byte("dre/block-index/2\x00" + base + "\x00" + scope))
+	return id + "." + hex.EncodeToString(hash[:])
+}
+
 func (x *run) finishIndex() error {
 	st := x.state
 	seal, e := sealIndex(st)
 	if e != nil {
 		return e
+	}
+	// A previously completed producer keeps its legacy ID on resume.
+	if st.Report.Summary.IndexID != seal {
+		seal, e = x.deviceIndexID(seal)
+		if e != nil {
+			return e
+		}
 	}
 	if st.Report.Summary.IndexID != "" && st.Report.Summary.IndexID != seal {
 		return c.ErrIdentity
@@ -49,7 +89,7 @@ func (x *run) finishIndex() error {
 // Reconstruct the indexed plan from the CURRENT authorized inputs. Never
 // open a pathname found in the referenced index. Planning an index only
 // needs the approved work root, not the old destination.
-func (x *run) compatibleIndex(old c.PlanSpec) error {
+func (x *run) compatibleIndex(old c.PlanSpec, scoped bool) error {
 	q := x.state.Plan.Request
 	// For historical discovery the record limit affects the set of viable
 	// endings. A cached prefix cannot establish uniqueness outside that limit.
@@ -98,6 +138,15 @@ func (x *run) compatibleIndex(old c.PlanSpec) error {
 	old.ID = ""
 	old.Request.Output = want.Request.Output
 	old.OutputObject = want.OutputObject
+	// Only a separately matched source/work digest permits a different
+	// destination graph. Every other field, including the block session,
+	// work identity and full member layout, remains part of sameListing.
+	if scoped {
+		if !job.ValidID(old.Placement) || !job.ValidID(want.Placement) {
+			return c.ErrIdentity
+		}
+		old.Placement = want.Placement
+	}
 	old.Request.AllowPartial = old.Request.CopyToLimit || old.Request.JoinFragments
 	if !sameListing(want, old) {
 		return fmt.Errorf("%w: incompatible filesystem index scope", c.ErrIdentity)
@@ -130,8 +179,13 @@ func (x *run) fromIndex() (c.Report, error) {
 	if e = verifyHypotheses(before.Plan.Request, &r); e != nil {
 		return c.Report{}, e
 	}
-	if e = x.compatibleIndex(before.Plan); e != nil {
-		return c.Report{}, e
+	// Preserve file-image admission order. A changed member window is
+	// a scope mismatch even if it also changes the byte fingerprint.
+	device := st.Plan.Placement != ""
+	if !device {
+		if e = x.compatibleIndex(before.Plan, false); e != nil {
+			return c.Report{}, e
+		}
 	}
 	if before.Digest != st.Digest || !sameListing(r.Layout, st.Report.Layout) || !sameListing(r.Attachments, st.Report.Attachments) || !sameListing(r.Assemblies, st.Report.Assemblies) || !sameListing(r.LVMAssemblies, st.Report.LVMAssemblies) || !sameListing(r.UBI, st.Report.UBI) || !sameListing(r.Images, st.Report.Images) {
 		return c.Report{}, fmt.Errorf("%w: source image, missing ranges or selected layout changed", c.ErrIdentity)
@@ -140,8 +194,25 @@ func (x *run) fromIndex() (c.Report, error) {
 	if e != nil {
 		return c.Report{}, e
 	}
-	if seal != q.FromIndex {
-		return c.Report{}, fmt.Errorf("%w: index contents changed", c.ErrIdentity)
+	// A matching legacy ID still requires the old placement. A new
+	// device ID allows output changes only after a source/work match.
+	scoped := seal != q.FromIndex
+	if scoped {
+		if !device {
+			return c.Report{}, fmt.Errorf("%w: index contents changed", c.ErrIdentity)
+		}
+		current, e := x.deviceIndexID(seal)
+		if e != nil {
+			return c.Report{}, e
+		}
+		if current != q.FromIndex {
+			return c.Report{}, fmt.Errorf("%w: index contents or device scope changed", c.ErrIdentity)
+		}
+	}
+	if device {
+		if e = x.compatibleIndex(before.Plan, scoped); e != nil {
+			return c.Report{}, e
+		}
 	}
 	if len(r.Candidates) > q.Budget.Candidates {
 		return c.Report{}, limitMatches

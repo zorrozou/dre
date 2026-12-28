@@ -26,12 +26,25 @@ own(){
     [[ ${dev[$x]:-} =~ ^/dev/loop[0-9]+$ ]] &&
         test "$(losetup -n -O BACK-FILE "${dev[$x]}")" = "$lab/$x.bin"
 }
+# Detachment can complete asynchronously. Retry only a busy unmount
+# of this private tmpfs. Never force it and never mask cleanup errors.
+unmount_private(){
+    local delay reason
+    for delay in 0.02 0.04 0.08 0.16 0.32 0.64 1; do
+        if reason=$(umount "$lab" 2>&1); then return 0; fi
+        case "$reason" in
+            *"target is busy"*) sleep "$delay" ;;
+            *) printf '%s\n' "$reason" >&2; return 1 ;;
+        esac
+    done
+    umount "$lab"
+}
 cleanup(){
     local x
     for x in 1 0; do
         if own "$x"; then losetup -d "${dev[$x]}"; fi
     done
-    if test -n "$mounted"; then umount "$lab"; fi
+    if test -n "$mounted"; then unmount_private; fi
     rmdir "$lab"
 }
 trap cleanup EXIT

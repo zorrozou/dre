@@ -270,3 +270,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [OS01h 阵列、卷组与快照的设备对照](verification/OS01-stacks.md) test/blockstack.py、test/stack.py、test/siblings.py、test/versionlvm.py。复测保留窗口两端留白，防止宿主自动激活。下一步做跨平台可读文件名。
 
 [OS02a 可读交付名与目录授权](verification/OS02-names.md) test/portable.py、test/fsquality.py。复核跨目录硬链接、命名流、复制限额、并发恢复与离线复核。下一步校验设备计划跨输出盘复用索引。
+
+[OS01i 跨接收盘使用设备索引](verification/OS01-index.md) internal/engine/index.go 与 test/blockindex.py。单独绑定源和工作拓扑，保留老索引判据。下一步复核 ext4 内联目录的原始位置与父链。
