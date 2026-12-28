@@ -80,7 +80,7 @@ func (x *run) withRaw(parts []export.Part) ([]export.Part, []c.Receipt, error) {
 	// Do not start a combined delivery when the indices or map would
 	// exceed the grant after publishing the data.
 	if limit := st.Plan.Request.Budget.WriteBytes; limit > 0 && total > limit {
-		return nil, nil, c.ErrBudget
+		return nil, nil, limitWrite
 	}
 	return parts, receipts, nil
 }

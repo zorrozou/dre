@@ -45,6 +45,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre query --work DIR --job PLAN_ID --directory-tree [--summary | --offset N --limit N]
   dre query --work DIR --job PLAN_ID --tree [--directory PATH | --unplaced] [--driver NAME] [--object ID] [--offset N] [--limit N]
   dre explain --work DIR --job PLAN_ID --candidate ID
+  dre diagnose --work DIR --job PLAN_ID [--snapshot CHECKSUM]
   dre verify --plan FILE --approve PLAN_ID --snapshot CHECKSUM [--offset N --limit N --max-bytes N --details]
   dre preview --plan FILE --approve PLAN_ID --snapshot CHECKSUM --take ID@START:LENGTH [--take ...]
 Input: a regular image or explicit storage mapping. Work and output: separate, existing directories.
@@ -153,7 +154,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			Drivers   []string         `json:"drivers"`
 			Commands  []string         `json:"commands"`
 			Profiles  []dre.DriverInfo `json:"profiles,omitempty"`
-		}{dre.Schema, dre.Algorithm, []string{"regular-file", "storage-graph"}, dre.Drivers(), []string{"plan", "run", "resume", "query", "explain", "preview", "verify"}, profiles})
+		}{dre.Schema, dre.Algorithm, []string{"regular-file", "storage-graph"}, dre.Drivers(), []string{"plan", "run", "resume", "query", "explain", "preview", "verify", "diagnose"}, profiles})
 	case "plan":
 		var q dre.Request
 		var ruleFiles, streamFiles []string
@@ -385,6 +386,22 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			return dre.ErrGrant
 		}
 		return enc.Encode(p)
+	case "diagnose":
+		work := fs.String("work", "", "approved job root")
+		id := fs.String("job", "", "job ID")
+		snapshot := fs.String("snapshot", "", "optional checkpoint version from query --stats")
+		if e := parse(); e != nil {
+			return e
+		}
+		if *work == "" || *id == "" {
+			return dre.ErrGrant
+		}
+		report, e := dre.Diagnose(ctx, *work, *id, *snapshot)
+		if e != nil {
+			return e
+		}
+		enc.SetIndent("", "")
+		return enc.Encode(report)
 	case "verify":
 		return verifyOutput(ctx, fs, parse, enc)
 	case "preview":

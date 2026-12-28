@@ -140,6 +140,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     DRE_RESTART_TEST="$temp/restart" python3 test/exportworkers.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/samples.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/receiptcheck.py "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/diagnose.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsbackup.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsgroups.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfstruncated.py "$temp/dre"

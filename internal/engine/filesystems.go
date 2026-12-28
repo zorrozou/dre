@@ -135,7 +135,7 @@ func (x *run) filesystems(selected []driver.Filesystem) error {
 					continue
 				}
 				if len(report.Candidates) >= q.Budget.Candidates {
-					return c.ErrBudget
+					return limitMatches
 				}
 				a, e := catalog.File(x.ctx, vol, q, entry.Spec.Name, p.Probe, obj)
 				if e != nil {
@@ -155,7 +155,7 @@ func (x *run) filesystems(selected []driver.Filesystem) error {
 					}
 					memory += len(raw)
 					if memory > job.MaxState {
-						return c.ErrBudget
+						return limitState
 					}
 				}
 				report.Candidates = append(report.Candidates, a)

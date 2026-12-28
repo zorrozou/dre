@@ -120,7 +120,7 @@ func (x *run) streams() error {
 				return e
 			}
 			if len(result.Records) > q.Budget.Candidates-r.Summary.StreamRecords {
-				return c.ErrBudget
+				return limitStreams
 			}
 			a.Stream = &result
 			r.Summary.StreamRecords += len(result.Records)

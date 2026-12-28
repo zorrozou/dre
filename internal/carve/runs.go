@@ -2,7 +2,6 @@ package carve
 
 import (
 	"context"
-	"fmt"
 	"slices"
 
 	c "github.com/zorrozou/dre/internal/contracts"
@@ -93,7 +92,7 @@ func blocks(ctx context.Context, rule validate.Grid, bound, w c.Span, g *Group, 
 			g.join = true
 		} else {
 			if *remaining <= 0 {
-				return fmt.Errorf("%w: marker count", c.ErrBudget)
+				return markerLimit
 			}
 			*remaining--
 		}

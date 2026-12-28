@@ -279,6 +279,8 @@ def exercise(exe, worker, root, driver, originals):
     verify_samples(job,driver,checks,main,report)
     from receiptcheck import verify_driver as verify_output,check_difference
     verify_output(job,main,report,driver)
+    from diagnose import verify_driver as verify_diagnosis,blocked
+    verify_diagnosis(job,main,report,driver)
     estimate = job.plan(*checks, "--report-only")
     job.call("run", estimate)
     reviewed = job.report(estimate)
@@ -342,6 +344,7 @@ def exercise(exe, worker, root, driver, originals):
     assert existing != altered
     check_difference(job,plan,driver)
     job.call("resume", plan, fail=True)
+    blocked(job,plan,driver)
     assert altered == snapshot(job.output(plan))
 
     # Mark bytes unavailable at the view boundary. Never alter the image.

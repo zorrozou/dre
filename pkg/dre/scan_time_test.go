@@ -142,6 +142,25 @@ func TestTimedScanResume(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
+					diag, e := Diagnose(t.Context(), q.Work, p.ID, stats.Snapshot)
+					if e != nil || s.ScanProgress == nil || diag.StopPhase != s.ScanProgress.Phase || diag.StopCode != stats.StopCode || diag.Finished {
+						t.Fatal(e, diag)
+					}
+					expected := "scan_time"
+					switch which {
+					case "caller cancellation":
+						expected = "cancelled"
+					case "caller deadline":
+						expected = "deadline"
+					case "save failure":
+						expected = "other"
+					}
+					if diag.StopCode != expected || diag.Unchecked != s.ScanProgress.Headers-s.ScanProgress.Checked {
+						t.Fatal(expected, diag)
+					}
+					if timed && diag.Next != "resume_with_original_plan" {
+						t.Fatal(diag)
+					}
 					progress := s.ScanProgress
 					if progress == nil || stats.ScanProgress == nil || *stats.ScanProgress != *progress || stats.Finished || s.Delivered != 0 || s.Written != 0 || len(r.Receipts) != 0 || progress.TimedOut != timed || progress.Seconds != 1 || (s.Status == "budget_exhausted") != timed {
 						t.Fatalf("checkpoint %v %+v", s.Status, progress)
@@ -176,6 +195,10 @@ func TestTimedScanResume(t *testing.T) {
 					t.Fatal(e)
 				}
 				s := r.Summary
+				diag, err := Diagnose(t.Context(), q.Work, p.ID, "")
+				if err != nil || !diag.Finished || diag.StopCode != "" || diag.StopPhase != "" || diag.Unchecked != 0 {
+					t.Fatal(err, diag)
+				}
 				if s.ScanProgress == nil || s.ScanProgress.TimedOut || s.ScanProgress.Phase != "done" || s.ScanProgress.Checked != 70 || s.ScanProgress.Headers != 70 || len(r.Candidates) != 70 || s.ReadBytes <= old {
 					t.Fatalf("resume %+v", s.ScanProgress)
 				}

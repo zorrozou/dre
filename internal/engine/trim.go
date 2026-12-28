@@ -70,7 +70,7 @@ func (x *run) withTrim(parts []export.Part, receipts []c.Receipt, ordinary int) 
 		return nil, nil, c.ErrCorrupt
 	}
 	if cap := st.Plan.Request.Budget.WriteBytes; cap > 0 && total > cap {
-		return nil, nil, c.ErrBudget
+		return nil, nil, limitWrite
 	}
 	return parts, receipts, nil
 }

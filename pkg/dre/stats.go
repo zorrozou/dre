@@ -14,6 +14,8 @@ import (
 // bounded whole deliveries, not independent original-file verification.
 // Written includes raw data, indexes and trimmed copies. Ordinary receipt counts exclude them.
 type JobStats struct {
+	StopPhase      string          `json:"stop_phase,omitempty"`
+	StopCode       string          `json:"stop_code,omitempty"`
 	PreviewUsage   *PreviewUsage   `json:"preview_usage,omitempty"`
 	ExportWorkers  int             `json:"export_workers,omitempty"`
 	CopyLimit      *CopyLimit      `json:"copy_limit,omitempty"`
@@ -109,7 +111,7 @@ func summarize(ctx context.Context, st *job.State, seal string) (snapshot, error
 		return snapshot{}, ErrCorrupt
 	}
 	t.Written = s.Written
-	a := JobStats{PreviewUsage: s.PreviewUsage, ExportWorkers: s.ExportWorkers, CopyLimit: s.CopyLimit, ScanProgress: s.ScanProgress, CarveSelection: s.CarveSelection, ReportOnly: s.ReportOnly, Preview: s.Preview, JobID: s.JobID, Snapshot: seal, Status: s.Status, Finished: done, Publishing: st.Staging != nil || st.Pending != nil || st.Batch != nil, ListOnly: s.ListOnly,
+	a := JobStats{StopPhase: s.StopPhase, StopCode: s.StopCode, PreviewUsage: s.PreviewUsage, ExportWorkers: s.ExportWorkers, CopyLimit: s.CopyLimit, ScanProgress: s.ScanProgress, CarveSelection: s.CarveSelection, ReportOnly: s.ReportOnly, Preview: s.Preview, JobID: s.JobID, Snapshot: seal, Status: s.Status, Finished: done, Publishing: st.Staging != nil || st.Pending != nil || st.Batch != nil, ListOnly: s.ListOnly,
 		Scanned: s.Scanned, Unscanned: s.Unscanned, ReadBytes: s.ReadBytes, Gaps: len(s.Gaps),
 		DeliveryTotals: t, Withheld: s.Withheld, RawFiles: s.RawFiles, RawWritten: s.RawWritten, TrimFiles: s.TrimFiles, TrimWritten: s.TrimWritten,
 		DigestChecks: s.DigestChecks, DigestMatches: s.DigestMatches, MissingDigests: len(s.UnmatchedSHA256),

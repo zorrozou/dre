@@ -3,6 +3,7 @@ package carve
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"sync/atomic"
@@ -19,6 +20,8 @@ type needle struct {
 	accept  func([]byte) bool
 	dst     *[]int64
 }
+
+func MarkerLimit(e error) bool { return errors.Is(e, markerLimit) }
 
 var markerLimit = fmt.Errorf("%w: marker count", c.ErrBudget)
 

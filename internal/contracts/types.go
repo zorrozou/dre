@@ -268,6 +268,8 @@ type ScanProgress struct {
 }
 
 type Summary struct {
+	StopPhase        string          `json:"stop_phase,omitempty"`
+	StopCode         string          `json:"stop_code,omitempty"`
 	PreviewUsage     *PreviewUsage   `json:"preview_usage,omitempty"`
 	ExportWorkers    int             `json:"export_workers,omitempty"`
 	CopyLimit        *CopyLimit      `json:"copy_limit,omitempty"`
