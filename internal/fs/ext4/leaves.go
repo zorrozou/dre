@@ -12,11 +12,12 @@ import (
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
 
-func (d Driver) WithLeafEvidence() (f.Driver, error) {
+func (d Driver) WithLeafEvidence(allocated bool) (f.Driver, error) {
 	if d.methods&aggressiveMethod == 0 {
 		return nil, f.ErrRange
 	}
 	d.leafEvidence = true
+	d.scanAllocated = allocated
 	return d, nil
 }
 
@@ -80,7 +81,7 @@ func readLeaf(b []byte, page, blocks int64, full bool) ([]leafExtent, error) {
 	return out, nil
 }
 
-func (s *scanner) leafObject(ctx context.Context, page int64, b []byte) (f.Object, bool, error) {
+func (s *scanner) leafObject(ctx context.Context, page int64, b []byte, witness *change) (f.Object, bool, error) {
 	d := s.d
 	var empty f.Object
 	entries, e := decodeLeaf(b, page, d.blocks)
@@ -101,6 +102,8 @@ func (s *scanner) leafObject(ctx context.Context, page int64, b []byte) (f.Objec
 			why := ""
 			if entry.unwritten {
 				why = "unwritten allocation without an authenticated owner"
+			} else if witness != nil && s.history.blocked(uint64(no), witness.order) {
+				why = "later revocation of referenced data block"
 			} else if d.metadataBlock(no) {
 				why = "reserved metadata block"
 			} else {
@@ -142,7 +145,11 @@ func (s *scanner) leafObject(ctx context.Context, page int64, b []byte) (f.Objec
 		return empty, false, nil
 	}
 	key := f.Key{Volume: d.id, Object: fmt.Sprintf("detached-leaf-%d", page)}
-	why := fmt.Sprintf("free extent leaf at member block %d, %d records, no authenticated parent or EOF, last blocks can contain slack", page, len(entries))
+	kind := "free"
+	if witness != nil {
+		kind = "allocated"
+	}
+	why := fmt.Sprintf("%s extent leaf at member block %d, %d records, no authenticated parent or EOF, last blocks can contain slack", kind, page, len(entries))
 	o, e := f.FragmentObject(key, runs, why)
 	if e != nil {
 		return empty, false, e
@@ -151,7 +158,12 @@ func (s *scanner) leafObject(ctx context.Context, page int64, b []byte) (f.Objec
 	if s.leafEvidence {
 		o.Evidence = append(o.Evidence, f.Finding{Check: "extent leaf fingerprint", Result: "observed", Reason: fmt.Sprintf("member block %d, %d bytes, SHA-256 %x; page identity alone does not establish ownership", page, len(b), sha256.Sum256(b))})
 	}
-	if e = s.restrictLeaf(ctx, page, b, &o); e != nil {
+	if witness != nil {
+		e = s.restrictAllocated(ctx, witness, &o)
+	} else {
+		e = s.restrictLeaf(ctx, page, b, &o)
+	}
+	if e != nil {
 		return empty, false, e
 	}
 	return o, true, nil
@@ -191,7 +203,7 @@ func (s *scanner) restrictLeaf(ctx context.Context, page int64, b []byte, o *f.O
 }
 
 // The cursor is a physical block relative to this volume. Scan only
-// explicitly free ranges. A short read retries at single-block precision.
+// free ranges plus any authorized metadata witnesses. A short read retries at single-block precision.
 func (s *scanner) leaves(ctx context.Context, cursor uint64, limit int) (f.Batch, error) {
 	d := s.d
 	var batch f.Batch
@@ -204,6 +216,13 @@ func (s *scanner) leaves(ctx context.Context, cursor uint64, limit int) (f.Batch
 		if len(batch.Issues) < 128 {
 			batch.Issues = append(batch.Issues, f.Finding{Check: "detached extent scan", Result: "unknown", Reason: fmt.Sprintf("block %d: %s", block, why)})
 		}
+	}
+	h, err := s.allocatedIndex(ctx)
+	if err != nil {
+		return batch, err
+	}
+	if s.scanAllocated && h == nil && cursor == 0 {
+		batch.Issues = append(batch.Issues, f.Finding{Check: "allocated extent survey", Result: "unknown", Reason: "no complete journal index for corroborating allocated pages; free leaf scan retained"})
 	}
 	for at < end && len(batch.Objects) < limit {
 		if e := ctx.Err(); e != nil {
@@ -223,9 +242,12 @@ func (s *scanner) leaves(ctx context.Context, cursor uint64, limit int) (f.Batch
 		if int64(len(bits)) != d.bpg/8 {
 			return batch, f.ErrCorrupt
 		}
-		skip := func(b int64) bool {
+		allocated := func(b int64) bool {
 			k := (b - d.first) % d.bpg
-			return bits[k/8]&(1<<uint(k%8)) != 0 || d.metadataBlock(b)
+			return bits[k/8]&(1<<uint(k%8)) != 0
+		}
+		skip := func(b int64) bool {
+			return d.metadataBlock(b) || allocated(b) && !s.mayObserve(h, b)
 		}
 		for at < stop && skip(at) {
 			at++
@@ -252,14 +274,29 @@ func (s *scanner) leaves(ctx context.Context, cursor uint64, limit int) (f.Batch
 					if !isolated(e) {
 						return batch, e
 					}
-					problem(page, "unreadable free block")
+					if allocated(page) {
+						problem(page, "unreadable allocated metadata")
+					} else {
+						problem(page, "unreadable free block")
+					}
 					continue
 				}
 			}
 			if u16(b, 0) != 0xf30a {
 				continue
 			}
-			o, ok, e := s.leafObject(ctx, page, b)
+			var witness *change
+			if allocated(page) {
+				witness, e = s.checkAllocated(ctx, h, page, b)
+				if e != nil {
+					if !isolated(e) {
+						return batch, e
+					}
+					problem(page, "allocated extent page could not be corroborated")
+					continue
+				}
+			}
+			o, ok, e := s.leafObject(ctx, page, b, witness)
 			if e != nil {
 				if !isolated(e) {
 					return batch, e

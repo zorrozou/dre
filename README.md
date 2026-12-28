@@ -120,6 +120,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [Lucene 编码与索引](docs/verification/M3-lucene.md) 给出 123 项精确名称、35 种后缀及 88 和 91 份原件对照。格式版本、名称证据和文件校验分别报告。
 
+[ext4 已分配索引页](docs/verification/CP01-allocated.md) 可用 `--scan-allocated` 交叉核对日志和历史页，仅交付仍允许读取的空闲片段。
+
 [ext4 重复映射](docs/verification/CP01-repeated.md) 在深度扫描中可用 `--no-dedup` 分开列出同一映射的残页。可读片段仍须明确授权。
 
 [裁零副本](docs/verification/CP01-trim.md) 用 `--trim` 额外保存去掉首尾零的副本。原件、内部零和缺口边界保持，副本有单独的回执和写入统计。

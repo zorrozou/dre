@@ -16,15 +16,16 @@ import (
 )
 
 type Driver struct {
-	leafEvidence bool
-	fastCommit   bool
-	replayed     bool
-	emptyOnly    bool
-	replay       bool
-	target       *extentTarget
-	methods      methodSet
-	backup       bool
-	recoverGDT   bool
+	scanAllocated bool
+	leafEvidence  bool
+	fastCommit    bool
+	replayed      bool
+	emptyOnly     bool
+	replay        bool
+	target        *extentTarget
+	methods       methodSet
+	backup        bool
+	recoverGDT    bool
 }
 
 func (Driver) Spec() f.Spec { return f.Spec{Name: "ext4", Version: "16"} }
