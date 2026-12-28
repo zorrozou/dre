@@ -26,13 +26,25 @@ NAME=b"before.bin"
 NEW_NAME=b"after.bin"
 
 
-def mk(bs):
+def mk(bs,files=None):
     require_lab()
     with tempfile.TemporaryDirectory() as tmp:
         image=Path(tmp,'fc.img')
         with image.open("xb") as f:
             f.truncate(32<<20)
         cmd=["mkfs.ext4","-q","-F","-I","256","-O","fast_commit,inline_data,^orphan_file","-b",str(bs),"-N","512","-E","nodiscard,lazy_itable_init=0,lazy_journal_init=0",image]
+        if files:
+            folder=Path(tmp,"files")
+            folder.mkdir()
+            for name,body in files.items():
+                assert Path(name).name==name and name not in (".","..")
+                with (folder/name).open("xb") as f:
+                    for i in range(0,len(body),bs):
+                        if any(body[i:i+bs]):
+                            f.seek(i)
+                            f.write(body[i:i+bs])
+                    f.truncate(len(body))
+            cmd[-1:-1]=["-d",str(folder)]
         subprocess.run(cmd,timeout=60,check=True)
         return bytearray(image.read_bytes())
 
