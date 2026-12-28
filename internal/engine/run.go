@@ -32,7 +32,7 @@ import (
 // without source bytes. Production entry points leave it unset.
 type Hook func(event string) error
 type run struct {
-	publication    *job.Publication
+	pages          *job.PageWriter
 	inspect        *inspection
 	raw            *raw.Plan
 	storageVersion string
@@ -377,8 +377,8 @@ func (x *run) save(kind string) error {
 	s.Candidates = len(st.Report.Candidates)
 	s.Delivered = len(st.Report.Receipts)
 	save := x.store.Save
-	if x.publication != nil {
-		save = x.publication.Save
+	if x.pages != nil {
+		save = x.pages.Save
 	}
 	if err := save(st); err != nil {
 		return err
@@ -429,6 +429,10 @@ func (x *run) scanPass(ctx context.Context, q c.Request, drivers []driver.Driver
 	}
 	if st.Phase == "validate" {
 		s.Status = "validating"
+		// Markers are now fixed. Each iteration appends all accepted alternatives of
+		// exactly one checked header before advancing the durable count.
+		x.pages = x.store.BeginValidation(st)
+		defer func() { x.pages = nil }()
 		pass := carve.NewEvaluator(x.view, q, drivers, st.Markers)
 		for st.Checked < st.Markers.Headers() {
 			if e := ctx.Err(); e != nil {
@@ -793,8 +797,8 @@ func (x *run) publish() error {
 	// From this point the catalog and markers are fixed and ordinary
 	// receipts are only ever appended. End the writer before the final
 	// checkpoint, including on error.
-	x.publication = x.store.BeginPublication(st)
-	defer func() { x.publication = nil }()
+	x.pages = x.store.BeginPublication(st)
+	defer func() { x.pages = nil }()
 	for i, part := range parts {
 		if err = x.ctx.Err(); err != nil {
 			return err

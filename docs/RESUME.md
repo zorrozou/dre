@@ -226,3 +226,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [RU03e 工作目录合成试跑](verification/RU03-workspace.md) test/workspacetest.py 和 internal/selfcheck/scratch_test.go。仅对可信交付目录做合成试跑，保持失败处的外来文件。
 
 [PF01a 批量导出复用检查点](verification/PF01-publication.md) test/checkpointpages.py、test/checkpointbench.py。复核完整目录以及版本边界。后续检查验证阶段的大清单、16 MiB 限制和小件读取放大。
+
+[PF01b 雕刻校验复用候选页](verification/PF01-validation.md) test/validationpages.py 和 test/checkpointbench.py --estimate。超过默认检查点容量时检查 checkpoint_size 及未校验头数。

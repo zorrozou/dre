@@ -24,7 +24,7 @@ func (s *State) validStop() bool {
 		return r.Status == "budget_exhausted" && q.Budget.ReadBytes > 0 && r.ReadBytes <= q.Budget.ReadBytes
 	case "candidates", "markers", "stream_records":
 		return r.Status == "budget_exhausted" && q.Budget.Candidates > 0
-	case "listing_size", "other_limit":
+	case "checkpoint_size", "listing_size", "other_limit":
 		return r.Status == "budget_exhausted"
 	case "cancelled", "deadline", "invalid_grant", "invalid_range", "inconsistent", "other":
 		return r.Status == "interrupted"

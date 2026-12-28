@@ -7,6 +7,7 @@ import (
 
 	"github.com/zorrozou/dre/internal/carve"
 	c "github.com/zorrozou/dre/internal/contracts"
+	"github.com/zorrozou/dre/internal/job"
 )
 
 // Retain errors.Is(ErrBudget) while recording the actual limit at
@@ -36,6 +37,8 @@ func stopReason(err error, readDenied bool) (string, string) {
 		return "budget_exhausted", "candidates"
 	case errors.Is(err, limitStreams):
 		return "budget_exhausted", "stream_records"
+	case errors.Is(err, job.ErrCheckpointSize):
+		return "budget_exhausted", "checkpoint_size"
 	case errors.Is(err, limitState):
 		return "budget_exhausted", "listing_size"
 	case carve.MarkerLimit(err):

@@ -9,10 +9,10 @@ from tempfile import TemporaryDirectory
 from preview import Pair,GZIP,BODY,cli
 
 
-def measure(exe,meter,folder,data,n):
+def measure(exe,meter,folder,data,n,estimate):
     folder.mkdir()
     j=Pair(exe,folder,data)
-    p=j.plan(*GZIP,"--max-candidates",65536)
+    p=j.plan(*GZIP,"--max-candidates",65536,*(["--report-only"] if estimate else []))
     f=folder/"plan.json"
     f.write_text(json.dumps(p))
     args=json.dumps(["run","--plan",str(f),"--approve",p["id"]])
@@ -26,16 +26,21 @@ def measure(exe,meter,folder,data,n):
     def values(raw):return {k:int(v) for k,v in (x.split(": ") for x in raw.splitlines())}
     io={k:v-values(first)[k] for k,v in values(last).items()}
     doc=cli(exe,"query",*j.ref(p),"--summary")
-    assert doc["status"]=="completed" and doc["candidates"]==doc["delivered"]==n
+    assert doc["status"]=="completed" and doc["candidates"]==n
+    delivered=0 if estimate else n
+    assert doc["delivered"]==delivered
     out=j.target/("job-"+p["id"])
     work=j.work/("job-"+p["id"])
-    assert len(list(out.iterdir()))==n and all(x.read_bytes()==BODY for x in out.iterdir())
+    if estimate:
+        assert not j.target.exists() and doc["preview"]["files"]==n and doc["preview"]["bytes"]==n*len(BODY)
+    else:
+        assert len(list(out.iterdir()))==n and all(x.read_bytes()==BODY for x in out.iterdir())
     ref=j.ref(p)
     d=cli(exe,"diagnose",*ref)
-    assert d["finished"] and d["output_files"]==n and d["whole"]==n and not d.get("signals")
+    assert d["finished"] and d["output_files"]==delivered and d["candidates"]==n and (estimate or d["whole"]==n) and not d.get("signals")
     report=cli(exe,"query",*ref)
-    assert all(v["verified"] for v in report["receipts"])
-    truth=(doc["read_bytes"],doc["written"],report["candidates"],report["receipts"])
+    assert all(v["verified"] for v in (report["receipts"] or []))
+    truth=(doc["read_bytes"],doc["written"],report["candidates"],report["receipts"],doc.get("preview"))
     assert j.src.read_bytes()==data
     files=list(work.iterdir())
     stats=(io["wchar"],io["syscw"],sum(x.stat().st_size for x in files),
@@ -44,21 +49,22 @@ def measure(exe,meter,folder,data,n):
     return stats,truth
 
 
-def main(exe,old,new):
-    for n in (127,128,256,1024):
+def main(exe,old,new,estimate=False):
+    prefix="PF01b" if estimate else "PF01a"
+    for n in ((2047,2048,8192,20480) if estimate else (127,128,256,1024)):
         for round in range(3):
             results={}
             for label in (["before","after"] if round%2==0 else ["after","before"]):
                 with TemporaryDirectory() as d:
                     meter=old if label=="before" else new
-                    stats,truth=measure(exe,meter,Path(d)/"job",(BODY+bytes(17))*n,n)
+                    stats,truth=measure(exe,meter,Path(d)/"job",(BODY+bytes(17))*n,n,estimate)
                     results[label]=truth
-                    print("PF01a sample",n,round,label,*stats,flush=True)
+                    print(prefix,"sample",n,round,label,*stats,flush=True)
             assert results["before"]==results["after"]
-            print("PF01a equal",n,round,flush=True)
+            print(prefix,"equal",n,round,flush=True)
 
 
 if __name__=="__main__":
     if not __debug__ or os.getenv("DRE_REMOTE_LAB")!="1" or sys.platform!="linux" or os.geteuid()==0:
         raise SystemExit("Use the test lab")
-    main(*(Path(s).resolve() for s in sys.argv[1:]))
+    main(*(Path(s).resolve() for s in sys.argv[1:4]),estimate=sys.argv[4:]==["--estimate"])

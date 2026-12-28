@@ -18,6 +18,10 @@ import (
 )
 
 const MaxState = 16 << 20
+
+// ErrCheckpointSize is distinct from the per-job read and item budgets.
+var ErrCheckpointSize = fmt.Errorf("%w: checkpoint size", c.ErrBudget)
+
 const stateName = "state.json"
 
 type Pending struct {
@@ -141,6 +145,7 @@ type document struct {
 	Digest      string          `json:"digest"`
 	Body        json.RawMessage `json:"body,omitempty"`
 	Publication json.RawMessage `json:"publication,omitempty"`
+	Validation  json.RawMessage `json:"validation,omitempty"`
 }
 
 func checksum(b []byte) string { sum := sha256.Sum256(b); return hex.EncodeToString(sum[:]) }
@@ -157,7 +162,7 @@ func (s *Store) Save(st *State) error {
 		return err
 	}
 	if len(b) > MaxState {
-		return fmt.Errorf("%w: checkpoint size", c.ErrBudget)
+		return ErrCheckpointSize
 	}
 	return safefs.Replace(s.root, stateName, b)
 }
@@ -182,7 +187,16 @@ func (s *Store) LoadWithDigest(id string, digest *string) (*State, error) {
 	if len(b) > MaxState || json.Unmarshal(b, &d) != nil {
 		return nil, c.ErrCorrupt
 	}
-	if len(d.Publication) != 0 {
+	if len(d.Validation) != 0 {
+		if len(d.Body) != 0 || len(d.Publication) != 0 || checksum(d.Validation) != d.Digest {
+			return nil, c.ErrCorrupt
+		}
+		p, e := s.restoreValidation(id, d.Validation, MaxState-len(b))
+		if e != nil {
+			return nil, e
+		}
+		st = *p
+	} else if len(d.Publication) != 0 {
 		if len(d.Body) != 0 || checksum(d.Publication) != d.Digest {
 			return nil, c.ErrCorrupt
 		}
