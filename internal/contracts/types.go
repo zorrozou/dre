@@ -81,6 +81,7 @@ type Budget struct {
 }
 type Request struct {
 	InspectDirectories bool               `json:"inspect_directories,omitempty"`
+	DirectoryHistory   bool               `json:"directory_history,omitempty"`
 	RawBlockSize       int64              `json:"raw_block_size,omitempty"`
 	ExpectedFile       *ExpectedFile      `json:"expected_file,omitempty"`
 	PriorVolume        string             `json:"prior_volume,omitempty"`

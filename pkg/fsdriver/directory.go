@@ -6,9 +6,11 @@ import (
 )
 
 type (
-	DirectoryReport = c.DirectoryReport
-	DirectoryPage   = c.DirectoryPage
-	DirectoryEntry  = c.DirectoryEntry
+	DirectoryJournal = c.DirectoryJournal
+	DirectoryRelease = c.DirectoryRelease
+	DirectoryReport  = c.DirectoryReport
+	DirectoryPage    = c.DirectoryPage
+	DirectoryEntry   = c.DirectoryEntry
 )
 
 // DirectoryInspector is optional. An inspection is explicitly authorized
@@ -16,6 +18,14 @@ type (
 // are not a source of trusted links or export permissions.
 type DirectoryInspector interface {
 	InspectDirectories(context.Context, Volume, Probe, DirectoryOptions) (DirectoryReport, error)
+}
+
+// DirectoryHistorian is explicitly enabled by a separate plan option.
+// Its result includes ordinary observations and only corroborated historical
+// directory relationships. It never authorizes recovering a file.
+type DirectoryHistorian interface {
+	DirectoryInspector
+	InspectDirectoryHistory(context.Context, Volume, Probe, DirectoryOptions) (DirectoryReport, error)
 }
 
 type DirectoryOptions struct {

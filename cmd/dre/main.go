@@ -145,6 +145,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		rawMode := fs.Bool("carve-raw-fragments", false, "export every nonzero block in the selected area, including system and live data (alone unless drivers are selected)")
 		blockSize := fs.Int64("blocksize", 0, "raw fragment block size, power of two from 512 to 65536 (default 4096)")
 		prior := fs.String("prior-file", "", "inspect physical overlap with a pre-format file map in JSON, no export")
+		fs.BoolVar(&q.DirectoryHistory, "directory-history", false, "also check committed historical evidence for missing directory names")
 		fs.BoolVar(&q.InspectDirectories, "inspect-directories", false, "inspect directory page evidence only, no export, takes one filesystem driver")
 		fs.Func("inspect-allocation", "report allocation for member-relative START:LENGTH, requires one filesystem driver, no export", func(arg string) error {
 			v, e := parseSpan(arg)

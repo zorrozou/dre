@@ -87,3 +87,53 @@ func TestObserve(t *testing.T) {
 		t.Fatal(e, files)
 	}
 }
+
+// A driver can opt in separately, using the same public registration.
+// This fixture has no historical transaction, so it must not infer one.
+type withoutCommits struct{ *example }
+
+func (d withoutCommits) InspectDirectoryHistory(ctx context.Context, v f.Volume, p f.Probe, options f.DirectoryOptions) (f.DirectoryReport, error) {
+	r, e := d.InspectDirectories(ctx, v, p, options)
+	if e != nil {
+		return r, e
+	}
+	r.Status = "partial"
+	r.Issues = []f.Finding{{Check: "journal", Result: "incomplete", Reason: "no paired commits"}}
+	return r, nil
+}
+
+func TestHistoryRequiresSeparateOption(t *testing.T) {
+	src := filepath.Join(t.TempDir(), "image")
+	if e := os.WriteFile(src, []byte("directory-sample"), 0400); e != nil {
+		t.Fatal(e)
+	}
+	original := &example{}
+	q := dre.Request{Source: src, Work: t.TempDir(), Output: t.TempDir(), Drivers: []string{"dirsample"}, InspectDirectories: true, DirectoryHistory: true}
+	bare, e := dre.New(original)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = bare.Plan(q); !errors.Is(e, dre.ErrGrant) {
+		t.Fatal(e)
+	}
+	extended, e := dre.New(withoutCommits{original})
+	if e != nil {
+		t.Fatal(e)
+	}
+	detailed, e := extended.Plan(q)
+	if e != nil {
+		t.Fatal(e)
+	}
+	q.DirectoryHistory = false
+	ordinary, e := extended.Plan(q)
+	if e != nil || ordinary.ID == detailed.ID {
+		t.Fatal(ordinary.ID, detailed.ID, e)
+	}
+	if _, e = extended.Run(t.Context(), detailed, dre.Grant{PlanID: ordinary.ID}); !errors.Is(e, dre.ErrGrant) {
+		t.Fatal(e)
+	}
+	r, e := extended.Run(t.Context(), detailed, dre.Grant{PlanID: detailed.ID})
+	if e != nil || r.Directories == nil || r.Summary.Status != "partial" || len(r.Directories.Issues) != 1 || len(r.Receipts) != 0 || len(r.Candidates) != 0 {
+		t.Fatal(r, e)
+	}
+}

@@ -11,7 +11,7 @@ import (
 	"github.com/zorrozou/dre/pkg/names"
 )
 
-var _ f.DirectoryInspector = Driver{}
+var _ f.DirectoryHistorian = Driver{}
 
 type dirOwner struct {
 	num, gen, seed uint32
@@ -34,6 +34,14 @@ type dirTarget struct {
 func inodeText(n uint32) string { return strconv.FormatUint(uint64(n), 10) }
 
 func (cfg Driver) InspectDirectories(ctx context.Context, vol f.Volume, probe f.Probe, opts f.DirectoryOptions) (f.DirectoryReport, error) {
+	return cfg.inspectDirectories(ctx, vol, probe, opts, false)
+}
+
+func (cfg Driver) InspectDirectoryHistory(ctx context.Context, vol f.Volume, probe f.Probe, opts f.DirectoryOptions) (f.DirectoryReport, error) {
+	return cfg.inspectDirectories(ctx, vol, probe, opts, true)
+}
+
+func (cfg Driver) inspectDirectories(ctx context.Context, vol f.Volume, probe f.Probe, opts f.DirectoryOptions, withHistory bool) (f.DirectoryReport, error) {
 	r := f.DirectoryReport{Driver: cfg.Spec(), Probe: probe, Volume: probe.VolumeID, BlockSize: probe.BlockSize, Status: "completed"}
 	if opts.Limit < 1 || opts.Limit > 32768 || len(vol.Members()) != 1 {
 		return r, f.ErrRange
@@ -82,6 +90,11 @@ func (cfg Driver) InspectDirectories(ctx context.Context, vol f.Volume, probe f.
 	}
 	if e = s.leaves(); e != nil {
 		return r, e
+	}
+	if withHistory {
+		if e = s.inspectHistory(vol); e != nil {
+			return r, e
+		}
 	}
 	return s.report, nil
 }

@@ -156,6 +156,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if err != nil {
 		return c.PlanSpec{}, err
 	}
+	if q.DirectoryHistory && !q.InspectDirectories {
+		return p, fmt.Errorf("%w: directory history requires a directory inspection", c.ErrGrant)
+	}
 	if q.InspectDirectories {
 		if len(q.Drivers) != 1 || len(filesystems) != 1 || len(drivers) != 0 || len(graph.Companions(root)) != 0 ||
 			q.RawBlockSize != 0 || q.InspectAllocation != (c.Span{}) || q.InspectMD || q.InspectLVM || q.LayoutOnly || q.FindVolumes ||
@@ -163,6 +166,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 			q.Selecting() || len(q.MatchSHA256) != 0 || len(q.Methods) != 0 || len(q.StreamFormats) != 0 || q.ExpectedFile != nil ||
 			q.PriorVolume != "" || q.PriorChain != nil || q.PriorBlockSize != 0 || q.CurrentDriver != "" || q.ProbeBackups || len(q.ProbeBlockSizes) != 0 {
 			return p, fmt.Errorf("%w: directory inspection needs a separate metadata grant and exactly one filesystem", c.ErrGrant)
+		}
+		if _, ok := filesystems[0].Driver.(f.DirectoryHistorian); q.DirectoryHistory && !ok {
+			return p, fmt.Errorf("%w: driver does not inspect directory history", c.ErrGrant)
 		}
 		if _, ok := filesystems[0].Driver.(f.DirectoryInspector); !ok {
 			return p, fmt.Errorf("%w: driver does not inspect directories", c.ErrGrant)
@@ -385,6 +391,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	}
 	if q.InspectDirectories {
 		p.Algorithm += "+directory/1"
+		if q.DirectoryHistory {
+			p.Algorithm += "+directory-history/1"
+		}
 	}
 	if q.InspectAllocation.Valid() {
 		p.Algorithm += "+allocation/1"

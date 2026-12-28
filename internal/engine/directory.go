@@ -18,7 +18,7 @@ import (
 	"github.com/zorrozou/dre/pkg/names"
 )
 
-func validDirectoryReport(r *c.DirectoryReport, w c.Span, options f.DirectoryOptions) bool {
+func validDirectoryReport(r *c.DirectoryReport, w c.Span, options f.DirectoryOptions, history bool) bool {
 	if r.Status != "completed" && r.Status != "partial" || r.Uninitialized < 0 || r.Scanned < 0 || r.Unreadable < 0 || r.Suppressed < 0 || r.Unmatched < 0 || len(r.Issues) > 96 || len(r.Pages)+len(r.Entries) > options.Limit {
 		return false
 	}
@@ -29,14 +29,35 @@ func validDirectoryReport(r *c.DirectoryReport, w c.Span, options f.DirectoryOpt
 		return false
 	}
 	seen := make(map[int64]bool)
-	for _, p := range r.Pages {
+	for i, p := range r.Pages {
 		if !w.Contains(p.Span) || p.Length != r.BlockSize || p.Offset%r.BlockSize != 0 || p.Owner == "" || p.Generation == "" || p.Kind == "" || seen[p.Offset] {
 			return false
 		}
 		if p.State != "active" && p.State != "released" || p.Checksum != "passed" && p.Checksum != "unavailable" {
 			return false
 		}
+		if j := p.Journal; j != nil {
+			if !history || j.HomePage < 0 || j.HomePage >= i || p.Kind != "journal" || p.State != "active" || p.Checksum != "passed" || p.Parent != "" || j.AfterOffset%r.BlockSize != 0 || j.AfterOffset == p.Offset || !w.Contains(c.Span{Offset: j.AfterOffset, Length: r.BlockSize}) || j.Sequence == j.ReleaseSequence {
+				return false
+			}
+			home := r.Pages[j.HomePage]
+			if home.Journal != nil || home.Owner != p.Owner || home.Generation != p.Generation || home.State != "active" || home.Checksum != "passed" || home.Offset == j.AfterOffset {
+				return false
+			}
+		} else if p.Kind == "journal" {
+			return false
+		}
 		seen[p.Offset] = true
+	}
+	pending := map[int]bool{}
+	for i, p := range r.Pages {
+		if p.Journal != nil {
+			if seen[p.Journal.AfterOffset] {
+				return false
+			}
+			seen[p.Journal.AfterOffset] = true
+			pending[i] = true
+		}
 	}
 	rows := make(map[int64]bool)
 	for _, entry := range r.Entries {
@@ -57,9 +78,27 @@ func validDirectoryReport(r *c.DirectoryReport, w c.Span, options f.DirectoryOpt
 		if !ok || path.String() != entry.Display {
 			return false
 		}
+		page := r.Pages[entry.Page]
+		if x := entry.Release; x != nil {
+			if page.Journal == nil || entry.Kind != "directory" || entry.Evidence != "journal" || entry.Target != "deleted" || x.RootPage < 0 || x.RootPage >= entry.Page || x.BeforeRecord == x.AfterRecord || !w.Contains(c.Span{Offset: x.BeforeRecord, Length: 1}) || !w.Contains(c.Span{Offset: x.AfterRecord, Length: 1}) {
+				return false
+			}
+			before := x.BeforeRecord - x.BeforeRecord%r.BlockSize
+			after := x.AfterRecord - x.AfterRecord%r.BlockSize
+			if before == after || seen[before] || seen[after] || !w.Contains(c.Span{Offset: before, Length: r.BlockSize}) || !w.Contains(c.Span{Offset: after, Length: r.BlockSize}) {
+				return false
+			}
+			child := r.Pages[x.RootPage]
+			if child.Journal != nil || child.Owner != entry.Object || child.Parent != page.Owner || child.State != "released" || child.Checksum != "passed" {
+				return false
+			}
+			delete(pending, entry.Page)
+		} else if page.Journal != nil || entry.Evidence == "journal" {
+			return false
+		}
 		rows[entry.Offset] = true
 	}
-	return true
+	return len(pending) == 0
 }
 
 func inspectDirectories(ctx context.Context, reg driver.Registry, st *job.State, v content.View, resume bool, layoutID string) (string, error) {
@@ -86,13 +125,21 @@ func inspectDirectories(ctx context.Context, reg driver.Registry, st *job.State,
 	options := f.DirectoryOptions{IncludeLive: q.IncludeLive, Limit: min(q.Budget.Candidates, 32768)}
 	report := c.DirectoryReport{Driver: fs[0].Spec, Probe: probe, Status: "partial"}
 	if probe.Matched && probe.Unsupported == "" {
-		report, e = provider.InspectDirectories(ctx, vol, probe, options)
+		if q.DirectoryHistory {
+			historian, ok := provider.(f.DirectoryHistorian)
+			if !ok {
+				return "", c.ErrIdentity
+			}
+			report, e = historian.InspectDirectoryHistory(ctx, vol, probe, options)
+		} else {
+			report, e = provider.InspectDirectories(ctx, vol, probe, options)
+		}
 		if e != nil {
 			return "", e
 		}
 	}
 	member, ok := vol.Member("data")
-	if !ok || report.Driver != fs[0].Spec || report.Probe != probe || !validDirectoryReport(&report, member.View.Descriptor().Read, options) {
+	if !ok || report.Driver != fs[0].Spec || report.Probe != probe || !validDirectoryReport(&report, member.View.Descriptor().Read, options, q.DirectoryHistory) {
 		return "", c.ErrCorrupt
 	}
 	if resume && !reflect.DeepEqual(st.Report.Directories, &report) {

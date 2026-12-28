@@ -21,6 +21,7 @@ type DirectoryReport struct {
 // Locations are member-relative bytes. A parent is the recorded dot-dot
 // number, not proof that an inode or any component of its name still exists.
 type DirectoryPage struct {
+	Journal *DirectoryJournal `json:"journal,omitempty"`
 	Span
 	Owner      string `json:"owner"`
 	Generation string `json:"generation"`
@@ -30,15 +31,35 @@ type DirectoryPage struct {
 	Checksum   string `json:"checksum"`
 }
 
+// DirectoryJournal identifies the old parent page and its replacement.
+// The page span is the source copy, HomePage references a current page,
+// and AfterOffset locates the removal in the same logical member.
+type DirectoryJournal struct {
+	HomePage        int    `json:"home_page"`
+	LogBlock        uint32 `json:"log_block"`
+	Sequence        uint32 `json:"sequence"`
+	ReleaseSequence uint32 `json:"release_sequence"`
+	AfterOffset     int64  `json:"after_offset"`
+}
+
+// DirectoryRelease links an observed name to a released directory root
+// and to the source offsets of its allocated and released records.
+type DirectoryRelease struct {
+	RootPage     int   `json:"root_page"`
+	BeforeRecord int64 `json:"before_record"`
+	AfterRecord  int64 `json:"after_record"`
+}
+
 // NameHex preserves the on-disk component. Display is a human-readable
 // hint, never a pathname. Neither endpoint proves a historical generation.
 type DirectoryEntry struct {
-	Page     int    `json:"page"`
-	Offset   int64  `json:"offset"`
-	Object   string `json:"object"`
-	Kind     string `json:"kind"`
-	Evidence string `json:"evidence"`
-	NameHex  string `json:"name_hex"`
-	Display  string `json:"display,omitempty"`
-	Target   string `json:"target"`
+	Release  *DirectoryRelease `json:"release,omitempty"`
+	Page     int               `json:"page"`
+	Offset   int64             `json:"offset"`
+	Object   string            `json:"object"`
+	Kind     string            `json:"kind"`
+	Evidence string            `json:"evidence"`
+	NameHex  string            `json:"name_hex"`
+	Display  string            `json:"display,omitempty"`
+	Target   string            `json:"target"`
 }

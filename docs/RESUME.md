@@ -138,3 +138,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC04l FLV 标签与脚本数据](verification/M3-flv.md) 复核 F024 的结构分级、标签前缀和缺口。独立工具的容器识别与轨道判断分开记录。
 
 [ET08d ext4 目录页与已删除名字核对](verification/ET08-directories.md) 从 `test/directory.py`、`examples/directory` 和 `internal/fs/ext4/inspect_directories.go` 续作。对照删除前后的父目录页、代次和事务，不得用猜测的旧名扩大交付范围。
+
+[ET08e 日志核对已删除目录名](verification/ET08-history.md) `test/directoryhistory.py` 以两次相邻提交、位图、父子 inode 和根页相互印证。继续验证不同提交的改名及多页父目录，不能按当前编号直接补名。
