@@ -1,0 +1,216 @@
+{
+  "runs": [
+    {
+      "case": "ext-unlink",
+      "run": "dre",
+      "nested": 0,
+      "objects": [
+        {
+          "object": "empty",
+          "old_union": true,
+          "delivered": true,
+          "bytes": 0,
+          "offset": 0,
+          "grade": "mapped"
+        },
+        {
+          "object": "report",
+          "old_union": true,
+          "delivered": true,
+          "bytes": 131083,
+          "offset": 0,
+          "grade": "mapped"
+        },
+        {
+          "object": "short",
+          "old_union": true,
+          "delivered": true,
+          "bytes": 3,
+          "offset": 0,
+          "grade": "mapped"
+        }
+      ]
+    },
+    {
+      "case": "ext-retained",
+      "run": "dre",
+      "nested": 0,
+      "objects": [
+        {
+          "object": "empty",
+          "old_union": false,
+          "delivered": false,
+          "bytes": 0
+        },
+        {
+          "object": "report",
+          "old_union": true,
+          "delivered": true,
+          "bytes": 131083,
+          "offset": 0,
+          "grade": "mapped"
+        },
+        {
+          "object": "short",
+          "old_union": true,
+          "delivered": true,
+          "bytes": 3,
+          "offset": 0,
+          "grade": "mapped"
+        }
+      ]
+    },
+    {
+      "case": "xfs-share",
+      "run": "dre",
+      "nested": 0,
+      "objects": [
+        {
+          "object": "empty",
+          "old_union": true,
+          "delivered": true,
+          "bytes": 0,
+          "offset": 0,
+          "grade": "mapped"
+        },
+        {
+          "object": "first",
+          "old_union": true,
+          "delivered": true,
+          "bytes": 1048576,
+          "offset": 0,
+          "grade": "partial"
+        },
+        {
+          "object": "last",
+          "old_union": true,
+          "delivered": true,
+          "bytes": 1048576,
+          "offset": 2097152,
+          "grade": "partial"
+        },
+        {
+          "object": "report",
+          "old_union": true,
+          "delivered": true,
+          "bytes": 131083,
+          "offset": 0,
+          "grade": "mapped"
+        },
+        {
+          "object": "short",
+          "old_union": true,
+          "delivered": true,
+          "bytes": 3,
+          "offset": 0,
+          "grade": "mapped"
+        }
+      ]
+    },
+    {
+      "case": "xfs-lucene",
+      "run": "dre",
+      "nested": 0,
+      "objects": [
+        {
+          "object": "lucene",
+          "old_union": true,
+          "delivered": true,
+          "bytes": 4272,
+          "offset": 0,
+          "grade": "mapped"
+        }
+      ]
+    },
+    {
+      "case": "envelope",
+      "run": "dre",
+      "nested": 0,
+      "objects": [
+        {
+          "object": "gzip",
+          "old_union": true,
+          "delivered": true,
+          "bytes": 9023,
+          "offset": 0,
+          "grade": "verified"
+        },
+        {
+          "object": "lucene",
+          "old_union": true,
+          "delivered": true,
+          "bytes": 4272,
+          "offset": 0,
+          "grade": "verified"
+        }
+      ]
+    },
+    {
+      "case": "compound",
+      "run": "dre",
+      "nested": 24,
+      "objects": [
+        {
+          "object": "gzip",
+          "old_union": true,
+          "delivered": true,
+          "bytes": 9023,
+          "offset": 0,
+          "grade": "verified"
+        },
+        {
+          "object": "lucene",
+          "old_union": false,
+          "delivered": true,
+          "bytes": 4272,
+          "offset": 0,
+          "grade": "verified"
+        }
+      ]
+    },
+    {
+      "case": "xfs-share",
+      "run": "dre-default",
+      "nested": 0,
+      "objects": [
+        {
+          "object": "empty",
+          "old_union": true,
+          "delivered": true,
+          "bytes": 0,
+          "offset": 0,
+          "grade": "mapped"
+        },
+        {
+          "object": "first",
+          "old_union": true,
+          "delivered": false,
+          "bytes": 1048576
+        },
+        {
+          "object": "last",
+          "old_union": true,
+          "delivered": false,
+          "bytes": 1048576
+        },
+        {
+          "object": "report",
+          "old_union": true,
+          "delivered": true,
+          "bytes": 131083,
+          "offset": 0,
+          "grade": "mapped"
+        },
+        {
+          "object": "short",
+          "old_union": true,
+          "delivered": true,
+          "bytes": 3,
+          "offset": 0,
+          "grade": "mapped"
+        }
+      ]
+    }
+  ],
+  "negative_controls": 36
+}
