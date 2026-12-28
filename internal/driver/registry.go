@@ -57,6 +57,7 @@ var all = []Driver{
 	{Name: "rar", Revision: "rar/1", Header: bin.RAR4Magic, Alternatives: []string{bin.RAR5Marker}, Check: bin.RAR},
 	{Name: "ar", Revision: "ar/1", Header: bin.ArMagic, PreviousHeaders: true, Prepare: bin.PrepareAr, Check: bin.Ar},
 	{Name: "tar", Revision: "tar/1", Header: "ustar", Offset: 257, PreviousHeaders: true, Prepare: bin.PrepareTar, Check: bin.Tar},
+	{Name: "tiff", Revision: "tiff/1", Header: "II*\x00", Alternatives: []string{"MM\x00*", "II+\x00", "MM\x00+"}, ProbeSize: 8, Accept: bin.TIFFHeader, Check: bin.TIFF},
 	{Name: "bmp", Revision: "bmp/1", Header: "BM", ProbeSize: 18, Accept: bin.BMPHeader, Check: bin.BMP},
 	{Name: "webp", Revision: "webp/1", Header: "RIFF", ProbeSize: 12, Accept: bin.WebPHeader, Check: bin.WebP},
 	{Name: "wav", Revision: "wav/1", Header: "RIFF", ProbeSize: 12, Accept: bin.WaveHeader, Check: bin.Wave},
