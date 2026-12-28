@@ -278,6 +278,39 @@ def packed_streams(exe):
     print("FC04a",len(records),"compressed streams inside one delivered SquashFS file",len(data),flush=True)
 
 
+def framed_archives(exe):
+    import ararchives
+    import cpioarchives
+    import lz4frames
+    import lzopframes as lzo
+    import tararchives
+    import zstandard
+    payload=b"member bytes"*100
+    lzop={str(x):lzo.header(x)+lzo.block(x,payload)+lzo.word(0) for x in (0,1,0x1100)}
+    suites={"tar":tararchives.files(),"cpio":cpioarchives.originals(),"lz4":lz4frames.BASIC,
+            "lzop":lzop,"zstd":zstandard.basic(),"ar":ararchives.samples()}
+    inputs={(driver,k):raw for driver,group in suites.items() for k,raw in group.items()}
+    data,positions=packed(inputs,False)
+    prefix=b"pre"*21844
+    data=prefix+data+bytes(131072)
+    want={(at+len(prefix),len(inputs[key]),key[0]) for at,key in positions.items()}
+    _,raw,receipts=trial(exe,data,sorted(suites))
+    expected={(x["region"]["offset"],x["region"]["length"],x["driver"],x["grade"]) for x in raw}
+    assert {(o,n,d) for o,n,d,g in expected}==want and len(receipts)==len(want),(len(raw),len(receipts),len(want))
+    assert all(g in ("verified","structured") for _,_,_,g in expected)
+    assert sorted(r["sha256"] for r in receipts)==sorted(map(digest,inputs.values()))
+    disk=squashfs.make({"group":data},alias=False,block=65536)
+    assert data not in disk
+    summary,candidates,receipts=exercise(exe,disk,"squashfs",formats=sorted(suites))
+    assert one(receipts)["sha256"]==digest(data) and summary["written"]==len(data)
+    obj=one(candidates)
+    assert any(p["state"]=="decoded" for p in obj["content"])
+    records=obj["stream_check"]["records"]
+    found={(r["region"]["offset"],r["region"]["length"],r["driver"],r["grade"]) for r in records}
+    assert found==expected and len(records)==len(found)
+    print("FC04g",len(suites),"formats",len(found),"raw and logical boundaries, one SquashFS delivery",len(data),flush=True)
+
+
 def kernel(exe):
     image = kernel_image("xfs-join")
     body = record()
@@ -298,6 +331,7 @@ if __name__ == "__main__":
     sparse(exe)
     compressed(exe, worker)
     packed_streams(exe)
+    framed_archives(exe)
     limits(exe, worker)
     if os.environ.get("DRE_MIXED") == "1":
         mixed(exe)

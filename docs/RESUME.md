@@ -82,3 +82,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC04e cpio](verification/M3-records.md) 另跑 `test/cpioarchives.py`，`DRE_ARCHIVE=1` 使用 GNU cpio、bsdtar。核对 `test/binary.py` 输出中对齐默认配置的 `extra zeros` 和 `prefix`，完整字节一致、尾零多和前段残缺分开统计。
 
 [FC04f ar](verification/M3-records.md) 使用 `test/ararchives.py`。`DRE_ARCHIVE=1` 准备 GNU ar、gcc、bsdtar、dpkg-deb。只构建与列出合成数据，不安装包或执行恢复出的程序。单独设置 `DRE_RESTART_TEST` 复测 74 份内嵌归档的边界。
+
+[FC04g lzop](verification/M3-packed.md) 的独立程序测试使用 `DRE_LZOP=1`，需 lzop 和 liblzo2。另跑 `python3 test/lzo1x.py`、SquashFS、Btrfs LZO 与 `test/streams.py`。归档实物可增设 `DRE_ARCHIVE=1`。对照库与程序仅供造样，不随 DRE 分发。

@@ -50,6 +50,7 @@ var all = []Driver{
 	{Name: "zlib", Revision: "zlib/1", Header: "\x78\x01", Alternatives: []string{"\x78\x5e", "\x78\x9c", "\x78\xda"}, ProbeMin: 7, ProbeSize: 25, Accept: bin.ZlibHeader, Check: bin.Zlib},
 	{Name: "bzip2", Revision: "bzip2/1", Header: "BZh", ProbeSize: 10, Accept: bin.BzipHeader, Check: bin.Bzip},
 	{Name: "zstd", Revision: "zstd/1", Header: bin.ZstdMagic, Check: bin.Zstd},
+	{Name: "lzop", Revision: "lzop/1", Header: bin.LzopMagic, Check: bin.Lzop},
 	{Name: "lz4", Revision: "lz4/1", Header: bin.LZ4Magic, Check: bin.LZ4},
 	{Name: "cpio", Revision: "cpio/1", Header: "07", Alternatives: []string{"\xc7\x71", "\x71\xc7"}, ProbeSize: 256, ProbeMin: 28, Accept: bin.CPIOHeader, PreviousHeaders: true, Prepare: bin.PrepareCPIO, Check: bin.CPIO},
 	{Name: "ar", Revision: "ar/1", Header: bin.ArMagic, PreviousHeaders: true, Prepare: bin.PrepareAr, Check: bin.Ar},
