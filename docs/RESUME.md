@@ -68,3 +68,5 @@
 [Linux ROMFS](verification/RO-romfs.md) 的基础测试与驱动验收自动生成小镜像。额外设置 `DRE_ROMFS=1 DRE_PRIVATE_MOUNT=1` 并提供系统 genromfs 或匹配 APT 元数据的 `DRE_ROMFS_DEB`，可复核 5 种对齐、内核读取与恢复进程退出。识别依据是 `-rom1fs-` 和校验后的逻辑区间。核对位置时确认 `Probe.BlockSize` 大于零。
 
 [找卷验收](LOCATOR.md)在远端 `test/driverfixtures.py` 中记录 FS04e。每个新增可定位驱动都要提供独立长度、偏移错误和第二次探测样本。`test/partitions.py` 验证混合无分区表镜像，不得额外写出文件。
+
+Btrfs 成员身份升级的双向对照使用 `DRE_BEFORE_BTRFS_LOCATOR`。见 [BT08a 版本边界](verification/BT-btrfs.md)。旧程序仅用于在隔离环境生成自己的计划和索引。升级时保留输入与既有回执，重新建立计划和索引。

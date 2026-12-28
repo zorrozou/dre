@@ -225,6 +225,50 @@ def compressed(exe, root, codec="zlib", sector=4096, level=None):
           "bytes, corrupt unit [131072,262144), partial and expansion budget", flush=True)
 
 
+def upgrade(exe, previous, image, expected):
+    from selectfiles import Job
+    from indexed import deny
+    data = image.read_bytes()
+    for bias in (0, 137):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            raw = b"!"*bias + data + (b"?"*333 if bias else b"")
+            j = Job(previous, root, "btrfs", raw)
+            flags = ["--include-live"]
+            if bias:
+                flags += ["--read", f"{bias}:{len(data)}"]
+            inventory, _ = j.run(*flags, "--list-only", "--save-index")
+            assert inventory["filesystems"][0]["driver"]["version"] == "10"
+            old = inventory["summary"]["index_id"]
+            auth = ["--plan", root/"plan", "--approve", inventory["summary"]["job_id"]]
+            j.exe = exe
+            cli(exe, "resume", *auth, fail=True)
+            deny(j, *flags, "--from-index", old)
+            assert not list(j.out.iterdir())
+            current, _ = j.run(*flags, "--list-only", "--save-index")
+            assert current["filesystems"][0]["driver"]["version"] == "11"
+            fresh = current["summary"]["index_id"]
+            assert old != fresh
+            # The old program must not accept a plan or an index from the future.
+            j.exe = previous
+            cli(previous, "resume", "--plan", root/"plan", "--approve",
+                current["summary"]["job_id"], fail=True)
+            deny(j, *flags, "--from-index", fresh)
+            assert not list(j.out.iterdir())
+            # Both valid pairs still work and recover the independent originals.
+            results = []
+            for binary, key in ((previous, old), (exe, fresh)):
+                j.exe = binary
+                report, bodies = j.run(*flags, "--from-index", key)
+                assert report["summary"]["reused_index"] == key
+                verify(report, bodies, expected)
+                results.append(report["summary"]["job_id"])
+            assert results[0] != results[1]
+            assert (root/"source").read_bytes() == raw
+            print("BT08 upgrade offset", bias, "plans and indexes rejected both ways,",
+                  len(bodies), "files", sum(map(len, bodies)), "bytes on each version", flush=True)
+
+
 def main(exe):
     if os.environ.get("DRE_REMOTE_LAB") != "1" or os.getuid() == 0:
         raise SystemExit("Requires non-root isolated remote lab")
@@ -232,6 +276,8 @@ def main(exe):
         root = Path(tmp).resolve()
         src, expected = source_tree(root)
         image = format_single(root, src)
+        if previous := os.getenv("DRE_BEFORE_BTRFS_LOCATOR"):
+            upgrade(exe, previous, image, expected)
         compressed(exe, root)
         compressed(exe, root, "zstd")
         for sector, level in [(8192,1), (16384,5), (32768,8), (65536,15)]:
