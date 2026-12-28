@@ -19,6 +19,7 @@ const (
 )
 
 type inode struct {
+	frames             uint16
 	realtime           bool
 	number, lsn, birth uint64
 	mode               uint16

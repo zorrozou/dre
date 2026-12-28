@@ -216,6 +216,9 @@ func (s *scanner) file(ctx context.Context, in inode, free, pending bool) (f.Obj
 		o.Evidence = append(o.Evidence, f.Finding{Check: "XFS log", Result: "pending retirement", Reason: fmt.Sprintf("on-disk LSN %016x and extent fork match the committed preimage, deletion %016x in active chain from %016x, no log replay", in.lsn, s.hist[in.number][0].lsn, s.d.activeTail)})
 	}
 	if free {
+		if in.frames > 1 {
+			o.Evidence = append(o.Evidence, f.Finding{Check: "XFS spanning transaction", Result: "corroborated", Reason: fmt.Sprintf("one committed transaction across %d checked records, first LSN %016x", in.frames, in.lsn)})
+		}
 		basis := "generation increment and same creation time"
 		if s.d.v4 {
 			basis = "V2 retirement, exact slot, generation increment and terminal core match"
