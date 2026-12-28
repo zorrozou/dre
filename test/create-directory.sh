@@ -7,7 +7,7 @@ test "$(id -u)" = 0
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 test "$#" = 2
 case "$1" in 1024|2048|4096) ;; *) exit 2 ;; esac
-case "$2" in small|indexed|legacy) ;; *) exit 2 ;; esac
+case "$2" in small|indexed|legacy|inline|inline-old|inline-large) ;; *) exit 2 ;; esac
 lab=$(mktemp -d /tmp/dre-dirs.XXXXXXXX)
 mkdir "$lab/m"
 cleanup(){
@@ -22,7 +22,13 @@ truncate -s 64M "$img"
 test -f "$img" && test ! -L "$img"
 features=metadata_csum,dir_index
 if test "$2" = legacy; then features=^metadata_csum,^uninit_bg,dir_index; fi
-mkfs.ext4 -F -q -b "$1" -O "$features" -E lazy_itable_init=0,lazy_journal_init=0 "$img" >&2
+inode_args=()
+case "$2" in
+  inline|inline-large) features=inline_data,metadata_csum,^metadata_csum_seed; inode_args=(-I 256) ;;
+  inline-old) features=inline_data,^metadata_csum,^uninit_bg; inode_args=(-I 256) ;;
+esac
+if test "$2" = inline-large; then inode_args=(-I 512); fi
+mkfs.ext4 -F -q -b "$1" "${inode_args[@]}" -O "$features" -E lazy_itable_init=0,lazy_journal_init=0 "$img" >&2
 mount -t ext4 -o loop,noatime,nosuid,nodev,noexec,nodiscard "$img" "$lab/m"
 mountpoint -q "$lab/m"
 python3 -I - "$lab/m" "$2" >&2 <<'PY'
@@ -49,6 +55,23 @@ def add(path, data=None):
             f.write(data)
     remember(path)
 
+
+if sys.argv[2].startswith("inline"):
+    add(b"box")
+    # The first four names occupy 48 of the 56 bytes following the
+    # recorded parent, forcing the next set into system.data.
+    for name in (b"one",b"gone",b"sub",b"four",b"five",b"late",b"\xff-x","京".encode()):
+        add(b"box/"+name,None if name==b"sub" else name)
+    add(b"box/sub/ok",b"linked")
+    os.link(b"box/one",b"box/sub/also")
+    remember(b"box/sub/also")
+    os.sync()
+    print("DRE_TRUTH",json.dumps(rows),flush=True)
+    assert not os.stat(b"box").st_blocks and not os.stat(b"box/sub").st_blocks
+    os.unlink(b"box/gone")
+    os.unlink(b"box/late")
+    os.sync()
+    sys.exit(0)
 
 add(b"kept")
 add(b"kept/visible.dat", b"live")

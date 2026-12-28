@@ -21,7 +21,10 @@ type DirectoryReport struct {
 // Locations are member-relative bytes. A parent is the recorded dot-dot
 // number, not proof that an inode or any component of its name still exists.
 type DirectoryPage struct {
-	Journal *DirectoryJournal `json:"journal,omitempty"`
+	// InodeRecord covers the containing record when Span describes a
+	// short inline region. Checksum refers to the containing inode.
+	InodeRecord *Span             `json:"inode_record,omitempty"`
+	Journal     *DirectoryJournal `json:"journal,omitempty"`
 	Span
 	Owner      string `json:"owner"`
 	Generation string `json:"generation"`
