@@ -100,6 +100,8 @@ type Budget struct {
 	Candidates      int   `json:"candidates,omitempty"`
 }
 type Request struct {
+	InspectGeometry    bool               `json:"inspect_geometry,omitempty"`
+	InspectInodes      []uint64           `json:"inspect_inodes,omitempty"`
 	PortableNames      bool               `json:"portable_names,omitempty"`
 	JoinFragments      bool               `json:"join_fragments,omitempty"`
 	PreviewBudget      int64              `json:"preview_budget,omitempty"`
@@ -343,6 +345,7 @@ type Summary struct {
 	Withheld         int             `json:"withheld"`
 }
 type Report struct {
+	Inodes          *InodeReport       `json:"inode_inspection,omitempty"`
 	Trimmed         []Receipt          `json:"trimmed,omitempty"`
 	Directories     *DirectoryReport   `json:"directories,omitempty"`
 	RawFragments    *RawReport         `json:"raw_fragments,omitempty"`

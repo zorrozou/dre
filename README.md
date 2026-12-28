@@ -108,6 +108,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [HFS+ 与 HFSX](docs/verification/HF-hfsplus.md) 使用 `--driver hfsplus --include-live`。按目录和反向记录核实名字，分开读取数据叉与资源叉。当前只验正常卸载且无日志、无非空扩展属性树的卷。
 
+[指定 ext4 记录](docs/verification/ET08-inodes.md) 用 `--inspect-geometry` 查看卷布局，或用 `--inspect-inode 14` 逐项核对分配和校验。默认不读在用记录的字段，不导出正文。
+
 [ext4 目录证据](docs/verification/ET08-directories.md) 用 `--driver ext4 --inspect-directories` 单独核对目录页、残留文件名和父子关系。`query --directory-tree` 分页查看，不能凭目录观察结果导出文件。
 
 [用日志核对旧目录名](docs/verification/ET08-history.md) 在目录检查计划中加 `--directory-history`，可用两次相邻提交核对已删除目录的旧名。没有足够证据时保留代号。

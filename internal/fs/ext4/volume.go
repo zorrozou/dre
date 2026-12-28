@@ -43,6 +43,7 @@ func numbered(seed uint32, n uint32) uint32 {
 }
 
 type geometry struct {
+	creatorOS                                                                       uint32
 	placement                                                                       superPlacement
 	tablesBackup                                                                    *tableGeometry
 	legacyGDT                                                                       bool
@@ -135,6 +136,7 @@ func decodeState(b []byte, limit int64, allocationOnly, recovery, fast, replayed
 		return g, p, nil
 	}
 	incompat, ro := u32(b, 96), u32(b, 100)
+	g.creatorOS = u32(b, 72)
 	g.metadata = ro&0x400 != 0
 	if g.metadata {
 		if b[0x175] != 1 {
@@ -443,8 +445,11 @@ func (d *disk) inodeAt(ctx context.Context, n int64) (inode, error) {
 	}
 	return d.decodeInode(n, off, b)
 }
+func inodeHeader(n, off int64, b []byte) inode {
+	return inode{num: uint32(n), loc: off, kind: u16(b, 0) & 0xf000, links: u16(b, 26), dtime: u32(b, 20), flags: u32(b, 32), gen: u32(b, 100), bytes: b}
+}
 func (d *disk) decodeInode(n, off int64, b []byte) (inode, error) {
-	in := inode{num: uint32(n), loc: off, kind: u16(b, 0) & 0xf000, links: u16(b, 26), dtime: u32(b, 20), flags: u32(b, 32), gen: u32(b, 100), bytes: b}
+	in := inodeHeader(n, off, b)
 	if in.kind != modeFile && in.kind != modeDir {
 		return in, nil
 	}

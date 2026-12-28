@@ -75,7 +75,7 @@ func jobMode(q Request) string {
 		return "listing"
 	case q.ReportOnly:
 		return "estimate"
-	case q.ProbeBackups || len(q.ProbeBlockSizes) != 0 || q.InspectDirectories || q.InspectMD || q.InspectLVM || q.InspectAllocation.Valid() || q.LayoutOnly || q.FindVolumes:
+	case q.ProbeBackups || len(q.ProbeBlockSizes) != 0 || q.InspectDirectories || q.InodeInspection() || q.InspectMD || q.InspectLVM || q.InspectAllocation.Valid() || q.LayoutOnly || q.FindVolumes:
 		return "inspection"
 	default:
 		return "delivery"

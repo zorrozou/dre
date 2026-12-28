@@ -22,6 +22,7 @@ const DefaultCheckpointBytes = c.DefaultCheckpointBytes
 const MaxCheckpointBytes = c.MaxCheckpointBytes
 const MaxRules = driver.RuleLimit
 const MaxScanWorkers = c.MaxScanWorkers
+const MaxInodeRequests = c.MaxInodeRequests
 
 type (
 	ScanProgress          = c.ScanProgress
@@ -34,6 +35,10 @@ type (
 	PriorSegment          = c.PriorSegment
 	DirectoryJournal      = c.DirectoryJournal
 	DirectoryRelease      = c.DirectoryRelease
+	InodeReport           = c.InodeReport
+	InodeGeometry         = c.InodeGeometry
+	InodeObservation      = c.InodeObservation
+	InodeFields           = c.InodeFields
 	DirectoryReport       = c.DirectoryReport
 	DirectoryEntry        = c.DirectoryEntry
 	DirectoryPage         = c.DirectoryPage

@@ -63,14 +63,7 @@ func (cfg Driver) inspectDirectories(ctx context.Context, vol f.Volume, probe f.
 			return s.report, nil
 		}
 	}
-	audit := *d
-	audit.tablesBackup = &tableGeometry{slots: map[int64]bool{0: true}, reserved: d.placement.extra}
-	for i := int64(1); i < d.groups; i++ {
-		if d.placement.contains(i) {
-			audit.tablesBackup.slots[i] = true
-		}
-	}
-	if !audit.tableRanges(d.groupsData) {
+	if !d.inspectionTables() {
 		s.issue("overlapping or invalid ext4 metadata ranges")
 		return s.report, nil
 	}
