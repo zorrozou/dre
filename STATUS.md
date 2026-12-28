@@ -299,3 +299,5 @@
 - [FC07e PostgreSQL 预写日志段](docs/verification/FC07-pgwal.md) X020 逐页核对连续性与记录 CRC32C，13 段独立原件，21 项截断及异常前缀和 67 段续跑。累计 201/246。
 
 - [FC07f InnoDB 独立表空间](docs/verification/FC07-innodb.md) X019 五种页大小、20 个 MySQL 独立原件、两组分配元数据与 145 件续跑。XFS 21 项空闲与逻辑边界均有正例，累计 202/246。
+
+- [FC10a 混合内容跨来源复核](docs/verification/FC10-mixed.md) 20 个内容驱动、25 条判断在裸盘及五种逻辑视图一致。11 字节缺口、分配区与空闲区的尾字节对照，未额外增加规则计数。
