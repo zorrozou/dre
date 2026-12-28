@@ -281,6 +281,7 @@ def packed_streams(exe):
 def framed_archives(exe):
     import ararchives
     import cpioarchives
+    import containers
     import lz4frames
     import lzopframes as lzo
     import tararchives
@@ -289,6 +290,7 @@ def framed_archives(exe):
     lzop={str(x):lzo.header(x)+lzo.block(x,payload)+lzo.word(0) for x in (0,1,0x1100)}
     suites={"tar":tararchives.files(),"cpio":cpioarchives.originals(),"lz4":lz4frames.BASIC,
             "lzop":lzop,"zstd":zstandard.basic(),"ar":ararchives.samples()}
+    suites.update(containers.samples())
     inputs={(driver,k):raw for driver,group in suites.items() for k,raw in group.items()}
     data,positions=packed(inputs,False)
     prefix=b"pre"*21844
@@ -308,7 +310,7 @@ def framed_archives(exe):
     records=obj["stream_check"]["records"]
     found={(r["region"]["offset"],r["region"]["length"],r["driver"],r["grade"]) for r in records}
     assert found==expected and len(records)==len(found)
-    print("FC04g",len(suites),"formats",len(found),"raw and logical boundaries, one SquashFS delivery",len(data),flush=True)
+    print("FC04h",len(suites),"formats",len(found),"raw and logical boundaries, one SquashFS delivery",len(data),flush=True)
 
 
 def kernel(exe):
