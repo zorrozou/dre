@@ -9,7 +9,10 @@ import (
 )
 
 type mapper struct {
-	prior *priorTree
+	// Only for verified earlier orphan metadata. No current bitmap
+	// decision is valid until the replacement volume has been checked.
+	former *orphanWalk
+	prior  *priorTree
 	// Optional observer used to compare allocations while walking metadata.
 	watch  func(block, count int64) error
 	d      *disk
@@ -116,6 +119,9 @@ func (m *mapper) node(no int64) ([]byte, error) {
 	if e := m.seen.Visit(uint64(no)); e != nil {
 		return nil, e
 	}
+	if m.former != nil {
+		return m.former.node(m.ctx, m.in, no)
+	}
 	if m.prior != nil {
 		if no <= 0 || no >= m.d.blocks || m.d.metadataBlock(no) {
 			return nil, f.ErrCorrupt
@@ -152,7 +158,7 @@ func (m *mapper) extents(b []byte, level int, lo, hi int64, external bool) error
 	if n > capacity || capacity == 0 || tail > len(b) || n == 0 && level != 0 {
 		return f.ErrCorrupt
 	}
-	if external && m.prior != nil && (n == 0 || capacity != (len(b)-12)/12 || int64(u32(b, 12)) != lo) {
+	if external && (m.prior != nil || m.former != nil) && (n == 0 || capacity != (len(b)-12)/12 || int64(u32(b, 12)) != lo) {
 		return f.ErrCorrupt
 	}
 	if external && m.d.metadata && (tail+4 > len(b) || rawCRC(m.in.seed, b[:tail]) != u32(b, tail)) {
@@ -176,14 +182,14 @@ func (m *mapper) extents(b []byte, level int, lo, hi int64, external bool) error
 			return f.ErrCorrupt
 		}
 		previous = first
-		if m.watch == nil && first*m.d.block >= m.in.size {
+		if m.watch == nil && m.former == nil && first*m.d.block >= m.in.size {
 			continue
 		}
 		if level > 0 {
 			block := int64(u32(b, pos+4)) | int64(u16(b, pos+8))<<32
 			child, e := m.node(block)
 			if e != nil {
-				if m.watch != nil {
+				if m.watch != nil || m.former != nil {
 					return e
 				}
 				if isolated(e) {
@@ -210,6 +216,19 @@ func (m *mapper) extents(b []byte, level int, lo, hi int64, external bool) error
 		}
 		if e := m.hole(first * m.d.block); e != nil {
 			return e
+		}
+		if m.former != nil {
+			if e := m.former.claim(m.ctx, m.in.num, physical, count); e != nil {
+				return e
+			}
+			if unwritten {
+				if e := m.push((first+count)*m.d.block, 0, f.Zero, "unwritten prior extent"); e != nil {
+					return e
+				}
+			} else if e := m.push((first+count)*m.d.block, physical*m.d.block, f.Data, "prior extent"); e != nil {
+				return e
+			}
+			continue
 		}
 		if m.watch != nil {
 			if e := m.watch(physical, count); e != nil {

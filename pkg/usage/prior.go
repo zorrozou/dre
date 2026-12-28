@@ -137,6 +137,10 @@ func project(ctx context.Context, a Report, in PriorFile) (*PriorAssessment, err
 	if e != nil {
 		return nil, e
 	}
+	return projectKnown(ctx, a, kinds, in)
+}
+
+func projectKnown(ctx context.Context, a Report, kinds []string, in PriorFile) (*PriorAssessment, error) {
 	p := &PriorAssessment{Key: in.Key, Size: in.Size, Status: "completed"}
 	pos := int64(0)
 	add := func(n, physical int64, index int, kind string) error {

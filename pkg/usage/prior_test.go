@@ -114,3 +114,100 @@ func TestMaximumProjection(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestPreparedPriorMap(t *testing.T) {
+	v := priorVolume(t)
+	ctx := context.Background()
+	q := u.Query{Member: "data", Span: f.Span{Offset: 8, Length: 20}}
+	d := probe{obs: []u.Observation{observation(8, 12, u.Free, 0), observation(20, 8, u.Used, 0)}, past: []u.Observation{observation(10, 3, u.Claimed, 1)}}
+	m, e := u.PreparePrior(ctx, d, v, q, "old", 16)
+	if e != nil || m.Probe().VolumeID != "sample" {
+		t.Fatal(e)
+	}
+	in := u.PriorFile{Key: f.Key{Object: "A", Volume: "old"}, Size: 21, Extents: []u.PriorExtent{fileRun(1, 8, 20)}}
+	r, e := u.InspectPrior(ctx, d, v, q, in, 16)
+	if e != nil {
+		t.Fatal(e)
+	}
+	for i := 0; i < 2; i++ {
+		a, e := m.Assess(ctx, v, q.Member, in)
+		if e != nil || !reflect.DeepEqual(a, r.Prior) || a.HistoryUse != 3 || a.CurrentUse != 8 || a.Unknown != 1 || a.VerifyContent != 9 {
+			t.Fatal(a, e)
+		}
+		a.Segments[0].Length = 100
+	}
+	in.Key.Object = "B"
+	in.Extents = []u.PriorExtent{fileRun(0, 15, 2)}
+	a, e := m.Assess(ctx, v, q.Member, in)
+	if e != nil || a.VerifyContent != 2 || a.Unknown != 19 {
+		t.Fatal(a, e)
+	}
+	for _, bad := range []string{"", "----", "sam-ple", "SAMPLE", " old"} {
+		if _, e = u.PreparePrior(ctx, d, v, q, bad, 16); e == nil {
+			t.Fatal(bad)
+		}
+	}
+	cancelCtx, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, e = m.Assess(cancelCtx, v, q.Member, in); !errors.Is(e, context.Canceled) {
+		t.Fatal(e)
+	}
+	if _, e = u.PreparePrior(cancelCtx, d, v, q, "old", 16); !errors.Is(e, context.Canceled) {
+		t.Fatal(e)
+	}
+	if _, e = m.Assess(ctx, v, "other", in); e == nil {
+		t.Fatal("wrong slot")
+	}
+	s, _ := v.Member("data")
+	for _, name := range []string{"volume", "else"} {
+		w, e := f.NewVolume(name, "new", []f.Member{s})
+		if e != nil {
+			t.Fatal(e)
+		}
+		if _, e = m.Assess(ctx, w, q.Member, in); e == nil {
+			t.Fatal("wrong view")
+		}
+	}
+	in.Key.Volume = "else"
+	if _, e = m.Assess(ctx, v, q.Member, in); e == nil {
+		t.Fatal("wrong previous volume")
+	}
+	in.Key.Volume = "old"
+	for _, offset := range []int64{7, 27} {
+		in.Extents[0].Physical = offset
+		if _, e = m.Assess(ctx, v, q.Member, in); e == nil {
+			t.Fatal(offset)
+		}
+	}
+}
+
+type withPadding struct {
+	probe
+	gap f.Span
+}
+
+func (d withPadding) AlignmentPadding(context.Context, f.Volume, f.Probe, string) (f.Span, error) {
+	return d.gap, nil
+}
+func TestPriorPadding(t *testing.T) {
+	ctx := context.Background()
+	v := priorVolume(t)
+	q := u.Query{Member: "data", Span: f.Span{Offset: 8, Length: 20}}
+	d := withPadding{probe: probe{obs: []u.Observation{observation(8, 12, u.Reserved, 0), observation(20, 8, u.Used, 0)}, past: []u.Observation{observation(18, 1, u.Written, 1)}}, gap: f.Span{Offset: 10, Length: 14}}
+	m, e := u.PreparePrior(ctx, d, v, q, "old", 16)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if !m.ReservedPadding(f.Span{Offset: 10, Length: 8}) {
+		t.Fatal("missing reservation")
+	}
+	for _, bad := range []f.Span{{}, {Offset: 8, Length: 4}, {Offset: 17, Length: 2}, {Offset: 18, Length: 1}, {Offset: 19, Length: 2}, {Offset: 22, Length: 1}, {Offset: 27, Length: 2}} {
+		if m.ReservedPadding(bad) {
+			t.Fatal(bad)
+		}
+	}
+	d.gap = f.Span{Offset: 64, Length: 1}
+	if _, e = u.PreparePrior(ctx, d, v, q, "old", 16); !errors.Is(e, f.ErrCorrupt) {
+		t.Fatal(e)
+	}
+}

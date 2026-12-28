@@ -24,6 +24,7 @@ type replacement struct{ version string }
 
 var _ u.Reformatted = record{}
 var _ u.Historian = replacement{}
+var _ u.PaddingProvider = replacement{}
 
 func (previous) Spec() f.Spec      { return f.Spec{Name: "original", Version: "1"} }
 func (previous) Methods() []string { return []string{"past"} }
@@ -80,11 +81,16 @@ func (d record) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, err
 	if e != nil {
 		return nil, e
 	}
-	r, e := u.InspectPrior(ctx, d.witness, v, u.Query{Span: span, Member: m.ID}, in, 32)
+	// One map may serve any number of old records inside the query.
+	index, e := u.PreparePrior(ctx, d.witness, v, u.Query{Span: span, Member: m.ID}, d.id, 32)
 	if e != nil {
 		return nil, e
 	}
-	if r.Prior == nil || r.Prior.VerifyContent != in.Size {
+	r, e := index.Assess(ctx, v, m.ID, in)
+	if e != nil {
+		return nil, e
+	}
+	if r == nil || r.VerifyContent != in.Size {
 		return f.ObjectList{}, nil
 	}
 	// Current free space alone does not establish surviving bytes.
@@ -97,6 +103,12 @@ func (d record) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, err
 	}
 	obj := f.Object{Key: key, Status: f.Historical, Size: 1, Runs: []f.Run{{Span: f.Span{Length: 1}, Member: m.ID, State: f.Data, Physical: 517}}}
 	return f.ObjectList{Objects: []f.Object{obj}}, nil
+}
+
+// The sample has no corroborated alignment gap. Never classify the
+// unexamined bytes following a table as free or padding.
+func (replacement) AlignmentPadding(ctx context.Context, v f.Volume, p f.Probe, member string) (f.Span, error) {
+	return f.Span{}, ctx.Err()
 }
 
 func (d replacement) Spec() f.Spec { return f.Spec{Name: "replacement", Version: d.version} }

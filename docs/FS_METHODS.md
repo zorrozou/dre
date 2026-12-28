@@ -34,6 +34,8 @@
 | `InitialVerifier` | [`usage.InitialVerifier`](../pkg/usage/initial.go) | 为有独立摘要的检查单独证明格式化后的初始状态和当前占用 | [仓库外示例](../examples/initial/initial_test.go) |
 | `VerifyInitial` | [`usage.VerifyInitial`](../pkg/usage/initial.go) | 固定卷身份、成员和版本，逐段核对旧地址的完整空闲覆盖 | [仓库外示例](../examples/initial/initial_test.go) |
 | `Targeted` | [`fsdriver.Targeted`](../pkg/fsdriver/target.go) | 为指定对象、代次、长度与完整摘要寻找候选，交付前独立复核 | [仓库外示例](../examples/targeted/targeted_test.go) |
+| `PreparePrior` | [`usage.PreparePrior`](../pkg/usage/prior_map.go) | 一次核对新卷占用和留存历史，供同一旧卷的多个文件按物理区间查询。空闲区仍须独立核实正文 | [仓库外示例](../examples/reformatted/reformatted_test.go) |
+| `PaddingProvider` | [`usage.PaddingProvider`](../pkg/usage/prior_map.go) | 单独标明已验证的对齐保留区。仅供核对带完整校验的旧元数据，不开放普通数据读出 | [exFAT 与旧内联文件](../test/oldorphans.py) |
 | `Reformatted` | [`usage.Reformatted`](../pkg/usage/reformatted.go) | 旧卷恢复方法显式绑定现卷占用与历史驱动，独立校验内容 | [仓库外示例](../examples/reformatted/reformatted_test.go) |
 | `PriorLayout` | [`fsdriver.PriorLayout`](../pkg/fsdriver/prior.go) | 仅为指定方法传入旧块长、单件上限和候选数。历史推断独立于当前参数 | [仓库外示例](../examples/prior/prior_test.go) |
 | `WalkPages` | [`fsdriver.WalkPages`](../pkg/fsdriver/pages.go) | 一次顺序读取，按历史起点对齐多种页长。缺一个字节就不把该页报告为完整命中 | [仓库外示例](../examples/pages/pages_test.go) |
@@ -95,11 +97,11 @@
 
 | 输入 | 优先复用 | 专有工作或前置资料 | 样本驱动 |
 | --- | --- | --- | --- |
-| ext2、ext3、ext4 | `LocatingDriver` `CheckLocator` `CRC16IBM` `PreparedDriver` `CheckGeometry` `BackupProber` `SurveyBackups` `Targeted` `InitialVerifier` `VerifyInitial` `Reformatted` `BlockProber` `PriorChains` `WalkChains` `PriorLayout` `WalkPages` `filecheck.Scan` `WalkGuard` `usage.Index` `NewRing` `history.Index` `FragmentObject` `MultiDevice` | 块组、extent 与间接页、JBD2 等 | [`ext4`](../test/ext4.py) |
+| ext2、ext3、ext4 | `LocatingDriver` `CheckLocator` `CRC16IBM` `PreparedDriver` `CheckGeometry` `BackupProber` `SurveyBackups` `Targeted` `InitialVerifier` `VerifyInitial` `Reformatted` `PreparePrior` `BlockProber` `PriorChains` `WalkChains` `PriorLayout` `WalkPages` `filecheck.Scan` `WalkGuard` `usage.Index` `NewRing` `history.Index` `FragmentObject` `MultiDevice` | 块组、extent 与间接页、JBD2 等 | [`ext4`](../test/ext4.py) |
 | XFS | `InitialVerifier` `VerifyInitial` `LocatingDriver` `CheckLocator` `CheckGeometry` `WalkChains` `WalkPages` `filecheck.Scan` `MultiDevice` `MemberDigest` `Bitmap` `Buffer` `usage.Index` `FragmentObject` | 分配组、外置日志和传统实时区，按成员分开归属 | [`xfs`](../test/xfs.py) |
 | NTFS | `LocatingDriver` `CheckLocator` `WalkPages` `filecheck.Scan` `JoinParts` `Key` `Path` `Table` `usage.Index` `Unit` | MFT、属性、流、更新序列和压缩单元 | [`ntfs`](../test/ntfs.py) |
 | FAT12 / FAT16 / FAT32、VFAT | `Grid` `Table` `Path` `usage.Index` | FAT12 跨字节、长短名字、链终止和副本裁决 | [`fat`](../test/fat.py) |
-| exFAT | `CheckGeometry` `Grid` `Table` `Path` `NewOrder` `usage.Index` | 校验目录项组、连续分配和有效长度 | [`exfat`](../test/fat.py) |
+| exFAT | `PaddingProvider` `CheckGeometry` `Grid` `Table` `Path` `NewOrder` `usage.Index` | 校验目录项组、连续分配和有效长度 | [`exfat`](../test/fat.py) |
 | ReFS | `OpenGraph` `ReadReplicas` `Key` | 版本化页规格及可靠样本 | — |
 | HFS+ / HFSX | `WalkChains` `NewOrder` `FindOverlaps` `Linked` `JoinParts` `Path` `Tree` `Key` `Table` | 卷内比较规则、溢出树、数据叉和资源叉 | [`hfsplus`](../test/hfsplus.py) |
 | UFS1 / UFS2、FFS | `WalkGuard` `Bitmap` `Key` | 按版本和字节序读取块组及多级间接地址 | — |

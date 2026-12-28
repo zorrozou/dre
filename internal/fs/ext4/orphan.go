@@ -111,27 +111,40 @@ func (s *scanner) orphanList(ctx context.Context) (map[uint32]orphanSource, erro
 			if e != nil {
 				return nil, e
 			}
-			if u32(b, len(b)-8) != orphanTailMagic {
-				return nil, fmt.Errorf("%w: orphan file tail magic", f.ErrCorrupt)
-			}
-			if d.metadata {
-				seed := numbered(numbered(in.seed, uint32(block)), uint32(block>>32))
-				if rawCRC(seed, b[:len(b)-8]) != u32(b, len(b)-4) {
-					return nil, fmt.Errorf("%w: orphan file block %d checksum", f.ErrCorrupt, block)
-				}
+			if e = d.checkOrphanPage(in, block, b); e != nil {
+				return nil, e
 			}
 			for offset := 0; offset < len(b)-8; offset += 4 {
 				n := u32(b, offset)
 				if n == 0 {
 					continue
 				}
-				if _, e := add(n, fmt.Sprintf("orphan_file inode %d, block %d, byte %d", in.num, block, offset), false); e != nil {
+				if _, e := add(n, orphanLocation(in.num, block, offset), false); e != nil {
 					return nil, e
 				}
 			}
 		}
 	}
 	return out, nil
+}
+
+func orphanLocation(n uint32, b int64, offset int) string {
+	return fmt.Sprintf("orphan_file inode %d, block %d, byte %d", n, b, offset)
+}
+
+// The checksum uses the filesystem block number, even when reading a
+// retained copy from a journal at a different physical address.
+func (d *disk) checkOrphanPage(in inode, block int64, b []byte) error {
+	if int64(len(b)) != d.block || len(b) < 8 || u32(b, len(b)-8) != orphanTailMagic {
+		return fmt.Errorf("%w: orphan file tail magic", f.ErrCorrupt)
+	}
+	if d.metadata {
+		seed := numbered(numbered(in.seed, uint32(block)), uint32(block>>32))
+		if rawCRC(seed, b[:len(b)-8]) != u32(b, len(b)-4) {
+			return fmt.Errorf("%w: orphan file block %d checksum", f.ErrCorrupt, block)
+		}
+	}
+	return nil
 }
 
 func (s *scanner) prepareOrphans(ctx context.Context) error {
