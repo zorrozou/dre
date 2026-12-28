@@ -14,6 +14,7 @@ from driverfixtures import fixtures
 from fat import OLD, DOC, SEG
 from fsquality_cases import CASES
 from restart import Job, snapshot
+from queryreports import audit as audit_query
 
 # Independent of surviving names. Distinguish absent streams and incomplete
 # content. A recoverable prefix does not qualify as a whole reference.
@@ -75,6 +76,10 @@ def proof(job, plan, key, state, *, delivered, level):
     assert cli(job.exe, "explain", *ref, "--candidate", x["id"]) == x
     opts = ["--unplaced"] if isinstance(key, str) else selection(key)
     page = cli(job.exe, "query", *ref, "--tree", *opts, "--limit", 256)
+    a, events = audit_query(job.exe, ref, page=256)
+    row, = [c for c in events if c["candidate_id"] == x["id"]]
+    assert row["original"] == state and row["receipts"] == int(delivered)
+    assert (row["grade"], row["whole"]) == (level, delivered)
     t, = [c for c in page["targets"] if c["candidate_id"] == x["id"]]
     assert t["original_sha256_result"] == state and t["key"] == x["file"]["key"], t
     assert t["receipts"] == int(delivered)
@@ -208,6 +213,9 @@ def fragments(job, key, data, expected_gaps):
         report = job.report(plan)
         x = target(report, key)
         assert report["summary"]["status"] == "partial" and x["grade"] == "partial"
+        a, events = audit_query(job.exe, ("--work",job.work,"--job",plan["id"]), page=256)
+        row, = [c for c in events if c["candidate_id"] == x["id"]]
+        assert row["grade"]=="partial" and not row["whole"] and row["readable"]==x["readable"]
         assert x["region"]["length"] == len(data) and 0 <= x["readable"] < len(data)
         pieces, gaps = [], []
         end = 0

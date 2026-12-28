@@ -178,3 +178,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC06d Elasticsearch v3 连续操作](verification/FC06-translog.md) 在隔离环境用固定测试库运行 scripts/verify-translog.sh，再用相同版本的中断工作进程运行 test/translogs.py。实际恢复优先选择带完整校验的入口。
 
 [FC06e F063 旧分块线索](verification/FC06-hint.md) 在隔离环境中用 test/transloghint.py 和 test/ruleledger.py 核对旧分块线索。继续 FC05 可配置规则和 FC09 扫描控制，保留五项未证实编号。
+
+[FC09a 只读统计、分页与工具返回量](verification/FC09-query.md) 仅在实验机用同版测试进程运行 test/queryreports.py 与 test/fsquality.py。可另用缓存的编码表复核五类样本。继续 FC09 的仅报告模式与扫描控制。

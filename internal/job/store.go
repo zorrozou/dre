@@ -138,6 +138,12 @@ func (s *Store) Save(st *State) error {
 	return safefs.Replace(s.root, stateName, b)
 }
 func (s *Store) Load(id string) (*State, error) {
+	return s.LoadWithDigest(id, nil)
+}
+
+// LoadWithDigest optionally returns the checksum of the exact checkpoint
+// just read. The digest identifies a snapshot, never an access grant.
+func (s *Store) LoadWithDigest(id string, digest *string) (*State, error) {
 	f, e := safefs.OpenRegular(s.root, stateName)
 	if e != nil {
 		return nil, e
@@ -170,6 +176,9 @@ func (s *Store) Load(id string) (*State, error) {
 				}
 			}
 		}
+	}
+	if digest != nil {
+		*digest = d.Digest
 	}
 	return &st, nil
 }

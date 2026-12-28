@@ -4,7 +4,7 @@
 
 [文件系统扩展评审](docs/FILESYSTEMS.md) 已按盘面、版本、成员、目录层和证据来源梳理通用基础方法。[驱动开发指南](docs/DRIVER_GUIDE.md) 和 [教学模块](examples/tinyfs/tinyfs.go) 已可用。[外部模块验收](docs/verification/M2-drivers.md) 覆盖仓库外编译与恢复、重放、多成员只读映射、[复合键与多版本索引](examples/trees/trees_test.go)、目录层和[压缩切片](docs/UNITS.md)反例。
 
-[2026-12-28 首版进度估算](docs/verification/2026-12-28-progress.md)按原始 87 项任务加权，约 65%。交付、对照与实机结论以单项验证记录为准。
+[2026-12-28 第二次估算](docs/verification/2026-12-28-progress-2.md)按原始 87 项任务加权，约 68%。[前次估算](docs/verification/2026-12-28-progress.md)约 65%。交付、对照与实机结论以单项验证记录为准。
 
 ## 接手入口
 
@@ -311,3 +311,5 @@
 - [FC06d Elasticsearch v3 连续操作](docs/verification/FC06-translog.md) 7 份官方写入、回读的日志共 918 条操作，21 份独立原件，交付 CRC32 正确的连续前缀。没有确认持久化终点。
 
 - [FC06e F063 旧分块线索](docs/verification/FC06-hint.md) 按块估计与正式日志分开，六组参数两种布局，142 份混合片段三处进程退出后复核。累计 241/246 项。
+
+- [FC09a 只读统计、分页与工具返回量](docs/verification/FC09-query.md) 16 个文件系统交叉核对，四个中断点与已交付文件变更。双格式抽查的工具输出从约 3.72 万 token 降至约 980，单份小文件没有节省。
