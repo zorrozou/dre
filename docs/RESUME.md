@@ -236,3 +236,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [PF01e 存储容量中断与安全续跑](verification/PF01-storage.md) test/storagestop.py 和 internal/engine/storage_failure_test.go。保留当次停止码，stop_save_failed 表示记录未确认，应另行核实已保存的现场。
 
 [SN01a 跨任务路径版本查询](verification/SN01-versions.md) test/versions.py、test/fsquality.py、cmd/dre/versions_test.go。下一步补 LVM2 传统和精简快照的来源核对。
+
+[SN02a LVM2 快照版本来源](verification/SN02-lvm.md) test/versionlvm.py、internal/layout/lvm2/record_test.go、internal/engine/lvm_saved_test.go。继续核对 XFS、NTFS 及多流和授权目录的历史视图。

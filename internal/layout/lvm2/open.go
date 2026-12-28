@@ -135,15 +135,10 @@ func Open(ctx context.Context, d c.ViewDescriptor, inputs map[string]content.Vie
 	if required != 0 && p.Length != required {
 		return nil, p, c.ErrIdentity
 	}
-	identity, err := json.Marshal(struct {
-		VG, LV, Digest string
-		Snapshot       *c.LVMSnapshot
-		Thin           *c.LVMThin `json:",omitempty"`
-	}{g.ID, p.ID, g.Digest, p.Snapshot, p.Thin})
-	if err != nil {
-		return nil, p, err
+	p.Version, e = assemblyVersion(p)
+	if e != nil {
+		return nil, p, e
 	}
-	p.Version = digest(identity)
 	d.Read = c.Span{Length: p.Length}
 	d.Version = v.Descriptor().Version
 	d.Parents = slices.Clone(d.Parents)

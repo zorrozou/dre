@@ -369,3 +369,5 @@
 - [PF01e 存储容量中断与安全续跑](docs/verification/PF01-storage.md) 三类错误在 11 个阶段注入。Linux 子进程单文件上限造成 5 组实际中断，均重新核对 46 份交付。
 
 - [SN01a 跨任务路径版本查询](docs/verification/SN01-versions.md) ext4 同号改写和硬链接等 8 个任务，6 个整件，2 个内容组。16 个驱动 297 条路径与流关系复核。
+
+- [SN02a LVM2 快照版本来源](docs/verification/SN02-lvm.md) 6 个逻辑卷，4 份不同正文，3 份快照存活交付。36 种记录不一致被拒绝，验证旧记录读取。

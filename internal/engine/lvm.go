@@ -69,10 +69,7 @@ func (x *run) finishLVM() error {
 
 // Version the primary dependency chain, not unrelated attachment snapshots.
 // Filesystem-level roots and journal generations remain independent fields.
-func storageVersion(q c.Request, assemblies []c.LVMAssembly) string {
-	if q.Storage == nil || len(assemblies) == 0 {
-		return ""
-	}
+func storageInputs(q c.Request) map[string]bool {
 	active := map[string]bool{q.Storage.Target: true}
 	for i := len(q.Storage.Views) - 1; i >= 0; i-- {
 		v := q.Storage.Views[i]
@@ -82,6 +79,58 @@ func storageVersion(q c.Request, assemblies []c.LVMAssembly) string {
 			}
 		}
 	}
+	return active
+}
+
+// ActiveLVM excludes side inputs (for example a companion log) when
+// reporting data ancestry. Require exactly the selected graph's layers.
+func ActiveLVM(q c.Request, assemblies []c.LVMAssembly) ([]c.LVMAssembly, string, error) {
+	if q.Storage == nil {
+		if len(assemblies) > 0 {
+			return nil, "", c.ErrCorrupt
+		}
+		return nil, "", nil
+	}
+	if len(assemblies) > 64 {
+		return nil, "", c.ErrCorrupt
+	}
+	active := storageInputs(q)
+	all := make(map[string]c.LayerSpec)
+	required := 0
+	for _, layer := range q.Storage.Views {
+		if layer.Kind == "lvm2" {
+			all[layer.ID] = layer
+			if active[layer.ID] {
+				required++
+			}
+		}
+	}
+	var selected []c.LVMAssembly
+	for _, a := range assemblies {
+		layer, ok := all[a.View]
+		if !ok {
+			return nil, "", c.ErrCorrupt
+		}
+		delete(all, a.View)
+		if !active[a.View] {
+			continue
+		}
+		if !lvm2.ValidAssembly(a, layer) {
+			return nil, "", c.ErrCorrupt
+		}
+		selected = append(selected, a)
+	}
+	if len(selected) != required {
+		return nil, "", c.ErrCorrupt
+	}
+	return selected, storageVersion(q, selected), nil
+}
+
+func storageVersion(q c.Request, assemblies []c.LVMAssembly) string {
+	if q.Storage == nil || len(assemblies) == 0 {
+		return ""
+	}
+	active := storageInputs(q)
 	var ids []string
 	for _, a := range assemblies {
 		if active[a.View] {
