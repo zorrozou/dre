@@ -204,3 +204,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [CP01b 附加裁零副本](verification/CP01-trim.md) test/trimcopies.py 核对普通、深度及组合，额外副本、写入预算及五个中断点。继续核对同一映射、同一叶与历史版本的去重差异。
 
 [CP01c 复查 ext4 重复映射](verification/CP01-repeated.md) test/repeatedleaves.py 含日志与残页同位置、已知文件尾、索引、分片筛选和中断。继续复核已分配区域能否作为额外的元数据来源。
+
+[CP01d 核实 ext4 已分配索引页](verification/CP01-allocated.md) test/allocatedleaves.py 已覆盖已分配页交叉核实与目标块隔离。继续验证异常续跑与 XFS 各入口。

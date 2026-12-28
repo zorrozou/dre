@@ -9,17 +9,17 @@ import (
 )
 
 type leafEvidence interface {
-	WithLeafEvidence() (f.Driver, error)
+	WithLeafEvidence(allocated bool) (f.Driver, error)
 }
 
 // BindLeafEvidence configures a per-job copy after method selection.
 // Older jobs never opt in implicitly when reopened.
 func BindLeafEvidence(systems []Filesystem, q c.Request) error {
-	if !q.NoDedup {
+	if !q.NoDedup && !q.ScanAllocated {
 		return nil
 	}
 	if !slices.Contains(q.Methods, "ext4.aggressive") {
-		return fmt.Errorf("%w: keeping repeated leaves requires ext4 aggressive", c.ErrGrant)
+		return fmt.Errorf("%w: extent page options require ext4 aggressive", c.ErrGrant)
 	}
 	for i, old := range systems {
 		if old.Spec.Name != "ext4" {
@@ -29,7 +29,7 @@ func BindLeafEvidence(systems []Filesystem, q c.Request) error {
 		if !ok {
 			return c.ErrGrant
 		}
-		d, e := bind.WithLeafEvidence()
+		d, e := bind.WithLeafEvidence(q.ScanAllocated)
 		if e != nil {
 			return e
 		}

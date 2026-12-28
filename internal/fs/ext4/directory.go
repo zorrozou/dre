@@ -20,6 +20,7 @@ type directory struct {
 func validName(name string) bool { return !strings.ContainsAny(name, "/\\:\x00") }
 
 type scanner struct {
+	scanAllocated      bool
 	leafEvidence       bool
 	tableJournal       []f.Run
 	backup             string

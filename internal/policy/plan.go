@@ -475,6 +475,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	}
 	if len(q.Methods) != 0 {
 		p.Algorithm += "+methods/1"
+		if q.ScanAllocated {
+			p.Algorithm += "+allocated-leaves/1"
+		}
 	}
 	if q.InspectDirectories {
 		p.Algorithm += "+directory/1"

@@ -10,6 +10,9 @@ import (
 
 func (st *State) validRepeats() bool {
 	q := st.Plan.Request
+	if q.ScanAllocated != strings.Contains(st.Plan.Algorithm, "+allocated-leaves/1") || q.ScanAllocated && !slices.Contains(q.Methods, "ext4.aggressive") {
+		return false
+	}
 	if q.NoDedup != strings.Contains(st.Plan.Algorithm, "+keep-leaves/1") || q.NoDedup && !slices.Contains(q.Methods, "ext4.aggressive") {
 		return false
 	}

@@ -24,7 +24,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre plan --source IMAGE --work DIR --driver FORMAT [--blocksize N] [--scan-block N | --scan-from N --scan-to N --limit N] [--min-size N] [--max-size N] [--max-file-blocks N] [--max-stream-blocks N] [--max-footer-search-blocks N] [--max-scan-seconds S] [--scan-workers N] [--min-grade GRADE] [--min-conf N] [--report-only | --output DIR]
   dre plan --source IMAGE --work DIR --driver FS --probe-block-sizes BYTES,...
   dre plan --source IMAGE --work DIR --driver FS --probe-backups
-  dre plan --source IMAGE --work DIR --output DIR --driver ext4 --method journal --method aggressive [--dedup | --no-dedup] [--allow-partial]
+  dre plan --source IMAGE --work DIR --output DIR --driver ext4 --method journal --method aggressive [--dedup | --no-dedup] [--scan-allocated] [--allow-partial]
   dre plan --source IMAGE --work DIR --output DIR --driver ext4 --method journal --expect-extent-sha256 INODE:GENERATION:SIZE:HEX
   dre plan --source IMAGE --work DIR --driver ext4 --method prior-journal --prior-volume UUID --current-driver FS --list-only
   dre plan --source IMAGE --work DIR --driver NAME --report-only [--allow-partial] [--trim]
@@ -214,6 +214,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		noTrim := fs.Bool("no-trim", false, "keep original results only (default)")
 		noDedup := fs.Bool("no-dedup", false, "retain repeated ext4 aggressive leaf data as separate fragments")
 		dedup := fs.Bool("dedup", true, "suppress overlapping ext4 aggressive leaf data (default)")
+		fs.BoolVar(&q.ScanAllocated, "scan-allocated", false, "use corroborated allocated ext4 extent pages as evidence for free fragments")
 		fs.BoolVar(&q.ReportOnly, "report-only", false, "validate content and estimate output, never create recovery files or take an output path")
 		fs.BoolVar(&q.ListOnly, "list-only", false, "enumerate filesystem metadata, no content validation or export")
 		fs.Func("member-sha256", "verify a whole logical input before scanning (repeatable, data=HEX or attachment-ID=HEX)", func(s string) error {
