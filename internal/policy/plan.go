@@ -71,6 +71,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if q.Storage != nil && q.Source != "" {
 		return p, fmt.Errorf("%w: choose one source or a storage graph", c.ErrGrant)
 	}
+	if q.Trim && (q.ListOnly || q.InspectMD || q.InspectLVM || q.LayoutOnly || q.FindVolumes || q.InspectDirectories || q.InspectAllocation.Valid() || q.ProbeBackups || len(q.ProbeBlockSizes) != 0) {
+		return p, fmt.Errorf("%w: trimmed copies require a content recovery plan", c.ErrGrant)
+	}
 	if q.ReportOnly && (q.Output != "" || q.Budget.WriteBytes != 0 || q.ListOnly || q.InspectMD || q.InspectLVM || q.LayoutOnly || q.FindVolumes || q.InspectDirectories || q.InspectAllocation.Valid() || q.ProbeBackups || len(q.ProbeBlockSizes) != 0) {
 		return p, fmt.Errorf("%w: report-only validates recovery content without output, write budget, listing or inspection", c.ErrGrant)
 	}
@@ -404,6 +407,12 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	p.Request = q
 	p.Schema = c.Schema
 	p.Algorithm = c.Algorithm
+	if q.Trim {
+		if len(drivers)+len(filesystems) == 0 {
+			return p, c.ErrGrant
+		}
+		p.Algorithm += "+trim-copy/1"
+	}
 	if q.RawBlockSize > 0 {
 		p.Algorithm += "+" + raw.Version
 	}

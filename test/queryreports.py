@@ -73,7 +73,9 @@ def audit(exe, ref, page=5):
               "digest_checks","digest_matches","nested_report_only","coalesced_deliveries"):
         assert a.get(k) == s.get(k), (k, a.get(k), s.get(k))
     assert a["finished"] == (s["status"] in ("completed", "partial"))
-    assert a["written"] == a.get("raw_written",0) + sum(d["written"] for d in a["by_driver"].values())
+    assert a["written"] == a.get("raw_written",0) + a.get("trim_written",0) + sum(d["written"] for d in a["by_driver"].values())
+    for k in ("trim_files","trim_written"):
+        assert s.get(k,0)==a.get(k,0)==sum(d.get(k,0) for d in a["by_driver"].values())
     assert len(a["snapshot"]) == 64 and all(c in "0123456789abcdef" for c in a["snapshot"])
     items = []
     while True:
@@ -94,6 +96,9 @@ def audit(exe, ref, page=5):
         assert row.get("view_offset") == (None if "file" in x else x["region"]["offset"])
         related = [r for r in receipts if r["candidate_id"] == x["id"]]
         assert len(related) == row["receipts"]
+        copies=[t for t in full.get("trimmed",[]) if t["candidate_id"]==x["id"]]
+        assert len(copies)==row.get("trim_files",0)
+        assert sum(t["logical"]["length"] for t in copies)==row.get("trim_written",0)
         assert row["written"] == sum(r["logical"]["length"] for r in related)
         assert not set(row).intersection(("path","file","sha256","evidence","content","codec","links"))
     assert sum(x["whole"] for x in items) == a["whole"]

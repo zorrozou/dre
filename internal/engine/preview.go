@@ -9,12 +9,12 @@ import (
 
 // preview receives the same vetted output units as the publisher, after
 // deduplication and containment. Nothing here opens or stages a destination.
-func (x *run) preview(parts []export.Part, ordinary int) error {
+func (x *run) preview(parts []export.Part, ordinary, direct int) error {
 	st := x.state
-	if !st.Plan.Request.ReportOnly || !st.ValidPreviewState() || ordinary < 0 || ordinary > len(parts) {
+	if !st.Plan.Request.ReportOnly || !st.ValidPreviewState() || ordinary < 0 || ordinary > direct || direct > len(parts) {
 		return c.ErrCorrupt
 	}
-	p := c.Preview{Files: ordinary, RawFiles: len(parts) - ordinary}
+	p := c.Preview{Files: ordinary, RawFiles: direct - ordinary, TrimFiles: len(parts) - direct}
 	decisions := make(map[string]string, len(st.Report.Candidates))
 	for i := range st.Report.Candidates {
 		a := &st.Report.Candidates[i]
@@ -32,6 +32,10 @@ func (x *run) preview(parts []export.Part, ordinary int) error {
 			return c.ErrRange
 		}
 		p.Written += n
+		if i >= direct {
+			p.TrimWritten += n
+			continue
+		}
 		if i >= ordinary {
 			p.RawWritten += n
 			continue

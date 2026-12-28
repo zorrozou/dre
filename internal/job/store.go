@@ -32,6 +32,8 @@ type Stage struct {
 	File      string `json:"file"`
 }
 type State struct {
+	TrimSeal     string        `json:"trim_seal,omitempty"`
+	TrimCount    int           `json:"trim_count,omitempty"`
 	StreamCursor int           `json:"stream_cursor,omitempty"`
 	Staging      *Stage        `json:"staging,omitempty"`
 	Cleanup      string        `json:"cleanup,omitempty"`
@@ -177,7 +179,7 @@ func (s *Store) LoadWithDigest(id string, digest *string) (*State, error) {
 			}
 		}
 	}
-	if !st.ValidPreviewState() || !st.validScanCheckpoint() || !st.validCarveThresholds() || !st.validPrefixRecords() || !st.validWindows() {
+	if !st.ValidTrimState() || !st.ValidPreviewState() || !st.validScanCheckpoint() || !st.validCarveThresholds() || !st.validPrefixRecords() || !st.validWindows() {
 		return nil, c.ErrCorrupt
 	}
 	if digest != nil {

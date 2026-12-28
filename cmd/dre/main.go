@@ -25,7 +25,8 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre plan --source IMAGE --work DIR --driver FS --probe-backups
   dre plan --source IMAGE --work DIR --output DIR --driver ext4 --method journal --expect-extent-sha256 INODE:GENERATION:SIZE:HEX
   dre plan --source IMAGE --work DIR --driver ext4 --method prior-journal --prior-volume UUID --current-driver FS --list-only
-  dre plan --source IMAGE --work DIR --driver NAME --report-only [--allow-partial]
+  dre plan --source IMAGE --work DIR --driver NAME --report-only [--allow-partial] [--trim]
+  dre plan --source IMAGE --work DIR --driver NAME --output DIR [--trim | --no-trim]
   dre plan --source IMAGE --work DIR --rule RULE.json [--report-only | --output DIR --allow-partial]
   dre plan --source IMAGE --work DIR --driver FS --stream-rule RULE.json [--report-only | --output DIR]
   dre plan --source IMAGE --work DIR --driver FS --list-only [--save-index] [--include-live]
@@ -207,6 +208,8 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			q.FromIndex = s
 			return nil
 		})
+		fs.BoolVar(&q.Trim, "trim", false, "also write zero-trimmed copies of nonzero ordinary files or authorized fragments")
+		noTrim := fs.Bool("no-trim", false, "keep original results only (default)")
 		fs.BoolVar(&q.ReportOnly, "report-only", false, "validate content and estimate output, never create recovery files or take an output path")
 		fs.BoolVar(&q.ListOnly, "list-only", false, "enumerate filesystem metadata, no content validation or export")
 		fs.Func("member-sha256", "verify a whole logical input before scanning (repeatable, data=HEX or attachment-ID=HEX)", func(s string) error {
@@ -282,6 +285,12 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		}
 		used := map[string]bool{}
 		fs.Visit(func(f *flag.Flag) { used[f.Name] = true })
+		if used["no-trim"] && used["trim"] {
+			return errors.New("choose --trim or --no-trim")
+		}
+		if *noTrim {
+			q.Trim = false
+		}
 		supplied := used["blocksize"]
 		many := used["scan-from"] || used["scan-to"] || used["limit"]
 		if used["scan-block"] && many {
