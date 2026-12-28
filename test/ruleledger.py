@@ -1,0 +1,309 @@
+"""CP03b. Judge public acceptance IDs against originals before reporting counts."""
+import bz2
+import contextlib
+import gzip
+import io
+import json
+import os
+from pathlib import Path
+import re
+import sys
+from tempfile import TemporaryDirectory
+import zlib
+
+from acceptance import digest
+from baseline import run_one, store_image
+import binary
+import lucene
+
+DOCS = Path(__file__).resolve().parents[1] / "docs"
+REPORT = DOCS / "verification"
+OLD = (
+    "2df32164616436ad448b14b684a9d97f06e8830bb0eb4a0b92d66cebb023d38a",
+    "20b67a4a911c434e12adc3caeb6693097e91942e97f8aa2bba65cc7c26715015",
+    "b5e39bf194641be6286ff68bfeb29d73fcd075556a28cae7fbd5acb77bfef1e5",
+)
+
+
+def register():
+    groups, rules = {}, {}
+    for row in (DOCS / "ACCEPTANCE.md").read_text().splitlines():
+        if not re.match(r"^\| [A-Z]\d+ \|", row):
+            continue
+        key, title, name, *_ = [c.strip() for c in row.strip("|").split("|")]
+        if re.fullmatch(r"S\d\d", key):
+            continue
+        assert key not in groups and key not in rules, key
+        if len(key) == 3:
+            groups[key] = title
+        else:
+            rules[key] = name
+    for data, parts, digits in (
+        (groups, {"E":7, "X":6, "F":7, "N":4, "B":5}, 2),
+        (rules, {"F":69, "T":33, "X":21, "L":123}, 3),
+    ):
+        assert set(data) == {p + str(i).zfill(digits) for p, n in parts.items() for i in range(1, n+1)}
+    return groups, rules
+
+
+def originals():
+    import ararchives
+    import containers
+    import cpioarchives
+    import elfobjects
+    import javaclasses
+    import lz4frames
+    import lzopframes as lzo
+    import machobjects
+    import pdfdocs
+    import peobjects
+    import pictures
+    import tararchives
+    import tiffimages
+    import ziparchives
+    import zstandard
+
+    sample = b"DRE file boundary sample " * 13
+    pic = pictures.pictures(False)
+    jpg = pic["jpeg-mono"]
+    exif = b"Exif\0\0II*\0\x08\0\0\0" + bytes(6)
+    # Make APP1 first. A JFIF file containing a later EXIF tag is still F001.
+    app1 = jpg[:2] + pictures.block(0xe1, exif) + pic["jpeg-bare"][2:]
+    assert jpg[3] == 0xe0 and app1[3] == 0xe1 and pic["jpeg-bare"][3] not in (0xe0, 0xe1)
+    assert pic["gif-87"][:6] == b"GIF87a" and pic["gif-89"][:6] == b"GIF89a"
+    fat = machobjects.multi([machobjects.object_file(True, True, 901),
+                             machobjects.object_file(True, False, 902)])
+    cases = {
+        1: ("jpeg", jpg), 2: ("jpeg", app1), 3: ("jpeg", pic["jpeg-bare"]),
+        4: ("png", pic["png-idats"]), 5: ("gif", pic["gif-89"]), 6: ("gif", pic["gif-87"]),
+        7: ("bmp", binary.bitmap()), 8: ("webp", binary.SMALL[0]),
+        9: ("tiff", tiffimages.layout(3)[0]), 10: ("tiff", tiffimages.layout(4, order=">")[0]),
+        11: ("pdf", pdfdocs.original()), 12: ("zip", ziparchives.archive([("member", sample, 0)])),
+        13: ("elf", elfobjects.obj(True, False)), 14: ("pe", peobjects.sample(True)),
+        15: ("class", javaclasses.definition()), 16: ("macho", machobjects.object_file(True, False)),
+        17: ("macho", machobjects.object_file(True, True)), 18: ("macho", fat),
+        19: ("sqlite", binary.database(4096)), 20: ("wav", binary.pcm(bytes(536))),
+        28: ("gzip", gzip.compress(sample, mtime=0)),
+        30: ("bzip2", bz2.compress(sample, compresslevel=1)),
+        31: ("bzip2", bz2.compress(sample, compresslevel=9)),
+        33: ("lz4", lz4frames.BASIC["ordered-116"]), 34: ("zstd", zstandard.basic()["mixed"]),
+        41: ("lzop", lzo.header(1) + lzo.block(1, sample) + lzo.word(0)),
+        42: ("tar", tararchives.archive([("member", sample)])),
+        43: ("7z", containers.seven(sample)),
+        44: ("rar", containers.rar5(containers.file5(sample))),
+        45: ("rar", containers.rar4(containers.file4(sample))),
+        48: ("iso", binary.disc()),
+        49: ("ar", ararchives.MAGIC + ararchives.record("member/", sample)),
+        65: ("lucene", lucene.make(b"ExampleFormat", 3, sample)),
+    }
+    for i, level in enumerate([0, 2, 6, 9]):
+        stream = zlib.compress(sample, level)
+        assert stream[:2] == bytes((120, [1, 94, 156, 218][i]))
+        cases[37+i] = ("zlib", stream)
+    for i, fmt in enumerate(("bin-le", "newc")):
+        cases[46+i] = ("cpio", cpioarchives.rec(fmt, "member", sample) + cpioarchives.end(fmt))
+    assert cases[46][1].startswith(bytes.fromhex("c771"))
+    return {f"F{i:03}": (driver, bytes(blob)) for i, (driver, blob) in sorted(cases.items())}
+
+
+def reference(root, image, src, fc, standalone):
+    # Compare just complete matches. A prefix or extended export cannot count
+    # as the known object. Do not use an old program's label as ground truth.
+    path = store_image(root, "reference", image, src)
+    modes = {}
+    for n in [0, 512, 1024, 2048, 4096, 65536]:
+        args = [] if n == 0 else ["--blocksize", str(n), "--min-conf", "0"]
+        modes[str(n)] = [fc, "$INPUT", "--recover", "$OUT", "--json", *args]
+    if standalone is not None:
+        modes["codec"] = [standalone, "--device", "$INPUT", "--out", "$OUT"]
+    results = {}
+    for mode, cmd in modes.items():
+        with contextlib.redirect_stdout(io.StringIO()):
+            run = run_one(path, "old-"+mode, cmd, src, lambda _: True)
+        assert run["exit"] == 0 and path.read_bytes() == image
+        results[mode] = set(run["confirmed"])
+    if standalone is not None:
+        assert results["codec"] == set(src)
+    return results
+
+
+def compare(exe, cases, fc, standalone=None, ext=None):
+    src = {k: b for k, (_, b) in cases.items()}
+    assert len(set(map(digest, src.values()))) == len(src)
+    rules = sorted({rule for rule, _ in cases.values()})
+    result = {k: {} for k in src}
+    for layout, aligned in (("sector", True), ("shift", False)):
+        with TemporaryDirectory() as name:
+            root = Path(name)
+            image, offsets = lucene.image_for(src, aligned)
+            modes = reference(root, image, src, fc, standalone)
+            if ext is not None:
+                _, inner, more = lucene.recover(exe, root/"check", src, ext, aligned=aligned)
+                assert not inner and not more
+                _, inner, more = lucene.recover(exe, root/"corrupt", src, ext, aligned=aligned, damage=True)
+                assert not inner and not more
+                passed = set(src)
+            else:
+                _, candidates, receipts = binary.trial(exe, image, rules, "--outer-only")
+                by_id = {r["candidate_id"]: r for r in receipts}
+                passed = set()
+                for c in candidates:
+                    if c["id"] not in by_id:
+                        continue
+                    key = offsets[c["region"]["offset"]]
+                    driver, blob = cases[key]
+                    assert key not in passed and c["driver"] == driver and c["provenance"] == "unknown", key
+                    assert c["region"]["length"] == len(blob) and by_id[c["id"]]["sha256"] == digest(blob), key
+                    passed.add(key)
+                assert len(passed) == len(receipts)
+                # Break the first byte of each proved range. Interior objects
+                # may still be found, but no original can now be delivered.
+                gaps = [v for pos in offsets for v in ("--gap", f"{pos}:1")]
+                _, damaged, kept = binary.trial(exe, image, rules, "--outer-only", *gaps)
+                picked = {r["candidate_id"] for r in kept}
+                assert not any(c["region"]["offset"] in offsets for c in damaged if c["id"] in picked)
+                assert not set(map(digest, src.values())) & {r["sha256"] for r in kept}
+                _, _, filtered = binary.trial(exe, image, rules, "--directory", "selected")
+                assert not filtered
+            prior = set().union(*modes.values())
+            assert prior <= passed, ("lost reference originals", sorted(prior - passed))
+            assert passed == set(src), ("missing originals", sorted(set(src) - passed))
+            for k in passed:
+                result[k][layout] = [m for m in modes if k in modes[m]]
+            print("CP03b", sorted(src)[0], layout, "DRE", len(passed), "filecarver",
+                  len(set().union(*(s for m,s in modes.items() if m != "codec"))),
+                  "dedicated", len(modes.get("codec", [])), flush=True)
+    return result
+
+
+def exercise(exe, fc, standalone, oracle):
+    groups, rules = register()
+    for path, expected in zip([fc, standalone, oracle], OLD, strict=True):
+        assert digest(path.read_bytes()) == expected, path.name
+    codec = {r["codec"]: r["extension"] for r in json.loads(oracle.read_text())["items"]}
+    names = {k: v for k,v in rules.items() if k.startswith("L")}
+    assert set(names.values()) == set(codec) and len(codec) == 123 and len(set(codec.values())) == 35
+    items = {k: ("lucene", lucene.make(name.encode("ascii"), 3, b"identifier test")) for k,name in names.items()}
+    suffix = {k: codec[name] for k,name in names.items()}
+    report = compare(exe, originals(), fc)
+    report.update(compare(exe, items, fc, standalone, suffix))
+    assert set(report) <= rules.keys()
+    return report
+
+
+# Deliberately separate a group with some evidence from full option parity.
+# The benchmark rows have no licensed blind-run results.
+GROUPS = {
+    "E01": ("M3-history", "分别核对四种模式及打开后删除、内联、未写入与分配冲突"),
+    "E02": ("M3-usage", "对照覆盖、撤销、空提交和保留策略下的同一版本"),
+    "E03": ("M3-fast-commit", "外部日志和不同格式的只读回放仍需逐路径比较"),
+    "E04": ("M3-prior-orphan", "补齐新旧布局组合、不同占用状态与错误几何"),
+    "E05": ("M3-lucene", "编码名实验未覆盖所有树形分片与块长多解"),
+    "E06": ("M4-restart", "裁零副本、指纹去重和扫描状态的旧入口待对照"),
+    "E07": ("", "逐项核对诊断字段、残留名、目录清单和统计"),
+    "X01": ("M2-xfs", "外部日志、反向映射及扩展属性仍需逐证据破坏"),
+    "X02": ("CP03-replay", "共享对象有对照，物理扫描及未认领区间未逐项比对"),
+    "X03": ("M2-xfs", "按版本对照截断前后、复用中段及估计尾部"),
+    "X04": ("M3-xfs-truncated", "核对错位、旧卷、实时区与继续读取的退出语义"),
+    "X05": ("M3-xfs-v4", "父指针、内部目录和区间交换需要专用对照"),
+    "X06": ("CP03-replay", "两种旧程序的选择、抢救、上限和续扫未逐参数对齐"),
+    "F01": ("CP03-rows", "逐个补正例并验证冲突、伪头、分值和终止条件"),
+    "F02": ("M3-boundaries", "追加容器与弱签名的相邻、内嵌、损坏和预算样本"),
+    "F03": ("M3-lucene", "编码名不代替文本、事务日志与数据库记录的证据"),
+    "F04": ("FC08-raw", "五档块长和末尾差异有记录，仍需叠加扫描选项"),
+    "F05": ("FC08-raw", "范围与块长已抽查，未逐项核对旧参数和并发输出"),
+    "F06": ("", "独立目录工具仍需按名称字节、父子关系和断链记录对比"),
+    "F07": ("", "通用内容识别结果不代替 XFS 专用适用范围及逻辑流边界"),
+    "N01": ("M2-ntfs", "补充删除路径、别名、空文件和分段的组合样本"),
+    "N02": ("M3-ntboot", "需同名、多版本、父记录与簇复用联合回放"),
+    "N03": ("M3-ntlist", "核对属性列表、命名流、稀疏和压缩的联合损坏"),
+    "N04": ("M3-ntboot", "将局部不可读、错位和重建视图按对象逐项记录"),
+    **{f"B0{i}": ("", "两款商业工具均待独立盲评") for i in range(1, 6)},
+}
+MODES = ["0", "512", "1024", "2048", "4096", "65536", "codec"]
+ROWS = REPORT / "CP03-rows.md"
+
+
+def pending(key):
+    if key.startswith("T"):
+        return "文本规则待对照"
+    if key.startswith("X"):
+        return "XFS 专项待对照"
+    if key == "F029":
+        return "宽头与标准 gzip 重叠，待单独判定"
+    if "F050" <= key <= "F062":
+        return "具体签名与优先级待核，编码名另计"
+    return "未运行"
+
+
+def render(report):
+    groups, rules = register()
+    assert groups.keys() == GROUPS.keys() and report.keys() <= rules.keys()
+    out = [
+        "# CP03b　功能与规则逐项记录", "",
+        "[判定方法与限制](CP03-matrix.md) · [首版验收条件](../ACCEPTANCE.md)", "",
+        "## 功能组", "",
+        "链接仅代表相关样本。各组尚需完成最后一列的对照。", "",
+        "| 组 | 目标 | 已有记录 | 待完成的对照 |",
+        "| --- | --- | --- | --- |",
+    ]
+    for key, title in groups.items():
+        doc, todo = GROUPS[key]
+        if doc:
+            assert doc == "CP03-rows" or (REPORT / (doc+".md")).is_file(), doc
+        link = "[下表](#规则)" if doc == "CP03-rows" else f"[部分样本]({doc}.md)" if doc else "未单独核对"
+        out.append(f"| {key} | {title} | {link} | {todo} |")
+    out += [
+        "", "## 规则", "",
+        "两列旧结果按原件长度和摘要判断。0 是默认配置，A 到 E 是 512、1024、2048、4096、65536 字节档，"
+        "L 是原有 Lucene 专用程序。短横线表示运行后没有同长同摘要的产物，空白表示未比较。", "",
+        "| 编号 | 登记名称 | DRE 两种布局 | 旧结果对齐 | 旧结果错位 |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for key, name in rules.items():
+        status, first, second = pending(key), "", ""
+        if key in report:
+            case = report[key]
+            assert set(case) == {"sector", "shift"}
+            def encode(layout):
+                modes = case[layout]
+                assert modes == [m for m in MODES if m in modes]
+                assert ("codec" in modes) == key.startswith("L")
+                return "".join("0ABCDEL"[MODES.index(m)] for m in modes) or "-"
+            first, second = encode("sector"), encode("shift")
+            status = "封装样本通过" if key.startswith("L") else "正例通过"
+        out.append(f"| {key} | {name} | {status} | {first} | {second} |")
+    return "\n".join(out) + "\n"
+
+
+def recorded():
+    rows = {}
+    for line in ROWS.read_text().splitlines():
+        if not re.match(r"^\| [FTLX]\d{3} \|", line):
+            continue
+        key, _, status, a, b = [p.strip() for p in line.strip("|").split("|")]
+        if status not in ("正例通过", "封装样本通过"):
+            continue
+        def decode(value):
+            return [] if value == "-" else [MODES["0ABCDEL".index(c)] for c in value]
+        assert key not in rows
+        rows[key] = {"sector": decode(a), "shift": decode(b)}
+    assert render(rows) == ROWS.read_text(), "Stale or incomplete CP03b table"
+    return rows
+
+
+if __name__ == "__main__":
+    assert __debug__ and os.getenv("DRE_REMOTE_LAB") == "1" and os.getuid() != 0
+    if len(sys.argv) == 1:
+        rows = recorded()
+        assert digest(json.dumps(rows, sort_keys=True, separators=(",", ":")).encode()) == (
+            "6742e47c6f4500681a5c108235b8e6b7641e9b85c246180fb5d4886a1c9a0412")
+        print("CP03b register 29 groups 246 rules, recorded", len(rows))
+    else:
+        assert len(sys.argv) in (5, 6)
+        report = exercise(*(Path(p).resolve() for p in sys.argv[1:5]))
+        if len(sys.argv) == 6:
+            with Path(sys.argv[5]).open("x") as out:
+                out.write(render(report))
+        else:
+            assert report == recorded(), "Unexpected reference delta"

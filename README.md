@@ -106,6 +106,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [原始分片](docs/verification/FC08-raw.md) 仅在授权整个区间时使用 `--carve-raw-fragments`，可能包含系统和现存数据。`pkg/rawindex` 按原始块号核对交付位置。
 
+[逐编号检查表](docs/verification/CP03-rows.md) 区分有实测的正例、仍缺的专项对照和未运行的项目。
+
 [三套旧工具的同图核对](docs/verification/CP03-replay.md) 列出已复验的旧版正确结果、交付区间和仍未确认的对象。
 
 [首次验收](docs/verification/M1.md) 在普通文件中发现 Lucene 封装和 [gzip 成员](docs/verification/M2-carving.md)，校验边界与 CRC，按授权写出完整件或已知片段，复读并记录摘要。命令行调用 [Go 库](pkg/dre/dre.go) 的同一组接口。路径和版本没有证据时保持未知。该阶段尚不支持直接打开源设备。
