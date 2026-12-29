@@ -73,9 +73,15 @@ if [ "${DRE_MIXED:-}" = 1 ]; then
     python3 test/mixedformats.py "$temp/dre"
     python3 test/crosssources.py "$temp/dre"
 fi
+python3 test/build_matrix.py "$temp/matrix"
+cmp "$temp/dre" "$temp/matrix/dre-linux-amd64"
+python3 test/build_copies.py "$temp/matrix"
 for platform in linux/arm64 darwin/arm64 darwin/amd64 windows/amd64
 do
     GOOS=${platform%/*} GOARCH=${platform#*/} CGO_ENABLED=0 go build -trimpath -o "$temp/dre-${platform%/*}-${platform#*/}" ./cmd/dre
+    suffix=
+    if [ "$platform" = windows/amd64 ]; then suffix=.exe; fi
+    cmp "$temp/dre-${platform%/*}-${platform#*/}" "$temp/matrix/dre-${platform%/*}-${platform#*/}$suffix"
     echo "built $platform"
     GOOS=${platform%/*} GOARCH=${platform#*/} CGO_ENABLED=0 go build -trimpath -o "$temp/check-${platform%/*}-${platform#*/}" ./test/platformcheck
     echo "fixture runner $platform"
