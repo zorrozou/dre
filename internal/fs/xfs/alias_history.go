@@ -1,22 +1,59 @@
 package xfs
 
 import (
+	"context"
 	"sort"
 
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
 
+// A block image is usable only with the exact commit's full index
+// and all referenced entries. Never fill holes from the live directory.
+// An empty, decoded directory is distinct from an unavailable version.
+func (s *scanner) pastEntries(ctx context.Context, old inode, parent uint64) ([]entry, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	d := s.d
+	if old.format == local {
+		rows, p, err := d.short(old)
+		if err != nil || p != parent {
+			return nil, nil
+		}
+		return rows, nil
+	}
+	if old.mode != directory || old.realtime || old.format != extents || old.count != 1 || old.size != d.dirBlock ||
+		old.links == 0 || old.gen == 0 || old.birth == 0 || old.lsn>>32 != 1 || old.lsn >= d.logHead ||
+		d.v4 || d.external || d.secondary || !d.cleanEndpoint || d.activeTail != 0 || len(d.dirPages) == 0 {
+		return nil, nil
+	}
+	if _, ok := aliasCommit(s.hist[old.number], old.lsn); !ok {
+		return nil, nil
+	}
+	rows, e := d.blockNames(ctx, old, parent)
+	if e != nil {
+		if !isolated(e) {
+			return nil, e
+		}
+		return nil, nil
+	}
+	if rows == nil {
+		rows = []entry{}
+	}
+	return rows, nil
+}
+
 // Classification only refines a name already accepted as a historical
 // hint. Decode the immediately newer image of the same directory once.
 // No change is inferred across an unreadable or ambiguous image.
-func (s *scanner) followingNames(old, after inode, parent uint64) map[string]entry {
+func (s *scanner) followingNames(old, after inode, rows []entry) map[string]entry {
 	d := s.d
 	if d.v4 || d.external || d.secondary || !d.cleanEndpoint || d.activeTail != 0 ||
 		old.lsn == 0 || old.lsn >= after.lsn || after.lsn >= d.logHead || old.lsn>>32 != 1 ||
 		after.lsn>>32 != 1 || old.number == 0 || old.number != after.number ||
 		old.gen == 0 || old.gen != after.gen || old.birth == 0 || old.birth != after.birth ||
 		old.mode != directory || old.links == 0 || after.mode != directory || after.links == 0 ||
-		old.format != local || after.format != local || len(after.body) == 0 {
+		rows == nil {
 		return nil
 	}
 	// Do not choose between two conflicting images of one directory
@@ -26,10 +63,6 @@ func (s *scanner) followingNames(old, after inode, parent uint64) map[string]ent
 		return nil
 	}
 	if _, ok := aliasCommit(seq, after.lsn); !ok {
-		return nil
-	}
-	rows, p, e := d.short(after)
-	if e != nil || p != parent {
 		return nil
 	}
 	next := make(map[string]entry, len(rows))

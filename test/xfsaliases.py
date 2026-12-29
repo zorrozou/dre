@@ -38,7 +38,7 @@ def path_hint(link):
     return link["path"]
 
 
-def check_report(r,bodies,ids,keys,*,previous=False):
+def check_report(r,bodies,ids,keys,*,previous=False,padded=False):
     labels={n:k for k,n in ids.items()}
     items,found={},{}
     events={}
@@ -53,11 +53,18 @@ def check_report(r,bodies,ids,keys,*,previous=False):
         found[key]=c
         assert c["readable"]==obj["size"]==LENGTHS[key]
         if key in CURRENT:
-            link,=obj["links"]
-            assert obj["status"]=="live" and link["path"]==CURRENT[key]
-            assert link["visibility"]=="visible" and link["proven"] and "name_change" not in link
+            want={CURRENT[key]}
+            if padded and key=="active":
+                want.update(f"{d}/filler-entry-{j:02}" for d in ("d","archive") for j in range(12))
+            assert obj["status"]=="live" and len(obj["links"])==len(want)
+            assert {l["path"] for l in obj["links"]}==want
+            for link in obj["links"]:
+                assert link["visibility"]=="visible" and link["proven"] and "name_change" not in link
             continue
         assert obj["status"]=="deleted" and obj["key"]["snapshot"].startswith("xlog-")
+        if padded and previous:
+            assert not obj.get("links")
+            continue
         aliases={}
         for link in obj["links"]:
             name=path_hint(link)
@@ -90,7 +97,7 @@ def check_report(r,bodies,ids,keys,*,previous=False):
     return found
 
 
-def compare(root,tools,mode):
+def compare(root,tools,mode,tag="XF07c"):
     for name,args in (("xfsrecover",("-q","-o","$OUT")),("xfsrecover-go",("-out","$OUT"))):
         binary=tools/name
         assert sha256(binary.read_bytes()).hexdigest()==FROZEN[name]
@@ -98,27 +105,27 @@ def compare(root,tools,mode):
                        {k:PAYLOADS[k] for k in FORMER},
                        lambda path:path.startswith(("files/","partial/","raw/")))
         assert result["exit"]==0 and set(result["confirmed"])<=FORMER.keys()
-        print("XF07c legacy",mode,name,len(result["confirmed"]),flush=True)
+        print(tag,"legacy",mode,name,len(result["confirmed"]),flush=True)
 
 
-def scope(exe,root,doc,ids):
+def scope(exe,root,doc,ids,*,padded=False,tag="XF07c"):
     for args,expected in (
             (("--method","journal"),FORMER),
             (("--directory","d","--include-live"),CURRENT),
-            (("--directory","archive","--include-live"),()),
+            (("--directory","archive","--include-live"),("active",) if padded else ()),
             (("--directory","d","--object",str(ids["replace"])),()),
             (("--object",str(ids["old"])),("old",)),
             (("--method","current","--include-live"),CURRENT)):
         r,b=trial(exe,root,doc,*args)
-        check_report(r,b,ids,expected)
+        check_report(r,b,ids,expected,padded=padded)
     deny=spec(root,None)
     deny["members"][0]["gaps"]=[log_extent(root/"image")]
     r=listing(exe,root,deny,"--method","journal")
     assert not r.get("candidates")
-    print("XF07c scope",6,1,flush=True)
+    print(tag,"scope",6,1,flush=True)
 
 
-def saved(exe,root,doc,ids):
+def saved(exe,root,doc,ids,*,padded=False,tag="XF07c"):
     args=("--driver","xfs","--include-live")
     j=Job(exe,None,root/"job",doc,args)
     plan=j.plan("--list-only","--save-index")
@@ -129,7 +136,7 @@ def saved(exe,root,doc,ids):
     resume=j.plan("--from-index",idx)
     j.call("run",resume)
     r=j.report(resume)
-    found=check_report(r,j.files(resume,r),ids,PAYLOADS)
+    found=check_report(r,j.files(resume,r),ids,PAYLOADS,padded=padded)
     assert r["summary"]["reused_index"]==idx
     for key in found:
         links=found[key]["file"]["links"]
@@ -149,7 +156,7 @@ def saved(exe,root,doc,ids):
             k=labels[loose["targets"][row["target_index"]]["candidate_id"]]
             assert k in FORMER and row["hint"] in found[k]["file"]["links"]
         live=page("--directory","d")
-        assert live["rows"]==2
+        assert live["rows"]==(14 if padded else 2)
         target,=[e for e in live["entries"] if e["name"]=="target"]
         assert live["targets"][target["target_index"]]["candidate_id"]==found["new"]["id"]
     finally:
@@ -167,27 +174,28 @@ def saved(exe,root,doc,ids):
             if opts:
                 assert result["candidates"]==before["candidates"]
             else:
-                check_report(result,job.files(p,result),ids,PAYLOADS)
+                check_report(result,job.files(p,result),ids,PAYLOADS,padded=padded)
                 assert result["candidates"]==r["candidates"]
             state=snapshot(job.out)
             job.call("resume",p)
             assert state==snapshot(job.out)
             events+=1
-    print("XF07c offline",len(hints),live["rows"],events,flush=True)
+    print(tag,"offline",len(hints),live["rows"],events,flush=True)
 
 
-def check(exe,root,mode,prior,tools):
+def check(exe,root,mode,prior,tools,*,padded=False):
+    tag="XF07d" if padded else "XF07c"
     create(root,mode)
     doc=spec(root,None)
     ids=references(root)
     if prior:
         r,b=trial(prior,root,doc,"--include-live")
         expected=set(PAYLOADS)
-        if mode=="xalias4k" and len(b)==4:
+        if mode.endswith("4k") and len(b)==4:
             expected.remove("raw")
-        previous=check_report(r,b,ids,expected,previous=True)
+        previous=check_report(r,b,ids,expected,previous=True,padded=padded)
     r,b=trial(exe,root,doc,"--include-live")
-    got=check_report(r,b,ids,PAYLOADS)
+    got=check_report(r,b,ids,PAYLOADS,padded=padded)
     with (root/"image").open("rb") as image:
         for key,c in got.items():
             spans=c["content"]
@@ -204,17 +212,20 @@ def check(exe,root,mode,prior,tools):
                 continue
             earlier=previous[key]
             assert c["id"]==earlier["id"] and c["content"]==earlier["content"]
+            if padded and key in FORMER:
+                continue
             assert {path_hint(x) for x in c["file"]["links"]}=={path_hint(x) for x in earlier["file"]["links"]}
-        print("XF07c prior",mode,len(previous),len(got),flush=True)
-    print("XF07c versions",mode,len(b),sum(map(len,b)),5,1,2,flush=True)
+        print(tag,"prior",mode,len(previous),len(got),flush=True)
+    print(tag,"versions",mode,len(b),sum(map(len,b)),5,1,2,flush=True)
     if tools:
-        compare(root,tools,mode)
+        compare(root,tools,mode,tag)
     if mode=="xalias":
         inventory=root/"names.json"
         save(inventory,{"sample":os.fsdecode(b"raw-\xff")})
         assert os.fsencode(json.loads(inventory.read_text())["sample"])==b"raw-\xff"
         scope(exe,root,doc,ids)
         saved(exe,root,doc,ids)
+    return doc,ids,got
 
 
 if __name__=="__main__":

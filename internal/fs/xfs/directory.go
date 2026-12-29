@@ -379,15 +379,18 @@ func (s *scanner) names(ctx context.Context) error {
 			continue
 		}
 		// Hints from the same directory incarnation are not access grants.
+		var newer []entry
 		for i, old := range s.hist[in.number] {
 			if old.gen != in.gen || old.birth != in.birth || old.mode != directory {
 				break
 			}
-			if old.format != local || len(old.body) == 0 {
-				continue
+			entries, err := s.pastEntries(ctx, old, at.parent)
+			if err != nil {
+				return err
 			}
-			entries, p, err := d.short(old)
-			if err != nil || p != at.parent {
+			afterRows := newer
+			newer = entries
+			if entries == nil {
 				continue
 			}
 			upper := ^uint64(0)
@@ -395,14 +398,14 @@ func (s *scanner) names(ctx context.Context) error {
 			if i > 0 {
 				after := s.hist[in.number][i-1]
 				upper = after.lsn
-				next = s.followingNames(old, after, at.parent)
+				next = s.followingNames(old, after, afterRows)
 			}
 			counts := map[string]int{}
 			for _, r := range entries {
 				counts[r.name]++
 			}
 			for _, r := range entries {
-				if counts[r.name] != 1 {
+				if counts[r.name] != 1 || old.format != local && r.kind != 0 && r.kind != 1 {
 					continue
 				}
 				if r.kind == 2 {

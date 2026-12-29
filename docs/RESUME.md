@@ -328,3 +328,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF05b 从仍有链接的 XFS 文件恢复截短前已释放的内容](verification/XF05-truncate.md) `test/xfshistory.py`、`internal/fs/xfs/before_truncate.go`。比较历史文件与当前文件时按实际逻辑区间计分。继续复核改名、硬链接和旧别名时序，不要把历史路径作为当前目录授权。
 
 [XF07c 区分 XFS 旧别名、同名替换与最后一次解除链接](verification/XF07-aliases.md) `test/xfsaliases.py`、`internal/fs/xfs/alias_history.go`、`alias_unlink.go`。续查使用独立目录块的历史名称和单块目录内的名字变化。公共 `NameChange` 的顺序号只在本卷的同一时间线上有效。
+
+[XF07d 从 XFS 在用单块目录的历史版本找回旧名](verification/XF07-block-aliases.md) `internal/fs/xfs/alias_history.go` 核对历史目录页与同次提交的映射。`test/xfsblockaliases.py` 可对照上一驱动。仍需多块、外部日志、父指针和区间交换的独立样本。下一步检查工作区与交付空间不足。

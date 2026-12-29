@@ -30,10 +30,10 @@ def require_lab():
 
 def create(root, mode):
     require_lab()
-    assert mode in ("log","clean","rt","both","mixed","span","released","ordinary","interleaved","xstaged","xstageedges","xstagedall","xphys","xphysmulti","xcut","xcutmix","xcutreuse","xattr","xattr1k","xattrmany","xleaf","xleaf1k","xleaf4k","xlinks","xlinks1k","xlinks4k","xalias","xalias1k","xalias4k","refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k","rmapgone","rmapalias")
+    assert mode in ("log","clean","rt","both","mixed","span","released","ordinary","interleaved","xstaged","xstageedges","xstagedall","xphys","xphysmulti","xcut","xcutmix","xcutreuse","xattr","xattr1k","xattrmany","xleaf","xleaf1k","xleaf4k","xlinks","xlinks1k","xlinks4k","xalias","xalias1k","xalias4k","xaliasblock","xaliasblock1k","xaliasblock4k","refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k","rmapgone","rmapalias")
     script = Path(__file__).with_name("create-xfs-members.sh")
     parts = [("image",SIZE)]
-    if mode not in ("rt","mixed","span","released","ordinary","interleaved","xstaged","xstageedges","xstagedall","xphys","xphysmulti","xcut","xcutmix","xcutreuse","xattr","xattr1k","xattrmany","xleaf","xleaf1k","xleaf4k","xlinks","xlinks1k","xlinks4k","xalias","xalias1k","xalias4k","refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k","rmapgone","rmapalias"):
+    if mode not in ("rt","mixed","span","released","ordinary","interleaved","xstaged","xstageedges","xstagedall","xphys","xphysmulti","xcut","xcutmix","xcutreuse","xattr","xattr1k","xattrmany","xleaf","xleaf1k","xleaf4k","xlinks","xlinks1k","xlinks4k","xalias","xalias1k","xalias4k","xaliasblock","xaliasblock1k","xaliasblock4k","refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k","rmapgone","rmapalias"):
         parts.append(("log",LOG))
     if mode in ("rt","both","mixed","span","released"):
         parts.append(("rt",SIZE))
