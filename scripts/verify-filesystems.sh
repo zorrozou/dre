@@ -287,6 +287,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsattrs.py "$temp/dre"
     python3 test/xfsattrleaf.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsattrtree.py "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/xfsattrbmap.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfslinks.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsphysical.py "$temp/dre"
     python3 test/xfsstaged.py "$temp/dre"

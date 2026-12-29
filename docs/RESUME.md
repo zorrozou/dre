@@ -508,3 +508,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [RU03k 精简版本查询并计量按名字找回文件的回复](verification/RU03-brief.md) `test/find_cost.py` 分五组核对原件，传 `--tokens` 在已有离线词表时跑三轮。`hits[].source` 指向本页完整 `sources`，核对摘要时按相同检查点去掉 `--brief`。
 
 [XF03h 校验 XFS 多叶索引后找回用户属性](verification/XF03-attrtree.md) `test/xfsattrtree.py` 检验一层或两层名字索引、分裂后带空洞的属性页、同层双向指针与外置值。`--method user-xattr` 须单独指定并允许存活文件。
+
+[XF03i 从分散的 XFS 属性映射树恢复交错属性值](verification/XF03-attrbmap.md) `test/xfsattrbmap.py` 用系统读回结果和卸载后的独立物理映射核对。命名树和属性映射树按不同页身份检查。升级后重建 XFS 计划与索引。

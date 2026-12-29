@@ -67,7 +67,7 @@ esac
 case "$1" in
     log|clean|rt|both|mixed|ordinary) mode=$1 ;;
     interleaved|xstaged|xstageedges|xstagedall|xreserve|xphys|xphysmulti|xcut|xcutmix|xcutreuse) mode=ordinary ;;
-    refsmall|refdeep|ref1k|refremoved|rmap1k|rmap4k|rmapgone|rmapalias|xattr|xattr1k|xattrmany|xleaf|xleaf1k|xleaf4k|xnode|xnode1k|xnode4k|xnodedeep1k|xlinks|xlinks1k|xlinks4k|xalias|xalias1k|xalias4k|xaliasblock|xaliasblock1k|xaliasblock4k) mode=refcount ;;
+    refsmall|refdeep|ref1k|refremoved|rmap1k|rmap4k|rmapgone|rmapalias|xattr|xattr1k|xattrmany|xleaf|xleaf1k|xleaf4k|xnode|xnode1k|xnode4k|xnodedeep1k|xbma|xbma1k|xbma4k|xlinks|xlinks1k|xlinks4k|xalias|xalias1k|xalias4k|xaliasblock|xaliasblock1k|xaliasblock4k) mode=refcount ;;
     span|released) mode=mixed ;;
     *) exit 2 ;;
 esac
@@ -125,11 +125,11 @@ options=(nosuid nodev noexec nodiscard noatime)
 if [ "$mode" = refcount ]; then
     if [ "$1" = rmap1k ]; then
         flags+=(-m rmapbt=1,reflink=1 -b size=1024 -s size=512 -i size=512,sparse=0)
-    elif [ "$1" = rmap4k ] || [ "$1" = rmapgone ] || [ "$1" = rmapalias ] || [ "$1" = xattr ] || [ "$1" = xattrmany ] || [ "$1" = xleaf ] || [ "$1" = xnode ] || [ "$1" = xlinks ] || [ "$1" = xalias ] || [ "$1" = xaliasblock ]; then
+    elif [ "$1" = rmap4k ] || [ "$1" = rmapgone ] || [ "$1" = rmapalias ] || [ "$1" = xattr ] || [ "$1" = xattrmany ] || [ "$1" = xleaf ] || [ "$1" = xnode ] || [ "$1" = xbma ] || [ "$1" = xlinks ] || [ "$1" = xalias ] || [ "$1" = xaliasblock ]; then
         flags+=(-m rmapbt=1,reflink=1 -b size=4096 -s size=512)
-    elif [ "$1" = ref1k ] || [ "$1" = xattr1k ] || [ "$1" = xleaf1k ] || [ "$1" = xnode1k ] || [ "$1" = xnodedeep1k ] || [ "$1" = xlinks1k ] || [ "$1" = xalias1k ] || [ "$1" = xaliasblock1k ]; then
+    elif [ "$1" = ref1k ] || [ "$1" = xattr1k ] || [ "$1" = xleaf1k ] || [ "$1" = xnode1k ] || [ "$1" = xbma1k ] || [ "$1" = xnodedeep1k ] || [ "$1" = xlinks1k ] || [ "$1" = xalias1k ] || [ "$1" = xaliasblock1k ]; then
         flags+=(-m rmapbt=0,reflink=1 -b size=1024 -s size=512 -i size=512,sparse=0)
-    elif [ "$1" = refdeep ] || [ "$1" = xleaf4k ] || [ "$1" = xnode4k ] || [ "$1" = xlinks4k ] || [ "$1" = xalias4k ] || [ "$1" = xaliasblock4k ]; then
+    elif [ "$1" = refdeep ] || [ "$1" = xleaf4k ] || [ "$1" = xnode4k ] || [ "$1" = xbma4k ] || [ "$1" = xlinks4k ] || [ "$1" = xalias4k ] || [ "$1" = xaliasblock4k ]; then
         flags+=(-m rmapbt=1,reflink=1 -b size=4096 -s size=4096)
     else
         flags+=(-m rmapbt=0,reflink=1 -b size=4096 -s size=512)
@@ -207,7 +207,7 @@ if sys.argv[2] in ("xlinks","xlinks1k","xlinks4k"):
     os.link(p/"d"/"relative",p/"d"/"alias",follow_symlinks=False)
     assert os.lstat(p/"d"/"relative").st_ino==os.lstat(p/"d"/"alias").st_ino
     sys.exit(0)
-if sys.argv[2] in ("xnode","xnode1k","xnode4k","xnodedeep1k","xattr","xattr1k","xattrmany","xleaf","xleaf1k","xleaf4k"):
+if sys.argv[2] in ("xbma","xbma1k","xbma4k","xnode","xnode1k","xnode4k","xnodedeep1k","xattr","xattr1k","xattrmany","xleaf","xleaf1k","xleaf4k"):
     import os
     def add(name,body,items):
         out=p/"d"/name
@@ -228,6 +228,29 @@ if sys.argv[2] in ("xnode","xnode1k","xnode4k","xnodedeep1k","xattr","xattr1k","
             (b"more",hashlib.shake_256(b"more").digest(8903)),
             (b"mix",bytes(range(244)))])
         add("other",b"sibling",[(b"note",b"independent")])
+        sys.exit(0)
+    if sys.argv[2].startswith("xbma"):
+        # Two current files allocate external pages in the same AG in turn.
+        names = ("values","sibling")
+        count = 92 if sys.argv[2]=="xbma1k" else 32
+        for name in names:
+            (p/"d"/name).write_bytes(name.encode())
+        for i in range(count):
+            key = f"block-{i:03d}".encode()
+            for name in names:
+                value = hashlib.shake_256(name.encode()+key).digest(4901+i)
+                os.setxattr(p/"d"/name,b"user."+key,value)
+        for name in names:
+            with (p/"d"/name).open("rb") as src:
+                os.fsync(src.fileno())
+                assert src.read()==name.encode()
+                print("DRE_ATTR",name,os.fstat(src.fileno()).st_ino,count)
+                for i in range(count):
+                    key = f"block-{i:03d}".encode()
+                    value = os.getxattr(src.fileno(),b"user."+key)
+                    assert value==hashlib.shake_256(name.encode()+key).digest(4901+i)
+                    print("DRE_VALUE",name,key.hex(),len(value),hashlib.sha256(value).hexdigest())
+        add("other",b"independent file",[(b"note",b"independent")])
         sys.exit(0)
     if sys.argv[2].startswith("xnode"):
         count = 310 if sys.argv[2]=="xnodedeep1k" else 68
