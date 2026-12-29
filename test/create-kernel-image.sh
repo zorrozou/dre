@@ -9,6 +9,7 @@ test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 test "$#" = 1
 case "$1" in
   ext4|ext4-payload|ext4-reuse|ext4-sparse1|ext4-sparse2|ext4-sparse4|ext4-all|ext4-ends|ext4-seed|ext4-narrow) size=48M ;;
+  ntfs-mixed-512|ntfs-mixed-1024|ntfs-mixed-2048|ntfs-mixed-4096) size=48M ;;
   ntfs|ntfs-history|ntfs-lz|ntfs-list|ntfs-list-deleted) size=64M ;;
   xfs|xfs-payload|xfs-payload-gone|xfs-tree|xfs-join|xfs-reuse|xfs-groups|xfs-groups-v4) size=384M ;;
   xfs-small|xfs-large|xfs-groups-small|xfs-groups-large|xfs-groups-v4-small|xfs-groups-v4-large|xfs-groups-dense) size=387M ;;
@@ -73,6 +74,37 @@ case "$1" in
         -n "ftype=$type" -i "size=$inode" -d "agcount=$groups" "$lab/disk.img" >&2
     mount -t xfs -o loop,nosuid,nodev,noexec,noatime,nodiscard "$lab/disk.img" "$lab/m"
     verify_fixture_mount ;;
+  ntfs-mixed-*)
+    cluster=${1#ntfs-mixed-}
+    mkntfs -Q -C -F -s 512 -c "$cluster" -p 0 -H 255 -S 63 -L DRE "$lab/disk.img" >&2
+    python3 -I - "$lab" "$cluster" >&2 <<'PY'
+import hashlib
+from pathlib import Path
+import subprocess
+import sys
+root=Path(sys.argv[1])
+image=root/"disk.img"
+n=int(sys.argv[2])*16
+payload=root/"payload"
+for i in range(-1,18):
+    name=f"s{i:02}" if i>=0 else ""
+    seed=name.encode() or b"default"
+    if i<0 or i%4==0:
+        data=(seed*n)[:n]+bytes(n)+hashlib.shake_256(seed).digest(n)+b"last"*511
+    else:
+        data=hashlib.shake_256(seed).digest(100+i)
+    payload.write_bytes(data)
+    args=("-N",name) if name else ()
+    subprocess.run(["ntfscp","-q",*args,image,payload,"/report"],check=True)
+PY
+    cat "$lab/disk.img"
+    mount -t ntfs3 -o loop,nosuid,nodev,noexec,noatime "$lab/disk.img" "$lab/m"
+    verify_fixture_mount
+    test -f "$lab/m/report" && test ! -L "$lab/m/report"
+    rm -- "$lab/m/report"
+    umount "$lab/m"
+    cat "$lab/disk.img"
+    exit 0 ;;
   ntfs-lz)
     mkntfs -Q -C -F -s 512 -c 4096 -p 0 -H 255 -S 63 -L DRE "$lab/disk.img" >&2
     python3 -I - "$lab/payload" <<'PY'

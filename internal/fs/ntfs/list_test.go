@@ -46,12 +46,12 @@ func TestResidentList(t *testing.T) {
 		t.Fatal(e)
 	}
 	w, skips, e := d.expand(t.Context(), r)
-	if e != nil || skips != 0 || len(w.attrs) != 1 || w.attrs[0].carrier.number != 42 || string(w.attrs[0].bytes) != "original" {
+	if e != nil || skips != (listIssues{}) || len(w.attrs) != 1 || w.attrs[0].carrier.number != 42 || string(w.attrs[0].bytes) != "original" {
 		t.Fatal(e, skips)
 	}
 	r.attrs[1].bytes[32+22]++
 	w, skips, e = d.expand(t.Context(), r)
-	if e != nil || skips != 1 || len(w.attrs) != 0 {
+	if e != nil || skips != (listIssues{streams: 1}) || len(w.attrs) != 0 {
 		t.Fatal(e, skips)
 	}
 	r.attrs = append(r.attrs, r.attrs[1])

@@ -290,46 +290,54 @@ func (l *lookup) stream(ctx context.Context, entries []listEntry) (attribute, er
 }
 func referenceFromRecord(r *record) ref { return ref{r.number, r.seq} }
 
+// Count unbound FILE_NAME entries individually and unresolved DATA
+// streams once, even when the stream spans multiple list entries.
+type listIssues struct {
+	names, streams int
+}
+
+func (i listIssues) total() int { return i.names + i.streams }
+
 // Build the same stream order on every Open. Nothing in an extension
 // record can independently create an object or an authoritative alias.
-func (d *disk) expand(ctx context.Context, r record) (record, int, error) {
+func (d *disk) expand(ctx context.Context, r record) (record, listIssues, error) {
 	if r.unlisted() {
-		return r, 0, nil
+		return r, listIssues{}, nil
 	}
 	entries, e := d.list(ctx, r)
 	if e != nil {
-		return record{}, 0, e
+		return record{}, listIssues{}, e
 	}
 	l := lookup{d: d, base: &r, cache: map[uint64]carrier{}}
 	out := r
 	out.attrs = nil
-	issues := 0
+	var issues listIssues
 	var order []string
 	groups := map[string][]listEntry{}
 	var standard bool
 	for _, x := range entries {
 		if e = ctx.Err(); e != nil {
-			return record{}, 0, e
+			return record{}, listIssues{}, e
 		}
 		switch x.kind {
 		case 0x10:
 			if standard || x.start != 0 || x.name != "" || x.segment != referenceFromRecord(&r) {
-				return record{}, 0, f.ErrCorrupt
+				return record{}, listIssues{}, f.ErrCorrupt
 			}
 			if a, e := l.get(ctx, x); e != nil || a.nonresident {
 				if e != nil {
-					return record{}, 0, e
+					return record{}, listIssues{}, e
 				}
-				return record{}, 0, f.ErrCorrupt
+				return record{}, listIssues{}, f.ErrCorrupt
 			}
 			standard = true
 		case filename:
 			a, e := l.get(ctx, x)
 			if e != nil && !isolated(e) {
-				return record{}, 0, e
+				return record{}, listIssues{}, e
 			}
 			if e != nil || a.nonresident || a.name != "" || a.flags != 0 || len(a.bytes) > 576 || len(out.attrs) >= 1024 {
-				issues++
+				issues.names++
 				continue
 			}
 			a.bytes = bytes.Clone(a.bytes)
@@ -346,15 +354,15 @@ func (d *disk) expand(ctx context.Context, r record) (record, int, error) {
 		}
 	}
 	if !standard {
-		return record{}, 0, f.ErrCorrupt
+		return record{}, listIssues{}, f.ErrCorrupt
 	}
 	for _, name := range order {
 		a, e := l.stream(ctx, groups[name])
 		if e != nil {
 			if !isolated(e) {
-				return record{}, 0, e
+				return record{}, listIssues{}, e
 			}
-			issues++
+			issues.streams++
 			continue
 		}
 		out.attrs = append(out.attrs, a)
