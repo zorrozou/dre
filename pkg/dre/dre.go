@@ -26,6 +26,7 @@ const MaxScanShards = c.MaxScanShards
 const MaxInodeRequests = c.MaxInodeRequests
 
 type (
+	IndexRefresh          = c.IndexRefresh
 	ScanProgress          = c.ScanProgress
 	FileRule              = c.FileRule
 	RuleLength            = c.RuleLength
