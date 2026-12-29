@@ -8,7 +8,7 @@ test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 case "$1" in
     log|clean|rt|both|mixed|ordinary) mode=$1 ;;
     interleaved) mode=ordinary ;;
-    refsmall|refdeep|ref1k|refremoved) mode=refcount ;;
+    refsmall|refdeep|ref1k|refremoved|rmap1k|rmap4k) mode=refcount ;;
     span|released) mode=mixed ;;
     *) exit 2 ;;
 esac
@@ -64,7 +64,11 @@ make_image() {
 make_image data 1G
 options=(nosuid nodev noexec nodiscard noatime)
 if [ "$mode" = refcount ]; then
-    if [ "$1" = ref1k ]; then
+    if [ "$1" = rmap1k ]; then
+        flags+=(-m rmapbt=1,reflink=1 -b size=1024 -s size=512 -i size=512,sparse=0)
+    elif [ "$1" = rmap4k ]; then
+        flags+=(-m rmapbt=1,reflink=1 -b size=4096 -s size=512)
+    elif [ "$1" = ref1k ]; then
         flags+=(-m rmapbt=0,reflink=1 -b size=1024 -s size=512 -i size=512,sparse=0)
     elif [ "$1" = refdeep ]; then
         flags+=(-m rmapbt=1,reflink=1 -b size=4096 -s size=4096)
@@ -100,11 +104,11 @@ import hashlib
 from pathlib import Path
 import sys
 p=Path(sys.argv[1])
-if sys.argv[2] in ("refsmall","refdeep","ref1k","refremoved"):
+if sys.argv[2] in ("refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k"):
     import fcntl
     import os
     import struct
-    n={"refremoved":20,"refsmall":20,"refdeep":896,"ref1k":448}[sys.argv[2]]
+    n={"rmap4k":20,"rmap1k":448,"refremoved":20,"refsmall":20,"refdeep":896,"ref1k":448}[sys.argv[2]]
     path=p/"d"/"source"
     data=hashlib.shake_256(b"base").digest(4096*n)
     path.write_bytes(data)
