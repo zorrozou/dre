@@ -35,6 +35,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre plan --source IMAGE --work DIR --rule RULE.json [--report-only | --output DIR --allow-partial]
   dre plan --source IMAGE --work DIR --driver FS --stream-rule RULE.json [--report-only | --output DIR]
   dre plan --source IMAGE --work DIR --driver FORMAT (--report-only | --output DIR) [--save-index | --from-index KEY]
+  dre plan --source IMAGE --work DIR --driver FS --driver FORMAT (--report-only | --output DIR) [--free-carves-only] [--save-index | --from-index KEY]
   dre plan --source IMAGE --work DIR --driver FS --list-only [--save-index] [--include-live]
   dre plan --source IMAGE --work DIR --output DIR --driver FS [--check-stream FORMAT] [--save-index | --from-index KEY] [--object ID | --candidate ID]
   dre compose --plan INSPECTION.json --list [--limit N] [--offset N --snapshot HEX]

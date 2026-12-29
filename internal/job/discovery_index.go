@@ -54,16 +54,34 @@ func (st *State) ReuseDigest() (string, error) {
 func (st *State) validDiscovery() bool {
 	p, r := &st.Plan, &st.Report
 	q, s := &p.Request, &r.Summary
-	if st.DiscoveryScope != "" && (len(p.Filesystems) != 0 || !q.SaveIndex || p.Placement == "" || st.Phase != "done" || s.IndexID == "") {
+	if st.DiscoveryScope != "" && (!p.HasCarvers() || !q.SaveIndex || p.Placement == "" || st.Phase != "done" || s.IndexID == "") {
 		return false
 	}
 	counts := s.ReusedDiscoveryBytes != 0 || s.ReusedMarkers != 0 || st.ReusedMarkerDigest != ""
-	if len(p.Filesystems) != 0 || !q.SaveIndex && q.FromIndex == "" {
+	indexed := q.SaveIndex || q.FromIndex != ""
+	mixed := indexed && len(p.Filesystems) != 0 && p.HasCarvers()
+	// Detect a missing marker prefix even if the request now resembles
+	// a filesystem-only job. Do not fall through to its weaker shape check.
+	if strings.Contains(p.Algorithm, c.MixedIndexVersion) != mixed {
+		return false
+	}
+	if !indexed || len(p.Filesystems) > 0 && !mixed {
 		return !counts
 	}
-	if q.ListOnly || q.Selecting() || len(q.Drivers) == 0 || q.SaveIndex == (q.FromIndex != "") ||
-		len(r.Filesystems) > 0 || !strings.Contains(p.Algorithm, "+carveindex/1") || !policy.BoundPlan(*p, c.Grant{PlanID: p.ID}) {
+	// Filesystem specs occupy the suffix of the ordered driver list.
+	count := len(q.Drivers) - len(p.Filesystems)
+	version := "+carveindex/1"
+	if mixed {
+		version = c.MixedIndexVersion
+	}
+	if q.ListOnly || q.Selecting() || count <= 0 || q.SaveIndex == (q.FromIndex != "") ||
+		len(r.Filesystems) > len(p.Filesystems) || !strings.Contains(p.Algorithm, version) || !policy.BoundPlan(*p, c.Grant{PlanID: p.ID}) {
 		return false
+	}
+	for i, spec := range p.Filesystems {
+		if q.Drivers[count+i] != spec.Name || i < len(r.Filesystems) && r.Filesystems[i].Driver != spec {
+			return false
+		}
 	}
 	w := q.Read
 	if r.Layout != nil {
@@ -91,10 +109,10 @@ func (st *State) validDiscovery() bool {
 		return false
 	}
 	if st.Cursor == w.Offset {
-		return st.Phase == "scan" && st.Checked == 0 && len(st.Markers.Groups) == 0 && len(st.Markers.Gaps) == 0 &&
+		return st.Phase == "scan" && st.Checked == 0 && len(r.Filesystems) == 0 && len(st.Markers.Groups) == 0 && len(st.Markers.Gaps) == 0 &&
 			!counts && s.ReusedIndex == "" && s.IndexID == "" && len(r.Candidates) == 0 && len(r.Receipts) == 0
 	}
-	if len(st.Markers.Groups) != len(q.Drivers) {
+	if len(st.Markers.Groups) != count {
 		return false
 	}
 	for i, g := range st.Markers.Groups {
@@ -108,14 +126,17 @@ func (st *State) validDiscovery() bool {
 	}
 	switch st.Phase {
 	case "scan":
-		if st.Checked != 0 {
+		if len(r.Filesystems) != 0 || st.Checked != 0 {
 			return false
 		}
 	case "validate":
-		if st.Cursor != w.End() {
+		if len(r.Filesystems) != 0 || st.Cursor != w.End() {
 			return false
 		}
 	case "filesystem", "streams", "export", "done":
+		if st.Phase != "filesystem" && len(r.Filesystems) != len(p.Filesystems) {
+			return false
+		}
 		if st.Cursor != w.End() || st.Checked != st.Markers.Headers() {
 			return false
 		}

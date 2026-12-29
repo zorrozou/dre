@@ -571,3 +571,7 @@
 - [NT03d 从 NTFS 小目录独立取回名称线索](docs/verification/NT03-resident-index.md) `ntfs/12` 仅在文件自身没有可用名称时参考目录记录中的 `$I30`。12 件受损对象得到 16 条线索，目录仍无交付权限。588 件正文和回执不变，4 份列表未新增来源读取。
 
 - [NT03e 从 NTFS 大目录的有效索引页取回名称线索](docs/verification/NT03-directory-pages.md) `ntfs/13` 新增 `--method directory-index`，只补未确认的名称线索。4 个大目录中 16 件无名对象获得 20 条线索。每卷额外读取 40 KiB，默认扫描不增加读取量。
+
+- [IT03d 验证快照中雕刻结果的归属、去重及缺段交付](docs/verification/IT03-carve-thin.md) 同一位置依次为在用 PNG、已删除 PNG 和重写的新 PNG。78 个缺盘任务与 15 份直接读取结果对照，共 182 份输出和 21,704,630 字节。另验 15 次筛选、6 处中断。
+
+- [FC09j 让文件系统与雕刻混合任务复用已定位的标记](docs/verification/FC09-mixed-index.md) `--save-index` 和 `--from-index` 支持文件系统与雕刻一起运行。20 次同镜像对照少读 671,089,620 字节。当前计划重新核对文件系统、内容和交付条件。18 次改选其他快照均在成员首次读取前拒绝。

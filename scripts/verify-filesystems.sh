@@ -82,6 +82,8 @@ DRE_RESTART_TEST="$temp/restart" python3 test/picture_index.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/discovery_index.py "$temp/dre"
 if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 test/discovery_device.py suite "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/mixed_index.py "$temp/dre"
+    python3 test/discovery_device.py mixed "$temp/dre"
 fi
 python3 test/restore.py "$temp/dre" "$temp/restart"
 python3 test/oci.py "$temp/dre"
@@ -217,6 +219,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 test/index_volume.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/ntthin_stack.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsthin_stack.py "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/carve_thin.py "$temp/dre"
     nice -n 9 python3 test/large_image.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" nice -n 9 python3 test/scan_hash.py "$temp/dre"
     python3 test/storagestop.py "$temp/dre"

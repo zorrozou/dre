@@ -188,6 +188,16 @@ type PlanSpec struct {
 	WorkObject        string           `json:"work_object"`
 	OutputObject      string           `json:"output_object"`
 }
+
+// A normalized request lists the carving rules first, followed by
+// the filesystem drivers in Filesystems. A combined job saves marker
+// positions and discovers filesystem objects anew on every reuse.
+func (p PlanSpec) HasCarvers() bool {
+	return len(p.Request.Drivers) > len(p.Filesystems)
+}
+
+const MixedIndexVersion = "+mixedindex/1"
+
 type Grant struct {
 	PlanID string `json:"plan_id"`
 }
