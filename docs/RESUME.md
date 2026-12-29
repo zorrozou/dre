@@ -422,3 +422,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [SN02e 在精简卷连续取值时保留每个块的映射依据](verification/SN02-thin-contiguous.md) 用 `test/thin_scope.py --previous` 逐位置比较三份精简视图，`test/thin_stack.py --previous` 复核同一输入的阵列证据。`test/classic_time.py --thin` 在无调用跟踪时交替计时。合并读取后仍逐块保留映射来源。
 
 [IO01c 在单次恢复任务内复用已清空的读取缓冲区](verification/IO01-job-buffer.md) 先看 `test/classic_time.py` 的 5 组暖缓存对照和 `test/thin_scope.py --previous … --same-calls` 的逐位置记录。独立 ReaderView 不留备用区。回调只借用数据，保留时必须复制。
+
+[IO02a 复用索引前识别明确的 LVM 选择冲突](verification/IO02-index-volume.md) `test/index_volume.py` 与 `test/thin_stack.py` 核对错误快照和批准范围。`index_scope` 只保存已批准计划，不产生卷摘要或可用索引。改选正确视图后创建新计划。

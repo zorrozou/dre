@@ -146,6 +146,7 @@ func (s *Store) Close() {
 }
 
 type document struct {
+	IndexStop   json.RawMessage `json:"index_stop,omitempty"`
 	Expanded    json.RawMessage `json:"expanded,omitempty"`
 	Digest      string          `json:"digest"`
 	Body        json.RawMessage `json:"body,omitempty"`
@@ -158,7 +159,7 @@ func (s *Store) Save(st *State) error {
 	if s.lock == nil {
 		return c.ErrGrant
 	}
-	if !validCapacity(st.Plan, st.Plan.ID) {
+	if st.Phase == indexStopPhase || !validCapacity(st.Plan, st.Plan.ID) {
 		return c.ErrCorrupt
 	}
 	if extended(st) {
@@ -207,6 +208,9 @@ func (s *Store) LoadWithDigest(id string, digest *string) (*State, error) {
 	if len(b) > MaxState || json.Unmarshal(b, &d) != nil {
 		return nil, c.ErrCorrupt
 	}
+	if len(d.IndexStop) != 0 {
+		return d.loadIndexStop(id, digest)
+	}
 	if len(d.Expanded) != 0 {
 		if len(d.Body) != 0 || len(d.Validation) != 0 || len(d.Publication) != 0 || checksum(d.Expanded) != d.Digest {
 			return nil, c.ErrCorrupt
@@ -237,7 +241,7 @@ func (s *Store) LoadWithDigest(id string, digest *string) (*State, error) {
 	} else if checksum(d.Body) != d.Digest || json.Unmarshal(d.Body, &st) != nil {
 		return nil, c.ErrCorrupt
 	}
-	if !validCapacity(st.Plan, id) || st.Plan.ID != id || st.Report.Summary.JobID != id || st.Plan.Schema != c.Schema || !ValidID(st.Digest) || !st.Plan.Request.Read.Valid() {
+	if st.Phase == indexStopPhase || !validCapacity(st.Plan, id) || st.Plan.ID != id || st.Report.Summary.JobID != id || st.Plan.Schema != c.Schema || !ValidID(st.Digest) || !st.Plan.Request.Read.Valid() {
 		return nil, c.ErrCorrupt
 	}
 	w := st.Plan.Request.Read
