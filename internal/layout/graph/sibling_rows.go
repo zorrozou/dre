@@ -13,21 +13,22 @@ import (
 // reusing MD's checks for declared slots, events and degraded geometry.
 // Never guess layout from the number of available inputs.
 func siblingRow(layer c.LayerSpec, proof c.Assembly) (int64, error) {
-	if proof.View != layer.ID || layer.Length != proof.Length || len(proof.Regions) != 0 || len(proof.Zones) != 0 {
+	if proof.View != layer.ID || layer.Length != proof.Length || len(proof.Regions) != 0 {
 		return 0, c.ErrGrant
 	}
 	switch proof.Level {
 	case 1:
+		// Preserve the mirror reader's independent per-byte checks and
+		// its existing ability to use complementary readable fragments.
+		if len(proof.Zones) != 0 {
+			return 0, c.ErrGrant
+		}
 		return 0, nil
-	case 5, 6:
+	case 0, 5, 6, 10:
 	default:
 		return 0, c.ErrGrant
 	}
-	if len(proof.Inventory.Arrays) != 1 || len(proof.Inventory.Inputs) != len(layer.Inputs) {
-		return 0, c.ErrGrant
-	}
-	a := proof.Inventory.Arrays[0]
-	if a.Level != proof.Level || a.Array == "" || a.Array != proof.Array {
+	if len(proof.Inventory.Inputs) != len(layer.Inputs) {
 		return 0, c.ErrGrant
 	}
 	// The declarations have already been canonicalized. Bind identified
@@ -37,20 +38,22 @@ func siblingRow(layer c.LayerSpec, proof c.Assembly) (int64, error) {
 			return 0, c.ErrIdentity
 		}
 	}
-	var missing []int
-	for i, id := range a.Members {
-		if id == "" {
-			missing = append(missing, i)
-		}
+	if md.CheckStaticProof(proof) != nil {
+		return 0, fmt.Errorf("%w: shared volumes require a consistent static array", c.ErrGrant)
 	}
+	// Striping and replication map each physical byte to a single
+	// logical byte. They do not couple unrelated columns via parity.
+	if proof.Level == 0 || proof.Level == 10 {
+		return 0, nil
+	}
+	a := proof.Inventory.Arrays[0]
 	columns := int64(len(a.Members) - (a.Level - 4))
 	if columns < 1 || a.Chunk <= 0 || a.Chunk > math.MaxInt64/columns {
 		return 0, c.ErrRange
 	}
 	width := columns * a.Chunk
-	_, length, e := md.Proposal(a, proof.Inventory.Inputs, missing...)
-	if e != nil || length <= 0 || length != layer.Length || length%width != 0 {
-		return 0, fmt.Errorf("%w: shared volumes require a consistent static parity layout", c.ErrGrant)
+	if layer.Length%width != 0 {
+		return 0, c.ErrRange
 	}
 	return width, nil
 }

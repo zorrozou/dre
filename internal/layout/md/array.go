@@ -179,22 +179,29 @@ func resolve(d c.ViewDescriptor, readers map[string]content.View, inv c.MDInvent
 // direct or partition inputs in ID order, from a checked job snapshot.
 // A degraded array requires all missing slot numbers, in increasing order.
 func Proposal(set c.MDArray, inputs []c.MDInput, missing ...int) (c.MDOptions, int64, error) {
+	opt, geometry, err := proposalGeometry(set, inputs, missing)
+	return opt, geometry.Length, err
+}
+
+// Reuse the same slot, layout and tolerance checks for composition and
+// runtime isolation of logical volumes on the same PV.
+func proposalGeometry(set c.MDArray, inputs []c.MDInput, missing []int) (c.MDOptions, c.Assembly, error) {
 	var zero c.MDOptions
 	if !exactSlots(set, len(inputs), missing) || !set.Clean || len(set.Issues) != 0 || len(set.Excluded) != 0 {
-		return zero, 0, c.ErrGrant
+		return zero, c.Assembly{}, c.ErrGrant
 	}
 	seal, err := inputDigest(inputs)
 	if err != nil {
-		return zero, 0, err
+		return zero, c.Assembly{}, err
 	}
 	opt := c.MDOptions{Array: set.Array, Events: set.Events, InputsSHA256: seal}
 	if err := ValidateOptions(opt); err != nil {
-		return zero, 0, err
+		return zero, c.Assembly{}, err
 	}
 	a := &array{layout: set, slots: make([]slot, len(set.Members))}
 	for _, m := range inputs {
 		if m.Status != "identified" {
-			return zero, 0, c.ErrGrant
+			return zero, c.Assembly{}, c.ErrGrant
 		}
 		found := false
 		for _, p := range m.Probes {
@@ -206,23 +213,49 @@ func Proposal(set c.MDArray, inputs []c.MDInput, missing ...int) (c.MDOptions, i
 				r.Slot < 0 || r.Slot >= len(a.slots) || set.Members[r.Slot] != m.ID || r.Role != "active" || len(r.Issues) != 0 ||
 				r.Count != len(a.slots) || r.Created != set.Created || r.Level != set.Level || r.Layout != set.Layout || r.Chunk != set.Chunk ||
 				r.Component != set.Component || p.Version != set.Version || !validPartitionRecord(r, c.Span{Length: m.Size}) {
-				return zero, 0, c.ErrGrant
+				return zero, c.Assembly{}, c.ErrGrant
 			}
 			a.slots[r.Slot] = slot{disk: r, size: r.Data.Length}
 			found = true
 		}
 		if !found {
-			return zero, 0, c.ErrGrant
+			return zero, c.Assembly{}, c.ErrGrant
 		}
 	}
 	_, proof, err := a.configure(opt, 0, c.Assembly{})
 	if err != nil {
-		return zero, 0, err
+		return zero, c.Assembly{}, err
 	}
 	if len(missing) > 0 && !a.toleratesMissing(len(missing)) {
-		return zero, 0, c.ErrGrant
+		return zero, c.Assembly{}, c.ErrGrant
 	}
-	return opt, proof.Length, nil
+	return opt, proof, nil
+}
+
+// CheckStaticProof checks whether every input contributed to a single
+// static, clean, fully addressable array. Confirm every zone boundary
+// and slot rotation, not just the combined usable length. No disk reads.
+func CheckStaticProof(p c.Assembly) error {
+	if len(p.Regions) != 0 || len(p.Inventory.Arrays) != 1 || p.Array == "" || p.Length <= 0 {
+		return c.ErrGrant
+	}
+	set := p.Inventory.Arrays[0]
+	if set.Array != p.Array || set.Level != p.Level {
+		return c.ErrGrant
+	}
+	var missing []int
+	for i, name := range set.Members {
+		if name == "" {
+			missing = append(missing, i)
+		}
+	}
+	_, geometry, err := proposalGeometry(set, p.Inventory.Inputs, missing)
+	if err != nil || p.Length != geometry.Length || !slices.EqualFunc(p.Zones, geometry.Zones, func(a, b c.Zone) bool {
+		return a.Span == b.Span && a.Start == b.Start && a.Shift == b.Shift && slices.Equal(a.Slots, b.Slots)
+	}) {
+		return c.ErrGrant
+	}
+	return nil
 }
 
 // Account for *every* missing slot before doing arithmetic with the

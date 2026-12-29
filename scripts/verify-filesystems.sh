@@ -195,6 +195,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 test/replay_device.py "$temp/dre"
     python3 test/external_replay.py "$temp/dre"
     python3 test/replay_raid.py "$temp/dre"
+    python3 test/replay_stripes.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/replay_members.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/active_names.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/fastcommit.py "$temp/dre"
