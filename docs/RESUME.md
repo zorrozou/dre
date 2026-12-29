@@ -488,3 +488,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET05f 内部日志连续截断三个文件后的恢复与续跑](verification/ET05-internal-truncations.md) 运行 `test/replay_truncations.py`，确认最后一次只改相邻文件时仍保留三件正文，复核转义、稀疏零、缺段、空件方法及四成员的物理来源。
 
 [NT05g 恢复主文件表和记录位图共用扩展记录的 NTFS 文件](verification/NT05-packed-records.md) 运行 `test/nttable_packed.py`。核对普通记录、命名流、删除、备用引导和中断续跑。共享记录的两个属性必须各有唯一实例号，不能放宽到包含未知属性的记录。
+
+[NT05h 在缺盘阵列的两份精简快照中核实分段 NTFS 记录位图](verification/NT05-split-pairs.md) `test/nttable_pairs.py` 比较独立原件、普通镜像与 MD 上的两个薄快照。单列完整、错选卷、高位记录、位图字节、共享记录和无关分支的缺口。两个级别共中断 10 次并续跑 20 次。
