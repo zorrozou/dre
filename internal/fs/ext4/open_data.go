@@ -44,15 +44,15 @@ func (o *closedOrphan) blockProgress(a, b inode) bool {
 	if a.size != b.size {
 		return delta == 2 && a.size > b.size && u32(a.bytes, 28) > u32(b.bytes, 28)
 	}
-	// Fixed sparse edges can have more than one version increment per
+	// Fixed sparse or reserved layouts can have several increments per
 	// commit. Limit this exception to observed multi-run updates. Counts
 	// do not establish intermediate data or a write-to-extent correspondence.
-	m, ok := writtenEditRoot(a, o.blockSize)
-	if !ok || delta > 3 || delta > uint64(m.n) || !m.fixedRevision(a, b, o.blockSize) {
+	m, ok := committedEditRoot(a, o.blockSize)
+	if !ok || delta > 3 || delta > uint64(m.written()) || !m.fixedRevision(a, b, o.blockSize) {
 		return false
 	}
 	lead, tail := m.boundaries(a, o.blockSize)
-	return lead > 0 || tail > 0
+	return lead > 0 || tail > 0 || m.written() != m.n
 }
 
 func (o *closedOrphan) groupedChange() (grouped, decrease bool) {
