@@ -365,6 +365,11 @@ func (s *scanner) releasedObject(ctx context.Context, r releaseRange) (f.Object,
 		support,
 		{Check: "historical ownership", Result: "unknown", Reason: "log-only historical extent hypothesis, no current inode or name proof, contents may have changed after deletion"},
 	}}
+	if !old.realtime {
+		if at := d.releases.data.homeRelease(d, r); at != r.cancelled {
+			out.Evidence = append(out.Evidence, f.Finding{Check: "XFS deferred chunk release", Result: "corroborated", Reason: fmt.Sprintf("paired cancellation and free intent %016x, matching completion and free-space change %016x for the entire former inode chunk", r.cancelled, at)})
+		}
+	}
 	if old.lsn > r.created {
 		_, empty, chain := releaseFork(h, d.block)
 		reservation := chain.first()

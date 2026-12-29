@@ -54,6 +54,37 @@ func TestDataReleaseEvidence(t *testing.T) {
 		a.idx = build(home, data)
 		return &scanner{d: d, usage: build(), hist: map[uint64][]inode{rr.number: track}}, a
 	}
+	t.Run("deferred chunk", func(t *testing.T) {
+		for _, test := range []struct {
+			name  string
+			ok    bool
+			items []u.Observation
+		}{
+			{"exact", true, []u.Observation{event(24, 8, u.Released, 42), data}},
+			{"no release", false, []u.Observation{data}},
+			{"wrong commit", false, []u.Observation{event(24, 8, u.Released, 41), data}},
+			{"partial", false, []u.Observation{event(24, 7, u.Released, 42), data}},
+			{"reused", false, []u.Observation{event(24, 8, u.Released, 42), data, event(25, 1, u.Claimed, 47)}},
+			{"two releases", false, []u.Observation{home, event(24, 8, u.Released, 42), data}},
+			{"wrong file release", false, []u.Observation{event(24, 8, u.Released, 42), event(64, 2, u.Released, 42)}},
+		} {
+			s, a := reset()
+			s.d.releases.complete = true
+			s.d.logHead = 61
+			a.images[spaceImage{0, 42}] = true
+			a.deferred.observe(s.d, logRecord{lsn: 42, freeItems: [][]byte{testFreeItem(extentFreeDone, 7, 24, 8)}})
+			a.deferred.observe(s.d, logRecord{lsn: 40, freeItems: [][]byte{testFreeItem(extentFreeIntent, 7, 24, 8)}})
+			a.idx = build(test.items...)
+			stamps, e := s.checkDataRelease(ctx, rr, old, track)
+			if test.ok {
+				if e != nil || len(stamps) != 1 || stamps[0] != 30 {
+					t.Fatal(test.name, stamps, e)
+				}
+			} else if !errors.Is(e, f.ErrGap) {
+				t.Fatal(test.name, stamps, e)
+			}
+		}
+	})
 	t.Run("later allocation", func(t *testing.T) {
 		// The chunk exists at 10. The first linked mapping appears at 14.
 		// Exercise both a populated inode with no earlier image and the
