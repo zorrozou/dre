@@ -617,3 +617,5 @@
 - [IT02e 共享 RAID0 和 RAID10 上的外部日志回放](docs/verification/IT02-replay-stripes.md) 三种 RAID0 与七种 RAID10 组合交付 30 件共 479,660 字节，十次索引复用逐件核对。核验每个分区间的槽位旋转和各份副本地址。
 
 - [ET05e 逐个核对同一页上先后发生的截断和空文件删除](docs/verification/ET05-per-inode.md) `ext4/33` 按 inode 记录回溯同一页上的不同截断事件，检查中间分配状态。三张外部日志测试镜像各取最终提交，7 件增至 12 件，新增 30,477 字节。
+
+- [ET05f 内部日志连续截断三个文件后的恢复与续跑](docs/verification/ET05-internal-truncations.md) 内部日志三种块长各取五个时点，最终提交由 0 件增到每卷 3 件，共 107,739 字节。四成员跨提交测试中断 13 次，续跑 26 次。
