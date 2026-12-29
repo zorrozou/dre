@@ -7,6 +7,14 @@ test "$#" = 1 && test "$(id -u)" = 0
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 held_alias=0
 case "$1" in
+    xaliasrepeat|xaliasrepeat1k|xaliasrepeat4k|xaliasblockrepeat|xaliasblockrepeat1k|xaliasblockrepeat4k)
+        held_alias=7
+        set -- "${1/repeat/}"
+        ;;
+    xaliasagainlast|xaliasagainlast1k|xaliasagainlast4k|xaliasblockagainlast|xaliasblockagainlast1k|xaliasblockagainlast4k)
+        held_alias=8
+        set -- "${1/againlast/}"
+        ;;
     xaliasinitial|xaliasinitial1k|xaliasinitial4k|xaliasblockinitial|xaliasblockinitial1k|xaliasblockinitial4k)
         held_alias=6
         set -- "${1/initial/}"
@@ -141,7 +149,7 @@ if sys.argv[2].startswith("xalias"):
         path=os.fsencode(p/"d")+b"/"+name
         body=hashlib.shake_256(key.encode()).digest(length)
         with open(path,"xb") as f:
-            if key=="raw" and sys.argv[3] in ("2","3","4","6"):
+            if key=="raw" and sys.argv[3] in ("2","3","4","6","7"):
                 os.fsync(f.fileno())
             f.write(body)
             if key=="new" and sys.argv[3]=="3":
@@ -340,6 +348,12 @@ elif [ "$mode" = refcount ]; then
         if [ "$held_alias" -ge 5 ]; then
             python3 -I -c 'import os; os.ftruncate(0, 0); os.fsync(0)' <&"$prior"
             sync -f "$mp"
+            if [ "$held_alias" -ge 7 ]; then
+                for ((k=6;k<held_alias;k++)); do
+                    python3 -I -c 'import os; os.utime(0); os.fsync(0)' <&"$prior"
+                    sync -f "$mp"
+                done
+            fi
             exec {prior}>&-
             sync -f "$mp"
         fi
@@ -349,6 +363,12 @@ elif [ "$mode" = refcount ]; then
         if [ "$held_alias" -ge 5 ]; then
             python3 -I -c 'import os; os.ftruncate(0, 0); os.fsync(0)' <&"$prior"
             sync -f "$mp"
+            if [ "$held_alias" -ge 7 ]; then
+                for ((k=6;k<held_alias;k++)); do
+                    python3 -I -c 'import os; os.utime(0); os.fsync(0)' <&"$prior"
+                    sync -f "$mp"
+                done
+            fi
             exec {prior}>&-
             sync -f "$mp"
         fi

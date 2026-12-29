@@ -1,10 +1,9 @@
 """XF07d. A still allocated block directory contains only a newer view."""
 import argparse
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 from xfsaliases import PAYLOADS, check, check_report, path_hint, saved, scope
-from xfsdevices import require_lab, seal_xlog, trial, write_at
+from xfsdevices import retained_case, require_lab, seal_xlog, trial, write_at
 from xfssearch import log_extent
 
 
@@ -82,7 +81,7 @@ if __name__=="__main__":
     a=parser.parse_args()
     exe=a.exe.resolve(strict=True)
     for mode in ("xaliasblock","xaliasblock1k","xaliasblock4k"):
-        with TemporaryDirectory() as t:
+        with retained_case(mode) as t:
             root=Path(t)
             doc,ids,got=check(exe,root,mode,a.previous,a.tools,padded=True)
             if mode=="xaliasblock":

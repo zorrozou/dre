@@ -3,10 +3,9 @@ import argparse
 from collections import Counter
 from pathlib import Path
 import re
-from tempfile import TemporaryDirectory
 
 from xfsdatareleased import check_content, legacy, originals
-from xfsdevices import create, require_lab, spec, trial
+from xfsdevices import retained_case, create, require_lab, spec, trial
 from xfsfragmented import gaps, JOIN, pieces
 from xfsreleased import historical, MODE, numbers
 
@@ -87,5 +86,5 @@ if __name__ == "__main__":
     parser.add_argument("--previous", type=Path)
     parser.add_argument("--tools", type=Path)
     args = parser.parse_args()
-    with TemporaryDirectory() as tmp:
+    with retained_case("xreserve") as tmp:
         check(args.exe.resolve(strict=True), Path(tmp), args.tools, args.previous)

@@ -4,13 +4,12 @@ from hashlib import sha256, shake_256
 import json
 import os
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 from acceptance import cli
 from baseline import run_one, save
 from restart import Job, snapshot
 from xfscases import FROZEN
-from xfsdevices import create, listing, require_lab, spec, trial
+from xfsdevices import retained_case, create, listing, require_lab, spec, trial
 from xfssearch import log_extent
 
 FORMER = {"old": ("d/memo","d/copy","d/revised","archive/save","archive/revised"),
@@ -236,5 +235,5 @@ if __name__=="__main__":
     parser.add_argument("--tools",type=Path)
     a=parser.parse_args()
     for mode in ("xalias","xalias1k","xalias4k"):
-        with TemporaryDirectory() as t:
+        with retained_case(mode) as t:
             check(a.exe.resolve(strict=True),Path(t),mode,a.previous,a.tools)
