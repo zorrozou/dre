@@ -42,4 +42,4 @@
 
 ## 覆盖边界
 
-本批限主卷头 V5、4096 字节块、512 字节扇区与 inode、无实时成员、关闭反向映射和共享区间功能、完整单段文件。元数据布局参考 Linux 的 [XFS 盘面结构](https://raw.githubusercontent.com/torvalds/linux/master/fs/xfs/libxfs/xfs_format.h)与[日志定义](https://raw.githubusercontent.com/torvalds/linux/master/fs/xfs/libxfs/xfs_log_format.h)。外置日志、循环覆盖、稀疏 inode 组、未完整记录的分配树、更复杂映射和其他布局不在本批结论内。后续以交错分配的多段文件验证每段释放与隔离。
+本批限主卷头 V5、4096 字节块、512 字节扇区与 inode、无实时成员、关闭反向映射和共享区间功能、完整单段文件。元数据布局参考 Linux 的 [XFS 盘面结构](https://raw.githubusercontent.com/torvalds/linux/master/fs/xfs/libxfs/xfs_format.h)与[日志定义](https://raw.githubusercontent.com/torvalds/linux/master/fs/xfs/libxfs/xfs_log_format.h)。外置日志、循环覆盖、稀疏 inode 组、未完整记录的分配树、更复杂映射和其他布局不在本批结论内。[交错分配的多段文件](XF06-fragmented-release.md)另验每段释放与隔离。

@@ -199,47 +199,85 @@ func (a *dataRelease) freed(ctx context.Context, d *disk, w f.Span, born, retire
 	return nil
 }
 
-func (s *scanner) checkDataRelease(ctx context.Context, r releaseRange, old inode, h []inode) (uint64, error) {
+func (s *scanner) checkDataRelease(ctx context.Context, r releaseRange, old inode, h []inode) ([]uint64, error) {
 	d := s.d
 	a := d.releases.data
 	off, e := d.inodeOffset(r.number)
 	if e != nil {
-		return 0, e
+		return nil, e
 	}
 	chunk := f.Span{Offset: off &^ (8*d.block - 1), Length: 8 * d.block}
 	if e = a.freed(ctx, d, chunk, r.created, r.cancelled, false); e != nil {
-		return 0, e
+		return nil, e
 	}
 	spans, e := d.fork(ctx, old)
 	if e != nil {
-		return 0, e
+		return nil, e
 	}
-	if len(spans) != 1 || spans[0].unwritten || spans[0].logical != 0 || spans[0].length != (old.size-1)/d.block+1 {
-		return 0, f.ErrGap
+	// A 512-byte V5 inode holds at most 21 inline data extents.
+	// No holes, shared sectors or unexplained tail allocations. Adjacent
+	// extents can be covered by one coalesced release observation.
+	if len(spans) < 1 || len(spans) > 21 || old.size <= 0 {
+		return nil, f.ErrGap
 	}
-	piece := f.Span{Offset: spans[0].physical * d.block, Length: spans[0].length * d.block}
-	// The allocation change must occur in the retirement itself or
-	// in its explicitly logged zero-link, zero-size, empty-fork step.
-	// Both checks require one full release and no other transition.
-	freed := h[0].lsn
-	if e = a.freed(ctx, d, piece, r.created, freed, true); e != nil {
-		if !errors.Is(e, f.ErrGap) || len(h) < 3 || h[1].size != 0 || h[1].count != 0 {
-			return 0, e
-		}
-		freed = h[1].lsn
-		if e = a.freed(ctx, d, piece, r.created, freed, true); e != nil {
-			return 0, e
-		}
-	}
-	// Include the final partial block, not just the file's logical bytes.
 	tag := owner(old)
-	e = s.usage.Visit(ctx, d.m.View.Descriptor(), piece, func(_ int, v u.Observation) error {
-		if !v.Confirmed || v.At.Timeline != "xlog" || v.Kind != u.Claimed || v.At.Order >= r.created && v.Owner != tag {
-			return f.ErrGap
+	total := int64(0)
+	pieces := make([]f.Span, 0, len(spans))
+	for _, span := range spans {
+		if span.unwritten || span.logical != total || span.length < 1 {
+			return nil, f.ErrGap
 		}
-		return nil
-	})
-	return freed, e
+		total += span.length
+		piece := f.Span{Offset: span.physical * d.block, Length: span.length * d.block}
+		for _, prior := range pieces {
+			if prior.Offset < piece.End() && piece.Offset < prior.End() {
+				return nil, f.ErrGap
+			}
+		}
+		pieces = append(pieces, piece)
+		// Include the final partial block, not just the file's logical bytes.
+		count := 0
+		e = s.usage.Visit(ctx, d.m.View.Descriptor(), piece, func(_ int, v u.Observation) error {
+			count++
+			if count > 4096 || !v.Confirmed || v.At.Timeline != "xlog" || v.Kind != u.Claimed || v.At.Order >= r.created && v.Owner != tag {
+				return f.ErrGap
+			}
+			return nil
+		})
+		if e != nil {
+			return nil, e
+		}
+	}
+	if total != (old.size-1)/d.block+1 {
+		return nil, f.ErrGap
+	}
+	// Tail extents may be released before the prefix. Check each extent
+	// against a witnessed step where the fork no longer includes it.
+	// Freeing can lag the fork change until the final retirement.
+	if len(h) < 2 || len(h) > 10 {
+		return nil, f.ErrGap
+	}
+	stamps := make([]uint64, 0, len(pieces))
+	for i, piece := range pieces {
+		var stamp uint64
+		for _, step := range h[:len(h)-1] {
+			if step.size != 0 || step.count > uint64(i) {
+				break
+			}
+			if e = a.freed(ctx, d, piece, r.created, step.lsn, true); e == nil {
+				stamp = step.lsn
+				break
+			}
+			if !errors.Is(e, f.ErrGap) {
+				return nil, e
+			}
+		}
+		if stamp == 0 || i > 0 && stamp > stamps[i-1] {
+			return nil, f.ErrGap
+		}
+		stamps = append(stamps, stamp)
+	}
+	return stamps, nil
 }
 
 func (a *dataRelease) capture(ctx context.Context, r logRecord) error {

@@ -7,6 +7,7 @@ test "$#" = 1 && test "$(id -u)" = 0
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 case "$1" in
     log|clean|rt|both|mixed|ordinary) mode=$1 ;;
+    interleaved) mode=ordinary ;;
     span|released) mode=mixed ;;
     *) exit 2 ;;
 esac
@@ -90,6 +91,28 @@ import hashlib
 from pathlib import Path
 import sys
 p=Path(sys.argv[1])
+if sys.argv[2]=="interleaved":
+    import os
+    (p/"keep").write_bytes(b"active")
+    patterns = {60: (8, 10), 130: (5, 7, 6), 200: (1, 3, 8, 6)}
+    i = 0
+    while i < 240:
+        cuts = patterns.get(i)
+        if cuts:
+            group = [(p/"d"/f"data-{j}").open("xb") for j in range(i, i+8)]
+            offset = 0
+            for n in cuts:
+                for f in group:
+                    os.posix_fallocate(f.fileno(), offset*4096, min(n*4096, 71047-offset*4096))
+                offset += n
+            for j,f in enumerate(group, i):
+                f.write(hashlib.shake_256(f"data-{j}".encode()).digest(71047))
+                f.close()
+            i += 8
+        else:
+            (p/"d"/f"data-{i}").write_bytes(hashlib.shake_256(f"data-{i}".encode()).digest(71047))
+            i += 1
+    sys.exit(0)
 if sys.argv[2]=="ordinary":
     (p/"keep").write_bytes(b"active")
     for i in range(240):
