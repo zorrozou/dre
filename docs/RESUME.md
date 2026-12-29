@@ -384,3 +384,25 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [MP01f 逐槽确认缺失的 MD 成员并验证重建范围](verification/MP01-md-missing.md) `--missing-slot N` 从 0 开始，可重复。`missing_slots` 仅对符合条件的降级阵列显示，`can_compose` 继续表示不加选项时能否生成配置。`test/compose_missing.py` 有独立布局和缺盘重建量，程序仍按实际读取区分缺失和重建。
 
 [PF01i 逐次核对 16 个文件系统驱动的来源读取区间](verification/PF01-read-windows.md) `test/fsquality.py` 对每个驱动调用 `test/trace_files.py`。`test/trace_reads.py` 独立核对请求范围、返回长度、窗口覆盖及累计读取量。观测缺失要作废，不能跳过未分类记录。新驱动执行同一套测试，需具备 Linux strace。
+
+[XF07f 核对 XFS 最后两个硬链接和同名替换后的完整映射](verification/XF07-final-names.md) `internal/fs/xfs/final_names.go` 从相邻目录记录核对最后两个硬链接、接管目标名的现用文件和独立分配证据。运行 `test/xfsfinalnames.py`，可用 `--previous` 对照 29 版并核实旧索引不能复用。多块目录、父指针和非单段映射仍需独立验证。
+
+[ET03m 恢复删除后仍在写入且首尾存在稀疏区的 ext4 文件](verification/ET03-open-boundaries.md) `internal/fs/ext4/open_fragmented.go` 的 `verifyFixedEdges` 要求首部或尾部有空洞时记录的大小和已写区段映射完全不变。`test/opened_edges.py` 独立比较原件和空洞。升级重建计划与索引。ET03k 的单块撤销差异仍保留。 仅首尾空洞的固定多段布局还允许有上限的多次计数增长，须保留中间内容未知。
+
+[ET03n 区分 ext4 删除后仍在写入文件中的预留区、空洞和正文缺口](verification/ET03-open-unwritten.md) `committedEditRoot` 将预留状态纳入删除前后各版本的固定映射。保留块参与分配和释放核对，仅已写区段可用作内容来源。见 `test/opened_reservations.py`。升级后重建计划和索引。未覆盖预留状态变化和外部树。
+
+[BM01a 将五类对照输入和答案分开留存并演练逐件核对](verification/BM01-holdout.md) `test/blind_pack.py` 独立制样。用 `test/blind_roundtrip.py` 在临时副本演练。未启用的留样输入与答案分档保管，先核对 BM01a 公布的摘要和评测方案。三方参数、实际许可、操作记录、盲评及完整场景尚未验收。
+
+[SN02c 核对精简快照的硬链接、目录筛选和逐成员读取范围](verification/SN02-thin-scope.md) `test/thin_scope.py` 结合两个 PV 的系统调用与独立映射检查 S44。`--directory` 限制交付，完整报告仍按整份任务的权限保管。向目录级调用方提供经过筛选的 `versions` 结果。继续补传统快照、跨池和多层介质。
+
+[SN02d 核对传统快照的同号改写、独立同文文件和逐次来源读取](verification/SN02-classic-scope.md) `test/classic_scope.py` 根据独立的例外表、原始卷和预期正文，检查每份视图的物理来源、交付范围和预览。先核对原始版本专属块，再对照 `versions`。完整报告只供有权查看整项任务的人员使用。后续复核读错和大范围连续读取。
+
+[IO01a 隔离整次请求读错的坏区并逐个文件系统核对恢复结果](verification/IO01-read-failures.md) 检查 `internal/content/read_failures.go` 和 `test/read_faults.py`。同一故障分别通过临时测试读取器和显式缺口输入。只在隔离实验机运行，正式程序不含故障注入。遇到新缺口请重新规划，勿将旧断点视为完整版本。
+
+[XF07g 复核 XFS 最后解绑后多次清空记录和未变化的正文映射](verification/XF07-clear-history.md) `test/xfsclearhistory.py` 对照写入前有无空记录、关闭前增加一至两次空状态提交。按 XF07g 检查三张重复试验留样，另跑 `test/xfsfinalnames.py`。设置 `DRE_XFS_EVIDENCE` 可在隔离目录保存指定试验的失败输入。版本 30 是中间检查点。
+
+[LV03a 合并传统快照连续未改写区的读取，逐项核对物理来源和交付](verification/LV03-origin-reads.md) `test/classic_scope.py --previous` 对照同镜像上两版程序的实际读取和交付。`test/classic_time.py` 另做无跟踪的暖缓存耗时采样。继续验证与阵列组合时是否保留重建依据及读取边界。
+
+[XF06k 核对 XFS 整组注销与下一笔事务完成的空间释放](verification/XF06-deferred-chunk.md) `test/xfsdeferred.py` 在卸载后的合成卷上构造相邻提交，核对 64 个对象的恢复依据。修改释放标识、范围或计数时整组退出，独立对象仍可查。参见 XF06k 的成对记录、已知限制和旧版对照。
+
+[XF06l 按实际提交边界核对 XFS 目录与空间证据](verification/XF06-fixture-evidence.md) `test/xfsdeferred.py` 在可用的相邻记录上开始验证，造样条件不成立和恢复失败分开记录。`test/xfsblockaliases.py` 先核对原始卷的证据，再逐处破坏目录项。区分只缺旧名与文件不可交付。

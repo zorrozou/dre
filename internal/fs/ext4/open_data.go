@@ -28,7 +28,7 @@ func editSpan(v inode, block int64) (start, count int64, ok bool) {
 	return m.runs[0].start, m.blocks, true
 }
 
-func blockProgress(a, b inode) bool {
+func (o *closedOrphan) blockProgress(a, b inode) bool {
 	if !editCore(a) || !editCore(b) || !sameEditIdentity(a, b) || a.links != 0 || b.links != 0 || a.dtime != b.dtime {
 		return false
 	}
@@ -36,21 +36,34 @@ func blockProgress(a, b inode) bool {
 	if y <= x || !newerModTime(a.bytes, b.bytes) {
 		return false
 	}
-	// When a write and truncate share one commit, accept a second version
-	// step only for an actual reduction by whole blocks. verifyOpenBlocks
-	// requires that commit's independently checksummed bitmap for the drop.
-	return y-x == 1 || y-x == 2 && a.size > b.size && u32(a.bytes, 28) > u32(b.bytes, 28)
+	delta := y - x
+	if delta == 1 {
+		return true
+	}
+	// A grouped truncate still needs a separately proved drop of whole blocks.
+	if a.size != b.size {
+		return delta == 2 && a.size > b.size && u32(a.bytes, 28) > u32(b.bytes, 28)
+	}
+	// Fixed sparse or reserved layouts can have several increments per
+	// commit. Limit this exception to observed multi-run updates. Counts
+	// do not establish intermediate data or a write-to-extent correspondence.
+	m, ok := committedEditRoot(a, o.blockSize)
+	if !ok || delta > 3 || delta > uint64(m.written()) || !m.fixedRevision(a, b, o.blockSize) {
+		return false
+	}
+	lead, tail := m.boundaries(a, o.blockSize)
+	return lead > 0 || tail > 0 || m.written() != m.n
 }
 
-func (o *closedOrphan) groupedDecrease() bool {
+func (o *closedOrphan) groupedChange() (grouped, decrease bool) {
 	for i := 1; i < len(o.revisions); i++ {
-		x := changeCounter(o.revisions[i-1].in.bytes)
-		y := changeCounter(o.revisions[i].in.bytes)
-		if x > y && x-y == 2 {
-			return true
+		newer, older := o.revisions[i-1].in, o.revisions[i].in
+		x, y := changeCounter(newer.bytes), changeCounter(older.bytes)
+		if x > y && x-y > 1 {
+			return true, newer.size < older.size
 		}
 	}
-	return false
+	return false, false
 }
 
 func (o *closedOrphan) observeData(now, older inode, order int) bool {
@@ -64,7 +77,7 @@ func (o *closedOrphan) observeData(now, older inode, order int) bool {
 			return false
 		}
 		if !sameUnlinkedFile(more.in, older) {
-			if now.size != 0 || !blockProgress(older, more.in) {
+			if now.size != 0 || !o.blockProgress(older, more.in) {
 				return false
 			}
 			o.edits++
@@ -78,11 +91,15 @@ func (o *closedOrphan) confirmData(live, now inode) bool {
 	if len(o.revisions) < 2 || !editCore(live) || !editCore(now) || !editCore(o.last) ||
 		live.links == 0 || now.links != 0 || now.size != 0 || now.dtime == 0 ||
 		!sameEditIdentity(live, now) || u16(now.bytes, 42) != 0 || u32(now.bytes, 28) != 0 ||
-		!bytes.Equal(now.bytes[52:64], make([]byte, 12)) || changeCounter(now.bytes) != changeCounter(o.last.bytes) ||
+		changeCounter(now.bytes) != changeCounter(o.last.bytes) ||
 		!sameUnlinkedFile(live, o.revisions[len(o.revisions)-1].in) {
 		return false
 	}
-	if o.fragmented(live) && !o.clearedRoots(now) {
+	if o.fragmented(live) {
+		if !o.clearedRoots(now) {
+			return false
+		}
+	} else if !bytes.Equal(now.bytes[52:64], make([]byte, 12)) {
 		return false
 	}
 	prev := live
@@ -96,7 +113,7 @@ func (o *closedOrphan) confirmData(live, now inode) bool {
 			if changeCounter(prev.bytes) != changeCounter(v.bytes) {
 				return false
 			}
-		} else if !blockProgress(prev, v) {
+		} else if !o.blockProgress(prev, v) {
 			return false
 		}
 		growth = growth || v.size > prev.size

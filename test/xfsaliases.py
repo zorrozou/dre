@@ -4,13 +4,12 @@ from hashlib import sha256, shake_256
 import json
 import os
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 from acceptance import cli
 from baseline import run_one, save
 from restart import Job, snapshot
 from xfscases import FROZEN
-from xfsdevices import create, listing, require_lab, spec, trial
+from xfsdevices import retained_case, create, listing, require_lab, spec, trial
 from xfssearch import log_extent
 
 FORMER = {"old": ("d/memo","d/copy","d/revised","archive/save","archive/revised"),
@@ -108,7 +107,7 @@ def compare(root,tools,mode,tag="XF07c"):
         print(tag,"legacy",mode,name,len(result["confirmed"]),flush=True)
 
 
-def scope(exe,root,doc,ids,*,padded=False,tag="XF07c"):
+def scope(exe,root,doc,ids,*,padded=False,tag="XF07c",block=4096):
     for args,expected in (
             (("--method","journal"),FORMER),
             (("--directory","d","--include-live"),CURRENT),
@@ -119,7 +118,7 @@ def scope(exe,root,doc,ids,*,padded=False,tag="XF07c"):
         r,b=trial(exe,root,doc,*args)
         check_report(r,b,ids,expected,padded=padded)
     deny=spec(root,None)
-    deny["members"][0]["gaps"]=[log_extent(root/"image")]
+    deny["members"][0]["gaps"]=[log_extent(root/"image",expected_block=block)]
     r=listing(exe,root,deny,"--method","journal")
     assert not r.get("candidates")
     print(tag,"scope",6,1,flush=True)
@@ -236,5 +235,5 @@ if __name__=="__main__":
     parser.add_argument("--tools",type=Path)
     a=parser.parse_args()
     for mode in ("xalias","xalias1k","xalias4k"):
-        with TemporaryDirectory() as t:
+        with retained_case(mode) as t:
             check(a.exe.resolve(strict=True),Path(t),mode,a.previous,a.tools)

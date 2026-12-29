@@ -232,7 +232,7 @@ def replay(exe,raw,old,target,body):
                 j.exe = Path(os.environ["DRE_BEFORE_TERMINAL"])
                 assert original==j.plan(*opts[:-2])
             assert original["filesystems"]==[dict(name="ext4",version="13")]
-            assert current["filesystems"]==[dict(name="ext4",version="25")]
+            assert current["filesystems"]==[dict(name="ext4",version="27")]
             assert original["current_filesystem"]==original["filesystems"][0]
             assert current["current_filesystem"]==current["filesystems"][0]
             assert original.pop("id")!=current.pop("id")

@@ -79,11 +79,12 @@ func (s *Source) ReadBytes() int64 { return s.meter.ReadBytes() }
 
 // Read emits contiguous spans in order. The callback must copy bytes it retains.
 func (s *Source) Read(ctx context.Context, w c.Span, emit func(Piece) error) error {
-	if !s.desc.Read.Contains(w) {
+	if emit == nil || !s.desc.Read.Contains(w) {
 		return c.ErrRange
 	}
 	i := sort.Search(len(s.gaps), func(i int) bool { return s.gaps[i].End() > w.Offset })
 	buf := make([]byte, min(w.Length, s.chunk))
+	var faults readFailures
 	for p := w.Offset; p < w.End(); {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -105,16 +106,18 @@ func (s *Source) Read(ctx context.Context, w c.Span, emit func(Piece) error) err
 			}
 			stop = min(stop, g.Offset)
 		}
-		want, err := s.meter.reserve(min(s.chunk, stop-p))
+		want, err := s.meter.reserve(faults.next(p, min(s.chunk, stop-p)))
 		if err != nil {
 			return err
 		}
 		n, err := s.src.ReadAt(buf[:want], p)
 		if n < 0 || int64(n) > want {
+			// With no trustworthy count, keep the reservation and stop.
 			return fmt.Errorf("invalid read count: %d", n)
 		}
 		s.meter.refund(want - int64(n))
 		if n > 0 {
+			faults.probe = false
 			ext.Length = int64(n)
 			if e := emit(Piece{Extent: ext, Bytes: buf[:n:n]}); e != nil {
 				return e
@@ -133,12 +136,16 @@ func (s *Source) Read(ctx context.Context, w c.Span, emit func(Piece) error) err
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return err
 		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		ext.State = c.Unreadable
-		ext.Length = min(want, 512-p%512)
+		ext.Length = want
 		ext.Reason = "read error"
 		if errors.Is(err, io.EOF) {
-			ext.Length = want
 			ext.Reason = "short source"
+		} else if faults.split(p, want) {
+			continue
 		}
 		if e := emit(Piece{Extent: ext}); e != nil {
 			return e

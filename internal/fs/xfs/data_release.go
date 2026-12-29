@@ -15,6 +15,7 @@ import (
 // The allocation timeline additionally has to show exactly one release
 // of each extent and of the former cluster, at the observed retirements.
 type dataRelease struct {
+	deferred deferredChunks
 	unlinked []inode
 	dirs     map[uint64]inode
 	space    logSpace
@@ -159,6 +160,7 @@ func (a *dataRelease) finish(ctx context.Context, d *disk, hist map[uint64][]ino
 		}
 	}
 	a.unlinked = nil
+	a.deferred.completionID = 0
 	if len(a.dirs) != 0 || a.invalid || len(a.images) == 0 || !d.cleanEndpoint || d.activeTail != 0 {
 		return f.ErrGap
 	}
@@ -255,7 +257,7 @@ func (s *scanner) checkDataRelease(ctx context.Context, r releaseRange, old inod
 		return nil, e
 	}
 	chunk := f.Span{Offset: off &^ (8*d.block - 1), Length: 8 * d.block}
-	if e = a.freed(ctx, d, chunk, r.created, r.cancelled, false); e != nil {
+	if e = a.freed(ctx, d, chunk, r.created, a.homeRelease(d, r), false); e != nil {
 		return nil, e
 	}
 	spans, e := d.fork(ctx, old)
@@ -342,6 +344,7 @@ func (a *dataRelease) capture(ctx context.Context, r logRecord) error {
 	if a.invalid {
 		return nil
 	}
+	a.deferred.observe(a.space.d, r)
 	if e := a.observe(ctx, r); e != nil {
 		if !isolated(e) && !errors.Is(e, f.ErrBudget) {
 			return e

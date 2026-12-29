@@ -4,7 +4,7 @@
 
 [文件系统扩展评审](docs/FILESYSTEMS.md) 已按盘面、版本、成员、目录层和证据来源梳理通用基础方法。[驱动开发指南](docs/DRIVER_GUIDE.md) 和 [教学模块](examples/tinyfs/tinyfs.go) 已可用。[外部模块验收](docs/verification/M2-drivers.md) 覆盖仓库外编译与恢复、重放、多成员只读映射、[复合键与多版本索引](examples/trees/trees_test.go)、目录层和[压缩切片](docs/UNITS.md)反例。
 
-[2026-12-29 第 280 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8178713562)约 79%，加权中点 78.95%，参考范围 74%～84%。[2026-12-29 第 270 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8176644881)约 78%，加权中点 77.5%，参考范围 72.5%～82.5%。[2026-12-29 第 260 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8172113452)约 76%，参考范围 71%～81%。[2026-12-29 第 247 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8169229080)约 75%，参考范围 70%～80%。[2026-12-28 第二次估算](docs/verification/2026-12-28-progress-2.md)按原始 87 项任务加权，约 68%。[前次估算](docs/verification/2026-12-28-progress.md)约 65%。交付、对照与实机结论以单项验证记录为准。
+[2026-12-29 第 295 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8184429527)约 82%，参考范围 76%～87%。未完成项按证据分别估算，合并数量不作进度分母。[2026-12-29 第 280 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8178713562)约 79%，加权中点 78.95%，参考范围 74%～84%。[2026-12-29 第 270 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8176644881)约 78%，加权中点 77.5%，参考范围 72.5%～82.5%。[2026-12-29 第 260 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8172113452)约 76%，参考范围 71%～81%。[2026-12-29 第 247 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8169229080)约 75%，参考范围 70%～80%。[2026-12-28 第二次估算](docs/verification/2026-12-28-progress-2.md)按原始 87 项任务加权，约 68%。[前次估算](docs/verification/2026-12-28-progress.md)约 65%。交付、对照与实机结论以单项验证记录为准。
 
 ## 接手入口
 
@@ -517,3 +517,25 @@
 - [MP01f 逐槽确认缺失的 MD 成员并验证重建范围](docs/verification/MP01-md-missing.md) 默认仍要求完整阵列。单阵列可显式确认全部缺失槽位。99 组 RAID1、5、6、10 的完整逻辑视图和文件均与独立样本一致。无法覆盖的 21 组、另 10 组输入冲突和 16 组错误参数均拒绝。
 
 - [PF01i 逐次核对 16 个文件系统驱动的来源读取区间](docs/verification/PF01-read-windows.md) 48 个端到端场景，覆盖完整输入、正文缺口及关键元数据缺口。对 Linux 普通文件按来源及线程核对读取范围。增加 16 TiB 之后的并行扫描、索引复用及预算停止观测。
+
+- [XF07f 核对 XFS 最后两个硬链接和同名替换后的完整映射](docs/verification/XF07-final-names.md) 驱动 30。两种目录、三组块和扇区组合、写入前是否单独记录空文件，共 12 种布局与提交顺序。逐卷核对 5 份原件、8 条旧名线索和当前名字。更换版本须重建计划与索引。
+
+- [ET03m 恢复删除后仍在写入且首尾存在稀疏区的 ext4 文件](docs/verification/ET03-open-boundaries.md) ext4 驱动 26。在 18 份关闭后的镜像中，默认与日志两种入口各自从 54 件提高到 72 件，逐件覆盖本组旧程序命中集合。另验 84 组矛盾、9 处不可读、9 处重占和 6 个中断点。
+
+- [ET03n 区分 ext4 删除后仍在写入文件中的预留区、空洞和正文缺口](docs/verification/ET03-open-unwritten.md) 驱动 27 在 12 张卷上从 36 件提升至 48 件，覆盖这组固定旧程序的正确集合。483,603 个预留字节仅按逻辑零处理。156 个矛盾样本均拒绝，12 处实际正文缺口保留偏移。
+
+- [BM01a 将五类对照输入和答案分开留存并演练逐件核对](docs/verification/BM01-holdout.md) 独立制样，分别保留输入与答案摘要。DRE 演练各轮交付 14 件，另测 28 组记录、输入及实物不一致。另存一套未交给恢复程序的随机样本。两款商业工具均未运行。
+
+- [SN02c 核对精简快照的硬链接、目录筛选和逐成员读取范围](docs/verification/SN02-thin-scope.md) 一套原卷与两份快照的三个版本共用文件号，分别核对已限定目录、硬链接、缺页、摘要和预览。每份视图的同三段预览合并请求后来源读量从 100,804,832 降至 33,601,696 字节。
+
+- [SN02d 核对传统快照的同号改写、独立同文文件和逐次来源读取](docs/verification/SN02-classic-scope.md) 原卷和两份传统快照，4 KiB 与 64 KiB 两种块大小，共 40 项。核对三条硬链接、同文独立件、不同版本的物理边界和目录范围。12 个正文缺口没有互补。四张例外表缺字节时停止。
+
+- [IO01a 隔离整次请求读错的坏区并逐个文件系统核对恢复结果](docs/verification/IO01-read-failures.md) 1 MiB 请求遇到末尾 512 字节故障时，模拟设备原先导致整段丢失，改后保留其余 1,048,064 字节。另验 2,160 个组合及 16 个驱动的 32 组读错对照。实际设备行为仍待验证。
+
+- [XF07g 复核 XFS 最后解绑后多次清空记录和未变化的正文映射](docs/verification/XF07-clear-history.md) 驱动 31 覆盖同名替换和最后两个硬链接消失后再次提交空状态。三张保留卷由 12 件到 15 件，12 个指定时序的试验由 36 件到 60 件。升级后重建计划和索引。
+
+- [LV03a 合并传统快照连续未改写区的读取，逐项核对物理来源和交付](docs/verification/LV03-origin-reads.md) 4 KiB 块的合成快照读取同样的 36,884,607 字节，成员读取从 9,033 次降到 276 次。30 组同卷对照逐项核对候选、回执、映射和正文。写时复制记录各自保留。
+
+- [XF06k 核对 XFS 整组注销与下一笔事务完成的空间释放](docs/verification/XF06-deferred-chunk.md) XFS 32 识别紧邻两次事务内互相对应的整组注销和释放。故障留样原先按两条途径合计 176 件，补齐一组 64 件后为 240 件、17,051,280 字节。仅作历史片段。升级后重建计划和索引。
+
+- [XF06l 按实际提交边界核对 XFS 目录与空间证据](docs/verification/XF06-fixture-evidence.md) XF06k 专用造样保留相邻事务、完整空间页和剩余容量三个条件。XF07d 额外控制文件清空时刻，分别核对历史旧名与正文依赖，保留先前未通过的样本结论。

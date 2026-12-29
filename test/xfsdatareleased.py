@@ -4,12 +4,11 @@ from hashlib import shake_256, sha256
 from pathlib import Path
 import re
 import subprocess
-from tempfile import TemporaryDirectory
 
 from baseline import run_one
 from restart import Job
 from xfscases import FROZEN
-from xfsdevices import create, require_lab, spec, trial
+from xfsdevices import retained_case, create, require_lab, spec, trial
 from xfsreleased import MODE, PART, numbers, historical, faults, restart
 
 
@@ -120,7 +119,7 @@ def legacy(root, path, truth, released, tag="XF06g"):
 
 
 def upgrade(exe, previous, root, doc, truth, surviving, old="12", tag="XF06g"):
-    current = "29"
+    current = "32"
     j = Job(exe, None, root / "upgrade", doc, ("--driver", "xfs", "--method", "standard", *PART))
     plans, indices = {}, {}
     versions = ((previous, old, surviving), (exe, current, set(truth)))
@@ -229,7 +228,7 @@ if __name__ == "__main__":
     args.add_argument("--previous", type=Path)
     args.add_argument("--tools", type=Path)
     options = args.parse_args()
-    with TemporaryDirectory() as work:
+    with retained_case("ordinary") as work:
         check(options.exe.resolve(strict=True), Path(work),
               options.previous.resolve(strict=True) if options.previous else None,
               options.tools.resolve(strict=True) if options.tools else None)

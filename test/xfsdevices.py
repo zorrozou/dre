@@ -1,4 +1,6 @@
 """Fresh XFS log and data members, unprivileged recovery after unmount."""
+from contextlib import contextmanager
+import gzip
 import hashlib
 import json
 import os
@@ -28,12 +30,66 @@ def require_lab():
         raise SystemExit("Use an unprivileged user on the designated lab")
 
 
+@contextmanager
+def retained_case(mode):
+    """Keep only the synthetic inputs of a failed, unmounted lab fixture."""
+    require_lab()
+    with tempfile.TemporaryDirectory() as temp:
+        try:
+            yield Path(temp)
+        except Exception as exc:
+            directory=os.environ.get("DRE_XFS_EVIDENCE")
+            if directory:
+                try:
+                    save_case(Path(directory),mode,Path(temp))
+                except Exception as failure:
+                    exc.add_note("XFS sample retention failed: "+str(failure))
+            raise
+
+
+def save_case(directory,mode,root):
+    require_lab()
+    assert mode.isascii() and mode.isalnum()
+    assert directory.is_absolute() and directory.is_dir() and not directory.is_symlink()
+    assert directory.stat().st_uid==os.geteuid() and directory.stat().st_mode&0o077==0
+    target=Path(tempfile.mkdtemp(dir=directory,prefix=mode+"-"))
+    for name in ("aliases","positions","image"):
+        src=root/name
+        if name!="image" and not src.exists():continue
+        assert src.is_file() and not src.is_symlink()
+        size=src.stat().st_size
+        assert (size==SIZE if name=="image" else size<=1<<20)
+        checksum=hashlib.sha256()
+        with src.open("rb") as a,gzip.open(target/(name+".gz"),"xb",compresslevel=1) as b:
+            while data:=a.read(1<<20):
+                checksum.update(data)
+                b.write(data)
+        print("XFS saved fixture",mode,name,checksum.hexdigest(),flush=True)
+
+
 def create(root, mode):
     require_lab()
-    assert mode in ("log","clean","rt","both","mixed","span","released","ordinary","interleaved","xstaged","xstageedges","xstagedall","xreserve","xphys","xphysmulti","xcut","xcutmix","xcutreuse","xattr","xattr1k","xattrmany","xleaf","xleaf1k","xleaf4k","xlinks","xlinks1k","xlinks4k","xalias","xalias1k","xalias4k","xaliasblock","xaliasblock1k","xaliasblock4k","xaliasagain","xaliasblockagain4k","xaliasempty","xaliasblockempty1k","xaliasblockempty4k","xaliasallocated","xaliasheld","xaliasheld1k","xaliasheld4k","xaliasblockheld","xaliasblockheld1k","xaliasblockheld4k","refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k","rmapgone","rmapalias")
+    assert mode in (
+        "log", "clean", "rt", "both", "mixed",
+        "span", "released", "ordinary", "interleaved", "xstaged",
+        "xstageedges", "xstagedall", "xreserve", "xdeferred", "xphys", "xphysmulti",
+        "xcut", "xcutmix", "xcutreuse", "xattr", "xattr1k",
+        "xattrmany", "xleaf", "xleaf1k", "xleaf4k", "xlinks",
+        "xlinks1k", "xlinks4k", "xalias", "xalias1k", "xalias4k",
+        "xaliasblock", "xaliasblock1k", "xaliasblock4k", "xaliasagain", "xaliasblockagain4k",
+        "xaliasempty", "xaliasblockempty1k", "xaliasblockempty4k", "xaliasallocated", "xaliasinitial1k",
+        "xaliasinitial", "xaliasinitial4k", "xaliasblockinitial1k", "xaliasblockinitial", "xaliasblockinitial4k",
+        "xaliaslast1k", "xaliaslast", "xaliaslast4k", "xaliasblocklast1k", "xaliasblocklast",
+        "xaliasblocklast4k", "xaliasheld", "xaliasheld1k", "xaliasheld4k", "xaliasblockheld",
+        "xaliasblockheld1k", "xaliasblockheld4k", "refsmall", "refdeep", "ref1k",
+        "refremoved", "rmap1k", "rmap4k", "rmapgone", "rmapalias",
+        "xaliasblockrepeat1k", "xaliasblockrepeat", "xaliasblockrepeat4k", "xaliasblockagainlast1k", "xaliasblockagainlast",
+        "xaliasblockagainlast4k", "xaliasrepeat1k", "xaliasrepeat", "xaliasrepeat4k", "xaliasagainlast1k",
+        "xaliasagainlast", "xaliasagainlast4k",
+    )
     script = Path(__file__).with_name("create-xfs-members.sh")
     parts = [("image",SIZE)]
-    if mode not in ("rt","mixed","span","released","ordinary","interleaved","xstaged","xstageedges","xstagedall","xreserve","xphys","xphysmulti","xcut","xcutmix","xcutreuse","xattr","xattr1k","xattrmany","xleaf","xleaf1k","xleaf4k","xlinks","xlinks1k","xlinks4k","xalias","xalias1k","xalias4k","xaliasblock","xaliasblock1k","xaliasblock4k","xaliasagain","xaliasblockagain4k","xaliasempty","xaliasblockempty1k","xaliasblockempty4k","xaliasallocated","xaliasheld","xaliasheld1k","xaliasheld4k","xaliasblockheld","xaliasblockheld1k","xaliasblockheld4k","refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k","rmapgone","rmapalias"):
+    if mode in ("log","clean","both"):
         parts.append(("log",LOG))
     if mode in ("rt","both","mixed","span","released"):
         parts.append(("rt",SIZE))
@@ -58,7 +114,7 @@ def create(root, mode):
             rows=[line for line in p.stderr.splitlines() if line.startswith(b"DRE_SHARED ")]
             assert 3<=len(rows)<=6144
             (root/"shares").write_bytes(b"\n".join(rows)+b"\n")
-        if mode in ("ordinary","interleaved","xstaged","xstageedges","xstagedall","xreserve","xphys","xphysmulti","xcut","xcutmix","xcutreuse"):
+        if mode in ("ordinary","interleaved","xstaged","xstageedges","xstagedall","xreserve","xdeferred","xphys","xphysmulti","xcut","xcutmix","xcutreuse"):
             truth = [line for line in p.stderr.splitlines() if line.startswith(b"DRE_RANGE ")]
             assert len(truth)==240
             (root/"positions").write_bytes(b"\n".join(truth)+b"\n")

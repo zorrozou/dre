@@ -19,15 +19,15 @@ case "$1" in
     set -- "${1%-linked}" ;;
 esac
 case "$1" in
-  hole-data[124]k-pair|hole-grow[124]k-pair|hole-append[124]k-pair|hole-shrink[124]k-pair|hole-reduce[124]k-pair|hole-skip[124]k-pair|multi-data[124]k-pair|multi-grow[124]k-pair|multi-append[124]k-pair|multi-reduce[124]k-pair|multi-shrink[124]k-pair|data[124]k-pair|grow[124]k-pair|append[124]k-pair|reduce[124]k-pair|shrink[124]k-pair|edited1k-pair|edited2k-pair|edited4k-pair|file-pair|chain-pair|inline-pair|indirect-pair|indirect1k-pair|indirect2k-pair|double1k-pair|double2k-pair|double4k-pair|deep1k-pair|sparse2k-pair|held1k-pair|held2k-pair|held4k-pair)
+  reserve-left[124]k-pair|reserve-tail[124]k-pair|reserve-middle[124]k-pair|reserve-apart[124]k-pair|edge-front[124]k-pair|edge-tail[124]k-pair|edge-both[124]k-pair|edge-many[124]k-pair|edge-inset[124]k-pair|edge-head[124]k-pair|hole-data[124]k-pair|hole-grow[124]k-pair|hole-append[124]k-pair|hole-shrink[124]k-pair|hole-reduce[124]k-pair|hole-skip[124]k-pair|multi-data[124]k-pair|multi-grow[124]k-pair|multi-append[124]k-pair|multi-reduce[124]k-pair|multi-shrink[124]k-pair|data[124]k-pair|grow[124]k-pair|append[124]k-pair|reduce[124]k-pair|shrink[124]k-pair|edited1k-pair|edited2k-pair|edited4k-pair|file-pair|chain-pair|inline-pair|indirect-pair|indirect1k-pair|indirect2k-pair|double1k-pair|double2k-pair|double4k-pair|deep1k-pair|sparse2k-pair|held1k-pair|held2k-pair|held4k-pair)
     pair=1
     set -- "${1%-pair}" ;;
 esac
 case "$1" in
   file) flags=orphan_file ;;
-  hole-data1k|hole-grow1k|hole-append1k|hole-shrink1k|hole-reduce1k|hole-skip1k|data1k|grow1k|append1k|reduce1k|shrink1k|multi-data1k|multi-grow1k|multi-append1k|multi-reduce1k|multi-shrink1k) block=1024; flags=orphan_file ;;
-  hole-data2k|hole-grow2k|hole-append2k|hole-shrink2k|hole-reduce2k|hole-skip2k|data2k|grow2k|append2k|reduce2k|shrink2k|multi-data2k|multi-grow2k|multi-append2k|multi-reduce2k|multi-shrink2k) block=2048; flags=^orphan_file ;;
-  hole-data4k|hole-grow4k|hole-append4k|hole-shrink4k|hole-reduce4k|hole-skip4k|data4k|grow4k|append4k|reduce4k|shrink4k|multi-data4k|multi-grow4k|multi-append4k|multi-reduce4k|multi-shrink4k) block=4096; flags=orphan_file ;;
+  reserve-left1k|reserve-tail1k|reserve-middle1k|reserve-apart1k|edge-front1k|edge-tail1k|edge-both1k|edge-many1k|edge-inset1k|edge-head1k|hole-data1k|hole-grow1k|hole-append1k|hole-shrink1k|hole-reduce1k|hole-skip1k|data1k|grow1k|append1k|reduce1k|shrink1k|multi-data1k|multi-grow1k|multi-append1k|multi-reduce1k|multi-shrink1k) block=1024; flags=orphan_file ;;
+  reserve-left2k|reserve-tail2k|reserve-middle2k|reserve-apart2k|edge-front2k|edge-tail2k|edge-both2k|edge-many2k|edge-inset2k|edge-head2k|hole-data2k|hole-grow2k|hole-append2k|hole-shrink2k|hole-reduce2k|hole-skip2k|data2k|grow2k|append2k|reduce2k|shrink2k|multi-data2k|multi-grow2k|multi-append2k|multi-reduce2k|multi-shrink2k) block=2048; flags=^orphan_file ;;
+  reserve-left4k|reserve-tail4k|reserve-middle4k|reserve-apart4k|edge-front4k|edge-tail4k|edge-both4k|edge-many4k|edge-inset4k|edge-head4k|hole-data4k|hole-grow4k|hole-append4k|hole-shrink4k|hole-reduce4k|hole-skip4k|data4k|grow4k|append4k|reduce4k|shrink4k|multi-data4k|multi-grow4k|multi-append4k|multi-reduce4k|multi-shrink4k) block=4096; flags=orphan_file ;;
   edited1k) block=1024; flags=orphan_file,inline_data ;;
   edited2k) block=2048; flags=^orphan_file,inline_data ;;
   edited4k) flags=orphan_file,inline_data ;;
@@ -90,8 +90,9 @@ def commit():
 held = []
 multi = sys.argv[2].startswith("multi-")
 holes = sys.argv[2].startswith("hole-")
+edge = sys.argv[2].startswith(("edge-","reserve-"))
 operation = sys.argv[2][:-2].removeprefix("multi-").removeprefix("hole-")
-block_change = operation in ("data","grow","append","reduce","shrink","skip")
+block_change = edge or operation in ("data","grow","append","reduce","shrink","skip")
 for name, n in [("stable", 5237), ("large", 161201), ("short", 65), ("empty", 0), ("closed", 3431)]:
     p = root/name
     if sys.argv[2].startswith("held") and name=="stable":
@@ -105,6 +106,35 @@ for name, n in [("stable", 5237), ("large", 161201), ("short", 65), ("empty", 0)
                 os.posix_fallocate(out.fileno(),i*b,b)
             os.ftruncate(out.fileno(),n)
             os.fsync(out.fileno())
+    elif name == "large" and edge:
+        unit=os.statvfs(root).f_bsize
+        edges={
+            "reserve-left":[(4*unit,n)],
+            "reserve-tail":[(0,9*unit)],
+            "reserve-middle":[(0,2*unit),(5*unit,n)],
+            "reserve-apart":[(2*unit,4*unit),(9*unit,12*unit)],
+            "edge-front":[(5*unit,n)],
+            "edge-tail":[(0,13*unit)],
+            "edge-both":[(3*unit,11*unit)],
+            "edge-many":[(2*unit,4*unit),(7*unit,10*unit),(13*unit,16*unit)],
+            "edge-inset":[(0,3*unit),(7*unit,11*unit),(15*unit,18*unit)],
+            "edge-head":[(3*unit,5*unit),(9*unit,n)],
+        }[operation]
+        def write_ranges(out,blob):
+            expected=bytearray(len(blob))
+            for a,b in edges:
+                assert os.pwrite(out.fileno(),blob[a:b],a)==b-a
+                expected[a:b]=blob[a:b]
+            return bytes(expected)
+        with p.open("xb") as out:
+            if operation.startswith("reserve-"):
+                low,high={"reserve-left":(0,4*unit),"reserve-tail":(9*unit,n),
+                          "reserve-middle":(2*unit,5*unit),"reserve-apart":(6*unit,8*unit)}[operation]
+                os.posix_fallocate(out.fileno(),low,high-low)
+            initial=write_ranges(out,hashlib.shake_256(b"large").digest(n))
+            os.ftruncate(out.fileno(),n)
+            os.fsync(out.fileno())
+        assert p.read_bytes()==initial
     elif name == "large" and holes:
         unit=os.statvfs(root).f_bsize
         initial=hashlib.shake_256(b"large").digest(n)
@@ -177,12 +207,14 @@ if sys.argv[2].startswith("edited"):
 if block_change:
     out, = [s for s in held if Path(s.name).name == "large"]
     unit = os.statvfs(root).f_bsize
-    step = {"data": 0, "grow":111, "append":unit+111, "reduce":-unit-111, "shrink":-unit-111,"skip":0}[operation]
+    step = 0 if edge else {"data": 0, "grow":111, "append":unit+111, "reduce":-unit-111, "shrink":-unit-111,"skip":0}[operation]
     for seq in (1,2):
         time.sleep(0.02)
         length=161201+step*seq
         data=hashlib.shake_256(b"write"+bytes([seq])).digest(length)
-        if holes:
+        if edge:
+            data=write_ranges(out,data)
+        elif holes:
             if operation=="skip":
                 at=(len(previous)+unit-1)//unit*unit+5*unit
                 part=data[:unit+37]

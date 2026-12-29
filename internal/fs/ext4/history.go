@@ -250,7 +250,7 @@ func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, 
 			}
 			if held == nil {
 				lastOpen = ch
-				held = &closedOrphan{last: old, latest: ch.order, release: deletedOrder}
+				held = &closedOrphan{blockSize: d.block, last: old, latest: ch.order, release: deletedOrder}
 			}
 			if !held.observe(now, old, ch.order) {
 				return false, nil
@@ -275,14 +275,24 @@ func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, 
 			}
 			obj.Evidence = append(obj.Evidence, proof)
 			if held.edits > 0 && held.last.flags == extentFlag {
-				obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-unlink extent version", Result: "matched", Reason: fmt.Sprintf("%d version changes after unlink, revision %d at transaction %d, final size and allocation checked, bytes read from the data device, no former name inferred", held.edits, changeCounter(held.last.bytes), h.index.Transactions[held.latest].Sequence)})
+				obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-unlink extent version", Result: "matched", Reason: fmt.Sprintf("%d version changes after unlink, revision %d at transaction %d, final size and allocation checked, written runs refer to the data device, no former name inferred", held.edits, changeCounter(held.last.bytes), h.index.Transactions[held.latest].Sequence)})
+				if m, valid := committedEditRoot(held.last, d.block); valid {
+					if m.written() != m.n {
+						obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-unlink unwritten reservations", Result: "matched", Reason: fmt.Sprintf("%d logical bytes are zero in %d unwritten extents; all observed extent states and addresses matched; reserved bytes are not copied", m.reservedBytes(held.last.size, d.block), m.n-m.written())})
+					}
+					if lead, tail := m.boundaries(held.last, d.block); lead > 0 || tail > 0 {
+						obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-unlink sparse boundaries", Result: "matched", Reason: fmt.Sprintf("%d leading and %d trailing sparse bytes; size and the complete allocation map agree before and after unlink; read gaps are not sparse bytes", lead, tail)})
+					}
+				}
 				if layout, ok := readEditLayout(held.last, d.block); ok && layout.end() > layout.blocks {
 					obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-unlink interior holes", Result: "matched", Reason: fmt.Sprintf("%d full sparse blocks bounded by written extents in the final committed root; missing data is not a hole", layout.end()-layout.blocks)})
 				}
 				if held.fragmented(old) {
-					obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-unlink extent layout", Result: "matched", Reason: fmt.Sprintf("%d final written extents with consistent physical prefixes and per-group allocation and release bitmaps", u16(held.last.bytes, 42))})
+					obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-unlink extent layout", Result: "matched", Reason: fmt.Sprintf("%d final allocated extents with consistent physical prefixes and per-group allocation and release bitmaps", u16(held.last.bytes, 42))})
 				}
-				if held.groupedDecrease() {
+				if grouped, decrease := held.groupedChange(); grouped && !decrease {
+					obj.Evidence = append(obj.Evidence, f.Finding{Check: "intermediate extent versions", Result: "unknown", Reason: "multiple version increments between committed fixed roots; no intermediate bytes or write order inferred"})
+				} else if grouped {
 					obj.Evidence = append(obj.Evidence, f.Finding{Check: "intermediate extent versions", Result: "unknown", Reason: "two version increments in a committed length decrease with a matching release bitmap, intermediate bytes are not established"})
 				}
 				return s.restoreVersion(ctx, h, now, held.last, lastOpen, held.latest, obj, "last committed mapping before close")

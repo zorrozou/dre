@@ -17,6 +17,7 @@ const maxCloseWindow = 64
 const maxCloseReads = 1 << 14
 
 type closedOrphan struct {
+	blockSize               int64
 	reads                   int
 	revisions               []openRevision
 	edits                   int
