@@ -17,6 +17,7 @@ dre plan --source "$IMAGE" --work "$WORK" --driver ext4 --driver png \
   --free-carves-only --from-index "$KEY" --candidate "$ITEM" --output "$OUT" > restore.json
 dre run --plan restore.json --approve "$RESTORE_ID"
 dre query --work "$WORK" --job "$RESTORE_ID" --stats
+dre query --work "$WORK" --job "$RESTORE_ID" --jsonl --selected-only
 ```
 
 - `INSPECT_ID` 和 `RESTORE_ID` 分别来自已审阅的计划。首次作业完成后取输出中的完整 `index_id` 作为 `KEY`。也可以在首次交付时保存索引。保持已批准的来源、视图、驱动、范围及工作根一致。
@@ -24,6 +25,8 @@ dre query --work "$WORK" --job "$RESTORE_ID" --stats
 - 同一套流程可选混合索引中的文件系统对象或雕刻记录。只用文件系统驱动的清单和对象号仍按[原有规则](../SELECTION.md)处理。带雕刻的计划不接受 `--object`，不能边建索引边选取，也不能脱离索引按位置组合 ID 申请交付。
 
 ## 如何理解结果
+
+只看本次选择时，用[选择结果分页](RU03-selected.md)保留每个已选候选的判定和回执数。
 
 `+index-selection/1` 在[计划](../../internal/policy/selection.go)中绑定所选集合。执行和续跑时，先核验原作业、来源及[标记索引](../../internal/engine/discovery_index.go)。要求每个 ID 在原清单与重新枚举的清单中各出现一次。任一缺失或重复都拒绝整批。文件系统 ID 含驱动与文件身份摘要。雕刻 ID 含格式、逻辑起点和不含终点的结束位置，在绑定了 LVM 版本的视图上还含该版本。其他镜像可能有同样的格式和偏移，不能把 ID 当作跨镜像的内容指纹。
 
