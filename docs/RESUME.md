@@ -344,3 +344,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF06j 核验 XFS 分次预留和重复记录后写入的历史文件](verification/XF06-reservations.md) `internal/fs/xfs/reservation_history.go` 与 `test/xfsreservations.py`。每段的首次分配必须唯一。重复记录的每次日志观测单独核实。不能解释为任意扩展、搬迁或保证未覆盖。一次同步的旧异常仍需另查。
 
 [XF07e 核对 XFS 文件改名后分次解除链接、清空和关闭的历史](verification/XF07-held-aliases.md) `internal/fs/xfs/alias_unlink.go`、`test/xfsheldaliases.py`。完整分配和释放、同一段映射、同一父目录下的两个有序名字共同佐证被清空的槽。新布局不开放整组释放。下一步核对 ext4 文件仍处于打开状态时的多段写入。
+
+[ET03k 恢复 ext4 最后一次关闭前分散在多个区域的写入](verification/ET03-open-fragments.md) `internal/fs/ext4/open_fragmented.go`、`revoked_data.go`、`test/opened_fragments.py`。区分连续覆盖的多段写入与单块正文后续撤销。前者逐组查分配，后者仅凭外部原件摘要校验完整正文。完整旧能力对照仍未通过。下一步核对分区内阵列上叠加 LVM 的检查入口。

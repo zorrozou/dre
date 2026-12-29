@@ -21,16 +21,11 @@ func editCore(v inode) bool {
 // Reject sparse gaps, unwritten reservations, extra capacity and external
 // trees here. The ordinary mapper remains responsible for those layouts.
 func editSpan(v inode, block int64) (start, count int64, ok bool) {
-	if !editCore(v) || u16(v.bytes, 42) != 1 || u32(v.bytes, 52) != 0 || v.size <= 0 || block < 1024 || block > 65536 || block&(block-1) != 0 {
+	m, ok := readEditLayout(v, block)
+	if !ok || m.n != 1 {
 		return 0, 0, false
 	}
-	b := v.bytes
-	count = int64(u16(b, 56))
-	start = int64(u32(b, 60)) | int64(u16(b, 58))<<32
-	if start == 0 || count == 0 || count > 32768 || count != (v.size-1)/block+1 || int64(u32(b, 28)) != count*(block/512) {
-		return 0, 0, false
-	}
-	return start, count, true
+	return m.runs[0].start, m.blocks, true
 }
 
 func blockProgress(a, b inode) bool {
@@ -44,7 +39,7 @@ func blockProgress(a, b inode) bool {
 	// When a write and truncate share one commit, accept a second version
 	// step only for an actual reduction by whole blocks. verifyOpenBlocks
 	// requires that commit's independently checksummed bitmap for the drop.
-	return y-x == 1 || y-x == 2 && a.size > b.size && u16(a.bytes, 56) > u16(b.bytes, 56)
+	return y-x == 1 || y-x == 2 && a.size > b.size && u32(a.bytes, 28) > u32(b.bytes, 28)
 }
 
 func (o *closedOrphan) groupedDecrease() bool {
@@ -87,6 +82,9 @@ func (o *closedOrphan) confirmData(live, now inode) bool {
 		!sameUnlinkedFile(live, o.revisions[len(o.revisions)-1].in) {
 		return false
 	}
+	if o.fragmented(live) && !o.clearedRoots(now) {
+		return false
+	}
 	prev := live
 	growth, shrink := false, false
 	for i := len(o.revisions) - 1; i >= 0; i-- {
@@ -115,6 +113,9 @@ func (o *closedOrphan) confirmData(live, now inode) bool {
 // (including later extensions or dropped suffixes) at every transaction,
 // with an exact bitmap whenever the set of owned blocks changes.
 func (o *closedOrphan) verifyOpenBlocks(ctx context.Context, d *disk, h *history, live inode, order int) error {
+	if o.fragmented(live) {
+		return o.verifyFragmented(ctx, d, h, live, order)
+	}
 	start, first, ok := editSpan(live, d.block)
 	if !ok || d.bpg <= 0 || start < d.first {
 		return f.ErrCorrupt

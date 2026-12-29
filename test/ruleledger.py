@@ -231,7 +231,7 @@ def exercise(exe, fc, standalone, oracle):
 # Deliberately separate a group with some evidence from full option parity.
 # The benchmark rows have no licensed blind-run results.
 GROUPS = {
-    "E01": ("ET03-open-data", "已核关闭前后、单重至三重间接页、稀疏区间及删除后的内联与普通数据更新。多段变更、跨组分配和更长历史仍需对照"),
+    "E01": ("ET03-open-fragments", "核对间接页、稀疏区和名字删除后的内联、单段及多段跨组写入。旧工具命中的一件带撤销记录的原件仍需外部摘要"),
     "E02": ("M3-usage", "对照覆盖、撤销、空提交和保留策略下的同一版本"),
     "E03": ("M3-fast-commit", "外部日志和不同格式的只读回放仍需逐路径比较"),
     "E04": ("M3-prior-orphan", "补齐新旧布局组合、不同占用状态与错误几何"),
