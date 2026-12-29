@@ -78,8 +78,13 @@ func normalizeSelection(q *c.Request, drivers []driver.Driver, filesystems []dri
 		if q.ListOnly || q.SaveIndex {
 			return fmt.Errorf("%w: cannot build or list from another index", c.ErrGrant)
 		}
-		id, seal, ok := strings.Cut(q.FromIndex, ".")
-		if !ok || len(id) != 64 || len(seal) != 64 || q.FromIndex != strings.ToLower(q.FromIndex) {
+	}
+	for _, key := range []string{q.FromIndex, q.RefreshIndex} {
+		if key == "" {
+			continue
+		}
+		id, seal, ok := strings.Cut(key, ".")
+		if !ok || len(id) != 64 || len(seal) != 64 || key != strings.ToLower(key) {
 			return c.ErrRange
 		}
 		if _, e := hex.DecodeString(id + seal); e != nil {

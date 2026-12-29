@@ -11,6 +11,7 @@ const Schema = 2
 const MaxScanWorkers = 16
 const MaxScanShards = 8
 const BatchIndexVersion = "+batch-index/1"
+const RefreshVersion = "+refresh-index/1"
 const Algorithm = "recovery/5"
 
 var (
@@ -143,6 +144,7 @@ type Request struct {
 	MatchSHA256        []string           `json:"match_sha256,omitempty"`
 	SaveIndex          bool               `json:"save_index,omitempty"`
 	TrackBatches       bool               `json:"track_batches,omitempty"`
+	RefreshIndex       string             `json:"refresh_index,omitempty"`
 	FromIndex          string             `json:"from_index,omitempty"`
 	ReportOnly         bool               `json:"report_only,omitempty"`
 	ListOnly           bool               `json:"list_only,omitempty"`
@@ -318,7 +320,18 @@ type ScanProgress struct {
 	TimedOut   bool   `json:"timed_out"`
 }
 
+// IndexRefresh counts logical discovery coverage. Every byte of the
+// current view was fingerprinted, and all validation runs again.
+type IndexRefresh struct {
+	SourceIndex      string `json:"source_index"`
+	ReusedRegions    int    `json:"reused_regions"`
+	RescannedRegions int    `json:"rescanned_regions"`
+	ReusedBytes      int64  `json:"reused_bytes"`
+	RescannedBytes   int64  `json:"rescanned_bytes"`
+}
+
 type Summary struct {
+	IndexRefresh *IndexRefresh `json:"index_refresh,omitempty"`
 	// StopSaveFailed is only returned to a live caller when recording the stop failed.
 	StopSaveFailed    bool            `json:"stop_save_failed,omitempty"`
 	StopPhase         string          `json:"stop_phase,omitempty"`

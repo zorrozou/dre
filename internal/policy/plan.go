@@ -36,6 +36,12 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	var err error
 	var root content.View
 	var length int64
+	if q.RefreshIndex != "" {
+		if q.FromIndex != "" || q.ScanWithHash {
+			return p, fmt.Errorf("%w: a refresh requires a separate, new discovery pass", c.ErrGrant)
+		}
+		q.SaveIndex, q.TrackBatches = true, true
+	}
 	if q.PriorFile != nil {
 		prior, span, e := usage.NormalizePrior(*q.PriorFile)
 		if e != nil {
@@ -591,6 +597,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if q.TrackBatches {
 		p.Algorithm += c.BatchIndexVersion
 	}
+	if q.RefreshIndex != "" {
+		p.Algorithm += c.RefreshVersion
+	}
 	if p.IndexedSelection() {
 		p.Algorithm += c.IndexedSelectionVersion
 	} else if q.Selecting() {
@@ -664,6 +673,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		return c.PlanSpec{}, err
 	}
 	if p.Placement != "" {
+		if q.RefreshIndex != "" {
+			return p, fmt.Errorf("%w: refresh currently requires file-backed inputs", c.ErrGrant)
+		}
 		p.Algorithm += "+linux-block/1"
 	}
 	if root != nil {

@@ -6,6 +6,10 @@
 
 独立签名雕刻可用 `--save-index --track-batches` 把[每段内容和缺口的指纹](verification/JB02-batch-index.md)写入完成的索引。`--from-index` 仍要求来源相同。索引内没有原文副本。
 
+## 切换镜像
+
+`--refresh-index KEY` 将已批准的新镜像和同一工作目录内带分段表的旧索引逐段比较。仅沿用确切相同区域的签名位置。已变化的内容重新扫描，所有对象重新判定。可用新索引键继续更新。参见[条件、示例和读量对照](verification/JB02-index-refresh.md)。
+
 ## 混合任务
 
 同时指定文件系统和一种或多种格式时，用 [混合索引](verification/FC09-mixed-index.md)保存雕刻位置。复用后重新查验文件内容、文件系统映射和空闲区。只看报告用 `--report-only`。每次运行都要单独确认，不能用快速文件清单替代混合扫描。

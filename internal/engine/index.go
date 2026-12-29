@@ -63,7 +63,7 @@ func (x *run) deviceIndexScope() (string, error) {
 func (x *run) finishIndex() error {
 	st := x.state
 	if st.Plan.Request.TrackBatches {
-		if e := st.BindRegions(x.regionHashes); e != nil {
+		if e := st.BindRegions(x.regionHashes, x.refresh.Mask()); e != nil {
 			return e
 		}
 	}
@@ -131,6 +131,7 @@ func (x *run) compatibleIndex(old c.PlanSpec, scoped bool) error {
 	q.ScanWithHash = old.Request.ScanWithHash
 	q.ScanShards = old.Request.ScanShards
 	q.TrackBatches = old.Request.TrackBatches
+	q.RefreshIndex = old.Request.RefreshIndex
 	q.SaveIndex = true
 	q.FromIndex = ""
 	q.ObjectIDs = nil

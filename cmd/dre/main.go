@@ -23,7 +23,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre selftest [--work DIR]
   dre plan --device NODE --work DIR --output DIR [--driver NAME] [--partition N]  (Linux, read-only, offline)
   dre plan --source IMAGE --work DIR --output DIR [--max-checkpoint-bytes N] [--read START:LENGTH] [--gap START:LENGTH] [--allow-partial [--join-fragments]] [--layout | --find-volumes | --partition N]
-  dre plan --source IMAGE --work DIR --driver FORMAT [--blocksize N] [--scan-block N | --scan-from N --scan-to N --limit N] [--min-size N] [--max-size N] [--max-file-blocks N] [--max-stream-blocks N] [--max-footer-search-blocks N] [--max-scan-seconds S] [--scan-workers N] [--scan-shards N | --scan-with-hash] [--save-index [--track-batches]] [--min-grade GRADE] [--min-conf N] [--report-only | --output DIR]
+  dre plan --source IMAGE --work DIR --driver FORMAT [--blocksize N] [--scan-block N | --scan-from N --scan-to N --limit N] [--min-size N] [--max-size N] [--max-file-blocks N] [--max-stream-blocks N] [--max-footer-search-blocks N] [--max-scan-seconds S] [--scan-workers N] [--scan-shards N | --scan-with-hash] [--save-index [--track-batches] | --refresh-index KEY] [--min-grade GRADE] [--min-conf N] [--report-only | --output DIR]
   dre plan --source IMAGE --work DIR --driver FS --probe-block-sizes BYTES,...
   dre plan --source IMAGE --work DIR --driver FS --probe-backups
   dre plan --source IMAGE --work DIR --output DIR --driver ext4 --method journal --method aggressive [--dedup | --no-dedup] [--scan-allocated] [--allow-partial]
@@ -260,6 +260,13 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		fs.Int64Var(&q.SectorSize, "sector-size", 0, "logical sector bytes for partitioning (512 or 4096, default GPT auto / MBR 512)")
 		fs.BoolVar(&q.TrackBatches, "track-batches", false, "bind region fingerprints to a full signature index (requires --save-index)")
 		fs.BoolVar(&q.SaveIndex, "save-index", false, "bind filesystem metadata or carving markers to this job and its source fingerprint")
+		fs.Func("refresh-index", "build a new full signature index, reusing only positions from unchanged regions in a tracked index", func(s string) error {
+			if s == "" || q.RefreshIndex != "" {
+				return dre.ErrRange
+			}
+			q.RefreshIndex = s
+			return nil
+		})
 		fs.Func("from-index", "reuse filesystem metadata or carving markers from this work root after checking sources", func(s string) error {
 			if s == "" || q.FromIndex != "" {
 				return dre.ErrRange
