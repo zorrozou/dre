@@ -17,6 +17,7 @@ type chunk struct {
 }
 type ag struct {
 	refRoot                  agIndexRoot
+	mapRoot                  agIndexRoot
 	refUnknown, refConflict  bool
 	system                   []region
 	flFirst, flLast, flCount int64
@@ -87,6 +88,9 @@ func (d *disk) tree(ctx context.Context, index int64, space bool) error {
 	// The count tree, reverse mappings, reference counts and free-inode
 	// indexes have independent roots even when we do not descend them.
 	if space {
+		if d.rmap {
+			a.mapRoot = agIndexRoot{block: u32(hdr, 24), levels: u32(hdr, 36), pages: u32(hdr, 80)}
+		}
 		if d.reflink {
 			a.refRoot = agIndexRoot{block: u32(hdr, 88), levels: u32(hdr, 92), pages: u32(hdr, 84)}
 		}

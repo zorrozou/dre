@@ -25,7 +25,7 @@ type Driver struct {
 	v4          bool
 }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "15"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "16"} }
 
 var be = binary.BigEndian
 var le = binary.LittleEndian
@@ -47,6 +47,7 @@ func pow2(n int64) bool { return n > 0 && n&(n-1) == 0 }
 type geometry struct {
 	plainRelease bool
 	reflink      bool
+	rmap         bool
 	inoalign     int64
 	v4           bool   // V4 is opt-in. Never fall back on a failed V5 CRC.
 	remaining    []bool // only the allocation groups verified after root loss
@@ -170,6 +171,7 @@ func (cfg Driver) decodeSB(b []byte, limit int64, secondary bool) (geometry, f.P
 	}
 	// This release proof understands FINOBT and INOBTCNT, not
 	// reverse mappings, shared extents or unknown read-only features.
+	g.rmap = !g.v4 && u32(b, 212)&2 != 0
 	g.reflink = !g.v4 && u32(b, 212)&4 != 0
 	g.plainRelease = !g.v4 && g.sector == 512 && u32(b, 212)&^uint32(9) == 0
 	g.ftype = feature&1 != 0
