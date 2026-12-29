@@ -266,7 +266,7 @@ class Prefix(Image):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
             job=Job(exe,root,"xfs",self.data)
-            for owner,other,version in ((older,exe,"8"),(exe,older,"27")):
+            for owner,other,version in ((older,exe,"8"),(exe,older,"28")):
                 job.exe=owner
                 report,none=job.run(*args,"--list-only","--save-index")
                 assert not none and report["filesystems"][0]["driver"]["version"]==version

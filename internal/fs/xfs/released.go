@@ -249,7 +249,8 @@ func (d *disk) releasedVersion(ctx context.Context, r releaseRange, h []inode) (
 	if e := ctx.Err(); e != nil {
 		return none, false, e
 	}
-	h, empty, reservation := stagedFork(h)
+	h, empty, chain := releaseFork(h, d.block)
+	reservation := chain.first()
 	if empty != 0 && empty < r.created || reservation != 0 && reservation < r.created {
 		return none, false, nil
 	}
@@ -361,7 +362,11 @@ func (s *scanner) releasedObject(ctx context.Context, r releaseRange) (f.Object,
 		{Check: "historical ownership", Result: "unknown", Reason: "log-only historical extent hypothesis, no current inode or name proof, contents may have changed after deletion"},
 	}}
 	if old.lsn > r.created {
-		_, empty, reservation := stagedFork(h)
+		_, empty, chain := releaseFork(h, d.block)
+		reservation := chain.first()
+		if len(chain) > 1 {
+			out.Evidence = append(out.Evidence, chain.evidence())
+		}
 		details := "first linked image"
 		if empty != 0 {
 			details = fmt.Sprintf("same-generation empty inode %016x", empty)
