@@ -276,6 +276,12 @@ func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, 
 			obj.Evidence = append(obj.Evidence, proof)
 			if held.edits > 0 && held.last.flags == extentFlag {
 				obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-unlink extent version", Result: "matched", Reason: fmt.Sprintf("%d version changes after unlink, revision %d at transaction %d, final size and allocation checked, written runs refer to the data device, no former name inferred", held.edits, changeCounter(held.last.bytes), h.index.Transactions[held.latest].Sequence)})
+				if original, ok := committedEditRoot(old, d.block); ok && original.written() != original.n {
+					if run, order, matched := held.reservationFill(old, d.block, original); matched {
+						n := min(run.count*d.block, held.last.size-run.logical*d.block)
+						obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-unlink reservation conversion", Result: "matched", Reason: fmt.Sprintf("%d logical bytes at %d converted in place at transaction %d, same written mapping confirmed in a later revision, original content unverified", n, run.logical*d.block, h.index.Transactions[order].Sequence)})
+					}
+				}
 				if m, valid := committedEditRoot(held.last, d.block); valid {
 					if m.written() != m.n {
 						obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-unlink unwritten reservations", Result: "matched", Reason: fmt.Sprintf("%d logical bytes are zero in %d unwritten extents; all observed extent states and addresses matched; reserved bytes are not copied", m.reservedBytes(held.last.size, d.block), m.n-m.written())})

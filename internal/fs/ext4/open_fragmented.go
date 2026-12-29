@@ -120,9 +120,9 @@ func (m editLayout) prefixOf(full editLayout) bool {
 	return true
 }
 
-// Edge holes and reservations always require the same committed
-// size, logical runs, states and physical placement in every
-// observed revision. This branch never infers holes from missing sectors.
+// Edge holes require the same file size and block mapping. Unwritten
+// state changes require a separate conversion proof below. Missing
+// sectors never count as holes.
 func (m editLayout) boundaries(v inode, block int64) (int64, int64) {
 	return m.runs[0].logical * block, max(int64(0), v.size-m.end()*block)
 }
@@ -136,13 +136,14 @@ func (m editLayout) fixedRevision(live, v inode, block int64) bool {
 }
 
 func (o *closedOrphan) verifyFixedEdges(ctx context.Context, d *disk, h *history, live inode, order int, m editLayout) error {
-	if !m.fixedRevision(live, o.last, d.block) {
-		return f.ErrCorrupt
-	}
-	for _, r := range o.revisions {
-		if !m.fixedRevision(live, r.in, d.block) {
-			return f.ErrCorrupt
+	if m.fixedRevision(live, o.last, d.block) {
+		for _, r := range o.revisions {
+			if !m.fixedRevision(live, r.in, d.block) {
+				return f.ErrCorrupt
+			}
 		}
+	} else if _, _, ok := o.reservationFill(live, d.block, m); !ok {
+		return f.ErrCorrupt
 	}
 	groups, e := m.groups(ctx, d)
 	if e != nil {

@@ -33,7 +33,7 @@ def sample(j,scoped,*opts):
 def compare(j,prior):
     indices=[]
     current=j.exe
-    for binary,version in ((prior,"16"),(current,"27")):
+    for binary,version in ((prior,"16"),(current,"28")):
         j.exe=binary
         p=j.plan(*COMMON,"--list-only","--save-index")
         assert p["filesystems"]==[dict(name="ext4",version=version)]

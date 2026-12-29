@@ -133,7 +133,7 @@ def check(exe,what,k,prior,paths):
             spec=dict(members=[dict(id="data",path=str(image))],target="data")
             upgrade(exe,prior,root,"ext4",spec,[*truth.values(),LIVE],old_version="26")
             assert image.read_bytes()==held
-            print("ET03n versions",26,27,len(truth)+1,flush=True)
+            print("ET03n versions",26,28,len(truth)+1,flush=True)
     if os.getenv("DRE_RESTART_TEST") and kind=="reserve-apart4k":
         restart(exe,after,key,body,truth,"ET03n")
     if paths:assert legacy(paths,kind,after,truth,"ET03n")==set(truth)
