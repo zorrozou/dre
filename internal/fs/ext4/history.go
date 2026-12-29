@@ -278,7 +278,8 @@ func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, 
 				obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-unlink extent version", Result: "matched", Reason: fmt.Sprintf("%d version changes after unlink, revision %d at transaction %d, final size and allocation checked, written runs refer to the data device, no former name inferred", held.edits, changeCounter(held.last.bytes), h.index.Transactions[held.latest].Sequence)})
 				converted := false
 				if original, ok := committedEditRoot(old, d.block); ok && original.written() != original.n {
-					if run, order, matched := held.reservationFill(old, d.block, original); matched {
+					for _, step := range held.reservationFills(old, d.block, original) {
+						run, order := step.run, step.order
 						converted = true
 						n := min(run.count*d.block, held.last.size-run.logical*d.block)
 						obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-unlink reservation conversion", Result: "matched", Reason: fmt.Sprintf("%d logical bytes at %d converted in place at transaction %d, same written mapping confirmed in a later revision, original content unverified", n, run.logical*d.block, h.index.Transactions[order].Sequence)})

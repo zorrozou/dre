@@ -25,9 +25,9 @@ func TestFilledReservation(t *testing.T) {
 		if !ok || !o.confirmEdits(live, now) {
 			t.Fatal("edit proof", mask)
 		}
-		run, order, ok := o.reservationFill(live, block, m)
-		if !ok || order != 5 || run != m.runs[mask/2] {
-			t.Fatal("conversion", mask, run, order)
+		changes := o.reservationFills(live, block, m)
+		if len(changes) != 1 || changes[0].order != 5 || changes[0].run != m.runs[mask/2] {
+			t.Fatal("conversion", mask, changes)
 		}
 		d := &disk{}
 		d.block, d.bpg, d.blocks = block, 32768, 32768
@@ -57,7 +57,7 @@ func TestFilledReservation(t *testing.T) {
 			altered := o
 			altered.revisions = append([]openRevision(nil), o.revisions...)
 			change(&altered)
-			if _, _, yes := altered.reservationFill(live, block, m); yes {
+			if len(altered.reservationFills(live, block, m)) != 0 {
 				t.Fatal("accepted", mask, i)
 			}
 		}

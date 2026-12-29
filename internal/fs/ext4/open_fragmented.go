@@ -142,7 +142,7 @@ func (o *closedOrphan) verifyFixedEdges(ctx context.Context, d *disk, h *history
 				return f.ErrCorrupt
 			}
 		}
-	} else if _, _, ok := o.reservationFill(live, d.block, m); !ok {
+	} else if len(o.reservationFills(live, d.block, m)) == 0 {
 		return f.ErrCorrupt
 	}
 	groups, e := m.groups(ctx, d)

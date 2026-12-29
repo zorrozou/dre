@@ -72,12 +72,9 @@ def sample(what,k):
 
 
 def check(exe,what,k,prior,paths,make=sample,tag="ET03o",old_version=27):
-    from opened_sparse import legacy,restart
-    kind,b,held,after,ids,stages,truth,initial,spans,zero=make(what,k)
+    fixture=make(what,k)
+    kind,b,_,after,ids,stages,truth,initial,spans,zero=fixture
     body=truth["large"]
-    key,closed=str(ids["large"]),str(ids["closed"])
-    expected=sorted((str(ids[name]),0,v) for name,v in truth.items())
-    final=stages[3]
     low,physical,n,_=next(s for s in initial if s[3])
     remainder=[s for s in spans if s[3]]
     unfilled=sum(s[2] for s in remainder)
@@ -89,6 +86,21 @@ def check(exe,what,k,prior,paths,make=sample,tag="ET03o",old_version=27):
     reserved=min(written[-1]+b,low+n)-start
     assert reserved==n-unfilled and physical+start-low==before[start]
     assert bool(unfilled)==(make!=sample)
+    verify_outputs(exe,what,prior,paths,fixture,[(start,reserved,stages[2][0])],tag,old_version)
+    faults(exe,kind,after,ids,b,stages,body,initial,spans,start,reserved,tag)
+    print(tag,"checked",kind,len(initial),reserved,len(truth),len(body),
+          zero,sum(map(len,truth.values())),len(spans),unfilled,len(remainder),flush=True)
+
+
+def verify_outputs(exe,what,prior,paths,fixture,conversions,tag,old_version):
+    from opened_sparse import legacy,restart
+    kind,b,held,after,ids,stages,truth,initial,spans,zero=fixture
+    body=truth["large"]
+    key,closed=str(ids["large"]),str(ids["closed"])
+    expected=sorted((str(ids[name]),0,v) for name,v in truth.items())
+    final=stages[3]
+    remainder=[s for s in spans if s[3]]
+    unfilled=sum(s[2] for s in remainder)
     with TemporaryDirectory() as td:
         _,_,got=issue(Pair(exe,Path(td),held),(*DEFAULT,"--method","orphan"))
         assert sorted(got)==[v for v in expected if v[0]!=closed]
@@ -110,8 +122,12 @@ def check(exe,what,k,prior,paths,make=sample,tag="ET03o",old_version=27):
                 f"{unfilled} logical bytes are zero in {len(remainder)} unwritten")
             assert "remaining unwritten ranges" in note["reason"]
         else:assert RESERVED not in notes
-        assert notes[FILLED]["reason"].startswith(
-            f"{reserved} logical bytes at {start} converted in place at transaction {stages[2][0]},")
+        fills=[e for e in x["evidence"] if e["check"]==FILLED]
+        for e,(start,reserved,sequence) in zip(fills,conversions,strict=True):
+            assert e["result"]=="matched"
+            assert e["reason"].startswith(
+                f"{reserved} logical bytes at {start} converted in place at transaction {sequence},")
+            assert "original content unverified" in e["reason"]
         assert ("post-unlink sparse boundaries" in notes)==(what in ("apart","sparse"))
         for runs in (x["content"],x["file"]["runs"]):
             cursor=0
@@ -138,7 +154,7 @@ def check(exe,what,k,prior,paths,make=sample,tag="ET03o",old_version=27):
                 _,_,got=issue(j,args)
                 assert sorted(got)==[v for v in expected if v[0]!=key]
         print(tag,"prior",kind,3,4,flush=True)
-    if prior and kind in ("fill-apart2k","slice-sparse2k"):
+    if prior and kind in ("fill-apart2k","slice-sparse2k","staged-sparse2k"):
         from extstructure import upgrade
         from orphans import LIVE
         with TemporaryDirectory() as tmp:
@@ -149,15 +165,12 @@ def check(exe,what,k,prior,paths,make=sample,tag="ET03o",old_version=27):
             spec=dict(members=[dict(id="data",path=str(image))],target="data")
             upgrade(exe,prior,root,"ext4",spec,[*truth.values(),LIVE],old_version=str(old_version))
             assert image.read_bytes()==held
-            print(tag,"versions",old_version,29,len(truth)+1,flush=True)
-    if os.getenv("DRE_RESTART_TEST") and kind in ("fill-apart4k","slice-sparse4k"):
+            print(tag,"versions",old_version,30,len(truth)+1,flush=True)
+    if os.getenv("DRE_RESTART_TEST") and kind in ("fill-apart4k","slice-sparse4k","staged-sparse4k"):
         restart(exe,after,key,body,truth,tag)
     if paths:
         old=legacy(paths,kind,after,truth,tag)
         assert set(truth)-{"large"}<=old<=set(truth)
-    faults(exe,kind,after,ids,b,stages,body,initial,spans,start,reserved,tag)
-    print(tag,"checked",kind,len(initial),reserved,len(expected),len(body),
-          zero,sum(map(len,truth.values())),len(spans),unfilled,len(remainder),flush=True)
 
 
 def faults(exe,kind,after,ids,b,stages,body,initial,spans,start,reserved,tag):
