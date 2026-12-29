@@ -58,7 +58,7 @@ def controls(exe,root,doc,r,data):
     print("XF06f partial grant, directory, digest, object, two absent members and seven method conflicts",flush=True)
 
 
-def restart(exe,root,doc,r,data,member="realtime",*,options=PART,physical=False,tag=None):
+def restart(exe,root,doc,r,data,member="realtime",*,options=PART,physical=False,tag=None,verify_all=None):
     worker=os.getenv("DRE_RESTART_TEST")
     if not worker:return
     c=r["candidates"][-1]
@@ -87,7 +87,8 @@ def restart(exe,root,doc,r,data,member="realtime",*,options=PART,physical=False,
         report=job.report(p)
         got=job.files(p,report)
         if all_files:
-            assert historical(report,got,member,physical=physical)==data and report["candidates"]==r["candidates"]
+            checked=verify_all(report,got) if verify_all else historical(report,got,member,physical=physical)
+            assert checked==data and report["candidates"]==r["candidates"]
         else:
             assert got==[data[c["id"]]] and report["candidates"]==[c]
         state=snapshot(job.output(p))

@@ -319,7 +319,7 @@ class Image:
             root=Path(tmp)
             job=Job(exe,root,"xfs",self.raw)
             keys=[]
-            for owner,other,version in ((older,exe,"7"),(exe,older,"24")):
+            for owner,other,version in ((older,exe,"7"),(exe,older,"25")):
                 job.exe=owner
                 r,none=job.run("--include-live","--list-only","--save-index")
                 assert not none and r["filesystems"][0]["driver"]["version"]==version

@@ -7,7 +7,7 @@ test "$#" = 1 && test "$(id -u)" = 0
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 case "$1" in
     log|clean|rt|both|mixed|ordinary) mode=$1 ;;
-    interleaved|xstaged|xstageedges|xstagedall|xphys|xphysmulti) mode=ordinary ;;
+    interleaved|xstaged|xstageedges|xstagedall|xphys|xphysmulti|xcut|xcutmix|xcutreuse) mode=ordinary ;;
     refsmall|refdeep|ref1k|refremoved|rmap1k|rmap4k|rmapgone|rmapalias|xattr|xattr1k|xattrmany|xleaf|xleaf1k|xleaf4k|xlinks|xlinks1k|xlinks4k) mode=refcount ;;
     span|released) mode=mixed ;;
     *) exit 2 ;;
@@ -198,7 +198,7 @@ if sys.argv[2] in ("refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k","
             for i in range(count):
                 print("DRE_SHARED",name,number,*struct.unpack_from("=QQQ16xI",raw,32+56*i))
     sys.exit(0)
-if sys.argv[2] in ("interleaved","xstaged","xstageedges","xstagedall","xphysmulti"):
+if sys.argv[2] in ("interleaved","xstaged","xstageedges","xstagedall","xphysmulti","xcutmix"):
     import os
     (p/"keep").write_bytes(b"active")
     patterns = {60: (8, 10), 130: (5, 7, 6), 200: (1, 3, 8, 6)}
@@ -225,7 +225,7 @@ if sys.argv[2] in ("interleaved","xstaged","xstageedges","xstagedall","xphysmult
             (p/"d"/f"data-{i}").write_bytes(hashlib.shake_256(f"data-{i}".encode()).digest(71047))
             i += 1
     sys.exit(0)
-if sys.argv[2] in ("ordinary","xphys"):
+if sys.argv[2] in ("ordinary","xphys","xcut","xcutreuse"):
     (p/"keep").write_bytes(b"active")
     for i in range(240):
         (p/"d"/f"data-{i}").write_bytes(hashlib.shake_256(f"data-{i}".encode()).digest(71047))
@@ -299,10 +299,49 @@ for i in range(240):
         ranges = [struct.unpack_from("=QQQ16xI", raw, 32+56*n) for n in range(count)]
         print("DRE_RANGE", i, os.fstat(src.fileno()).st_ino, count, *[field for r in ranges for field in r])
 PY
-    for i in {0..239}; do
-        rm -- "$mp/d/data-$i"
-        sync -f "$mp"
-    done
+    if [ "$1" = xcut ] || [ "$1" = xcutmix ] || [ "$1" = xcutreuse ]; then
+        # Preserve the linked inode. Mix block boundaries, a partial
+        # block, the last block and live controls on the second volume.
+        cuts=(0 4096 8705 32768 69632 71047)
+        for i in {0..239}; do
+            kept=0
+            if [ "$1" = xcutmix ]; then kept=${cuts[i%6]}; fi
+            if [ "$kept" = 71047 ]; then continue; fi
+            truncate --no-create -s "$kept" "$mp/d/data-$i"
+            sync -f "$mp"
+        done
+        if [ "$1" = xcutreuse ]; then
+            # Record committed reuse by another file, then free it. The
+            # final free-space map alone cannot distinguish the two eras.
+            private_mount
+            python3 -I - "$mp/d/later" >&2 <<'PY'
+import fcntl
+import hashlib
+import os
+from pathlib import Path
+import struct
+import sys
+path=Path(sys.argv[1])
+with path.open("xb") as out:
+    out.write(hashlib.shake_256(b"later").digest(4<<20))
+    out.flush()
+    os.fsync(out.fileno())
+    raw=bytearray(32+56*32)
+    struct.pack_into("=QQIIII",raw,0,0,0xffffffffffffffff,1,0,32,0)
+    fcntl.ioctl(out.fileno(),0xc020660b,raw,True)
+    count=struct.unpack_from("=I",raw,20)[0]
+    for i in range(count):
+        print("DRE_LATER",*struct.unpack_from("=QQQ16xI",raw,32+56*i))
+PY
+            rm -- "$mp/d/later"
+            sync -f "$mp"
+        fi
+    else
+        for i in {0..239}; do
+            rm -- "$mp/d/data-$i"
+            sync -f "$mp"
+        done
+    fi
 elif [ "$1" = span ] || [ "$1" = released ]; then
     for i in {0..239}; do
         rm -- "$mp/rt/stage-$i"

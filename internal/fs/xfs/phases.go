@@ -22,7 +22,7 @@ func (m methodSet) examineSlot(free, stale, active bool) bool {
 	if free {
 		return m&(standard|journalOnly) != 0
 	}
-	return m&(standard|currentOnly|withoutLog) != 0 || active && m&journalOnly != 0
+	return m&(standard|currentOnly|withoutLog|beforeTruncate) != 0 || active && m&journalOnly != 0
 }
 
 func (m methodSet) acceptVersion(free, pending bool) bool {

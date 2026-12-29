@@ -54,7 +54,7 @@ func (d *disk) beforeRelease(ctx context.Context, now inode, h []inode) (inode, 
 // A split retirement can retain a shorter prefix before the empty
 // fork is committed. No relocation, gap, flag change or new extent is
 // explained by this pattern. The final remainder must be unit-aligned.
-func rtStrictPrefix(before, after []extent) bool {
+func strictExtentPrefix(before, after []extent) bool {
 	if len(after) == 0 || len(after) > len(before) {
 		return false
 	}
@@ -107,7 +107,7 @@ func (d *disk) checkedRelease(ctx context.Context, steps []inode, old inode, ori
 				continue
 			}
 			remaining, e := d.fork(ctx, step)
-			if e != nil || !rtStrictPrefix(prior, remaining) {
+			if e != nil || !strictExtentPrefix(prior, remaining) {
 				return false
 			}
 			prior = remaining

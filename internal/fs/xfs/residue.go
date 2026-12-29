@@ -25,12 +25,13 @@ const (
 	linkTargets
 	physicalInodes
 	physicalSearch
+	beforeTruncate
 )
 
 var _ f.MethodSelector = Driver{}
 
 func (Driver) Methods() []string {
-	return []string{"backup", "current", "journal", "link-target", "no-log", "physical-inodes", "physical-search", "released", "residue", "residue-trim", "standard", "surviving-groups", "truncated", "user-xattr", "v4"}
+	return []string{"backup", "before-truncate", "current", "journal", "link-target", "no-log", "physical-inodes", "physical-search", "released", "residue", "residue-trim", "standard", "surviving-groups", "truncated", "user-xattr", "v4"}
 }
 func (Driver) SelectMethods(names []string) (f.Driver, error) {
 	if len(names) == 1 && names[0] == "v4" {
@@ -47,6 +48,8 @@ func (Driver) SelectMethods(names []string) (f.Driver, error) {
 	}
 	if len(names) == 1 {
 		switch names[0] {
+		case "before-truncate":
+			return Driver{methods: beforeTruncate}, nil
 		case "no-log":
 			return Driver{methods: withoutLog}, nil
 		case "link-target":
