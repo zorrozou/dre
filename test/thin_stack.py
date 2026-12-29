@@ -17,7 +17,7 @@ from mdten import compare
 from parity import encode
 from restart import Job, compare as same_report, snapshot
 from stack_support import check_piece, inputs, placement, verify_files
-from thin_scope import observed, subtract
+from thin_scope import observed, read_counts, subtract
 from trace_reads import IncompleteTrace, complete_copy, trace
 from xfsdevices import require_lab
 
@@ -359,7 +359,17 @@ def exercise(root, exe, name, mode, fixture, blocks, level, layout, chunk, previ
     if previous:
         old_job = Job(previous, None, root/"earlier", spec)
         old = old_job.plan(*OPTIONS)
-        old_job.call("run", old)
+        if monitor:
+            comparison = trace(previous, old_job.root, old_job.root/(old["id"]+".json"), old["id"], list(limits))
+            assert comparison.returncode == 0, comparison.stderr[:200]
+            amount, reads, partial = observed(old_job.root, limits)
+            if partial or detached:
+                raise IncompleteTrace
+            assert amount == total and calls <= reads
+            assert read_counts(old_job.root, limits) == read_counts(root, limits)
+            print("SN02e array", level, layout, name, mode, total, reads, calls, flush=True)
+        else:
+            old_job.call("run", old)
         reference = old_job.report(old)
         same_report(reference, report)
         assert old_job.files(old, reference) == job.files(plan, report)
