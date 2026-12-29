@@ -22,6 +22,8 @@ func replayGeometry(ctx context.Context, m f.Member, fast, replayed bool) (geome
 }
 
 type replayState struct {
+	point   *uint32
+	journal []f.Span
 	window  *jbd2.FastWindow
 	before  *disk
 	h       *history
@@ -95,12 +97,28 @@ func (r *replayState) build(ctx context.Context, v f.Volume) error {
 	if e != nil {
 		return e
 	}
+	head := log.Index.Head
+	var later []jbd2.Transaction
+	if r.point != nil {
+		log, later, e = log.Through(*r.point)
+		if e != nil {
+			return e
+		}
+	}
+	h.pinned = r.point != nil
 	h.index = log.Index
 	r.log, r.h = log, h
 	protected := map[uint64]bool{}
 	for _, m := range runs {
 		for i := int64(0); i < m.Length; i += d.block {
 			protected[uint64((m.Physical+i)/d.block)] = true
+		}
+	}
+	var mask map[uint64]bool
+	if r.point != nil {
+		mask, e = r.laterTargets(ctx, later, protected)
+		if e != nil {
+			return e
 		}
 	}
 	// Newest winner first. A revoke also wins over any older write.
@@ -119,6 +137,9 @@ func (r *replayState) build(ctx context.Context, v f.Volume) error {
 				if d.metadataBlock(int64(w)) {
 					return f.ErrCorrupt
 				}
+				if r.point != nil && !touched[w] {
+					mask[w] = true
+				}
 				touched[w] = true
 				revokes++
 			}
@@ -131,6 +152,7 @@ func (r *replayState) build(ctx context.Context, v f.Volume) error {
 				continue
 			}
 			touched[w.Target] = true
+			delete(mask, w.Target)
 			at, e := logPhysical(runs, int64(w.LogBlock)*d.block, d.block)
 			if e != nil {
 				return e
@@ -154,11 +176,18 @@ func (r *replayState) build(ctx context.Context, v f.Volume) error {
 			patches = append(patches, row)
 		}
 	}
-	r.overlay, e = v.Replay(ctx, "pending-ext4", d.member.ID, patches)
+	if r.point != nil {
+		r.overlay, e = r.pinnedView(ctx, v, patches, mask)
+	} else {
+		r.overlay, e = v.Replay(ctx, "pending-ext4", d.member.ID, patches)
+	}
 	if e != nil {
 		return e
 	}
 	r.proof = f.Finding{Check: "ext4 read-only replay", Result: "verified", Reason: fmt.Sprintf("journal start %d sequence %d, %d active commits, %d earlier commits, end %d, %d revocations, %d source ranges, incomplete tail %t, prior boundary %t", log.Start, log.FirstSequence, log.Pending, len(log.Index.Transactions)-log.Pending, log.Index.Head, revokes, len(patches), log.Incomplete, log.Epoch)}
+	if r.point != nil {
+		r.proof.Reason += fmt.Sprintf(", selected transaction %d inclusive, %d later commits excluded, full head %d, %d masked blocks, journal payloads only", *r.point, len(later), head, len(mask))
+	}
 	return nil
 }
 
@@ -276,7 +305,7 @@ func (cfg Driver) openReplay(ctx context.Context, v f.Volume, p f.Probe) (f.Scan
 	if e != nil {
 		return stop("original geometry", e)
 	}
-	r := &replayState{before: before}
+	r := &replayState{before: before, point: cfg.replayAt}
 	if cfg.fastCommit {
 		r.window = &jbd2.FastWindow{}
 	}
@@ -361,6 +390,9 @@ func (r *replayState) project(source f.Scanner) f.Scanner {
 		if cursor == 0 && r.log.Incomplete && len(batch.Issues) < 128 {
 			batch.Issues = append(batch.Issues, f.Finding{Check: "ext4 active journal tail", Result: "incomplete", Reason: "last descriptor lacks a valid commit, retained only preceding complete transactions"})
 		}
+		if r.point != nil {
+			batch.Objects = slices.DeleteFunc(batch.Objects, func(o f.Object) bool { return o.Key.Snapshot == "" || o.Status == f.Live })
+		}
 		for i := range batch.Objects {
 			o := &batch.Objects[i]
 			o.Runs, e = r.overlay.Translate(ctx, o.Runs)
@@ -368,7 +400,9 @@ func (r *replayState) project(source f.Scanner) f.Scanner {
 				return f.Batch{}, e
 			}
 			o.Evidence = append(o.Evidence, r.proof)
-			if o.Key.Snapshot == "" {
+			if r.point != nil {
+				r.pinObject(o)
+			} else if o.Key.Snapshot == "" {
 				o.Key.Snapshot = "replay"
 			} else {
 				o.Key.Snapshot = "replay-" + o.Key.Snapshot

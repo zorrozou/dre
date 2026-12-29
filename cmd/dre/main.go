@@ -27,6 +27,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre plan --source IMAGE --work DIR --driver FS --probe-block-sizes BYTES,...
   dre plan --source IMAGE --work DIR --driver FS --probe-backups
   dre plan --source IMAGE --work DIR --output DIR --driver ext4 --method journal --method aggressive [--dedup | --no-dedup] [--scan-allocated] [--allow-partial]
+  dre plan --source IMAGE --work DIR --output DIR --driver ext4 --method replay-journal --replay-at COMMIT
   dre plan --source IMAGE --work DIR --output DIR --driver ext4 --method journal --expect-extent-sha256 INODE:GENERATION:SIZE:HEX
   dre plan --source IMAGE --work DIR --driver ext4 --method prior-journal --prior-volume UUID --current-driver FS --list-only
   dre plan --source IMAGE --work DIR --driver NAME --report-only [--allow-partial] [--trim]
@@ -306,6 +307,13 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		fs.Func("match-sha256", "only deliver complete objects matching a known SHA-256 (repeatable)", func(s string) error { q.MatchSHA256 = append(q.MatchSHA256, s); return nil })
 		fs.Func("object", "filesystem object ID, all streams of one unambiguous version (repeatable)", func(id string) error { q.ObjectIDs = append(q.ObjectIDs, id); return nil })
 		fs.Func("candidate", "exact candidate ID (repeatable, carving requires --from-index)", func(id string) error { q.CandidateIDs = append(q.CandidateIDs, id); return nil })
+		fs.Func("replay-at", "exact committed journal sequence, inclusive (decimal)", func(s string) error {
+			if s == "" || q.ReplayAt != "" {
+				return errors.New("expected one replay sequence")
+			}
+			q.ReplayAt = s
+			return nil
+		})
 		fs.Func("method", "filesystem method (repeatable, driver.method or just method with a single filesystem)", func(s string) error { q.Methods = append(q.Methods, s); return nil })
 		fs.Func("driver", "enable a recovery driver (repeatable, defaults to lucene and gzip)", func(s string) error { q.Drivers = append(q.Drivers, s); return nil })
 		fs.Int64Var(&q.MaxExpanded, "max-expanded", 0, "maximum expanded bytes per compressed stream, ZIP archive, PDF cross-reference chain or sum of compression units per file (default 256 MiB)")

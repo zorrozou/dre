@@ -100,7 +100,7 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [ext4 外部日志](docs/verification/M3-extjournal.md) 用 `--storage pair.json --driver ext4 --method journal` 读取主卷和单独的日志卷。支持三种块大小的正常卸载样本。外置日志尚不处理异常关机后的回放。
 
-[ext4 异常关机](docs/verification/M3-active.md) 用 `--driver ext4 --method replay` 只读检查内部 JBD2 的已提交记录，找回删除、截断前和名单中的文件。`replay-empty` 单独核对空件。不会挂载或修改源卷。
+[ext4 异常关机](docs/verification/M3-active.md) 用 `--driver ext4 --method replay` 只读检查内部 JBD2 的已提交记录，找回删除、截断前和名单中的文件。`replay-empty` 单独核对空件。不会挂载或修改源卷。若只需要截至某次提交的结果，可选 [`--method replay-journal --replay-at 序号`](docs/verification/JB02-ext4-point.md)。指定时点只交付可由日志核对的正文与原生零。升到 `ext4/31` 后重建计划和索引。
 
 [ext4 快速提交](docs/verification/M3-fast-commit.md) 用 `--driver ext4 --method fast-commit` 核对根目录中文件的创建、改写、硬链接和最后删除。支持普通提交已有文件的追加、打洞、截断与部分树变化。日志能证明映射，外部数据块内容仍须原件摘要另验。
 

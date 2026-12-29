@@ -19,6 +19,7 @@ type Driver struct {
 	scanAllocated bool
 	leafEvidence  bool
 	fastCommit    bool
+	replayAt      *uint32
 	replayed      bool
 	emptyOnly     bool
 	replay        bool
@@ -28,7 +29,7 @@ type Driver struct {
 	recoverGDT    bool
 }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "ext4", Version: "30"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "ext4", Version: "31"} }
 
 var le = binary.LittleEndian
 var castagnoli = crc32.MakeTable(crc32.Castagnoli)

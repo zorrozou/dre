@@ -22,6 +22,7 @@ type change struct {
 	order int
 }
 type history struct {
+	pinned           bool
 	retired          map[nameAt][]f.Link
 	hints            map[uint32][]inlineHint
 	nameLimit        bool
@@ -393,6 +394,10 @@ func (s *scanner) restoreVersion(ctx context.Context, h *history, now, old inode
 	obj.Size = old.size
 	obj.Runs = runs
 	obj.Key.Snapshot = fmt.Sprintf("jbd2-%08x", tx.Sequence)
-	obj.Evidence = append(obj.Evidence, f.Finding{Check: "journal", Result: "passed", Reason: fmt.Sprintf("committed transaction %d, journal block %d, inode %d generation %d and %s matched, transaction starts at %d, commits at %d, occupies %d ring blocks, recorded head %d", tx.Sequence, ch.ref.LogBlock, now.num, now.gen, event, tx.Start, tx.Commit, tx.LogBlocks, h.index.Head)})
+	head := "recorded"
+	if h.pinned {
+		head = "selected"
+	}
+	obj.Evidence = append(obj.Evidence, f.Finding{Check: "journal", Result: "passed", Reason: fmt.Sprintf("committed transaction %d, journal block %d, inode %d generation %d and %s matched, transaction starts at %d, commits at %d, occupies %d ring blocks, %s head %d", tx.Sequence, ch.ref.LogBlock, now.num, now.gen, event, tx.Start, tx.Commit, tx.LogBlocks, head, h.index.Head)})
 	return true, nil
 }
