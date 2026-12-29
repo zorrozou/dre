@@ -456,3 +456,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [JB02a 建立可跨视图复核的分段指纹](verification/JB02-batch-index.md) 先看 `internal/carve/regions.go` 的区间计算和 `test/batch_index.py` 独立重算。分段记录只在索引完成时提交，表内仅保存摘要，旧任务续跑和 `--from-index` 的同一来源要求保留。
 
 [JB02b 切换镜像时只重扫变化的签名区域](verification/JB02-index-refresh.md) 从 `test/refresh_index.py` 的 `reads` 复核 4 种路径及每次读取，再查 `changes`、缺失旧索引和 7 处退出。沿用工作根和逻辑授权区间，旧索引必须带分段表。新任务不能继承交付资格。
+
+[JB02c 在缺盘阵列上连续切换精简快照并更新索引](verification/JB02-thin-refresh.md) `test/refresh_thin.py` 核查跨三份逻辑视图的连续更新、额外缺口与复原、旧报告不变及不同阵列间迁移。区分签名位置、当前逻辑内容和实际参与重建的物理成员。

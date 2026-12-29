@@ -8,7 +8,7 @@
 
 ## 切换镜像
 
-`--refresh-index KEY` 将已批准的新镜像和同一工作目录内带分段表的旧索引逐段比较。仅沿用确切相同区域的签名位置。已变化的内容重新扫描，所有对象重新判定。可用新索引键继续更新。参见[条件、示例和读量对照](verification/JB02-index-refresh.md)。
+`--refresh-index KEY` 将已批准的新镜像和同一工作目录内带分段表的旧索引逐段比较。仅沿用确切相同区域的签名位置。已变化的内容重新扫描，所有对象重新判定。可用新索引键继续更新。参见[条件、示例和读量对照](verification/JB02-index-refresh.md)及[缺盘精简快照与阵列切换](verification/JB02-thin-refresh.md)。
 
 ## 混合任务
 
