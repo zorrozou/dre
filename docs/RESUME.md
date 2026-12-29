@@ -390,3 +390,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET03m 恢复删除后仍在写入且首尾存在稀疏区的 ext4 文件](verification/ET03-open-boundaries.md) `internal/fs/ext4/open_fragmented.go` 的 `verifyFixedEdges` 要求首部或尾部有空洞时记录的大小和已写区段映射完全不变。`test/opened_edges.py` 独立比较原件和空洞。升级重建计划与索引。ET03k 的单块撤销差异仍保留。 仅首尾空洞的固定多段布局还允许有上限的多次计数增长，须保留中间内容未知。
 
 [ET03n 区分 ext4 删除后仍在写入文件中的预留区、空洞和正文缺口](verification/ET03-open-unwritten.md) `committedEditRoot` 将预留状态纳入删除前后各版本的固定映射。保留块参与分配和释放核对，仅已写区段可用作内容来源。见 `test/opened_reservations.py`。升级后重建计划和索引。未覆盖预留状态变化和外部树。
+
+[BM01a 将五类对照输入和答案分开留存并演练逐件核对](verification/BM01-holdout.md) `test/blind_pack.py` 独立制样。用 `test/blind_roundtrip.py` 在临时副本演练。未启用的留样输入与答案分档保管，先核对 BM01a 公布的摘要和评测方案。三方参数、实际许可、操作记录、盲评及完整场景尚未验收。
