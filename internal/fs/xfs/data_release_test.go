@@ -83,7 +83,7 @@ func TestDataReleaseEvidence(t *testing.T) {
 				if !errors.Is(e, f.ErrGap) {
 					t.Fatal(stamp, e)
 				}
-			} else if e != nil || stamp != test.want {
+			} else if e != nil || len(stamp) != 1 || stamp[0] != test.want {
 				t.Fatal(stamp, e)
 			}
 		})
@@ -124,4 +124,78 @@ func TestDataReleaseEvidence(t *testing.T) {
 	if _, e = s.checkDataRelease(ctx, rr, old, []inode{end, old}); !errors.Is(e, f.ErrGap) {
 		t.Fatal("unwitnessed clear", e)
 	}
+	t.Run("noncontiguous", func(t *testing.T) {
+		// Logical order differs from physical order. The last extent
+		// disappears first, and the first one is freed at retirement.
+		makeFile := func() inode {
+			in := old
+			in.size, in.count = 4*b+79, 3
+			in.body = make([]byte, 48)
+			be.PutUint64(in.body[8:], 80<<21|2)
+			be.PutUint64(in.body[16:], 2<<9)
+			be.PutUint64(in.body[24:], 64<<21|1)
+			be.PutUint64(in.body[32:], 3<<9)
+			be.PutUint64(in.body[40:], 66<<21|2)
+			return in
+		}
+		full := makeFile()
+		prefix := empty
+		prefix.count, prefix.body, prefix.lsn = 2, bytes.Clone(full.body[:32]), 15
+		first := event(80, 2, u.Released, 30)
+		mid := event(64, 1, u.Released, 20)
+		last := event(66, 2, u.Released, 15)
+		verify := func(t *testing.T, good bool, change func([]inode, []u.Observation)) {
+			t.Helper()
+			s, a := reset()
+			a.images[spaceImage{0, 15}] = true
+			s.d.groups[0].extents = []region{{24, 32}, {64, 70}, {80, 82}}
+			h := []inode{end, empty, prefix, makeFile()}
+			h[2].body = bytes.Clone(h[2].body)
+			events := []u.Observation{home, first, mid, last}
+			change(h, events)
+			a.idx = build(events...)
+			s.hist[rr.number] = h
+			o, ok, e := s.releasedObject(ctx, rr)
+			if e != nil || ok != good {
+				t.Fatalf("delivery=%v, error %v", ok, e)
+			}
+			if good {
+				if len(o.Runs) != 3 || !o.RequirePartial || o.Status != f.Historical {
+					t.Fatal(o)
+				}
+				for i, physical := range []int64{80 * b, 64 * b, 66 * b} {
+					if o.Runs[i].Physical != physical {
+						t.Fatal(i, o.Runs[i])
+					}
+				}
+			}
+		}
+		verify(t, true, func([]inode, []u.Observation) {})
+		verify(t, true, func(_ []inode, events []u.Observation) { events[2].At.Order = 30; events[3].At.Order = 30 })
+		cases := map[string]func([]inode, []u.Observation){
+			"still mapped":      func(_ []inode, x []u.Observation) { x[2].At.Order = 15 },
+			"later tail":        func(_ []inode, x []u.Observation) { x[3].At.Order = 30 },
+			"unwitnessed":       func(_ []inode, x []u.Observation) { x[2].At.Order = 19 },
+			"short final":       func(_ []inode, x []u.Observation) { x[3].Length = b },
+			"middle missing":    func(_ []inode, x []u.Observation) { x[2].Offset += b },
+			"duplicate first":   func(_ []inode, x []u.Observation) { x[2] = first },
+			"prefix relocated":  func(h []inode, _ []u.Observation) { h[2].body[10] ^= 1 },
+			"same-count prefix": func(h []inode, _ []u.Observation) { h[2].body = h[3].body; h[2].count = 3 },
+			"growing prefix": func(h []inode, _ []u.Observation) {
+				h[1].body = h[2].body
+				h[1].count = 2
+				h[2].body = h[2].body[:16]
+				h[2].count = 1
+			},
+			"physical overlap":  func(h []inode, _ []u.Observation) { be.PutUint64(h[3].body[40:], 81<<21|2) },
+			"logical gap":       func(h []inode, _ []u.Observation) { be.PutUint64(h[3].body[32:], 4<<9) },
+			"logical collision": func(h []inode, _ []u.Observation) { be.PutUint64(h[3].body[32:], 2<<9) },
+			"unwritten":         func(h []inode, _ []u.Observation) { h[3].body[32] |= 0x80 },
+			"past end":          func(h []inode, _ []u.Observation) { h[3].size = 4 * b },
+			"short fork":        func(h []inode, _ []u.Observation) { h[3].size = 5*b + 1 },
+		}
+		for name, mutate := range cases {
+			t.Run(name, func(t *testing.T) { verify(t, false, mutate) })
+		}
+	})
 }

@@ -238,8 +238,16 @@ func (d *disk) releasedVersion(ctx context.Context, r releaseRange, h []inode) (
 		}
 		limit = v.lsn
 		if v.size == 0 {
-			if !old.realtime && (i != 0 || v.count != 0 || len(v.body) != 0) {
-				return none, false, nil
+			if !old.realtime {
+				// A staged truncation can remove whole trailing extents
+				// before the free-space changes are committed. Every
+				// retained record must be an exact, shrinking prefix.
+				if v.count >= old.count || v.count != uint64(len(v.body)/16) || len(v.body)%16 != 0 || len(v.body) > len(old.body) || !bytes.Equal(v.body, old.body[:len(v.body)]) {
+					return none, false, nil
+				}
+				if i > 0 && (h[i].size != 0 || h[i].count >= v.count) {
+					return none, false, nil
+				}
 			}
 			cleared = true
 			continue
@@ -283,7 +291,7 @@ func (s *scanner) releasedObject(ctx context.Context, r releaseRange) (f.Object,
 			return none, false, err
 		}
 		member, usage = d.m, s.usage
-		support = f.Finding{Check: "XFS data allocation history", Result: "corroborated", Reason: fmt.Sprintf("data released at %016x, matched data and inode chunk allocation changes, currently free, no retained metadata target or competing file claim", freed)}
+		support = f.Finding{Check: "XFS data allocation history", Result: "corroborated", Reason: fmt.Sprintf("release LSNs in logical order %016x, allocation changes corroborated, currently free, no metadata or other owner", freed)}
 	}
 	runs, e := d.mapping(ctx, old, true)
 	if e != nil {

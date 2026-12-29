@@ -302,3 +302,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET03i 核实 ext4 解除链接后的内联写入](verification/ET03-open-inline.md) `test/opened_inline.py` 和 `internal/fs/ext4/open_inline.go`。旧计划与索引须重建。下一步为 XFS 普通数据区的已释放文件组建立内容及元数据占用对照。
 
 [XF06g XFS 普通数据区整组释放后的历史片段](verification/XF06-data-release.md) `test/xfsdatareleased.py` 记录删除前位置，核对完整分配变化、12 组日志变体、4 处缺口和 5 个中断点。仅覆盖普通区单段文件。下一步交错分配多个不连续数据段，逐段核对归属与后续复用。
+
+[XF06h XFS 整组释放后的交错多段文件](verification/XF06-fragmented-release.md) `test/xfsfragmented.py` 和 `internal/fs/xfs/data_release_test.go`。使用 `--allow-partial --join-fragments` 可按连续逻辑区间输出。旧索引和计划须重建。下一步核对共享区间的引用计数树。

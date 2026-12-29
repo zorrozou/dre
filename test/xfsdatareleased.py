@@ -20,7 +20,7 @@ def xfs_info(image, *commands):
     return subprocess.check_output([*args, image], text=True, timeout=60)
 
 
-def originals(root):
+def originals(root, interleaved=False):
     # Independent sources: pre-unlink FIEMAP, the unmounted image,
     # the current free space and inode btree from xfsprogs.
     image = root / "image"
@@ -38,19 +38,36 @@ def originals(root):
     with image.open("rb") as f:
         for line in (root/"positions").read_text().splitlines():
             tag, *row = line.split()
-            index, number, length, logical, pos, size, flags = map(int, row)
+            index, number, length, *fields = map(int, row)
             assert tag == "DRE_RANGE" and index not in seen and number not in out
             seen.add(index)
-            assert (length, logical, size, flags) == (1, 0, 18*4096, 1)
-            assert pos % 4096 == 0 and any(a <= pos and pos+size <= b for a, b in ag)
-            footprint = set(range(pos, pos+size, 4096))
-            assert not blocks & footprint
-            blocks.update(footprint)
+            layout = (18,)
+            if interleaved:
+                for first, parts in ((60, (8,10)), (130, (5,7,6)), (200, (1,3,8,6))):
+                    if first <= index < first+8:
+                        layout = parts
+            assert length == len(layout) and len(fields) == 4*length
             body = shake_256(f"data-{index}".encode("ascii")).digest(71047)
-            f.seek(pos)
-            assert f.read(len(body)) == body
-            out[number] = (pos, body)
-    assert seen == set(range(240)) and set(out) == set(range(133, 373))
+            spans = []
+            cursor = 0
+            for i, count in enumerate(layout):
+                logical, pos, size, flags = fields[4*i:4*i+4]
+                assert logical == cursor and size == count*4096 and flags == int(i == length-1)
+                assert pos % 4096 == 0 and any(a <= pos and pos+size <= b for a, b in ag)
+                footprint = set(range(pos, pos+size, 4096))
+                assert not blocks & footprint
+                blocks.update(footprint)
+                data = body[logical:logical+size]
+                assert data
+                f.seek(pos)
+                assert f.read(len(data)) == data
+                spans.append((logical, pos, len(data)))
+                cursor += size
+            assert cursor == 18*4096
+            out[number] = (spans, body)
+    assert seen == set(range(240)) and surviving < set(out)
+    if not interleaved:
+        assert set(out) == set(range(133, 373))
     return out, surviving
 
 
@@ -62,18 +79,20 @@ def check_content(r, bodies, expected, truth):
         candidate = by_id.pop(receipt["candidate_id"])
         obj = candidate["file"]
         n = int(obj["key"]["object"])
-        offset, original = truth[n]
-        run, = obj["runs"]
-        assert run["physical"] == offset and run["offset"] == 0
-        assert run["state"] == "data" and run["length"] == len(original)
+        spans, original = truth[n]
+        assert len(obj["runs"]) == len(spans)
+        for run, (logical, offset, size) in zip(obj["runs"], spans, strict=True):
+            assert run["physical"] == offset and run["offset"] == logical
+            assert run["state"] == "data" and run["length"] == size
         assert body == original
         assert receipt["verified"] and receipt["sha256"] == sha256(original).hexdigest()
     assert not by_id
 
 
-def legacy(root, path, truth, released):
+def legacy(root, path, truth, released, tag="XF06g"):
+    results = {}
     if not path:
-        return
+        return results
     for name, arguments in (("xfsrecover", ("-q", "-o", "$OUT")),
                             ("xfsrecover-go", ("-out", "$OUT"))):
         binary = path/name
@@ -82,16 +101,23 @@ def legacy(root, path, truth, released):
         targets = {str(no): item[1] for no, item in truth.items()}
         result = run_one(source, name, [binary, *arguments, "$INPUT"], targets,
                          lambda rel: rel.startswith(("files/", "partial/", "raw/")))
-        assert result["exit"] == 0
         matched = {int(x) for x in result["confirmed"]}
-        assert matched == set(truth)
-        print("XF06g legacy", name, len(matched), len(matched & released), flush=True)
+        results[name] = (result["exit"], matched)
+        print(tag, "legacy", name, len(matched), len(matched & released), flush=True)
+        if matched != set(truth):
+            print(tag, "missing", name, sorted(set(truth)-matched), flush=True)
+    for status, matched in results.values():
+        assert status == 0 and matched <= set(truth)
+        if tag == "XF06g":
+            assert matched == set(truth)
+    return {name: matched for name, (_, matched) in results.items()}
 
 
-def upgrade(exe, previous, root, doc, truth, surviving):
+def upgrade(exe, previous, root, doc, truth, surviving, old="12", tag="XF06g"):
+    current = "14"
     j = Job(exe, None, root / "upgrade", doc, ("--driver", "xfs", "--method", "standard", *PART))
     plans, indices = {}, {}
-    versions = ((previous, "12", surviving), (exe, "13", set(truth)))
+    versions = ((previous, old, surviving), (exe, current, set(truth)))
     for binary, version, expected in versions:
         j.exe = binary
         plan = j.plan("--list-only", "--save-index")
@@ -101,25 +127,26 @@ def upgrade(exe, previous, root, doc, truth, surviving):
         assert numbers(report) == expected and not list(j.out.iterdir())
         plans[version] = plan
         indices[version] = report["summary"]["index_id"]
-    assert indices["12"] != indices["13"] and plans["12"]["id"] != plans["13"]["id"]
-    for binary, foreign in ((previous, "13"), (exe, "12")):
+    assert indices[old] != indices[current] and plans[old]["id"] != plans[current]["id"]
+    for binary, foreign in ((previous, current), (exe, old)):
         j.exe = binary
         j.call("resume", plans[foreign], fail=True)
         j.call("run", j.plan("--from-index", indices[foreign]), fail=True)
         assert not list(j.out.iterdir())
     for binary, own, expected in versions:
         j.exe = binary
-        plan = j.plan("--from-index", indices[own])
+        plan = j.plan("--from-index", indices[own], "--join-fragments")
         j.call("run", plan)
         report = j.report(plan)
         assert report["summary"]["reused_index"] == indices[own]
         check_content(report, j.files(plan, report), expected, truth)
-    print("XF06g upgrade 12 13", len(surviving), len(truth), flush=True)
+    print(tag, "upgrade", old, current, len(surviving), len(truth), flush=True)
 
 
 def gaps(exe, root, truth, released):
     target = min(released)
-    pos, body = truth[target]
+    spans, body = truth[target]
+    pos = spans[0][1]
     for start, end in ((0, 1), (4063, 4127), (len(body)-1, len(body)), (0, len(body))):
         doc = spec(root, None)
         doc["members"][0]["gaps"] = [dict(offset=pos+start, length=end-start)]
