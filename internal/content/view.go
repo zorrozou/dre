@@ -17,6 +17,8 @@ type Piece struct {
 	Bytes []byte
 }
 
+// View lends each Piece's bytes only for the duration of its callback.
+// Copy any bytes retained after the callback returns.
 type View interface {
 	Descriptor() c.ViewDescriptor
 	Read(context.Context, c.Span, func(Piece) error) error
@@ -83,7 +85,17 @@ func (s *Source) Read(ctx context.Context, w c.Span, emit func(Piece) error) err
 		return c.ErrRange
 	}
 	i := sort.Search(len(s.gaps), func(i int) bool { return s.gaps[i].End() > w.Offset })
-	buf := make([]byte, min(w.Length, s.chunk))
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	size := min(w.Length, s.chunk)
+	var buf []byte
+	if r := s.meter.scratch; r != nil && size >= minScratch && size <= maxScratch {
+		buf = r.borrow(size)
+		defer r.release(buf)
+	} else {
+		buf = make([]byte, size)
+	}
 	var faults readFailures
 	for p := w.Offset; p < w.End(); {
 		if err := ctx.Err(); err != nil {
@@ -110,7 +122,7 @@ func (s *Source) Read(ctx context.Context, w c.Span, emit func(Piece) error) err
 		if err != nil {
 			return err
 		}
-		n, err := s.src.ReadAt(buf[:want], p)
+		n, err := s.src.ReadAt(buf[:want:want], p)
 		if n < 0 || int64(n) > want {
 			// With no trustworthy count, keep the reservation and stop.
 			return fmt.Errorf("invalid read count: %d", n)
