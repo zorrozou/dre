@@ -201,6 +201,8 @@ func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, 
 	offset := now.loc % d.block
 	deleted := false
 	deletedOrder := -1
+	var held *closedOrphan
+	var terminal bool
 	for pos, ch := range h.byBlock[block] {
 		if h.blocked(block, ch.order) {
 			break
@@ -227,13 +229,49 @@ func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, 
 		} else if old.gen == 0 {
 			return false, nil
 		}
+		if pos == 0 {
+			terminal = bytes.Equal(now.bytes, old.bytes)
+		}
 		if old.links == 0 && old.dtime == now.dtime {
+			if held != nil {
+				return false, nil
+			}
 			deleted = true
 			deletedOrder = ch.order
 			continue
 		}
-		if !deleted || old.links == 0 || old.dtime != 0 {
+		if !deleted {
 			return false, nil
+		}
+		if old.links == 0 {
+			if !terminal || !now.deleted || now.dtime == 0 || now.size != 0 && now.size != old.size || ch.order-deletedOrder >= maxCloseWindow || h.external != "" || h.usage == nil {
+				return false, nil
+			}
+			if held == nil {
+				held = &closedOrphan{last: old, latest: ch.order, release: deletedOrder}
+			}
+			if !sameUnlinkedFile(held.last, old) || old.dtime != held.last.dtime {
+				return false, nil
+			}
+			held.unlink = ch.order
+			continue
+		}
+		if old.dtime != 0 {
+			return false, nil
+		}
+		if held != nil {
+			proof, e := held.prove(ctx, s.d, h, old, ch.order)
+			if e != nil {
+				if !isolated(e) {
+					return false, e
+				}
+				obj.Evidence = append(obj.Evidence, f.Finding{Check: "orphan release", Result: "unknown", Reason: "incomplete or inconsistent committed membership and release"})
+				return false, nil
+			}
+			obj.Evidence = append(obj.Evidence, proof)
+			// Use the last linked mapping and its original directory evidence.
+			// Check allocation changes from that version, including the open interval.
+			return s.restoreVersion(ctx, h, now, old, ch, ch.order, obj, "confirmed unlink and delayed release")
 		}
 		return s.restoreVersion(ctx, h, now, old, ch, deletedOrder, obj, "deletion")
 	}

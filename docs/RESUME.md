@@ -288,3 +288,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [CP02g 分开限制写出数据与逻辑长度](verification/CP02-sparse.md) test/payload.py 和 internal/job/payload_test.go。旧 C 限额样本保留原长且末段全零，DRE 明示截止位置。下一步按四种模式逐项对照 ext4 的不同删除状态。
 
 [ET03e ext4 四种方法对照仍打开的文件](verification/ET03-held.md) test/heldmodes.py。最后一次关闭是不同时间点，已复现三份镜像日志模式 3/12 的差距。下一步要求闭合中间态和释放证据。
+
+[ET03f ext4 最后一次关闭后的日志恢复](verification/ET03-closed.md) test/releasedmodes.py。同一卷分别冻结与卸载取样，旧计划和索引要重新生成。下一步核对传统间接页与较早提交中的同一记录。

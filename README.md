@@ -164,6 +164,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [孤立 extent 页](docs/verification/M3-fragments.md) 用 `--driver ext4 --method aggressive` 扫描。若希望输出已知部分，加 `--allow-partial`。可与其他方法合用，无法确定 EOF 的对象始终只算残片。
 
+[最后一次关闭后](docs/verification/ET03-closed.md) ext4 日志方法核对文件从仍在占用到最终释放的过程。旧计划和索引需重新生成。
+
 [打开后删除](docs/verification/ET03-held.md) 对照 ext4 四种方法能找回的文件、缺失片段和占用冲突。
 
 [ext4 已删除但仍被打开的文件](docs/verification/M3-orphan.md)可用 `--driver ext4 --method orphan`，也可重复指定 `--method` 与 `journal`、`normal` 合用。仅处理不需要回放的离线来源。
