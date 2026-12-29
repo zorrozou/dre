@@ -45,6 +45,9 @@ func (Driver) Allocation(ctx context.Context, v f.Volume, p f.Probe, q u.Query, 
 			d.groups[i] = ag{}
 			continue
 		}
+		if e = d.reportRefs(ctx, i, q, w, emit); e != nil {
+			return e
+		}
 		// Only the complement of a complete, authenticated tree can exclude
 		// old data. It includes metadata and spare blocks held off the free tree.
 		report := func(a, b int64, k u.Kind) error {
