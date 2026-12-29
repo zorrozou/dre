@@ -12,11 +12,12 @@ import (
 // driver sees any unverified view requested by a caller. Missing data must
 // never hash as the concatenation of the surviving bytes.
 type memberChecks struct {
-	block    int64
-	partial  bool
-	raw      *raw.Plan
-	expected map[string]string
-	verified []c.VerifiedMember
+	discovery *hashDiscovery
+	block     int64
+	partial   bool
+	raw       *raw.Plan
+	expected  map[string]string
+	verified  []c.VerifiedMember
 }
 
 func newMemberChecks(q c.Request) *memberChecks {

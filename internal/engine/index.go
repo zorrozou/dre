@@ -123,6 +123,7 @@ func (x *run) compatibleIndex(old c.PlanSpec, scoped bool) error {
 	q.MatchSHA256 = old.Request.MatchSHA256
 	q.StreamFormats = old.Request.StreamFormats
 	q.StreamRules = old.Request.StreamRules
+	q.ScanWithHash = old.Request.ScanWithHash
 	q.SaveIndex = true
 	q.FromIndex = ""
 	q.ObjectIDs = nil

@@ -32,6 +32,7 @@ import (
 // without source bytes. Production entry points leave it unset.
 type Hook func(event string) error
 type run struct {
+	discovery      *hashDiscovery
 	pages          *job.PageWriter
 	inspect        *inspection
 	raw            *raw.Plan
@@ -79,7 +80,7 @@ func (checks *memberChecks) fingerprint(ctx context.Context, id string, v conten
 			current = c.Span{}
 		}
 	}
-	e := v.Read(ctx, v.Descriptor().Read, func(p content.Piece) error {
+	e := checks.discovery.read(ctx, id, v, func(p content.Piece) error {
 		if blocks != nil {
 			if e := blocks.Add(p); e != nil {
 				return e
@@ -249,6 +250,16 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 		obs = &observation{}
 	}
 	checks := newMemberChecks(p.Request)
+	if p.Request.ScanWithHash {
+		drivers, systems, _, e := reg.ResolveWithRules(p.Request.Drivers, p.Request.Rules)
+		if e != nil {
+			return empty, e
+		}
+		if len(drivers) == 0 || len(systems) != 0 {
+			return empty, c.ErrGrant
+		}
+		checks.discovery = &hashDiscovery{request: p.Request, drivers: drivers}
+	}
 	scoped, layout, digest, err := checks.resolveView(ctx, v, p.Request, &losses, obs)
 	if err != nil {
 		return empty, err
@@ -310,9 +321,14 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 		return empty, err
 	}
 	st.Digest = digest
-	x := run{inspect: inspect, raw: checks.raw, storageVersion: storageVersion(p.Request, resolver.LVM), registry: reg, ctx: ctx, hook: h, store: s, state: st, file: f, view: scoped, meter: meter, prior: prior, losses: losses}
+	x := run{discovery: checks.discovery, inspect: inspect, raw: checks.raw, storageVersion: storageVersion(p.Request, resolver.LVM), registry: reg, ctx: ctx, hook: h, store: s, state: st, file: f, view: scoped, meter: meter, prior: prior, losses: losses}
 	if err = x.bindCarveSelection(resume); err != nil {
 		return empty, err
+	}
+	if p.Request.ScanWithHash {
+		if err = x.confirmDiscovery(); err != nil {
+			return empty, err
+		}
 	}
 	if err = x.bindRaw(resume); err != nil {
 		return empty, err
@@ -673,6 +689,11 @@ func (x *run) process() error {
 			if err = x.loadDiscovery(q, drivers); err != nil {
 				return err
 			}
+		}
+	}
+	if q.ScanWithHash {
+		if err = x.commitDiscovery(); err != nil {
+			return err
 		}
 	}
 	if err = x.scanWithBudget(q, drivers); err != nil {
