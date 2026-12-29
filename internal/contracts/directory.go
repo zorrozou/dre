@@ -38,11 +38,20 @@ type DirectoryPage struct {
 // The page span is the source copy, HomePage references a current page,
 // and AfterOffset locates the removal in the same logical member.
 type DirectoryJournal struct {
+	// VerifiedBetween counts intervening commits checked for continuity.
+	// It is zero for adjacent observations.
+	VerifiedBetween uint32 `json:"verified_between,omitempty"`
 	HomePage        int    `json:"home_page"`
 	LogBlock        uint32 `json:"log_block"`
 	Sequence        uint32 `json:"sequence"`
 	ReleaseSequence uint32 `json:"release_sequence"`
 	AfterOffset     int64  `json:"after_offset"`
+}
+
+// ValidInterval also bounds the amount of replay work reported for one
+// relationship. Sequence numbers are unsigned and may wrap once.
+func (j DirectoryJournal) ValidInterval() bool {
+	return j.VerifiedBetween <= 16 && j.Sequence+1+j.VerifiedBetween == j.ReleaseSequence
 }
 
 // DirectoryRelease links an observed name to a released directory root

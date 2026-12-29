@@ -234,11 +234,12 @@ func (l *directoryLog) names(p []byte, in inode, parent string) ([]committedName
 const maxParentVersions = 64
 
 type parentVersion struct {
-	at           int
-	base         int64
-	logBlock     uint32
-	data, record []byte
-	names        []committedName
+	at       int
+	base     int64
+	logBlock uint32
+	data     []byte
+	record   inode
+	names    []committedName
 }
 
 func (l *directoryLog) version(p f.DirectoryPage, now inode, at int) (parentVersion, error) {
@@ -263,7 +264,7 @@ func (l *directoryLog) version(p f.DirectoryPage, now inode, at int) (parentVers
 	if e != nil {
 		return parentVersion{}, e
 	}
-	return parentVersion{at, base, rec.Value.LogBlock, raw, logged.bytes, rows}, nil
+	return parentVersion{at, base, rec.Value.LogBlock, raw, logged, rows}, nil
 }
 
 // Begin with an exact match to the current root and inode. Never step
@@ -295,7 +296,7 @@ func (l *directoryLog) parent(home int, want map[uint32]int) error {
 	if e != nil {
 		return e
 	}
-	if !bytes.Equal(next.data, local) || !bytes.Equal(next.record, now.bytes) {
+	if !bytes.Equal(next.data, local) || !bytes.Equal(next.record.bytes, now.bytes) {
 		return f.ErrCorrupt
 	}
 	remaining := map[uint32]bool{}
@@ -308,8 +309,8 @@ func (l *directoryLog) parent(home int, want map[uint32]int) error {
 			l.issue("directory inode %s reached the %d version limit", p.Owner, maxParentVersions)
 			return nil
 		}
-		if refs[i].order != next.at+1 {
-			l.issue("directory inode %s has nonconsecutive parent versions", p.Owner)
+		if refs[i].order <= next.at || refs[i].order-next.at > 17 {
+			l.issue("directory inode %s has parent versions outside the checked interval", p.Owner)
 			return nil
 		}
 		for _, x := range next.names {
@@ -335,8 +336,12 @@ func (l *directoryLog) pair(home int, num uint32, old, next parentVersion, want 
 	live, dead := h.stamp(old.at).Order, h.stamp(pos).Order
 	tx := h.index.Transactions
 	j := &f.DirectoryJournal{HomePage: home, LogBlock: old.logBlock, Sequence: tx[old.at].Sequence, ReleaseSequence: tx[pos].Sequence, AfterOffset: next.base}
-	if j.Sequence+1 != j.ReleaseSequence {
+	j.VerifiedBetween = uint32(old.at - pos - 1)
+	if !j.ValidInterval() {
 		return f.ErrCorrupt
+	}
+	if e := l.interval(old.record, uint64(p.Offset/d.block), live, dead); e != nil {
+		return e
 	}
 	slot := -1
 	for _, x := range old.names {
@@ -421,7 +426,7 @@ func (l *directoryLog) released(root int, no, parent uint32, pos int, live, dead
 	block := uint64(p.Offset / d.block)
 	barrier, revoked := h.revoked[block]
 	changes := h.byBlock[block]
-	if !revoked || barrier != pos || len(changes) == 0 || changes[0].order != pos+1 {
+	if !revoked || barrier != pos || len(changes) == 0 || h.stamp(changes[0].order).Order != live {
 		return nil, f.ErrGap
 	}
 	before, e := l.record(no, live, false)
@@ -438,6 +443,9 @@ func (l *directoryLog) released(root int, no, parent uint32, pos int, live, dead
 	}
 	if used || local.kind != modeDir || inodeText(local.gen) != p.Generation || !identity(before).matches(after) || !bytes.Equal(local.bytes, after.bytes) || !l.mapsRoot(before, block) {
 		return nil, f.ErrCorrupt
+	}
+	if e = l.interval(before, block, live, dead); e != nil {
+		return nil, e
 	}
 	if e = l.unchangedRelease(after, pos); e != nil {
 		return nil, e

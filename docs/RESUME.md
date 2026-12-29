@@ -294,3 +294,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET03g 传统单重间接页的早期提交](verification/ET03-indirect.md) test/closed_indirect.py 与 internal/fs/ext4/earlier_indirect.go。下一步验证多笔目录变化后仍可核实的历史名字。
 
 [ET08k 连续删除和改名后的目录证据](verification/ET08-sequence.md) `test/dirsequence.py` 与 `internal/fs/ext4/inspect_history.go`。带目录历史的计划需按版本 2 重建。下一步验证中间有其他已提交操作时，父页、两个编号和分配状态是否仍连续。
+
+[ET08l 隔着其他提交核实 ext4 目录名](verification/ET08-intervals.md) `test/dirintervals.py`、`internal/fs/ext4/inspect_interval.go`。目录历史计划版本 3。下一步检查传统多级间接块的同笔索引和释放证据。
