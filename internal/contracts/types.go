@@ -93,6 +93,7 @@ type ViewDescriptor struct {
 	Read    Span     `json:"read"`
 }
 type Budget struct {
+	PayloadBytes    int64 `json:"payload_bytes,omitempty"`
 	CheckpointBytes int   `json:"checkpoint_bytes,omitempty"`
 	ScanSeconds     int64 `json:"scan_seconds,omitempty"`
 	ReadBytes       int64 `json:"read_bytes,omitempty"`

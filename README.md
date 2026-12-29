@@ -212,6 +212,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [多文件导出](docs/verification/CP02-workers.md) 用 `--jobs 4` 同时准备多份普通输出，保持交付和回执顺序。默认串行，指定读取预算时保持串行。
 
+[稀疏交付](docs/verification/CP02-sparse.md) `--allow-partial --copy-to-limit --max-payload N` 限制实际写出的文件数据，可同时用 `--max-write` 限制含空洞的逻辑总长。
+
 [按额度交付](docs/verification/CP02-copy-limit.md) 用 `--allow-partial --copy-to-limit --max-write N` 显式允许最后一份输出缩短为片段。可与 `--report-only` 一起预估。
 
 [XFS 阶段选择](docs/verification/CP02-methods.md) 用 `--method journal` 只查日志删除。用 `--method current` 或 `--method no-log` 查现存文件须同时加 `--include-live`。跳过日志时名称未经核实。

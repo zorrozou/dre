@@ -305,6 +305,8 @@ def verify_driver(j,driver,checks):
     r=j.report(full)
     all_files=files(j.output(full),r)
     assert all_files
+    from payload import verify_driver as verify_payload
+    verify_payload(j,driver,opts,all_files,r)
     # End the budget exactly one byte before the first substantial part.
     amount=0
     for _,body in all_files:

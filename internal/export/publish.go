@@ -21,6 +21,8 @@ import (
 )
 
 type Part struct {
+	CheckPayload    bool
+	Payload         int64
 	LimitedFrom     int64
 	View            content.View
 	ID, Name        string
@@ -193,7 +195,10 @@ func Stage(ctx context.Context, dir *os.Root, v content.View, part Part, reserve
 	}
 	h := sha256.New()
 	out := io.MultiWriter(f, h)
-	var written int64
+	var written, charged int64
+	if part.CheckPayload && (part.Payload < 0 || part.Payload > part.Logical.Length) {
+		return nil, c.ErrCorrupt
+	}
 	var lastHole bool
 	if part.Source.Length > 0 {
 		err = v.Read(ctx, part.Source, func(p content.Piece) error {
@@ -202,7 +207,8 @@ func Stage(ctx context.Context, dir *os.Root, v content.View, part Part, reserve
 			}
 			// The temporary file is new. Preserve explicitly mapped zero
 			// runs as sparse holes when the destination supports them.
-			// Hash and charge the full logical length, including the tail.
+			// Hash and count the full logical length, including the tail.
+			// Only data writes consume the optional payload quota.
 			var n int
 			var e error
 			lastHole = p.State == c.Zero
@@ -221,7 +227,12 @@ func Stage(ctx context.Context, dir *os.Root, v content.View, part Part, reserve
 				}
 				n, e = h.Write(p.Bytes)
 			} else {
+				// Enforce the plan again on the actual pieces before any data write.
+				if part.CheckPayload && p.Length > part.Payload-charged {
+					return c.ErrIdentity
+				}
 				n, e = out.Write(p.Bytes)
+				charged += int64(n)
 			}
 			if e == nil && written == 0 {
 				e = started()
@@ -232,6 +243,9 @@ func Stage(ctx context.Context, dir *os.Root, v content.View, part Part, reserve
 	}
 	if err != nil {
 		return nil, err
+	}
+	if part.CheckPayload && charged != part.Payload {
+		return nil, c.ErrIdentity
 	}
 	if written != part.Logical.Length {
 		return nil, io.ErrShortWrite

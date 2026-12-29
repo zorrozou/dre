@@ -87,8 +87,11 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if q.JoinFragments && !q.ValidJoinScope() {
 		return p, fmt.Errorf("%w: join-fragments requires --allow-partial on ordinary content without raw blocks, exact-file matching or zero hypotheses", c.ErrGrant)
 	}
+	if q.Budget.PayloadBytes < 0 || q.Budget.PayloadBytes > 0 && !q.CopyToLimit {
+		return p, fmt.Errorf("%w: positive --max-payload requires --copy-to-limit", c.ErrGrant)
+	}
 	if q.CopyToLimit && !q.ValidCopyScope() {
-		return p, fmt.Errorf("%w: copy-to-limit requires --allow-partial, positive --max-write and ordinary content recovery without exact-file requirements, raw blocks, trim or zero hypotheses", c.ErrGrant)
+		return p, fmt.Errorf("%w: copy-to-limit requires --allow-partial, positive --max-write or --max-payload, and ordinary content recovery without exact-file requirements, raw blocks, trim or zero hypotheses", c.ErrGrant)
 	}
 	if q.Trim && (q.ListOnly || q.InspectMD || q.InspectLVM || q.LayoutOnly || q.FindVolumes || q.InspectDirectories || q.InspectAllocation.Valid() || q.ProbeBackups || len(q.ProbeBlockSizes) != 0) {
 		return p, fmt.Errorf("%w: trimmed copies require a content recovery plan", c.ErrGrant)
@@ -676,6 +679,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 			return p, c.ErrGrant
 		}
 		p.Algorithm += c.CopyLimitVersion
+		if q.Budget.PayloadBytes > 0 {
+			p.Algorithm += c.PayloadVersion
+		}
 	}
 	if q.PortableNames {
 		if !q.ValidNameScope() || len(filesystems) == 0 {

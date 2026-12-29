@@ -8,9 +8,9 @@ test "$(id -u)" = 0
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 test "$#" = 1
 case "$1" in
-  ext4|ext4-reuse|ext4-sparse1|ext4-sparse2|ext4-sparse4|ext4-all|ext4-ends|ext4-seed|ext4-narrow) size=48M ;;
+  ext4|ext4-payload|ext4-reuse|ext4-sparse1|ext4-sparse2|ext4-sparse4|ext4-all|ext4-ends|ext4-seed|ext4-narrow) size=48M ;;
   ntfs|ntfs-history|ntfs-lz|ntfs-list|ntfs-list-deleted) size=64M ;;
-  xfs|xfs-tree|xfs-join|xfs-reuse|xfs-groups|xfs-groups-v4) size=384M ;;
+  xfs|xfs-payload|xfs-payload-gone|xfs-tree|xfs-join|xfs-reuse|xfs-groups|xfs-groups-v4) size=384M ;;
   xfs-small|xfs-large|xfs-groups-small|xfs-groups-large|xfs-groups-v4-small|xfs-groups-v4-large|xfs-groups-dense) size=387M ;;
   *) exit 2 ;;
 esac
@@ -47,11 +47,11 @@ case "$1" in
     mkfs.ext4 -q -F -b "$block" -g 1024 -O "$features" -E lazy_itable_init=0,lazy_journal_init=0 "$lab/disk.img" >&2
     mount -t ext4 -o loop,nosuid,nodev,noexec,nodiscard,noatime "$lab/disk.img" "$lab/m"
     verify_fixture_mount ;;
-  ext4|ext4-reuse)
+  ext4|ext4-payload|ext4-reuse)
     mkfs.ext4 -F -q -U 01234567-89ab-cdef-1234-56789abcde01 -b 4096 \
         -E lazy_itable_init=0,lazy_journal_init=0 "$lab/disk.img" >&2
     mount -t ext4 -o loop,nosuid,nodev,noexec,nodiscard,noatime "$lab/disk.img" "$lab/m" ;;
-  xfs|xfs-tree|xfs-join|xfs-reuse|xfs-groups)
+  xfs|xfs-payload|xfs-payload-gone|xfs-tree|xfs-join|xfs-reuse|xfs-groups)
     mkfs.xfs -f -q -b size=4096 -m crc=1,reflink=1 -d agcount=4 "$lab/disk.img" >&2
     mount -t xfs -o loop,nosuid,nodev,noexec,noatime,nodiscard "$lab/disk.img" "$lab/m"
     verify_fixture_mount ;;
@@ -165,6 +165,39 @@ libc = ctypes.CDLL(None, use_errno=True)
 def commit():
     if libc.syncfs(fd) != 0:
         raise OSError(ctypes.get_errno(), "syncfs")
+
+if sys.argv[2] in ("ext4-payload","xfs-payload","xfs-payload-gone"):
+    import json
+    import fcntl
+    import struct
+    mib=1<<20
+    path=root/"sparse"
+    with path.open("xb") as f:
+        for at,body in [(0,b"A"*4096),(mib,bytes(4096)),(2*mib,b"C"*mib),(4*mib,b"D"*4096)]:
+            assert os.pwrite(f.fileno(),body,at)==len(body)
+        os.posix_fallocate(f.fileno(),3*mib+131072,4096)
+        os.ftruncate(f.fileno(),5*mib+37)
+        os.fsync(f.fileno())
+        b=bytearray(32+64*56)
+        struct.pack_into("=QQIIII",b,0,0,5*mib+37,1,0,64,0)
+        fcntl.ioctl(f.fileno(),0xc020660b,b,True)
+        n=struct.unpack_from("=I",b,20)[0]
+        assert 0<n<64
+        runs=[]
+        for i in range(n):
+            here=32+i*56
+            a,p,size=struct.unpack_from("=QQQ",b,here)
+            flags=struct.unpack_from("=I",b,here+40)[0]
+            assert not flags&~0x801
+            runs.append([a,p,size,bool(flags&0x800)])
+        assert flags&1
+        print("DRE-MAP sparse",json.dumps(runs),flush=True)
+    commit()
+    if sys.argv[2].endswith("-gone"):
+        path.unlink()
+        commit()
+    os.close(fd)
+    sys.exit(0)
 
 if sys.argv[2] in ("ntfs-list", "ntfs-list-deleted"):
     import hashlib
