@@ -444,6 +444,17 @@ func (r *replayState) project(source f.Scanner) f.Scanner {
 			batch.Issues = append(batch.Issues, f.Finding{Check: "ext4 active journal tail", Result: "incomplete", Reason: "last descriptor lacks a valid commit, retained only preceding complete transactions"})
 		}
 		if r.point != nil {
+			for _, o := range batch.Objects {
+				if o.Key.Snapshot != "" || len(batch.Issues) >= 128 {
+					continue
+				}
+				for _, v := range o.Evidence {
+					if v.Check == "committed slot allocation" {
+						batch.Issues = append(batch.Issues, v)
+						break
+					}
+				}
+			}
 			batch.Objects = slices.DeleteFunc(batch.Objects, func(o f.Object) bool { return o.Key.Snapshot == "" || o.Status == f.Live })
 		}
 		for i := range batch.Objects {
