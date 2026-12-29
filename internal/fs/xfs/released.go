@@ -67,20 +67,24 @@ func (d *disk) releaseItem(b []byte, parts int, lsn uint64) error {
 	if x == nil || x.invalid {
 		return nil
 	}
+	blocks, align, sectors := int64(8), int64(8), uint64(8)
+	if d.narrowAlias() {
+		blocks, align, sectors = 32, 16, 2
+	}
 	switch le.Uint16(b) {
 	case 0x123f:
-		// This first profile requires full 64-inode allocations. Reject
-		// mixed/sparse or misaligned allocation ranges in this pass.
-		if parts != 1 || len(b) != 28 || u32(b, 12) != 64 || u32(b, 16) != 512 || u32(b, 20) != 8 {
+		// Both profiles require full, aligned 64-inode allocations. The
+		// first block and the allocation count are in filesystem blocks.
+		if parts != 1 || len(b) != 28 || u32(b, 12) != 64 || u32(b, 16) != 512 || int64(u32(b, 20)) != blocks {
 			x.invalid = true
 			return nil
 		}
 		a, block := int64(u32(b, 4)), int64(u32(b, 8))
-		if a >= d.ags || block < 8 || block%8 != 0 || block > d.agSize(a)-8 {
+		if a >= d.ags || block < align || block%align != 0 || block > d.agSize(a)-blocks {
 			x.invalid = true
 			return nil
 		}
-		return x.add(x.created, uint64(a*d.agblocks+block)*8, lsn)
+		return x.add(x.created, uint64(a*d.agblocks+block)*sectors, lsn)
 	case 0x123c:
 		if len(b) < 6 {
 			x.invalid = true
@@ -95,7 +99,7 @@ func (d *disk) releaseItem(b []byte, parts int, lsn uint64) error {
 			return nil
 		}
 		n, sector := uint64(le.Uint16(b[6:])), le.Uint64(b[8:])
-		if n == 0 || n > uint64(d.blocks)*8 || sector > uint64(d.blocks)*8-n {
+		if n == 0 || n > uint64(d.blocks)*sectors || sector > uint64(d.blocks)*sectors-n {
 			x.invalid = true
 			return nil
 		}

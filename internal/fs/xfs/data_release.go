@@ -19,6 +19,7 @@ type dataRelease struct {
 	dirs     map[uint64]inode
 	space    logSpace
 	images   map[spaceImage]bool
+	earliest map[int64]uint64
 	entries  []u.Observation
 	idx      *u.Index
 	invalid  bool
@@ -31,7 +32,7 @@ type spaceImage struct {
 const maxReleaseEntries = 1 << 18
 
 func newDataRelease(d *disk) *dataRelease {
-	a := &dataRelease{images: map[spaceImage]bool{}}
+	a := &dataRelease{images: map[spaceImage]bool{}, earliest: map[int64]uint64{}}
 	a.space = logSpace{d: d, q: u.Query{Member: d.m.ID, Span: f.Span{Length: d.m.Size}}, later: map[int64]freeImage{}}
 	a.space.seen = func(id int64, seq uint64) error {
 		key := spaceImage{id, seq}
@@ -39,6 +40,7 @@ func newDataRelease(d *disk) *dataRelease {
 			return f.ErrGap
 		}
 		a.images[key] = true
+		a.earliest[id] = seq
 		return nil
 	}
 	return a
@@ -75,7 +77,11 @@ func (a *dataRelease) observe(ctx context.Context, r logRecord) error {
 		if e != nil {
 			return e
 		}
-		if e = a.reserve(off&^(8*d.block-1), 8*d.block); e != nil {
+		cluster := 8 * d.block
+		if d.narrowAlias() {
+			cluster = 16 * d.block
+		}
+		if e = a.reserve(off&^(cluster-1), cluster); e != nil {
 			return e
 		}
 		if in.realtime {
@@ -160,7 +166,11 @@ func (a *dataRelease) finish(ctx context.Context, d *disk, hist map[uint64][]ino
 		if e := ctx.Err(); e != nil {
 			return e
 		}
-		if e := a.reserve(int64(sector)*512, 8*d.block); e != nil {
+		allocation := 8 * d.block
+		if d.narrowAlias() {
+			allocation = 32 * d.block
+		}
+		if e := a.reserve(int64(sector)*512, allocation); e != nil {
 			return e
 		}
 	}

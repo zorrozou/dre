@@ -88,8 +88,21 @@ func (s *scanner) aliasUnlink(ctx context.Context, now inode, h []inode) (inode,
 		return none, nil, e
 	}
 	d := s.d
-	if (!d.wideRelease && !d.plainRelease) || d.v4 || d.external || d.secondary || d.rtBlocks != 0 || !d.cleanEndpoint ||
-		d.activeTail != 0 || d.block != 4096 || d.inodeSize != 512 || d.agblocks%8 != 0 || !aliasChain(now, h, d.logHead) {
+	var repeats []inode
+	if d.reflink && (d.aliasRelease || d.wideRelease) {
+		h, repeats = aliasClears(now, h)
+	}
+	var empty uint64
+	// An independently committed empty file can precede two linked
+	// images and the final unlink. It cannot supply an extent.
+	if (d.aliasRelease || d.wideRelease) && len(h) == 6 {
+		init := h[5]
+		if init.attributeCount == 0 && init.attr == nil && !init.coreOnly {
+			h, empty = beforeAllocation(h)
+		}
+	}
+	if (!d.wideRelease && !d.plainRelease && !d.aliasRelease) || d.v4 || d.external || d.secondary || d.rtBlocks != 0 || !d.cleanEndpoint ||
+		d.activeTail != 0 || d.block != 4096 && !d.narrowAlias() || d.inodeSize != 512 || d.agblocks%8 != 0 || !aliasChain(now, h, d.logHead) {
 		return none, nil, nil
 	}
 	proof := s.aliasSlotProof(now, h)
@@ -134,7 +147,38 @@ func (s *scanner) aliasUnlink(ctx context.Context, now inode, h []inode) (inode,
 		return none, nil, e
 	}
 	first := h[len(h)-1].lsn
-	for _, at := range []uint64{h[1].lsn, h[0].lsn} {
+	if empty != 0 {
+		if h[4].links != 1 || h[4].coreOnly || !d.reflink || d.agblocks <= 0 || len(bytes.TrimRight(now.body, "\x00")) != 0 {
+			return none, nil, nil
+		}
+		ag := r.physical / d.agblocks
+		earliest := a.earliest[ag]
+		if earliest == 0 || earliest > first {
+			return none, nil, nil
+		}
+		// A preceding free-tree image must show the entire new allocation.
+		// Without an earlier image, only claim occupancy at the first
+		// complete image. The two linked mappings, independent rename,
+		// full unlinked mapping and later free transition are mandatory.
+		if earliest < first {
+			if e = a.assigned(ctx, d, area, empty, first); e != nil {
+				if !isolated(e) {
+					return none, nil, e
+				}
+				return none, nil, nil
+			}
+			proof += fmt.Sprintf(", empty inode %016x then full allocation %016x", empty, first)
+		} else {
+			proof += fmt.Sprintf(", empty inode %016x then earliest occupied image %016x, allocation time unknown", empty, first)
+		}
+	}
+	steps := []uint64{h[1].lsn}
+	for i := len(repeats) - 1; i >= 0; i-- {
+		steps = append(steps, repeats[i].lsn)
+		proof += fmt.Sprintf(", empty unlinked fork again at %016x", repeats[i].lsn)
+	}
+	steps = append(steps, h[0].lsn)
+	for _, at := range steps {
 		if e = a.freed(ctx, d, area, first, at, true); e == nil {
 			return last, &f.Finding{Check: "XFS linked versions", Result: "corroborated", Reason: fmt.Sprintf("%d records with identical extent from %016x through final unlink %016x, cleared at %016x, released at %016x, %s", len(h)-2, first, h[2].lsn, h[1].lsn, at, proof)}, nil
 		}
@@ -143,4 +187,40 @@ func (s *scanner) aliasUnlink(ctx context.Context, now inode, h []inode) (inode,
 		}
 	}
 	return none, nil, nil
+}
+
+// An inode log item still addresses a 16 KiB cluster. A whole
+// 64-inode creation covers two clusters and can start on either
+// 16 KiB boundary on this non-sparse filesystem.
+func (g *geometry) narrowCluster() bool {
+	return g.block == 1024 && g.sector == 512 && g.inodeSize == 512 && g.inopb == 2 &&
+		g.inoalign == 16 && g.agblocks > 0 && g.agblocks%16 == 0 && g.reflink && !g.rmap && !g.sparse
+}
+
+func (d *disk) narrowAlias() bool { return d.aliasRelease && d.narrowCluster() }
+
+// Keep the earliest empty unlinked image for the link transition.
+// Later empty images may record metadata-only updates before retirement.
+// Validate every one and keep its LSN as a possible release transaction.
+// Do not change the scanner's history or skip any positive-length version.
+func aliasClears(now inode, h []inode) ([]inode, []inode) {
+	if len(h) < 6 || len(h) > 12 {
+		return h, nil
+	}
+	i := 1
+	for ; i < len(h) && h[i].size == 0; i++ {
+		v := h[i]
+		if v.number != now.number || v.birth != now.birth || v.gen == 0 || v.gen+1 != now.gen ||
+			v.lsn == 0 || v.lsn >= h[i-1].lsn || v.links != 0 || v.mode != regular || v.format != extents ||
+			!v.releaseMapped || v.realtime || v.coreOnly || v.count != 0 || v.forkBlocks != 0 ||
+			v.attributeCount != 0 || v.attr != nil || len(v.body) != 0 {
+			return h, nil
+		}
+	}
+	if i < 3 || i > 5 || len(h)-i < 3 || len(h)-i > 4 {
+		return h, nil
+	}
+	normalized := make([]inode, 1, 2+len(h)-i)
+	normalized[0] = h[0]
+	return append(normalized, h[i-1:]...), h[1 : i-1]
 }
