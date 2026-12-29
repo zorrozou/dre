@@ -86,6 +86,9 @@ def create(root, mode):
         "xaliasblockrepeat1k", "xaliasblockrepeat", "xaliasblockrepeat4k", "xaliasblockagainlast1k", "xaliasblockagainlast",
         "xaliasblockagainlast4k", "xaliasrepeat1k", "xaliasrepeat", "xaliasrepeat4k", "xaliasagainlast1k",
         "xaliasagainlast", "xaliasagainlast4k",
+        "xaliasleaf", "xaliasleaf1k", "xaliasleaf4k",
+        "xaliasleafheld", "xaliasleafheld1k", "xaliasleafheld4k",
+        "xaliasleaflast", "xaliasleaflast1k", "xaliasleaflast4k",
     )
     script = Path(__file__).with_name("create-xfs-members.sh")
     parts = [("image",SIZE)]

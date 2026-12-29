@@ -93,28 +93,10 @@ func (s *scanner) endedAlias(r entry, next map[string]entry, observed, changed u
 	if next == nil || observed == 0 || observed >= changed || r.number == 0 || r.kind != 0 && r.kind != 1 {
 		return none
 	}
+	if !s.linkedBeforeRetirement(r, observed, changed) {
+		return none
+	}
 	h := s.hist[r.number]
-	if len(h) < 2 || h[0].number != r.number || h[0].mode != 0 || h[0].links != 0 ||
-		h[0].lsn < changed || h[0].lsn >= s.d.logHead || h[0].birth == 0 || h[0].gen == 0 {
-		return none
-	}
-	retired := h[0]
-	same := func(v inode) bool {
-		return v.number == r.number && v.birth == retired.birth && v.gen != 0 && v.gen+1 == retired.gen && v.mode == regular
-	}
-	j := sort.Search(len(h), func(i int) bool { return h[i].lsn <= observed })
-	if j == 0 || j > 256 || j == len(h) || h[j].lsn == 0 || h[j].links == 0 || !same(h[j]) || j+1 < len(h) && h[j+1].lsn == h[j].lsn {
-		return none
-	}
-	// Check the same incarnation through retirement. In reverse order
-	// zero-link states can only precede the still-linked ones.
-	linked := false
-	for i := 1; i <= j; i++ {
-		if !same(h[i]) || h[i].lsn >= h[i-1].lsn || linked && h[i].links == 0 {
-			return none
-		}
-		linked = linked || h[i].links != 0
-	}
 	event, ok := aliasCommit(h, changed)
 	if !ok {
 		return none
@@ -135,4 +117,33 @@ func (s *scanner) endedAlias(r entry, next map[string]entry, observed, changed u
 		result.Kind = f.LastUnlink
 	}
 	return result
+}
+
+// Require a linked child of this generation at the observation, followed
+// by the same incarnation through retirement on or after lower.
+func (s *scanner) linkedBeforeRetirement(r entry, observed, lower uint64) bool {
+	h := s.hist[r.number]
+	if len(h) < 2 || h[0].number != r.number || h[0].mode != 0 || h[0].links != 0 ||
+		h[0].lsn < lower || h[0].lsn >= s.d.logHead || h[0].birth == 0 || h[0].gen == 0 {
+		return false
+	}
+	retired := h[0]
+	same := func(v inode) bool {
+		return v.number == r.number && v.birth == retired.birth && v.gen != 0 && v.gen+1 == retired.gen && v.mode == regular
+	}
+	j := sort.Search(len(h), func(i int) bool { return h[i].lsn <= observed })
+	if j == 0 || j > 256 || j == len(h) || h[j].lsn == 0 || h[j].links == 0 || !same(h[j]) || j+1 < len(h) && h[j+1].lsn == h[j].lsn {
+		return false
+	}
+	// Check the same incarnation through retirement. In reverse order
+	// zero-link states can only precede the still-linked ones.
+	linked := false
+	for i := 1; i <= j; i++ {
+		if !same(h[i]) || h[i].lsn >= h[i-1].lsn || linked && h[i].links == 0 {
+			return false
+		}
+		linked = linked || h[i].links != 0
+	}
+
+	return true
 }

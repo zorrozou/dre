@@ -406,3 +406,13 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF06k 核对 XFS 整组注销与下一笔事务完成的空间释放](verification/XF06-deferred-chunk.md) `test/xfsdeferred.py` 在卸载后的合成卷上构造相邻提交，核对 64 个对象的恢复依据。修改释放标识、范围或计数时整组退出，独立对象仍可查。参见 XF06k 的成对记录、已知限制和旧版对照。
 
 [XF06l 按实际提交边界核对 XFS 目录与空间证据](verification/XF06-fixture-evidence.md) `test/xfsdeferred.py` 在可用的相邻记录上开始验证，造样条件不成立和恢复失败分开记录。`test/xfsblockaliases.py` 先核对原始卷的证据，再逐处破坏目录项。区分只缺旧名与文件不可交付。
+
+[MP02b 逐段核对缺盘 MD 阵列上的传统快照与目录恢复](verification/MP02-classic-stack.md) `test/classic_stack.py` 根据写入时的原卷、快照和阵列编码计算整卷摘要及每段依赖，`--previous` 可对照优化前程序。按例外表所在区间和数据落点核对额外故障，多处缺失按文件逻辑偏移累计。
+
+[ET03o 找回删除后写入预留区的 ext4 文件](verification/ET03-filled-reservations.md) `test/opened_filled.py` 核对预留区的首尾、内部和独立数据段，检查写入前后的逐块位置、最终释放、缺口、旧索引与六处恢复。单次变化、分段转写和移动仍未支持。升级到 `ext4/28` 后重建计划与索引。
+
+[NT03c 单独选择 NTFS 文件时保留已观察到的区间重叠](verification/NT03-filtered-overlap.md) `test/ntselected.py` 使用删除后复用又释放的同一卷，比对对象号、候选 ID、摘要、预览、索引、回执与六处中断。查看 `ntfs_mapping_before_selection` 和 `ntfs_shared_mapping`，别把未标记解释为历史独占。`ntfs/10` 需重建计划和索引。
+
+[ET03p 核对删除后部分写入的 ext4 预留区](verification/ET03-partial-reservation.md) `test/opened_slices.py` 核对只写 73 字节、非对齐文件尾、稀疏区以及与邻段合并。保留的 27 个未写区段分别核对残留内容与读取缺口。需要重建 `ext4/29` 计划和索引。
+
+[XF07h 核实多页 XFS 目录中的旧名与最后一次解绑](verification/XF07-leaf-history.md) `test/xfsleafnames.py` 逐件对照改名、最后两个硬链接依次删除及同名接管，核对未记入日志的第二页、失配、目录筛选、离线索引与中断。历史名字不授予路径权限。升级到 `xfs/33` 后重建计划及索引。

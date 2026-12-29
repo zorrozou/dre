@@ -231,7 +231,7 @@ def exercise(exe, fc, standalone, oracle):
 # Deliberately separate a group with some evidence from full option parity.
 # The benchmark rows have no licensed blind-run results.
 GROUPS = {
-    "E01": ("ET03-open-fragments", "核对间接页及删除名字后的内联、单段、多段和稀疏写入。ET03l、ET03m 各自的 72 件和 ET03n 的 48 件全部交付。ET03k 中旧工具命中的一件带撤销记录的原件仍需外部摘要"),
+    "E01": ("ET03-open-fragments", "核对间接页及删除名字后的内联、单段、多段和稀疏写入。ET03l、ET03m 各 72 件，ET03n 与 [ET03o](ET03-filled-reservations.md) 各 48 件，[ET03p](ET03-partial-reservation.md) 72 件，均按各自样本交付。ET03k 中旧工具命中的一件带撤销记录的原件仍需外部摘要"),
     "E02": ("M3-usage", "对照覆盖、撤销、空提交和保留策略下的同一版本"),
     "E03": ("M3-fast-commit", "外部日志和不同格式的只读回放仍需逐路径比较"),
     "E04": ("M3-prior-orphan", "补齐新旧布局组合、不同占用状态与错误几何"),
@@ -242,7 +242,7 @@ GROUPS = {
     "X02": ("XF04-search", "已核空闲区、EOF、共享与反向映射、物理槽及无日志搜索，继续对照多段重叠与复用"),
     "X03": ("XF05-truncate", "普通区、实时区、分次预留和截短后的旧区间已有对照，仍需循环日志与更复杂的分配结构"),
     "X04": ("M3-xfs-truncated", "核对错位、旧卷、实时区与继续读取的退出语义"),
-    "X05": ("XF07-final-names", "短目录和单块目录已核对最后两个硬链接、同名替换与关闭前清空映射，父指针、多块目录和区间交换需要专用对照"),
+    "X05": ("XF07-final-names", "短目录和单块目录已核对硬链接、同名替换与清空，另核对[两页目录的旧名和解绑](XF07-leaf-history.md)。父指针、多级索引和区间交换待验"),
     "X06": ("CP02-sparse", "稀疏文件、复制上限和物理槽搜索已有独立对照，继续核实组合选项、并发性能及两套旧入口的差异"),
     "F01": ("CP03-rows", "逐个补正例并验证冲突、伪头、分值和终止条件"),
     "F02": ("M3-boundaries", "[多图索引](FC03-multi-picture.md)已核相邻成员和冲突，继续补其他容器与弱签名的内嵌、损坏和预算样本"),
@@ -252,7 +252,7 @@ GROUPS = {
     "F06": ("ET08-intervals", "连续改名、复用及中间最多 16 笔其他提交已按样本核对。需补索引父页及断链"),
     "F07": ("FC07-xfs", "XFS 21 项各有一组对照。仍需多版本、合并冲突及 ext4 逻辑流专用边界"),
     "N01": ("NT03-history", "硬链接、空文件与非驻留前段被占用已共存，仍需原生 Windows 混合样本"),
-    "N02": ("NT03-overlap", "Linux 同名重建和再释放重叠已核，继续对照 Windows 创建和筛选丢失另一条记录的情况"),
+    "N02": ("NT03-overlap", "同名重建和再次释放后，[初次筛选](NT03-filtered-overlap.md)仍保留已观察到的重叠。继续核对原生 Windows 和不完整记录"),
     "N03": ("NT04-deleted-mixed", "四种簇大小已核对混合流删除前后、名称失效与属性列表联合缺口。继续补原生 Windows 和其他生成器"),
     "N04": ("NT05-array", "已核 513 字节偏移和双缺盘 RAID6 的逐流影响，待更多几何、不同阵列布局和 Windows 原卷"),
     **{f"B0{i}": ("", "两款商业工具均待独立盲评") for i in (1, 2, 4, 5)},

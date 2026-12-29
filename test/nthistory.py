@@ -91,10 +91,12 @@ def check_shared(exe,work,jobs,old,recent,checked):
     rows=versions(exe,work,jobs,[],"--object",old,"--offset",0,"--limit",1)
     assert rows["ntfs_overlap_candidates"]==1 and not rows["items"][0].get("ntfs_shared_mapping")
     assert versions(exe,work,jobs,[],"--object",old,"--offset",5)["items"][0]["ntfs_shared_mapping"]
-    # A candidate-only job has no second claim to compare. Its independent
-    # digest comparison still records a mismatch for the oldest object.
+    # A plan that selects one candidate retains the preselection warning,
+    # including when the original digest prevents delivery.
     focused=versions(exe,work,[checked[-1]],[],"--object",old)
-    assert focused["by_original"]=={"different":1} and not focused.get("ntfs_overlap_candidates")
+    assert focused["by_original"]=={"different":1} and focused["ntfs_overlap_candidates"]==1
+    assert focused["items"][0]["ntfs_shared_mapping"]
+    assert not focused["whole"] and not focused.get("ntfs_overlap_incomplete")
     print("NT03b overlap 2 deleted records, 1 per object, 5 other views separate",flush=True)
 
 

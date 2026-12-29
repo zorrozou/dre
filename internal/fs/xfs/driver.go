@@ -30,6 +30,10 @@ type scanner struct {
 	links        map[uint64][]f.Link
 	issues       []f.Finding
 	nameCost     int
+	leafHints    map[uint64][]f.Link
+	leafCost     int
+	leafStopped  bool
+	leafChanges  map[uint64]leafRetirement
 	backup       string
 }
 
@@ -173,6 +177,9 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 	if d.activeTail != 0 {
 		s.issues = append(s.issues, f.Finding{Check: "XFS log endpoint", Result: "incomplete", Reason: "committed external log without a final unmount, checking on-disk preimages without replay"})
 	}
+	if d.leafLimit {
+		s.note(0, "historical leaf directory page budget reached")
+	}
 	if d.dirLimit {
 		s.note(0, "historical directory page budget reached")
 	}
@@ -259,6 +266,9 @@ func (s *scanner) file(ctx context.Context, in inode, free, pending bool) (f.Obj
 			}
 			o.Links = append(o.Links, link)
 		}
+	}
+	if free && !pending && s.methods != withoutLog {
+		o.Links = s.appendLeafHints(o.Links, in.number)
 	}
 	o.Evidence = []f.Finding{{Check: "metadata CRC32C", Result: "passed", Reason: "v5 superblock, allocation group inode tree and on-disk inode"},
 		{Check: "inode allocation", Result: o.Status, Reason: fmt.Sprintf("inode %d generation %d, birth stamp %016x, links %d", in.number, in.gen, in.birth, in.links)}}

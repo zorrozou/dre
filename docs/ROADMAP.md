@@ -69,7 +69,7 @@ FS05 统一执行[六项标准](FS_ACCEPTANCE.md)。驱动开发、公共层迭�
 | --- | --- | --- | --- |
 | IX01 统一占用与历史写入索引 | CT02 CM01 | `pkg/usage` · 按视图发布当前占用、已释放区、历史写入与来源可靠性。暴露只读查询 | 测试先写后释放、块共享及时间不明。当前空闲不等于从未覆盖 |
 | IX02 移植重格式化后的占用探测 | IX01 XF01 ET01 NT01 | [`pkg/usage`](ALLOCATION.md) · 汇合 ext4、XFS、NTFS、FAT32、exFAT 的占用与可用历史证据，保留原支持边界 | 已知异格式覆盖命中正确区间，缺失证据标未知。FAT32 和 exFAT 仅提供占用线索 |
-| ET03 补齐四种模式和孤儿恢复 | ET02 IX01 | `internal/fs/ext4` · 保留 journal、orphan、normal、aggressive 单独与组合入口，支持旧链和 orphan_file | [旧链 14 次同图](verification/M3-orphan.md)，删除仍打开、无链接、普通活文件反例和组合结果逐件对照，重叠候选不重交 |
+| ET03 补齐四种模式和孤儿恢复 | ET02 IX01 | `internal/fs/ext4` · 保留 journal、orphan、normal、aggressive 单独与组合入口，支持旧链和 orphan_file | [部分预留转写](verification/ET03-partial-reservation.md)、[预留区写入后关闭](verification/ET03-filled-reservations.md)及[旧链 14 次同图](verification/M3-orphan.md)，删除仍打开、无链接、普通活文件反例和组合结果逐件对照，重叠候选不重交 |
 | ET04 核对日志历史与覆盖 | ET02 IX01 | `internal/fs/ext4/jbd2` · 处理事务片段、撤销、空提交、后续覆写、遮挡、保留策略与摘要匹配 | 已再次写入后释放的范围不作原文。对比历史名称、代次、缺口和冲突清单 |
 | ET05 移植外部日志和只读回放 | ET04 DI01 | `internal/fs/ext4/jbd2` · 分别实现日志设备绑定、快速提交、打洞和断电后的只读叠加 | [独立日志与终态](verification/M3-extjournal.md) 16 次同图。[公共回放视图](REPLAY.md)已验证字节地址与原始来源。[内部日志回放](verification/M3-active.md)已核对 24 次同图共 85 个输出。[快速提交区](verification/M3-fast-commit.md)已核对 49 份日志，新建、已有文件改写和删除共通过 181 次同图对照，独立 21 组核对版本与地址。换错日志、提交损坏、截短时按依据拒绝或降级 |
 | ET06 恢复损坏和重格式化旧卷 | ET03 ET05 IX02 | `internal/fs/ext4/history` · 备份超级块、旧几何与 UUID、旧孤儿及日志，跨格式冲突裁决 | [主超级块丢失、主表重建](verification/M3-ext-backup.md)分别核对 6 种、7 种布局。[旧身份盘点](BACKUPS.md)已核对 5 种新卷。[旧日志内联恢复](verification/M3-prior-journal.md)已验证 FAT32、NTFS、exFAT 三类。[摘要定向恢复](verification/M3-extent-digest.md)已验证 42 项加 2 件大文件。[新卷初始分配](verification/M3-initial.md)31 组同图对照相符。[原位旧孤儿](verification/M3-prior-orphan.md)通过 16 组对照及另 18 张镜像。[旧名单日志](verification/M3-orphan-log.md)已验证 67 组，[末笔未提交时的原位核对](verification/M3-orphan-home.md)另 8 组，继续核对旧内核。可直接交付、需摘要、仅线索和拒绝四类行为均可重现 |
@@ -79,8 +79,8 @@ FS05 统一执行[六项标准](FS_ACCEPTANCE.md)。驱动开发、公共层迭�
 | XF04 移植物理扫描与归属 | XF02 IX01 FC07 | `internal/fs/xfs/scan` · 空闲与已认领区、非零范围、残留 inode、共享块、写时复制与签名兜底 | 交叉验证共享所有者、未归属片段和重叠。新命中不能挤掉旧正确件 |
 | XF05 判定历史版本与真实长度 | XF03 XF04 | `internal/fs/xfs/history` · 恢复截断或替换前版本、稀疏与部分输出、保留填充及 EOF 更新 | 严格、抢救、估算长度和实际导出逐一比较，不能把等长补零计为完整 |
 | XF06 处理损坏卷与附属设备 | XF03 DI01 | `internal/fs/xfs/device` · V4/V5 旧卷、备份几何、损坏分配组、错位截短、外部日志、实时区和读错续扫 | 已有外部日志 50 件、实时区 40 件样本分别核验。[V5 次级卷头](verification/M3-xfs-backup.md)核对主扇区损坏和整个第 0 组缺失。三组分别恢复 21、24、21 件，七处中断通过。用[截短视图](TRUNCATED.md)处理[卷尾缺失](verification/M3-xfs-truncated.md)，27 种情况含 18 个前缀。[V4 短目录及 V5 非稀疏布局](verification/M3-xfs-v4.md)已复验。[整组注销](verification/XF06-deferred-chunk.md)与延后释放按相邻提交分开核对。V4 多层树、块目录、起点与内部日志缺失另验。缺设备不影响独立文件 |
-| XF07 恢复目录别名和现代特性 | XF03 | [已核对最后两个硬链接和同名替换](verification/XF07-final-names.md)及[重复清空](verification/XF07-clear-history.md)。`internal/fs/xfs/dir` · 父指针、目录格式、元数据目录、区间交换、硬链接、孤儿路径与旧名称证据 | 改名后删除时保留可信别名并标过期旧名。交换未完成时不拼接两个版本 |
-| NT03 判定目录失效和簇复用 | NT02 IX01 | `internal/fs/ntfs/history` · 分别读取记录位图和卷位图，核验父引用、序列号、数据簇与时间关系 | N02 中同名重建、记录复用、簇复用和父目录复用不误关联 |
+| XF07 恢复目录别名和现代特性 | XF03 | [已核对最后两个硬链接和同名替换](verification/XF07-final-names.md)、[重复清空](verification/XF07-clear-history.md)与[两页目录的历史条目](verification/XF07-leaf-history.md)。`internal/fs/xfs/dir` · 父指针、目录格式、元数据目录、区间交换、硬链接、孤儿路径与旧名称证据 | 改名后删除时保留可信别名并标过期旧名。交换未完成时不拼接两个版本 |
+| NT03 判定目录失效和簇复用 | NT02 IX01 | `internal/fs/ntfs/history` · 分别读取记录位图和卷位图，核验父引用、序列号、数据簇与时间关系 | N02 中[单独选择时保留重叠提醒](verification/NT03-filtered-overlap.md)，同名重建、记录复用、簇复用和父目录复用不误关联 |
 | NT04 恢复多流与压缩单元 | NT02 CM01 | `internal/fs/ntfs/stream` · 属性列表和扩展记录拼接、命名流、稀疏、有效长度与压缩单元映射 | N03 按流比对原件。缺一段压缩输入时只保留可证实范围，不拿物理字节代替解压结果 |
 | NT05 恢复局部损坏的记录 | NT03 NT04 DI01 | `internal/fs/ntfs/salvage` · 主文件表部分不可读、旧卷定位与受损记录分级，保留损坏范围。已验证[主引导缺失和系统区间隔离](verification/M3-ntboot.md)、[分段主文件表](verification/NT05-linked.md)、[跨簇外置列表](verification/NT05-external.md) | N04 分列可证实文件、片段、雕刻和未验证目录，失效记录不生成确定路径 |
 | VL03 迁移 Lucene 分类与多尾处理 | VL01 BA01 | `internal/validate/lucene` · 123 条编码名、35 种后缀、别名、逻辑流与多尾检查器 | 88 份原件及对应改动件独立复测。分类、协议合法、整套索引可读分别记录 |
@@ -113,7 +113,7 @@ FS05 统一执行[六项标准](FS_ACCEPTANCE.md)。驱动开发、公共层迭�
 | LV03 读取传统快照 | LV02 | `internal/layout/lvm2` · 解析例外表、原卷和写时复制区，[按未改写区读取](verification/LV03-origin-reads.md)，保持快照分支的映射和例外记录 | 核对变化与未变化的区间。快照失效、合并中或例外表损坏时不能以原卷代替 |
 | LV04 解析精简池与设备映射 | LV02 | `internal/layout/lvm2/thin` · 校核池数据和元数据批次、已提交映射树、设备号、逻辑块及外部原卷 | 映射缺损、已确认未分配、缺外部原卷及已映射数据不可读均能区别 |
 | LV05 还原精简快照分叉 | LV04 | `internal/layout/lvm2/thin` · 区分共享和改写块、丢弃映射、可写快照及现卷状态，为各视图单独编号 | 分别对照丢弃与保留映射两组。当前卷逻辑零不能证明历史原文，分支不互补 |
-| MP02 复核层叠映射与区间溯源 | LV03 LV05 MD06 | `internal/view + trace` · 按区间展开跨层依赖，保存快照块、阵列行、参与盘和取值依据 | 与直读卷逐段比对，抽查非对齐请求、跨层短读、不同输入顺序，能反查每段来源 |
+| MP02 复核层叠映射与区间溯源 | LV03 LV05 MD06 | [传统快照与缺盘阵列](verification/MP02-classic-stack.md) · 按区间展开跨层依赖，保存快照块、阵列行、参与盘和取值依据 | 与直读卷逐段比对，抽查非对齐请求、跨层短读、不同输入顺序，能反查每段来源 |
 
 ## M5 联合恢复与跨平台
 

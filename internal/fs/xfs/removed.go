@@ -20,7 +20,11 @@ type dirVersion struct {
 // Only XFS_BLFT_DIR_BLOCK_BUF. Each maximal run of dirty 128-byte chunks
 // is stored in a distinct data region following the item header.
 func journalPage(ctx context.Context, at history.Stamp, h []byte, regions [][]byte) (*history.Buffer, error) {
-	if len(h) < 24 || le.Uint16(h) != 0x123c || int(le.Uint16(h[2:])) != 1+len(regions) || le.Uint16(h[4:]) != 10<<11 {
+	return directoryPage(ctx, at, h, regions, 10)
+}
+
+func directoryPage(ctx context.Context, at history.Stamp, h []byte, regions [][]byte, kind uint16) (*history.Buffer, error) {
+	if len(h) < 24 || le.Uint16(h) != 0x123c || int(le.Uint16(h[2:])) != 1+len(regions) || le.Uint16(h[4:]) != kind<<11 {
 		return nil, f.ErrCorrupt
 	}
 	blocks := int(le.Uint16(h[6:]))
@@ -62,7 +66,8 @@ func (d *disk) rememberDirectories(ctx context.Context, r logRecord) error {
 		}
 		h := regions[0]
 		sector := le.Uint64(h[8:])
-		if le.Uint16(h[4:])>>11 != 10 || sector > math.MaxInt64/512 {
+		kind := le.Uint16(h[4:]) >> 11
+		if kind != 10 && kind != leafDataType && kind != leafIndexType || sector > math.MaxInt64/512 {
 			continue
 		}
 		pos := int64(sector) * 512
@@ -70,6 +75,12 @@ func (d *disk) rememberDirectories(ctx context.Context, r logRecord) error {
 			continue
 		}
 		k := dirVersion{r.lsn, pos}
+		if kind != 10 {
+			if e := d.rememberLeaf(ctx, k, kind, regions); e != nil {
+				return e
+			}
+			continue
+		}
 		if d.dirPages == nil {
 			d.dirPages = map[dirVersion]*history.Buffer{}
 		}
@@ -166,40 +177,11 @@ func (d *disk) indexedNames(ctx context.Context, b *history.Buffer, pos int64, o
 			continue
 		}
 		at := int64(idx) * 8
-		if at < 64 || at > start-10 {
-			return nil, f.ErrCorrupt
-		}
-		prefix, e := read(at, 9)
+		r, e := d.indexedEntry(ctx, b, at, start, hash, occupied)
 		if e != nil {
 			return nil, e
 		}
-		length := int64(prefix[8])
-		if length == 0 || u16(prefix, 0) == 0xffff {
-			return nil, f.ErrCorrupt
-		}
-		size := 9 + length + 2
-		if d.ftype {
-			size++
-		}
-		size = (size + 7) &^ 7
-		if size > start-at {
-			return nil, f.ErrCorrupt
-		}
-		for i := at / 8; i < (at+size)/8; i++ {
-			if occupied[i] {
-				return nil, f.ErrCorrupt
-			}
-			occupied[i] = true
-		}
-		p, e := read(at, size)
-		if e != nil {
-			return nil, e
-		}
-		r := entry{number: u64(p, 0), name: string(p[9 : 9+length])}
-		if d.ftype {
-			r.kind = p[9+length]
-		}
-		if int64(u16(p, int(size-2))) != at || directoryHash(r.name) != hash || labels[r.name] || r.number == 0 {
+		if labels[r.name] {
 			return nil, f.ErrCorrupt
 		}
 		labels[r.name] = true
@@ -335,4 +317,50 @@ func (s *scanner) removedDirectory(ctx context.Context, name names.Path, id uint
 		}
 	}
 	return nil
+}
+
+// Check the tag, name hash and exact bytes of a log-sourced data entry.
+// Both block and leaf directories use an offset within the data page.
+func (d *disk) indexedEntry(ctx context.Context, b *history.Buffer, at, start int64, hash uint32, occupied []bool) (entry, error) {
+	read := func(start, n int64) ([]byte, error) { return b.Read(ctx, f.Span{Offset: start, Length: n}) }
+	if start < 0 || start > b.Size() || int64(len(occupied)) < b.Size()/8 {
+		return entry{}, f.ErrCorrupt
+	}
+	if at < 64 || at > start-10 {
+		return entry{}, f.ErrCorrupt
+	}
+	prefix, e := read(at, 9)
+	if e != nil {
+		return entry{}, e
+	}
+	length := int64(prefix[8])
+	if length == 0 || u16(prefix, 0) == 0xffff {
+		return entry{}, f.ErrCorrupt
+	}
+	size := 9 + length + 2
+	if d.ftype {
+		size++
+	}
+	size = (size + 7) &^ 7
+	if size > start-at {
+		return entry{}, f.ErrCorrupt
+	}
+	for i := at / 8; i < (at+size)/8; i++ {
+		if occupied[i] {
+			return entry{}, f.ErrCorrupt
+		}
+		occupied[i] = true
+	}
+	p, e := read(at, size)
+	if e != nil {
+		return entry{}, e
+	}
+	r := entry{number: u64(p, 0), name: string(p[9 : 9+length])}
+	if d.ftype {
+		r.kind = p[9+length]
+	}
+	if int64(u16(p, int(size-2))) != at || directoryHash(r.name) != hash || r.number == 0 {
+		return entry{}, f.ErrCorrupt
+	}
+	return r, nil
 }

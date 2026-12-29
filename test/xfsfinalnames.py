@@ -97,9 +97,9 @@ def conflicts(exe,root,doc,ids,full,padded,block,*,tag="XF07f"):
     print(tag,"restored",len(b),count,flush=True)
 
 
-def upgrade(exe,prior,root,doc,ids,*,old="29",tag="XF07f"):
+def upgrade(exe,prior,root,doc,ids,*,old="29",tag="XF07f",leaf=False,previous_keys=None):
     job=Job(exe,None,root/"upgrade",doc,("--driver","xfs","--include-live"))
-    new="32"
+    new="33"
     jobs,indices={},{}
     for binary,version in ((prior,old),(exe,new)):
         job.exe=binary
@@ -121,7 +121,10 @@ def upgrade(exe,prior,root,doc,ids,*,old="29",tag="XF07f"):
         job.call("run",plan)
         report=job.report(plan)
         assert report["summary"]["reused_index"]==indices[version]
-        check_report(report,job.files(plan,report),ids,keys,padded=False)
+        if leaf:
+            keys=previous_keys if version==old else PAYLOADS
+        check_report(report,job.files(plan,report),ids,keys,
+                     padded=False,leaf=leaf,previous=leaf and version==old)
     print(tag,"upgrade",old,new,4,flush=True)
 
 
