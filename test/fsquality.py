@@ -280,6 +280,58 @@ def fragments(job, key, data, expected_gaps):
     return len(pieces), x["readable"]
 
 
+def body_sample(spec,driver,report,originals):
+    """One deterministic logical loss, including all physical copies of it."""
+    key=CASES[driver][:2]
+    origin=originals[key if key in originals else key[0]]
+    original=origin if isinstance(origin,str) else digest(origin)
+    pos=target(report,key)
+    if driver=="ntfs":
+        # The separately mapped deleted object has only old name hints.
+        # Select by its verified candidate identity, never by its old name.
+        origin = REMOVED[driver][0]
+        original = digest(origin)
+        rec, = [h for h in report["receipts"] if h["sha256"] == original]
+        key = rec["candidate_id"]
+        pos = target(report, key)
+        assert pos["file"]["status"] == "deleted" and not any(
+            t.get("proven") for t in pos["file"].get("links", ()))
+    if driver == "erofs":
+        # The inline sample shares the superblock checksum unit. For the
+        # separate body-loss test, use a physical data block outside it.
+        key = ("file", "")
+        origin = originals[key[0]]
+        original = digest(origin)
+        pos = target(report, key)
+    if driver == "overlay":
+        origin = b"entirely new"
+        assert original == digest(origin)
+    first = pos["file"]["runs"][0]
+    unit = first.get("unit")
+    piece = unit["inputs"][0] if unit else first
+    # The physical location can vary per mkfs invocation. Writer-side
+    # expectations for the lost logical intervals do not.
+    expected_gaps = {
+        "btrfs": [(65536, 4096)],
+        "cramfs": [(0, 4096)],
+        "squashfs": [(0, 4096)],
+        "jffs2": [(0, 500), (508, 6479)],
+    }.get(driver, [(1, 1)])
+    assert piece["length"] > 1
+    start = piece.get("physical", 0)+1
+    holes = {piece["member"]: [(start, 1)]}
+    if driver == "btrfs":
+        # Find both copies in the two original RAID1 member images, without
+        # deriving the second copy's address from DRE's replica decision.
+        for row in spec["members"]:
+            block = Path(row["path"]).read_bytes()
+            marker = origin[65536:65536+128]
+            assert block.count(marker) == 1
+            holes[row["id"]] = [(block.index(marker)+31, 1)]
+    assert isinstance(origin,bytes) and original==digest(origin)
+    return key,origin,holes,expected_gaps
+
+
 def exercise(exe, worker, root, driver, originals):
     path, stream, required = CASES[driver]
     key = path, stream
@@ -402,47 +454,8 @@ def exercise(exe, worker, root, driver, originals):
         run = pos["file"]["runs"][0]
         missing = masked(spec, {"data": [(run["physical"]+1, 1)]})
         loss(Job(exe, worker, lab/"resident", missing, opts), key, original, True)
-        # The separately mapped deleted object has only old name hints.
-        # Select by its verified candidate identity, never by its old name.
-        origin = REMOVED[driver][0]
-        original = digest(origin)
-        rec, = [h for h in report["receipts"] if h["sha256"] == original]
-        key = rec["candidate_id"]
-        pos = target(report, key)
-        assert pos["file"]["status"] == "deleted" and not any(
-            t.get("proven") for t in pos["file"].get("links", ()))
-    if driver == "erofs":
-        # The inline sample shares the superblock checksum unit. For the
-        # separate body-loss test, use a physical data block outside it.
-        key = ("file", "")
-        origin = originals[key[0]]
-        original = digest(origin)
-        pos = target(report, key)
-    if driver == "overlay":
-        origin = b"entirely new"
-        assert original == digest(origin)
-    first = pos["file"]["runs"][0]
-    unit = first.get("unit")
-    piece = unit["inputs"][0] if unit else first
-    # The physical location can vary per mkfs invocation. Writer-side
-    # expectations for the lost logical intervals do not.
-    expected_gaps = {
-        "btrfs": [(65536, 4096)],
-        "cramfs": [(0, 4096)],
-        "squashfs": [(0, 4096)],
-        "jffs2": [(0, 500), (508, 6479)],
-    }.get(driver, [(1, 1)])
-    assert piece["length"] > 1
-    start = piece.get("physical", 0)+1
-    holes = {piece["member"]: [(start, 1)]}
-    if driver == "btrfs":
-        # Find both copies in the two original RAID1 member images, without
-        # deriving the second copy's address from DRE's replica decision.
-        for row in spec["members"]:
-            block = Path(row["path"]).read_bytes()
-            marker = origin[65536:65536+128]
-            assert block.count(marker) == 1
-            holes[row["id"]] = [(block.index(marker)+31, 1)]
+    key,origin,holes,expected_gaps=body_sample(spec,driver,report,originals)
+    original=digest(origin)
     damaged = Job(exe, worker, lab/"body", masked(spec, holes), opts)
     # An earlier inventory cannot authorize a scan with a new loss map.
     mismatch = job.plan("--from-index", index, "--candidate", pos["id"])

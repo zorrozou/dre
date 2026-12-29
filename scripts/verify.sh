@@ -77,4 +77,6 @@ for platform in linux/arm64 darwin/arm64 darwin/amd64 windows/amd64
 do
     GOOS=${platform%/*} GOARCH=${platform#*/} CGO_ENABLED=0 go build -trimpath -o "$temp/dre-${platform%/*}-${platform#*/}" ./cmd/dre
     echo "built $platform"
+    GOOS=${platform%/*} GOARCH=${platform#*/} CGO_ENABLED=0 go build -trimpath -o "$temp/check-${platform%/*}-${platform#*/}" ./test/platformcheck
+    echo "fixture runner $platform"
 done
