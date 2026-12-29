@@ -262,6 +262,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 test/xfsstaged.py "$temp/dre"
     python3 test/xfsreservations.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsdeferred.py "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/xfssharedfree.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfssearch.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfshistory.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsaliases.py "$temp/dre"

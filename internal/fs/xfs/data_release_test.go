@@ -85,6 +85,39 @@ func TestDataReleaseEvidence(t *testing.T) {
 			}
 		}
 	})
+	t.Run("shared free proof", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			valid bool
+			extra []u.Observation
+		}{
+			{"complete", true, []u.Observation{event(72, 18, u.Released, 52)}},
+			{"missing", false, nil},
+			{"partial", false, []u.Observation{event(73, 17, u.Released, 52)}},
+			{"wrong transaction", false, []u.Observation{event(72, 18, u.Released, 50)}},
+			{"contradiction", false, []u.Observation{event(72, 18, u.Released, 52), event(73, 1, u.Claimed, 53)}},
+			{"metadata", false, []u.Observation{event(72, 18, u.Released, 52), {Kind: u.Reserved, Span: f.Span{Offset: 89 * b, Length: b}, Source: "metadata", Confirmed: true}}},
+		} {
+			s, a := reset()
+			s.d.releases.complete = true
+			s.d.logHead = 61
+			s.d.groups[0].extents = append(s.d.groups[0].extents, region{72, 90})
+			a.images[spaceImage{0, 42}] = true
+			a.images[spaceImage{0, 52}] = true
+			a.deferred.observe(s.d, logRecord{lsn: 52, freeItems: [][]byte{testFreeItem(extentFreeDone, 8, 72, 18)}})
+			a.deferred.observe(s.d, logRecord{lsn: 42, freeItems: [][]byte{testFreeItem(extentFreeDone, 7, 24, 8), testFreeItem(extentFreeIntent, 8, 72, 18)}})
+			a.deferred.observe(s.d, logRecord{lsn: 40, freeItems: [][]byte{testFreeItem(extentFreeIntent, 7, 24, 8)}})
+			a.idx = build(append([]u.Observation{event(24, 8, u.Released, 42), data}, tc.extra...)...)
+			stamps, err := s.checkDataRelease(ctx, rr, old, track)
+			if tc.valid {
+				if err != nil || len(stamps) != 1 || stamps[0] != 30 {
+					t.Fatal(tc.name, stamps, err)
+				}
+			} else if !errors.Is(err, f.ErrGap) {
+				t.Fatal(tc.name, stamps, err)
+			}
+		}
+	})
 	t.Run("later allocation", func(t *testing.T) {
 		// The chunk exists at 10. The first linked mapping appears at 14.
 		// Exercise both a populated inode with no earlier image and the
