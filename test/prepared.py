@@ -53,7 +53,7 @@ def measure(exe,before,kind):
         same = old["driver"] == new["driver"]
         if not same:
             assert old["driver"] == dict(name="ext4", version="11")
-            assert new["driver"] == dict(name="ext4", version="25")
+            assert new["driver"] == dict(name="ext4", version="26")
             expected = deepcopy(ref)
             expected["filesystems"][0]["driver"]["version"] = new["driver"]["version"]
             compare(after,expected)
