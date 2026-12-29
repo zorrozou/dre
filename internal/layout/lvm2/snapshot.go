@@ -49,6 +49,8 @@ func (v *classicView) Read(ctx context.Context, w c.Span, emit func(content.Piec
 			step.Address = ref.chunk*v.unit + inside
 			step.Table = v.storeName
 			step.Record = ref.record
+		} else {
+			n = v.originLength(chunk, n, w.End()-at)
 		}
 		if e := content.MappedRead(ctx, src, step, n, emit); e != nil {
 			return e
@@ -56,6 +58,28 @@ func (v *classicView) Read(ctx context.Context, w c.Span, emit func(content.Piec
 		at += n
 	}
 	return nil
+}
+
+// originLength coalesces only unchanged chunks inside the caller's span.
+// COW records keep their own boundaries even at adjacent physical addresses.
+// Bound both work before a cancellation point and the request to the parent.
+func (v *classicView) originLength(chunk, first, remaining int64) int64 {
+	const batch int64 = 1 << 20
+	limit := min(remaining, batch)
+	if first >= limit {
+		return limit
+	}
+	if len(v.data) == 0 {
+		return limit
+	}
+	n := first
+	for next := chunk + 1; n < limit; next++ {
+		if _, copied := v.data[next]; copied {
+			break
+		}
+		n += min(v.unit, limit-n)
+	}
+	return n
 }
 
 // Only a complete, terminated table can establish that an unchanged logical
