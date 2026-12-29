@@ -22,7 +22,7 @@ func Build(ctx context.Context, view content.View, q c.Request, format string, s
 	}
 	bounded := m.Bounded()
 	x := c.Candidate{
-		Driver: format, ID: fmt.Sprintf("%s-%016x-%016x", format, start, m.End), ViewID: view.Descriptor().ID,
+		Driver: format, ID: c.CarveID(format, region, ""), ViewID: view.Descriptor().ID,
 		Region: region, Codec: m.Codec, Header: m.Header,
 		Provenance: "unknown", Version: "unknown", Disposition: "withheld",
 		Evidence: []c.Finding{{Check: "signature", Result: "passed", Reason: signature}, {Check: "boundary-check", Result: m.Result, Reason: m.Reason}},

@@ -86,7 +86,7 @@ func (x *run) streams() error {
 	if len(r.Receipts) > 0 || st.Pending != nil || st.Staging != nil || st.Cleanup != "" {
 		return c.ErrCorrupt
 	}
-	if err := verifySelection(q, r); err != nil {
+	if err := verifySelection(st.Plan, r); err != nil {
 		return err
 	}
 	if err := checkDigests(q, r, true); err != nil {

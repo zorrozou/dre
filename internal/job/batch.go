@@ -157,7 +157,7 @@ func (st *State) validOrder(complete bool) bool {
 			return true
 		}
 		x := &r.Candidates[i]
-		if x.Disposition == "withheld" || x.NestedReportOnly || x.Correlation != nil && x.Correlation.DeliverVia != "" && x.Correlation.DeliverVia != x.ID {
+		if x.SelectionExcluded || x.Disposition == "withheld" || x.NestedReportOnly || x.Correlation != nil && x.Correlation.DeliverVia != "" && x.Correlation.DeliverVia != x.ID {
 			continue
 		}
 		if !q.Selects(*x) || !catalog.ValidPrefix(q.CarveFilter, x) || x.File != nil && !catalog.Allowed(q, *x.File) {

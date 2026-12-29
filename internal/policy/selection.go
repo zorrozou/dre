@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -48,7 +49,8 @@ func normalizeTarget(q *c.Request, carvers int, filesystems []driver.Filesystem)
 
 // Bind all selectors to the plan before reading a byte. Never interpret
 // filesystem IDs as paths, glob patterns or arbitrary-precision numbers.
-func normalizeSelection(q *c.Request, carvers int, filesystems []driver.Filesystem) error {
+func normalizeSelection(q *c.Request, drivers []driver.Driver, filesystems []driver.Filesystem) error {
+	carvers := len(drivers)
 	if len(q.MatchSHA256) > 0 {
 		if q.ListOnly || q.InspectAllocation.Valid() || q.InspectMD || q.InspectLVM || q.LayoutOnly || q.FindVolumes {
 			return fmt.Errorf("%w: whole-file digests require content recovery", c.ErrGrant)
@@ -90,18 +92,20 @@ func normalizeSelection(q *c.Request, carvers int, filesystems []driver.Filesyst
 	// With any carver, reuse only marker positions. A mixed scan
 	// must enumerate the filesystem and reapply directory, allocation
 	// and content checks. It is not a metadata-only listing.
-	if carvers > 0 && !q.ListOnly && !q.Selecting() && (q.Directory == "" || len(filesystems) > 0) &&
+	indexed := carvers > 0 && q.FromIndex != "" && len(q.ObjectIDs) == 0 && len(q.CandidateIDs) != 0
+	if carvers > 0 && !q.ListOnly && (!q.Selecting() || indexed) && (q.Directory == "" || len(filesystems) > 0) &&
 		q.RawBlockSize == 0 && !q.LayoutOnly && !q.FindVolumes && !q.InspectMD && !q.InspectLVM && !q.InspectAllocation.Valid() &&
 		!q.InspectDirectories && !q.InodeInspection() && !q.ProbeBackups && len(q.ProbeBlockSizes) == 0 {
-		return nil
-	}
-	if carvers != 0 || len(filesystems) == 0 || q.LayoutOnly || q.InspectMD || q.InspectLVM || q.InspectAllocation.Valid() || q.FindVolumes || q.OuterOnly {
-		return fmt.Errorf("%w: listing and object selection require filesystem drivers only", c.ErrGrant)
+		if !indexed {
+			return nil
+		}
+	} else if carvers != 0 || len(filesystems) == 0 || q.LayoutOnly || q.InspectMD || q.InspectLVM || q.InspectAllocation.Valid() || q.FindVolumes || q.OuterOnly {
+		return fmt.Errorf("%w: listing and object numbers require filesystem drivers only, carving selection requires --from-index and exact candidate IDs", c.ErrGrant)
 	}
 	if !q.Selecting() {
 		return nil
 	}
-	if len(filesystems) != 1 || len(q.ObjectIDs) > 0 && len(q.CandidateIDs) > 0 {
+	if !indexed && (len(filesystems) != 1 || len(q.ObjectIDs) > 0 && len(q.CandidateIDs) > 0) {
 		return fmt.Errorf("%w: choose one filesystem and one kind of selector", c.ErrGrant)
 	}
 	if len(q.ObjectIDs)+len(q.CandidateIDs) > 4096 {
@@ -119,14 +123,8 @@ func normalizeSelection(q *c.Request, carvers int, filesystems []driver.Filesyst
 			if id == "" || !f.ValidText(id, 1024) || i > 0 && id == values[i-1] {
 				return nil, c.ErrRange
 			}
-			if exact {
-				suffix, ok := strings.CutPrefix(id, filesystems[0].Spec.Name+"-")
-				if !ok || len(suffix) != 64 || suffix != strings.ToLower(suffix) {
-					return nil, c.ErrRange
-				}
-				if _, e := hex.DecodeString(suffix); e != nil {
-					return nil, c.ErrRange
-				}
+			if exact && !candidateID(id, drivers, filesystems) {
+				return nil, c.ErrRange
 			}
 		}
 		return values, nil
@@ -138,4 +136,45 @@ func normalizeSelection(q *c.Request, carvers int, filesystems []driver.Filesyst
 	}
 	q.CandidateIDs, e = normalize(q.CandidateIDs, true)
 	return e
+}
+
+// Check the syntax without opening the index during planning. At execution
+// both the sealed inventory and the current source must contain this ID.
+func candidateID(id string, drivers []driver.Driver, filesystems []driver.Filesystem) bool {
+	digest := func(s string) bool {
+		if len(s) != 64 || s != strings.ToLower(s) {
+			return false
+		}
+		_, err := hex.DecodeString(s)
+		return err == nil
+	}
+	for _, d := range filesystems {
+		if s, ok := strings.CutPrefix(id, d.Spec.Name+"-"); ok && digest(s) {
+			return true
+		}
+	}
+	for _, d := range drivers {
+		s, ok := strings.CutPrefix(id, d.Name+"-")
+		// 16 hex digits, a dash, 16 digits, then optionally '-' and a 64-digit storage version.
+		const pair = 16 + 1 + 16
+		if !ok || len(s) != pair && len(s) != pair+65 || s[16] != '-' {
+			continue
+		}
+		if len(s) > pair && (s[pair] != '-' || !digest(s[pair+1:])) {
+			continue
+		}
+		start, a := strconv.ParseInt(s[:16], 16, 64)
+		end, b := strconv.ParseInt(s[17:pair], 16, 64)
+		if a != nil || b != nil || start < 0 || end <= start {
+			continue
+		}
+		version := ""
+		if len(s) > pair {
+			version = s[pair+1:]
+		}
+		if id == c.CarveID(d.Name, c.Span{Offset: start, Length: end - start}, version) {
+			return true
+		}
+	}
+	return false
 }

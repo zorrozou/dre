@@ -249,6 +249,7 @@ type Candidate struct {
 	CheckedSHA256              string          `json:"checked_sha256,omitempty"`
 	StorageVersion             string          `json:"storage_version,omitempty"`
 	ContainedBy                string          `json:"contained_by,omitempty"`
+	SelectionExcluded          bool            `json:"selection_excluded,omitempty"`
 	NestedReportOnly           bool            `json:"nested_report_only,omitempty"`
 	Correlation                *Correlation    `json:"correlation,omitempty"`
 	File                       *Object         `json:"file,omitempty"`
@@ -310,57 +311,58 @@ type ScanProgress struct {
 
 type Summary struct {
 	// StopSaveFailed is only returned to a live caller when recording the stop failed.
-	StopSaveFailed   bool            `json:"stop_save_failed,omitempty"`
-	StopPhase        string          `json:"stop_phase,omitempty"`
-	StopCode         string          `json:"stop_code,omitempty"`
-	PreviewUsage     *PreviewUsage   `json:"preview_usage,omitempty"`
-	ExportWorkers    int             `json:"export_workers,omitempty"`
-	CopyLimit        *CopyLimit      `json:"copy_limit,omitempty"`
-	TrimFiles        int             `json:"trim_files,omitempty"`
-	TrimWritten      int64           `json:"trim_written,omitempty"`
-	ScanProgress     *ScanProgress   `json:"scan_progress,omitempty"`
-	CarveSelection   *CarveSelection `json:"carve_selection,omitempty"`
-	ReportOnly       bool            `json:"report_only,omitempty"`
-	Preview          *Preview        `json:"preview,omitempty"`
-	RawWritten       int64           `json:"raw_written,omitempty"`
-	RawFiles         int             `json:"raw_files,omitempty"`
-	BackupSurvey     *BackupSurvey   `json:"backup_survey,omitempty"`
-	BlockProbe       *BlockDecision  `json:"block_probe,omitempty"`
-	Hypotheses       int             `json:"hypotheses_delivered,omitempty"`
-	AssumedZero      int64           `json:"inferred_zero_bytes,omitempty"`
-	StreamsChecked   int             `json:"streams_checked,omitempty"`
-	StreamRecords    int             `json:"stream_records,omitempty"`
-	DigestChecks     int             `json:"digest_checks,omitempty"`
-	DigestMatches    int             `json:"digest_matches,omitempty"`
-	UnmatchedSHA256  []string        `json:"unmatched_sha256,omitempty"`
-	IndexID          string          `json:"index_id,omitempty"`
-	ReusedIndex      string          `json:"reused_index,omitempty"`
-	ListOnly         bool            `json:"list_only,omitempty"`
-	AmbiguousObjects []string        `json:"ambiguous_objects,omitempty"`
-	Unmatched        []string        `json:"unmatched,omitempty"`
-	LVMVersions      int             `json:"lvm_versions,omitempty"`
-	MDArrays         int             `json:"md_arrays,omitempty"`
-	Outer            int             `json:"outer_verified_ranges,omitempty"`
-	Nested           int             `json:"nested_verified_ranges,omitempty"`
-	OuterStructured  int             `json:"outer_structured_ranges,omitempty"`
-	NestedStructured int             `json:"nested_structured_ranges,omitempty"`
-	SuppressedNested int             `json:"nested_report_only,omitempty"`
-	SuppressedBytes  int64           `json:"nested_bytes_not_written,omitempty"`
-	Conflicts        int             `json:"format_conflicts,omitempty"`
-	Correlated       int             `json:"correlated_pairs,omitempty"`
-	Coalesced        int             `json:"coalesced_deliveries,omitempty"`
-	AvoidedBytes     int64           `json:"avoided_duplicate_bytes,omitempty"`
-	Volumes          int             `json:"volumes,omitempty"`
-	JobID            string          `json:"job_id"`
-	Status           string          `json:"status"`
-	Scanned          int64           `json:"scanned"`
-	Unscanned        int64           `json:"unscanned"`
-	Gaps             []Span          `json:"gaps,omitempty"`
-	ReadBytes        int64           `json:"read_bytes"`
-	Candidates       int             `json:"candidates"`
-	Delivered        int             `json:"delivered"`
-	Written          int64           `json:"written"`
-	Withheld         int             `json:"withheld"`
+	StopSaveFailed    bool            `json:"stop_save_failed,omitempty"`
+	StopPhase         string          `json:"stop_phase,omitempty"`
+	StopCode          string          `json:"stop_code,omitempty"`
+	PreviewUsage      *PreviewUsage   `json:"preview_usage,omitempty"`
+	ExportWorkers     int             `json:"export_workers,omitempty"`
+	CopyLimit         *CopyLimit      `json:"copy_limit,omitempty"`
+	TrimFiles         int             `json:"trim_files,omitempty"`
+	TrimWritten       int64           `json:"trim_written,omitempty"`
+	ScanProgress      *ScanProgress   `json:"scan_progress,omitempty"`
+	CarveSelection    *CarveSelection `json:"carve_selection,omitempty"`
+	ReportOnly        bool            `json:"report_only,omitempty"`
+	Preview           *Preview        `json:"preview,omitempty"`
+	RawWritten        int64           `json:"raw_written,omitempty"`
+	RawFiles          int             `json:"raw_files,omitempty"`
+	BackupSurvey      *BackupSurvey   `json:"backup_survey,omitempty"`
+	BlockProbe        *BlockDecision  `json:"block_probe,omitempty"`
+	Hypotheses        int             `json:"hypotheses_delivered,omitempty"`
+	AssumedZero       int64           `json:"inferred_zero_bytes,omitempty"`
+	StreamsChecked    int             `json:"streams_checked,omitempty"`
+	StreamRecords     int             `json:"stream_records,omitempty"`
+	DigestChecks      int             `json:"digest_checks,omitempty"`
+	DigestMatches     int             `json:"digest_matches,omitempty"`
+	UnmatchedSHA256   []string        `json:"unmatched_sha256,omitempty"`
+	IndexID           string          `json:"index_id,omitempty"`
+	ReusedIndex       string          `json:"reused_index,omitempty"`
+	ListOnly          bool            `json:"list_only,omitempty"`
+	AmbiguousObjects  []string        `json:"ambiguous_objects,omitempty"`
+	SelectionExcluded int             `json:"selection_excluded,omitempty"`
+	Unmatched         []string        `json:"unmatched,omitempty"`
+	LVMVersions       int             `json:"lvm_versions,omitempty"`
+	MDArrays          int             `json:"md_arrays,omitempty"`
+	Outer             int             `json:"outer_verified_ranges,omitempty"`
+	Nested            int             `json:"nested_verified_ranges,omitempty"`
+	OuterStructured   int             `json:"outer_structured_ranges,omitempty"`
+	NestedStructured  int             `json:"nested_structured_ranges,omitempty"`
+	SuppressedNested  int             `json:"nested_report_only,omitempty"`
+	SuppressedBytes   int64           `json:"nested_bytes_not_written,omitempty"`
+	Conflicts         int             `json:"format_conflicts,omitempty"`
+	Correlated        int             `json:"correlated_pairs,omitempty"`
+	Coalesced         int             `json:"coalesced_deliveries,omitempty"`
+	AvoidedBytes      int64           `json:"avoided_duplicate_bytes,omitempty"`
+	Volumes           int             `json:"volumes,omitempty"`
+	JobID             string          `json:"job_id"`
+	Status            string          `json:"status"`
+	Scanned           int64           `json:"scanned"`
+	Unscanned         int64           `json:"unscanned"`
+	Gaps              []Span          `json:"gaps,omitempty"`
+	ReadBytes         int64           `json:"read_bytes"`
+	Candidates        int             `json:"candidates"`
+	Delivered         int             `json:"delivered"`
+	Written           int64           `json:"written"`
+	Withheld          int             `json:"withheld"`
 
 	// ReusedDiscoveryBytes reports logical coverage including holes.
 	// ReadBytes measures actual source I/O charged to this job.

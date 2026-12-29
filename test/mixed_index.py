@@ -180,7 +180,7 @@ def admission(exe, root, spec, image):
     selected = ("--from-index", key)
     saved = j.preserve(p)
     for extra in (("--list-only",), ("--save-index",), ("--object", "12"),
-                  ("--candidate", source["candidates"][0]["id"])):
+                  ("--candidate", "gif-0000000000000000-0000000000000020")):
         cli(exe, "plan", "--storage", j.spec, "--work", j.work, *DRIVERS, *FREE, *selected, *extra, fail=True)
 
     def reject(*extra):

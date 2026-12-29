@@ -2,9 +2,11 @@ package job
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/zorrozou/dre/internal/carve"
+	"github.com/zorrozou/dre/internal/catalog"
 	c "github.com/zorrozou/dre/internal/contracts"
 	"github.com/zorrozou/dre/internal/policy"
 )
@@ -62,7 +64,7 @@ func (st *State) validDiscovery() bool {
 	mixed := indexed && len(p.Filesystems) != 0 && p.HasCarvers()
 	// Detect a missing marker prefix even if the request now resembles
 	// a filesystem-only job. Do not fall through to its weaker shape check.
-	if strings.Contains(p.Algorithm, c.MixedIndexVersion) != mixed {
+	if strings.Contains(p.Algorithm, c.MixedIndexVersion) != mixed || !st.validIndexedSelection() {
 		return false
 	}
 	if !indexed || len(p.Filesystems) > 0 && !mixed {
@@ -74,7 +76,7 @@ func (st *State) validDiscovery() bool {
 	if mixed {
 		version = c.MixedIndexVersion
 	}
-	if q.ListOnly || q.Selecting() || count <= 0 || q.SaveIndex == (q.FromIndex != "") ||
+	if q.ListOnly || q.Selecting() && !p.IndexedSelection() || count <= 0 || q.SaveIndex == (q.FromIndex != "") ||
 		len(r.Filesystems) > len(p.Filesystems) || !strings.Contains(p.Algorithm, version) || !policy.BoundPlan(*p, c.Grant{PlanID: p.ID}) {
 		return false
 	}
@@ -171,4 +173,46 @@ func (st *State) validDiscovery() bool {
 		want = ScopedIndexID(want, st.DiscoveryScope)
 	}
 	return s.IndexID == want
+}
+
+// Incomplete validation checkpoints still carry the full, unfiltered
+// candidate prefix. They cannot already contain a delivery.
+func (st *State) validIndexedSelection() bool {
+	p, r := &st.Plan, &st.Report
+	q := &p.Request
+	enabled := p.IndexedSelection()
+	if strings.Contains(p.Algorithm, c.IndexedSelectionVersion) != enabled {
+		return false
+	}
+	if !enabled {
+		return !r.HasExclusions()
+	}
+	switch st.Phase {
+	case "streams", "export", "done":
+	default:
+		return !r.HasExclusions() && len(r.Receipts) == 0 && len(r.Trimmed) == 0 && st.Pending == nil && st.Batch == nil && st.Staging == nil
+	}
+	if !slices.IsSorted(q.CandidateIDs) || catalog.IndexedDelivery(*p, r, true) != nil {
+		return false
+	}
+	// In-flight receipts, including trims and renamed files, must
+	// be tied to the same approved set before offline queries too.
+	selected := func(id string) bool { _, ok := slices.BinarySearch(q.CandidateIDs, id); return ok }
+	if st.Staging != nil && !selected(st.Staging.Candidate) || st.Pending != nil && !selected(st.Pending.Receipt.CandidateID) {
+		return false
+	}
+	for _, rec := range r.Receipts {
+		if !selected(rec.CandidateID) {
+			return false
+		}
+	}
+	for _, rec := range r.Trimmed {
+		if !selected(rec.CandidateID) {
+			return false
+		}
+	}
+	if st.Phase == "done" && !q.ReportOnly && !st.ValidReceiptOrder() {
+		return false
+	}
+	return true
 }

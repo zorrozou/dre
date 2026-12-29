@@ -76,7 +76,14 @@ func ambiguousObjects(q c.Request, all []c.Candidate) []string {
 	return ids
 }
 
-func verifySelection(q c.Request, r *c.Report) error {
+func verifySelection(p c.PlanSpec, r *c.Report) error {
+	if p.IndexedSelection() {
+		return catalog.IndexedDelivery(p, r, true)
+	}
+	q := p.Request
+	if r.HasExclusions() {
+		return c.ErrCorrupt
+	}
 	if r.Summary.ReusedIndex != q.FromIndex {
 		return c.ErrIdentity
 	}

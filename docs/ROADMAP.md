@@ -90,7 +90,7 @@ FS05 统一执行[六项标准](FS_ACCEPTANCE.md)。驱动开发、公共层迭�
 | FC06 迁移文本与业务线索 | FC02 BA01 | `internal/carve/text` · 33 项文本配置、相邻块合并、零填充、未知回退、translog 与 binlog 特判 | 混合语言、噪声、不同分片和阈值对照旧结果。业务签名命中仅认作线索 |
 | FC07 提取 XFS 内置签名 | XF01 FC02 | `internal/validate/xfs` · 21 条 XFS 规则及适用范围，复用格式检查并保留 XFS 特有限制 | 逐条对照空闲区、已认领范围和 EOF。InnoDB、WAL 与堆页分别留证 |
 | FC08 保留非零原始片段 | FC02 EX01 | `internal/carve/raw` · 按原单位生成 RAW_FRAGMENTS.bin、索引和对应字节映射 | 逐块反查命中首块及后续块、非整块尾部和空区，实物与索引双向一致 |
-| FC09 恢复全部旧扫描选项 | FC05 FC06 FC08 RU02 | [纯雕刻](verification/FC09-index.md)及[混合任务](verification/FC09-mixed-index.md)保存已定位的标记。`compat/filecarver` · 全盘、范围、单块、窗口、时间、分值、并发合并、仅报告、JSONL 和统计 | 提前停止显示未扫范围。被筛除件不落盘。不同分片和线程结果一致 |
+| FC09 恢复全部旧扫描选项 | FC05 FC06 FC08 RU02 | [纯雕刻](verification/FC09-index.md)及[混合任务](verification/FC09-mixed-index.md)保存已定位的标记，可[从已审阅的清单点选交付](verification/FC09-index-selection.md)。`compat/filecarver` · 全盘、范围、单块、窗口、时间、分值、并发合并、仅报告、JSONL 和统计 | 提前停止显示未扫范围。被筛除件不落盘。不同分片和线程结果一致 |
 | FC10 核对跨仓共享规则 | FC05 FC07 VL03 ET07 XF04 | `internal/validate` · 同格式共用校验逻辑，各来源保留独立命中与失败语义 | 三条来源的逻辑文件和裸盘命中独立比对，保留所有有效版本和可用字节 |
 | CP01 兼容 ext4 输出与续跑 | ET06 ET07 ET08 EX01 | `compat/ext4` · 原名与代号、指纹去重、额外裁零副本、含已分配区扫描、旧参数与清单转换 | 保留原始首尾零。恢复、诊断、断点重扫及异常退出与已登记语义一致 |
 | CP02 兼容 XFS 两套入口 | XF05 XF06 XF07 EX01 | `compat/xfs` · 支持只列候选、按 inode 选取、严格与抢救、活文件授权、阶段开关、索引、续跑与复制上限 | 逐入口核对参数、退出码和清单。列表无正文导出，实际读量独立记录 |

@@ -19,7 +19,7 @@ dre query --work "$work" --job "$review_id" --stats
 dre query --work "$work" --job "$review_id" --jsonl --grade partial --limit 5
 ```
 
-`review_id` 为检查过授权范围后批准的计划 ID。纯文件系统枚举可选择 `--save-index`，下一份独立授权的计划用 `--from-index` 与 `--candidate` 选取对象。索引必须仍符合原输入和方法，不能绕过这次的摘要与路径限制。裸盘雕刻复用候选 ID 单独导出仍待实现，当前可按原始范围和格式重新建执行计划。
+`review_id` 为检查过授权范围后批准的计划 ID。纯文件系统枚举可选择 `--save-index`，下一份独立授权的计划用 `--from-index` 与 `--candidate` 选取对象。索引必须仍符合原输入和方法，不能绕过这次的摘要与路径限制。雕刻与混合计划也可先保存索引，再[按候选 ID 单独导出](FC09-index-selection.md)。
 
 ## 如何读结果
 

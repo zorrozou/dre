@@ -41,8 +41,11 @@ func checkDigests(q c.Request, r *c.Report, verify bool) error {
 		}
 		checked++
 		if _, ok := slices.BinarySearch(q.MatchSHA256, a.CheckedSHA256); ok && (a.CarveSpace == nil || a.CarveSpace.State == "free") {
-			seen[a.CheckedSHA256] = true
-			matched++
+			// A digest on another candidate cannot satisfy this selection.
+			if q.Selects(a) {
+				seen[a.CheckedSHA256] = true
+				matched++
+			}
 		} else {
 			want = "withheld"
 		}

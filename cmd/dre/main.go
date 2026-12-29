@@ -36,6 +36,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre plan --source IMAGE --work DIR --driver FS --stream-rule RULE.json [--report-only | --output DIR]
   dre plan --source IMAGE --work DIR --driver FORMAT (--report-only | --output DIR) [--save-index | --from-index KEY]
   dre plan --source IMAGE --work DIR --driver FS --driver FORMAT (--report-only | --output DIR) [--free-carves-only] [--save-index | --from-index KEY]
+  dre plan --source IMAGE --work DIR --driver FORMAT [--driver FS] --from-index KEY --candidate ID [--candidate ID ...] (--report-only | --output DIR)
   dre plan --source IMAGE --work DIR --driver FS --list-only [--save-index] [--include-live]
   dre plan --source IMAGE --work DIR --output DIR --driver FS [--check-stream FORMAT] [--save-index | --from-index KEY] [--object ID | --candidate ID]
   dre compose --plan INSPECTION.json --list [--limit N] [--offset N --snapshot HEX]
@@ -296,7 +297,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		})
 		fs.Func("match-sha256", "only deliver complete objects matching a known SHA-256 (repeatable)", func(s string) error { q.MatchSHA256 = append(q.MatchSHA256, s); return nil })
 		fs.Func("object", "filesystem object ID, all streams of one unambiguous version (repeatable)", func(id string) error { q.ObjectIDs = append(q.ObjectIDs, id); return nil })
-		fs.Func("candidate", "exact filesystem candidate ID including volume, version and stream (repeatable)", func(id string) error { q.CandidateIDs = append(q.CandidateIDs, id); return nil })
+		fs.Func("candidate", "exact candidate ID (repeatable, carving requires --from-index)", func(id string) error { q.CandidateIDs = append(q.CandidateIDs, id); return nil })
 		fs.Func("method", "filesystem method (repeatable, driver.method or just method with a single filesystem)", func(s string) error { q.Methods = append(q.Methods, s); return nil })
 		fs.Func("driver", "enable a recovery driver (repeatable, defaults to lucene and gzip)", func(s string) error { q.Drivers = append(q.Drivers, s); return nil })
 		fs.Int64Var(&q.MaxExpanded, "max-expanded", 0, "maximum expanded bytes per compressed stream, ZIP archive, PDF cross-reference chain or sum of compression units per file (default 256 MiB)")

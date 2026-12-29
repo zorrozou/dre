@@ -715,7 +715,7 @@ func (x *run) process() error {
 		}
 	}
 	if st.Phase == "filesystem" {
-		if q.Selecting() || q.FromIndex != "" && len(drivers) == 0 {
+		if (q.Selecting() || q.FromIndex != "") && len(drivers) == 0 {
 			err = x.selectObjects(filesystems)
 		} else {
 			err = x.filesystems(filesystems)
@@ -734,6 +734,11 @@ func (x *run) process() error {
 		}
 		if err = catalog.Containment(&st.Report, q.OuterOnly); err != nil {
 			return err
+		}
+		if st.Plan.IndexedSelection() {
+			if err = catalog.IndexedDelivery(st.Plan, &st.Report, false); err != nil {
+				return err
+			}
 		}
 		st.Phase = "streams"
 	}
@@ -809,7 +814,7 @@ func (x *run) publish() error {
 	if err := verifyHypotheses(p.Request, &st.Report); err != nil {
 		return err
 	}
-	if err := verifySelection(p.Request, &st.Report); err != nil {
+	if err := verifySelection(p, &st.Report); err != nil {
 		return err
 	}
 	if err := checkDigests(p.Request, &st.Report, true); err != nil {
@@ -826,6 +831,9 @@ func (x *run) publish() error {
 	}
 	var parts []export.Part
 	for _, candidate := range st.Report.Candidates {
+		if candidate.SelectionExcluded {
+			continue
+		}
 		more, err := export.Parts(p, candidate, x.view)
 		if err != nil {
 			return err

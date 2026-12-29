@@ -63,6 +63,7 @@ type TreeEntry struct {
 }
 
 type TreeTarget struct {
+	SelectionExcluded bool `json:"selection_excluded,omitempty"`
 	// True only for observed overlap with another deleted NTFS file key.
 	NTFSOverlap bool `json:"ntfs_shared_mapping,omitempty"`
 	// OriginalSHA256Result refers to a supplied whole-file reference.
@@ -299,7 +300,7 @@ func Browse(ctx context.Context, r Report, q TreeQuery) (TreePage, error) {
 			if !found {
 				x := r.Candidates[row.at]
 				d := receipts[x.ID]
-				t := TreeTarget{ID: x.ID, AssumedZero: x.AssumedZero, Grade: x.Grade, Size: x.Region.Length, Driver: x.Driver, Receipts: d.count, Written: d.written, Single: d.first}
+				t := TreeTarget{SelectionExcluded: x.SelectionExcluded, ID: x.ID, AssumedZero: x.AssumedZero, Grade: x.Grade, Size: x.Region.Length, Driver: x.Driver, Receipts: d.count, Written: d.written, Single: d.first}
 				t.NTFSOverlap = review.overlaps(row.at)
 				t.OriginalSHA256Result = originalResult(r.Summary, x)
 				if x.File != nil {
