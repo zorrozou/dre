@@ -61,8 +61,8 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	} else if q.AllocationHistory || q.AllocationMember != "" {
 		return p, fmt.Errorf("%w: allocation options require an allocation query", c.ErrGrant)
 	}
-	if q.MemberPartitions && !q.InspectMD {
-		return p, fmt.Errorf("%w: member partitions require MD inspection", c.ErrGrant)
+	if q.MemberPartitions && !q.InspectMD && !q.InspectLVM {
+		return p, fmt.Errorf("%w: member partitions require MD or LVM inspection", c.ErrGrant)
 	}
 	if q.InspectMD && q.InspectLVM || (q.LVMHistory || q.LVMBackup != "") && !q.InspectLVM {
 		return p, fmt.Errorf("%w: select one inspection, history requires LVM2", c.ErrGrant)
@@ -142,7 +142,7 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		length = root.Descriptor().Read.Length
 	}
 	if q.LVMBackup != "" {
-		if q.Storage == nil {
+		if q.Storage == nil || q.MemberPartitions && len(q.Storage.Attachments) == 0 {
 			return p, c.ErrGrant
 		}
 		match := q.Storage.Target == q.LVMBackup
