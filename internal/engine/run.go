@@ -233,7 +233,14 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 		}
 		limit -= prior
 	}
-	meter := content.NewJobMeter(limit)
+	rates, err := policy.ReadRates(p.Request, p.Origin, p.Origins)
+	if err != nil {
+		return empty, err
+	}
+	meter, err := content.NewPacedJobMeter(limit, rates)
+	if err != nil {
+		return empty, err
+	}
 	if inspect != nil {
 		defer func() {
 			if runErr != nil {

@@ -154,6 +154,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [并发签名匹配](docs/verification/FC09-parallel.md) 可在同时搜索多种格式时设置 `--scan-workers 4`。默认串行，源读取和结果交付保持顺序。
 
+[按来源限速](docs/verification/RU02-source-rate.md) 用 `--source-read-bps N` 限制每个来源每秒申请的字节数，对慢成员可用 `--member-read-bps ID=N` 单独收紧。
+
 [限时扫描和续跑](docs/verification/FC09-time.md) 可用 `--max-scan-seconds S` 限制单次雕刻的查找和校验时间。超时后先查 `query --stats`，核对未扫描字节、命中文件头和已核验数量。
 
 [块范围和大小筛选](docs/verification/FC09-selection.md) 在单独雕刻时用 `--scan-block N` 或 `--scan-from N --scan-to M` 选择文件起点，用 `--min-size`、`--max-size` 限制候选长度。授权边界仍用 `--read`。

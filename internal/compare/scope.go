@@ -53,6 +53,7 @@ func normalized(q c.Request) c.Request {
 	q.Storage = nil
 	q.Output = ""
 	q.Budget = c.Budget{}
+	q.MemberReadRates = nil
 	q.PortableNames = false
 	q.JoinFragments = false
 	q.CopyToLimit = false
@@ -185,13 +186,14 @@ func compatibleMembers(a, b c.PlanSpec, additions []Addition) bool {
 
 func scope(a, b *job.State) ([]Addition, error) {
 	x, y := a.Plan, b.Plan
-	// Strip only declared publication and checkpoint suffixes in the
+	// Strip only declared pacing, publication and checkpoint suffixes in the
 	// reverse of the plan builder's order. Keep discovery versions exact.
 	for _, p := range []*c.PlanSpec{&x, &y} {
 		for _, v := range []struct {
 			enabled bool
 			suffix  string
 		}{
+			{p.Request.Paced(), c.ReadRateVersion},
 			{p.Request.Budget.CheckpointBytes > 0, c.CheckpointVersion},
 			{p.Request.Jobs > 0, c.ExportVersion},
 			{p.Request.JoinFragments, c.JoinVersion},

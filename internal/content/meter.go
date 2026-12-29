@@ -14,6 +14,7 @@ type Meter struct {
 	limit, used int64
 	denied      bool
 	scratch     *readScratch
+	pace        map[string]*readPacer
 }
 
 func NewMeter(limit int64) *Meter {

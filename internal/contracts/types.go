@@ -93,6 +93,9 @@ type ViewDescriptor struct {
 	Read    Span     `json:"read"`
 }
 type Budget struct {
+	// SourceReadBPS caps requested physical bytes per second independently
+	// on each present input. ReadBytes remains the cumulative job budget.
+	SourceReadBPS   int64 `json:"source_read_bps,omitempty"`
 	PayloadBytes    int64 `json:"payload_bytes,omitempty"`
 	CheckpointBytes int   `json:"checkpoint_bytes,omitempty"`
 	ScanSeconds     int64 `json:"scan_seconds,omitempty"`
@@ -132,6 +135,7 @@ type Request struct {
 	TextBlockSize      int64              `json:"text_block_size,omitempty"`
 	TextMinScore       int                `json:"text_min_score,omitempty"`
 	StreamFormats      []string           `json:"stream_formats,omitempty"`
+	MemberReadRates    []MemberReadRate   `json:"member_read_rates,omitempty"`
 	MemberSHA256       []MemberDigest     `json:"member_sha256,omitempty"`
 	MatchSHA256        []string           `json:"match_sha256,omitempty"`
 	SaveIndex          bool               `json:"save_index,omitempty"`

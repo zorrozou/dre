@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"github.com/zorrozou/dre/internal/carve"
 	c "github.com/zorrozou/dre/internal/contracts"
+	"github.com/zorrozou/dre/internal/policy"
 	"github.com/zorrozou/dre/internal/safefs"
 	"github.com/zorrozou/dre/internal/source"
 	"io"
@@ -246,6 +247,9 @@ func (s *Store) LoadWithDigest(id string, digest *string) (*State, error) {
 	}
 	w := st.Plan.Request.Read
 	if st.Cursor < w.Offset || st.Cursor > w.End() || st.Checked < 0 || st.Checked > st.Markers.Headers() {
+		return nil, c.ErrCorrupt
+	}
+	if paced := st.Plan.Request.Paced(); paced != strings.Contains(st.Plan.Algorithm, c.ReadRateVersion) || paced && !policy.BoundPlan(st.Plan, c.Grant{PlanID: id}) {
 		return nil, c.ErrCorrupt
 	}
 	if st.Report.Summary.ReadBytes < 0 || st.Report.Summary.Written < 0 {
