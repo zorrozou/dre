@@ -438,3 +438,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [NT03d 从 NTFS 小目录独立取回名称线索](verification/NT03-resident-index.md) `test/nt_index.py` 在 512 至 4096 字节簇上比较目录键与损坏的文件记录。仅作名称线索，不能单独用于选目录。外置索引未纳入本轮。升级到 `ntfs/12` 后请重建计划和索引。
 
 [NT03e 从 NTFS 大目录的有效索引页取回名称线索](verification/NT03-directory-pages.md) 外置索引页须明确选择 `--method directory-index`。分支与叶页合计提供 20 条名称线索，152 组异常不依赖错误关联。仅有线索的对象不能按目录交付。升级到 `ntfs/13` 后请重建计划和索引。
+
+[IT03d 验证快照中雕刻结果的归属、去重及缺段交付](verification/IT03-carve-thin.md) `test/carve_thin.py` 联合检查 ext4、PNG 和 Lucene。分配位图缺失时，12 次均保留候选且不交付。与已删除文件重合的 PNG 只交付一次。核对成员读取、未选快照、双校验和片段偏移。
