@@ -17,7 +17,7 @@ def numbers(r):
     return {int(c["file"]["key"]["object"]) for c in r.get("candidates") or []}
 
 
-def historical(r,data):
+def historical(r,data,member="realtime"):
     assert len(data)==len(r["candidates"])==len(numbers(r))
     by_id={c["id"]:c for c in r["candidates"]}
     assert len(by_id)==len(data)
@@ -35,7 +35,7 @@ def historical(r,data):
         assert evidence["XFS released chunks"]=="corroborated" and "metadata CRC32C" not in evidence
         assert evidence["historical ownership"]=="unknown" and evidence["mapping"]=="unknown"
         assert c["readable"]==obj["size"]==len(body)
-        assert all(k["source_id"]=="realtime" and k["state"]=="data" for k in c["content"])
+        assert all(k["source_id"]==member and k["state"]=="data" for k in c["content"])
         results[c["id"]]=body
     assert not by_id
     return results
@@ -58,7 +58,7 @@ def controls(exe,root,doc,r,data):
     print("XF06f partial grant, directory, digest, object, two absent members and seven method conflicts",flush=True)
 
 
-def restart(exe,root,doc,r,data):
+def restart(exe,root,doc,r,data,member="realtime"):
     worker=os.getenv("DRE_RESTART_TEST")
     if not worker:return
     c=r["candidates"][-1]
@@ -87,15 +87,15 @@ def restart(exe,root,doc,r,data):
         report=job.report(p)
         got=job.files(p,report)
         if all_files:
-            assert historical(report,got)==data and report["candidates"]==r["candidates"]
+            assert historical(report,got,member)==data and report["candidates"]==r["candidates"]
         else:
             assert got==[data[c["id"]]] and report["candidates"]==[c]
         state=snapshot(job.output(p))
         job.call("resume",p)
         assert state==snapshot(job.output(p))
-    print("XF06f cross-stage index refused, same stage reuse and five restarts including second cursor batch",flush=True)
+    print("XF06f" if member=="realtime" else "XF06g", "cross-stage index refused, same stage reuse and five restarts including second cursor batch",flush=True)
 
-def faults(exe,root,doc,objects):
+def faults(exe,root,doc,objects,ordinary=False):
     path=root/"image"
     seq=list(records(root))
     target=min(objects)
@@ -141,8 +141,8 @@ def faults(exe,root,doc,objects):
     check("cancel",6,rest)  # 33 basic blocks overlap only this pair
     check("cancel",7,set()) # 288 lies outside the supported profile
     check("cancel",20,set())
-    check("fork",4,objects-{target})
-    check("fork",48,objects-{target})
+    check("fork",4,set() if ordinary else objects-{target})
+    check("fork",48,set() if ordinary else objects-{target})
     for index,offset in ((0,524),(-1,524)):
         pos,_,raw,_=seq[index]
         changed=bytearray(raw)
@@ -154,7 +154,7 @@ def faults(exe,root,doc,objects):
         finally:
             write_at(path,pos,raw)
     assert numbers(listing(exe,root,doc,*MODE))==objects
-    print("XF06f 12 conflicting allocation, cancellation, fork and chain observations suppressed, neighbours checked",flush=True)
+    print("XF06g" if ordinary else "XF06f", "12 conflicting allocation, cancellation, fork and chain observations suppressed, neighbours checked",flush=True)
 
 
 def check(exe):

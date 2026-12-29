@@ -15,17 +15,19 @@ import (
 var _ f.Driver = Driver{}
 
 type scanner struct {
-	released []releaseRange
-	rtUsage  *u.Index
-	methods  methodSet
-	usage    *u.Index
-	d        *disk
-	hist     map[uint64][]inode
-	chunks   []uint64
-	links    map[uint64][]f.Link
-	issues   []f.Finding
-	nameCost int
-	backup   string
+	splitChecked bool
+	splitSpace   *dataRelease
+	released     []releaseRange
+	rtUsage      *u.Index
+	methods      methodSet
+	usage        *u.Index
+	d            *disk
+	hist         map[uint64][]inode
+	chunks       []uint64
+	links        map[uint64][]f.Link
+	issues       []f.Finding
+	nameCost     int
+	backup       string
 }
 
 func isolated(e error) bool {
@@ -93,8 +95,12 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 	if e = s.loadGroups(ctx, true); e != nil {
 		return nil, e
 	}
-	if cfg.methods&released != 0 && !d.v4 && !d.secondary && !d.external && d.block == 4096 && d.inodeSize == 512 && d.rtBlocks > 0 && d.rtUnit > 1 && d.agblocks%8 == 0 {
+	if cfg.methods&released != 0 && !d.v4 && !d.secondary && !d.external && d.block == 4096 && d.inodeSize == 512 && d.agblocks%8 == 0 &&
+		(d.rtBlocks > 0 && d.rtUnit > 1 || d.rtBlocks == 0 && d.plainRelease) {
 		d.releases = newReleaseIndex()
+		if d.rtBlocks == 0 {
+			d.releases.data = newDataRelease(d)
+		}
 	}
 	if cfg.backup && !d.detached() && !d.v4 {
 		if ready, err := s.confirmRoot(ctx); !ready {
@@ -360,7 +366,10 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 		if free {
 			old, ok := previous(in, s.hist[n])
 			if !ok {
-				old, transition, e = d.beforeRelease(ctx, in, s.hist[n])
+				old, transition, e = s.splitUnlink(ctx, in, s.hist[n])
+				if e == nil && transition == nil {
+					old, transition, e = d.beforeRelease(ctx, in, s.hist[n])
+				}
 				if e != nil {
 					return b, e
 				}

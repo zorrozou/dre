@@ -30,10 +30,10 @@ def require_lab():
 
 def create(root, mode):
     require_lab()
-    assert mode in ("log","clean","rt","both","mixed","span","released")
+    assert mode in ("log","clean","rt","both","mixed","span","released","ordinary")
     script = Path(__file__).with_name("create-xfs-members.sh")
     parts = [("image",SIZE)]
-    if mode not in ("rt","mixed","span","released"):
+    if mode not in ("rt","mixed","span","released","ordinary"):
         parts.append(("log",LOG))
     if mode in ("rt","both","mixed","span","released"):
         parts.append(("rt",SIZE))
@@ -42,6 +42,10 @@ def create(root, mode):
                             "/bin/bash","-s","--",mode],input=script.read_bytes(),
                            stdout=f,stderr=subprocess.PIPE,timeout=120)
         assert p.returncode==0,p.stderr[-500:]
+        if mode=="ordinary":
+            truth = [line for line in p.stderr.splitlines() if line.startswith(b"DRE_RANGE ")]
+            assert len(truth)==240
+            (root/"positions").write_bytes(b"\n".join(truth)+b"\n")
         assert f.tell()==sum(n for _,n in parts)
         f.seek(0)
         for name,n in parts:

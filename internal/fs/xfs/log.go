@@ -144,7 +144,7 @@ func (d *disk) logItems(r logRecord, tx uint32, regions [][]byte) (logRecord, er
 				}
 				core.body = bytes.Clone(regions[i+2][:bodySize])
 			}
-			if d.releases != nil {
+			if d.releases != nil || d.plainRelease {
 				core.releaseMapped = releasedItemOK(header, parts, off, core)
 			}
 			r.inodes = append(r.inodes, core)
@@ -301,6 +301,11 @@ func (d *disk) walkLog(ctx context.Context, visit func(logRecord) error) (map[ui
 			return history, fmt.Errorf("%w: incomplete or corrupt XFS transaction at sector %d", err, current)
 		}
 		if ready {
+			if d.releases != nil && d.releases.data != nil {
+				if e := d.releases.data.capture(ctx, committed); e != nil {
+					return history, e
+				}
+			}
 			if visit == nil {
 				if err := d.rememberDirectories(ctx, committed); err != nil {
 					return nil, err
