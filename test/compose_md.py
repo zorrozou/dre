@@ -45,7 +45,7 @@ def example(exe,scheme="gpt",sector=4096,version="1.2",logical=False):
             r,out=storage_job(exe,Path(nxt),g,["--driver","lucene"])
             assert out==[record()]
             print("MP01c recovered",scheme,sector,version,int(logical),len(out[0]))
-def stacked(exe,root,paths):
+def stacked(exe,root,paths,compose=None):
     members=[]
     arrays=[]
     for index,path in sorted(paths.items()):
@@ -85,15 +85,17 @@ def stacked(exe,root,paths):
         job=root/("selected-"+name)
         job.mkdir()
         manifest=dict(members=spec["members"],views=[lv,*spec["views"]],target="selected")
+        if compose is not None:
+            manifest=compose(exe,later,inv,name)
         r,parts=storage_job(exe,job,manifest,opts)
         return job,r,parts
     return select
 
-def snapshots(exe):
+def snapshots(exe,compose=None,tag="MP01c"):
     with TemporaryDirectory() as td:
         root=Path(td)
         now,old,record_data,cow,lookup=basecase()
-        partitions=stacked(exe,root,image(root,now,cow))
+        partitions=stacked(exe,root,image(root,now,cow),compose)
         for lv,target in (("base",now),("prior",old)):
             job,r,parts=partitions(lv,["--driver","lucene"])
             compare(job,r,target,[])
@@ -102,11 +104,11 @@ def snapshots(exe):
                 assert not parts and "snapshot" not in asm
             else:
                 assert parts==[record_data] and asm["snapshot"]["exceptions"]==len(lookup)
-            print("MP01c classic",lv,len(target),sum(map(len,parts)),flush=True)
+            print(tag,"classic",lv,len(target),sum(map(len,parts)),flush=True)
     with TemporaryDirectory() as td:
         root=Path(td)
         paths,images,_,start,earlier,later,_=fixture(root)
-        partitions=stacked(exe,root,paths)
+        partitions=stacked(exe,root,paths,compose)
         versions=set()
         for i,name in enumerate(("home","prior","next","retained")):
             opts=["--driver","ext4","--allow-partial"]
@@ -125,7 +127,7 @@ def snapshots(exe):
                 assert parts==[later if name=="next" else earlier]
                 assert item["file"]["status"]==("deleted" if name=="retained" else "live")
                 assert item["grade"]=="mapped"
-            print("MP01c thin",name,len(images[i]),sum(map(len,parts)),item["grade"],flush=True)
+            print(tag,"thin",name,len(images[i]),sum(map(len,parts)),item["grade"],flush=True)
         assert len(versions)==4
 
 

@@ -348,3 +348,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET03k 恢复 ext4 最后一次关闭前分散在多个区域的写入](verification/ET03-open-fragments.md) `internal/fs/ext4/open_fragmented.go`、`revoked_data.go`、`test/opened_fragments.py`。区分连续覆盖的多段写入与单块正文后续撤销。前者逐组查分配，后者仅凭外部原件摘要校验完整正文。完整旧能力对照仍未通过。下一步核对分区内阵列上叠加 LVM 的检查入口。
 
 [MP01c 从已完成的分区检查生成可复核的 MD 阵列配置](verification/MP01-md-compose.md) `pkg/dre/compose.go`、`internal/layout/md/array.go`、`test/compose_md.py`。只提取明确点选的完整干净阵列。下一计划绑定每个成员的探测结果，使用前仍需检查源。已能直接生成卷组检查输入，逻辑卷选择还需编写配置。
+
+[MP01d 按卷组版本和目标逻辑卷生成恢复配置](verification/MP01-lvm-compose.md) `pkg/dre/compose_lvm.go`、`internal/layout/lvm2/proposal.go`、`test/compose_lvm.py`。用 `--vg-digest` 和 `--lv` 选择，输出只含该组依赖和目标视图。下一步核对跨层组装凭据与保存的计划。

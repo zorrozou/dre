@@ -659,6 +659,12 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 				return c.PlanSpec{}, c.ErrGrant
 			}
 			p.Algorithm += "+" + lvm2.Algorithm
+			for _, layer := range q.Storage.Views {
+				if layer.LVM != nil && layer.LVM.InventoryDigest != "" {
+					p.Algorithm += "+lvm-inventory/1"
+					break
+				}
+			}
 		}
 		p.View = graph.Grant(root, q.Read, q.Gaps)
 		if len(q.Storage.Attachments) > 0 {
