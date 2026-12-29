@@ -410,3 +410,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [MP02b 逐段核对缺盘 MD 阵列上的传统快照与目录恢复](verification/MP02-classic-stack.md) `test/classic_stack.py` 根据写入时的原卷、快照和阵列编码计算整卷摘要及每段依赖，`--previous` 可对照优化前程序。按例外表所在区间和数据落点核对额外故障，多处缺失按文件逻辑偏移累计。
 
 [ET03o 找回删除后写入预留区的 ext4 文件](verification/ET03-filled-reservations.md) `test/opened_filled.py` 核对预留区的首尾、内部和独立数据段，检查写入前后的逐块位置、最终释放、缺口、旧索引与六处恢复。单次变化、分段转写和移动仍未支持。升级到 `ext4/28` 后重建计划与索引。
+
+[NT03c 单独选择 NTFS 文件时保留已观察到的区间重叠](verification/NT03-filtered-overlap.md) `test/ntselected.py` 使用删除后复用又释放的同一卷，比对对象号、候选 ID、摘要、预览、索引、回执与六处中断。查看 `ntfs_mapping_before_selection` 和 `ntfs_shared_mapping`，别把未标记解释为历史独占。`ntfs/10` 需重建计划和索引。

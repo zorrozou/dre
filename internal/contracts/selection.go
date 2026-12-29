@@ -40,3 +40,9 @@ func (q Request) Selects(x Candidate) bool {
 	_, ok := slices.BinarySearch(q.CandidateIDs, x.ID)
 	return ok
 }
+
+// Warnings are evidence only. They never grant delivery or verify bytes.
+const (
+	NTFSMappingShared     = "shared"
+	NTFSMappingIncomplete = "incomplete"
+)

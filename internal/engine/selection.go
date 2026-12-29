@@ -125,11 +125,23 @@ func (x *run) selectObjects(selected []driver.Filesystem) error {
 		byDriver[p.Driver.Name] = p
 	}
 	ambiguous := ambiguousObjects(q, raw.Candidates)
+	// Discovery has already enumerated the authorized metadata set. Compare
+	// it here, before discarding unselected records; never reopen another
+	// file or copy its identifiers, paths or mappings into the output.
+	var deleted catalog.DeletedReview
+	if q.Selecting() || q.Directory != "" {
+		if _, ok := byDriver["ntfs"]; ok {
+			deleted, e = catalog.ReviewDeleted(x.ctx, raw.Candidates, catalog.MaxDeletedRanges)
+			if e != nil {
+				return e
+			}
+		}
+	}
 	matched := make(map[string]bool)
 	var output []c.Candidate
 	var unmatched []string
 	var withheld int
-	for _, a := range raw.Candidates {
+	for at, a := range raw.Candidates {
 		if e = x.ctx.Err(); e != nil {
 			return e
 		}
@@ -161,6 +173,7 @@ func (x *run) selectObjects(selected []driver.Filesystem) error {
 				withheld++
 			}
 		}
+		a.NTFSMappingBeforeSelection = deleted.BeforeSelection(at, a)
 		output = append(output, a)
 	}
 	for _, set := range [][]string{q.CandidateIDs, q.ObjectIDs} {

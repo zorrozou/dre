@@ -235,7 +235,7 @@ def versions(exe, previous, raw, values, worker, previous_version="5"):
         image.chmod(0o400)
         spec = dict(members=[dict(id="disk", path=str(image))], target="disk")
         args = ("--driver", "ntfs", "--include-live")
-        for before, after, version in [(previous, exe, previous_version), (exe, previous, "9")]:
+        for before, after, version in [(previous, exe, previous_version), (exe, previous, "10")]:
             job = Restart(before, worker, root/version, spec, args)
             plan = job.plan("--list-only", "--save-index")
             job.call("run", plan)
