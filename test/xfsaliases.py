@@ -108,7 +108,7 @@ def compare(root,tools,mode,tag="XF07c"):
         print(tag,"legacy",mode,name,len(result["confirmed"]),flush=True)
 
 
-def scope(exe,root,doc,ids,*,padded=False,tag="XF07c"):
+def scope(exe,root,doc,ids,*,padded=False,tag="XF07c",block=4096):
     for args,expected in (
             (("--method","journal"),FORMER),
             (("--directory","d","--include-live"),CURRENT),
@@ -119,7 +119,7 @@ def scope(exe,root,doc,ids,*,padded=False,tag="XF07c"):
         r,b=trial(exe,root,doc,*args)
         check_report(r,b,ids,expected,padded=padded)
     deny=spec(root,None)
-    deny["members"][0]["gaps"]=[log_extent(root/"image")]
+    deny["members"][0]["gaps"]=[log_extent(root/"image",expected_block=block)]
     r=listing(exe,root,deny,"--method","journal")
     assert not r.get("candidates")
     print(tag,"scope",6,1,flush=True)

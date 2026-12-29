@@ -7,6 +7,14 @@ test "$#" = 1 && test "$(id -u)" = 0
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 held_alias=0
 case "$1" in
+    xaliasinitial|xaliasinitial1k|xaliasinitial4k|xaliasblockinitial|xaliasblockinitial1k|xaliasblockinitial4k)
+        held_alias=6
+        set -- "${1/initial/}"
+        ;;
+    xaliaslast1k|xaliaslast|xaliaslast4k|xaliasblocklast1k|xaliasblocklast|xaliasblocklast4k)
+        held_alias=5
+        set -- "${1/last/}"
+        ;;
     xaliasagain|xaliasblockagain4k)
         held_alias=4
         set -- "${1/again/}"
@@ -133,7 +141,7 @@ if sys.argv[2].startswith("xalias"):
         path=os.fsencode(p/"d")+b"/"+name
         body=hashlib.shake_256(key.encode()).digest(length)
         with open(path,"xb") as f:
-            if key=="raw" and sys.argv[3] in ("2","3","4"):
+            if key=="raw" and sys.argv[3] in ("2","3","4","6"):
                 os.fsync(f.fileno())
             f.write(body)
             if key=="new" and sys.argv[3]=="3":
@@ -326,10 +334,24 @@ elif [ "$mode" = refcount ]; then
         sync -f "$mp"
         rm -- "$mp/archive/save"
         sync -f "$mp"
+        if [ "$held_alias" -ge 5 ]; then exec {prior}<>"$mp/archive/revised"; fi
         rm -- "$mp/archive/revised"
         sync -f "$mp"
+        if [ "$held_alias" -ge 5 ]; then
+            python3 -I -c 'import os; os.ftruncate(0, 0); os.fsync(0)' <&"$prior"
+            sync -f "$mp"
+            exec {prior}>&-
+            sync -f "$mp"
+        fi
+        if [ "$held_alias" -ge 5 ]; then exec {prior}<>"$mp/d/target"; fi
         mv -f -- "$mp/d/new" "$mp/d/target"
         sync -f "$mp"
+        if [ "$held_alias" -ge 5 ]; then
+            python3 -I -c 'import os; os.ftruncate(0, 0); os.fsync(0)' <&"$prior"
+            sync -f "$mp"
+            exec {prior}>&-
+            sync -f "$mp"
+        fi
         mv -- "$mp/d/"$'raw-\xff' "$mp/d/plain"
         sync -f "$mp"
         if [ "$held_alias" != 0 ]; then
