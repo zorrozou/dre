@@ -47,6 +47,7 @@ func siblingGroups(roots []string, specs map[string]c.LayerSpec, all map[string]
 		// Establish a one-to-one correspondence between inputs and PV
 		// address spaces. Nested or re-used leaves cannot pass this check.
 		leaves := map[string]bool{}
+		rows := map[string]int64{}
 		for _, id := range s.Inputs {
 			parents := []string{id}
 			if layer, ok := specs[id]; ok {
@@ -56,8 +57,15 @@ func siblingGroups(roots []string, specs map[string]c.LayerSpec, all map[string]
 				parents = layer.Inputs
 				if r.Context != nil {
 					i := slices.IndexFunc(r.Assemblies, func(a c.Assembly) bool { return a.View == id })
-					if i < 0 || r.Assemblies[i].Level != 1 || len(r.Assemblies[i].Regions) != 0 {
+					if i < 0 {
 						return nil, c.ErrGrant
+					}
+					width, err := siblingRow(layer, r.Assemblies[i])
+					if err != nil {
+						return nil, err
+					}
+					if width > 0 {
+						rows[id] = width
 					}
 				}
 			}
@@ -102,7 +110,7 @@ func siblingGroups(roots []string, specs map[string]c.LayerSpec, all map[string]
 			owner[id] = root
 		}
 		if r.Context != nil {
-			if e := lvm2.CheckSeparate(r.Context, s.Inputs, proofs); e != nil {
+			if e := lvm2.CheckSeparateRows(r.Context, s.Inputs, proofs, rows); e != nil {
 				return nil, fmt.Errorf("sibling LVM volumes: %w", e)
 			}
 		}
