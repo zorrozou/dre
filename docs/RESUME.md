@@ -330,3 +330,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF07c 区分 XFS 旧别名、同名替换与最后一次解除链接](verification/XF07-aliases.md) `test/xfsaliases.py`、`internal/fs/xfs/alias_history.go`、`alias_unlink.go`。续查使用独立目录块的历史名称和单块目录内的名字变化。公共 `NameChange` 的顺序号只在本卷的同一时间线上有效。
 
 [XF07d 从 XFS 在用单块目录的历史版本找回旧名](verification/XF07-block-aliases.md) `internal/fs/xfs/alias_history.go` 核对历史目录页与同次提交的映射。`test/xfsblockaliases.py` 可对照上一驱动。仍需多块、外部日志、父指针和区间交换的独立样本。下一步检查工作区与交付空间不足。
+
+[PF01f 在空间和配额真实耗尽时保留恢复进度与失败原因](verification/PF01-limits.md) `test/storagelimits.py` 复测 24 组边界。需要 4 KiB 页和支持 tmpfs 用户配额的隔离 Linux 环境。确认工作区能否读取已有状态，再决定重开还是续跑。下一轮复核 ext4 已失去名字文件的普通数据块写入。

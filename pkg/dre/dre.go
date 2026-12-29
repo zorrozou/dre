@@ -184,6 +184,11 @@ func StorageStopCode(err error) string { return engine.StorageStopCode(err) }
 // Drivers returns the names in canonical registration order.
 func Drivers() []string                { return defaultEngine().Drivers() }
 func Plan(q Request) (PlanSpec, error) { return defaultEngine().Plan(q) }
+
+// Run starts an authorized plan. A storage error opening its work directory
+// can return an interrupted summary with StopPhase "workspace" and
+// StopSaveFailed set. This describes only this invocation. Check for
+// existing state and receipts before deciding whether to retry or resume.
 func Run(ctx context.Context, p PlanSpec, g Grant) (Report, error) {
 	return defaultEngine().Run(ctx, p, g)
 }

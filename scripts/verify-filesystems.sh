@@ -170,6 +170,11 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     DRE_RESTART_TEST="$temp/restart" python3 test/checkpointcapacity.py "$temp/dre"
     python3 test/readprobe.py "$temp/dre"
     python3 test/storagestop.py "$temp/dre"
+    if [ "${DRE_TMPFS_QUOTA:-}" = 1 ]; then
+        python3 test/storagelimits.py "$temp/dre"
+    else
+        echo "PF01f real tmpfs limits skipped. Use DRE_TMPFS_QUOTA=1 on a capable isolated Linux host."
+    fi
     python3 test/versions.py "$temp/dre"
     python3 test/versionlvm.py "$temp/dre"
     python3 test/versionmatrix.py "$temp/dre"

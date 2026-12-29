@@ -204,7 +204,7 @@ XFS 整组释放后，`--method released --allow-partial` 可显式提取有日�
 
 [历史版本查询](docs/verification/SN01-versions.md) 在多个恢复任务中按确认路径核对同号改写、硬链接和独立副本。
 
-[存储限制](docs/verification/PF01-storage.md) 区分空间、配额和单文件大小，单独提示停止信息保存失败。
+[存储限制](docs/verification/PF01-storage.md) 区分空间、配额和单文件大小，单独提示停止信息保存失败。参见[工作区建档失败与续跑判断](docs/verification/PF01-limits.md)。
 
 [小件读取](docs/verification/PF01-read.md) 优化直接源的 GZIP 首个预读窗口，保留解码边界和实际字节计量。
 
