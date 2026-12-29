@@ -92,6 +92,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     DRE_RESTART_TEST="$temp/restart" python3 test/refresh_index.py "$temp/dre"
     python3 test/refresh_thin.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/stream_refresh.py "$temp/dre"
+    python3 test/stream_profile.py "$temp/dre" --repeats 1
 fi
 python3 test/restore.py "$temp/dre" "$temp/restart"
 python3 test/oci.py "$temp/dre"
