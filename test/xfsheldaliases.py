@@ -1,11 +1,10 @@
 """XF07e. A renamed XFS file is unlinked, cleared, then closed."""
 import argparse
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 from xfsaliases import PAYLOADS, check_report, compare, references, saved, scope
 from xfsblockaliases import record
-from xfsdevices import create, require_lab, seal_xlog, spec, trial, write_at
+from xfsdevices import retained_case, create, require_lab, seal_xlog, spec, trial, write_at
 from xfsrefcount import read_at, reseal
 
 
@@ -101,8 +100,8 @@ if __name__=="__main__":
     args = parser.parse_args()
     for family in ("xaliasblockheld", "xaliasheld"):
         for sector in ("1k", "", "4k"):
-            with TemporaryDirectory() as tmp:
+            with retained_case(family+sector) as tmp:
                 run(args.exe.resolve(strict=True), Path(tmp), family+sector, args.previous, args.tools)
     for mode in ("xaliasempty","xaliasblockempty1k","xaliasblockempty4k","xaliasallocated","xaliasagain","xaliasblockagain4k"):
-        with TemporaryDirectory() as tmp:
+        with retained_case(mode) as tmp:
             run(args.exe.resolve(strict=True), Path(tmp), mode, args.previous, args.tools)

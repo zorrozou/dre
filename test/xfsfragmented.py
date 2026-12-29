@@ -4,10 +4,9 @@ from collections import Counter
 from hashlib import sha256
 from pathlib import Path
 import re
-from tempfile import TemporaryDirectory
 
 from xfsdatareleased import originals, check_content, legacy, upgrade
-from xfsdevices import create, require_lab, spec, trial
+from xfsdevices import retained_case, create, require_lab, spec, trial
 from xfsreleased import PART, historical, numbers
 
 JOIN = (*PART, "--join-fragments")
@@ -120,7 +119,7 @@ if __name__ == "__main__":
     args.add_argument("--previous", type=Path)
     args.add_argument("--tools", type=Path)
     options = args.parse_args()
-    with TemporaryDirectory() as work:
+    with retained_case("interleaved") as work:
         check(options.exe.resolve(strict=True), Path(work),
               options.previous.resolve(strict=True) if options.previous else None,
               options.tools.resolve(strict=True) if options.tools else None)

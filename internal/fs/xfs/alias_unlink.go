@@ -89,8 +89,12 @@ func (s *scanner) aliasUnlink(ctx context.Context, now inode, h []inode) (inode,
 	}
 	d := s.d
 	var repeats []inode
+	var requireNames bool
 	if d.reflink && (d.aliasRelease || d.wideRelease) {
 		h, repeats = aliasClears(now, h)
+		// The old residue/rename path accepted only three or four records
+		// before clearing. Other shapes need the full directory proof.
+		requireNames = len(repeats) != 0 && (len(h) < 5 || len(h) > 6)
 	}
 	var empty uint64
 	// A separately committed empty creation can precede the first
@@ -104,10 +108,10 @@ func (s *scanner) aliasUnlink(ctx context.Context, now inode, h []inode) (inode,
 		return none, nil, nil
 	}
 	var proof string
-	if empty == 0 || len(h) == 5 {
+	if !requireNames && (empty == 0 || len(h) == 5) {
 		proof = s.aliasSlotProof(now, h)
 	}
-	if proof == "" && len(repeats) == 0 {
+	if proof == "" {
 		var err error
 		proof, err = s.finalNames(ctx, now, h)
 		if err != nil {
@@ -213,7 +217,10 @@ func (d *disk) narrowAlias() bool { return d.aliasRelease && d.narrowCluster() }
 // Validate every one and keep its LSN as a possible release transaction.
 // Do not change the scanner's history or skip any positive-length version.
 func aliasClears(now inode, h []inode) ([]inode, []inode) {
-	if len(h) < 6 || len(h) > 12 {
+	// Up to three extra clears may accompany a terminal record, one
+	// required clear and two to ten earlier records. aliasChain checks all
+	// remaining nonempty versions before any evidence is accepted.
+	if len(h) < 5 || len(h) > 15 {
 		return h, nil
 	}
 	i := 1
@@ -226,7 +233,7 @@ func aliasClears(now inode, h []inode) ([]inode, []inode) {
 			return h, nil
 		}
 	}
-	if i < 3 || i > 5 || len(h)-i < 3 || len(h)-i > 4 {
+	if i < 3 || i > 5 || len(h)-i < 2 || len(h)-i > 10 {
 		return h, nil
 	}
 	normalized := make([]inode, 1, 2+len(h)-i)

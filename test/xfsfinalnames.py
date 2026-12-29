@@ -1,16 +1,15 @@
 """XF07f. Empty retired slots after two removals or replacement by rename."""
 import argparse
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 from restart import Job
 from xfsaliases import PAYLOADS, check_report, references, saved, scope
 from xfsblockaliases import record
-from xfsdevices import create, require_lab, seal_xlog, spec, trial, write_at
+from xfsdevices import retained_case, create, require_lab, seal_xlog, spec, trial, write_at
 from xfsrefcount import read_at, reseal
 
 
-def conflicts(exe,root,doc,ids,full,padded,block):
+def conflicts(exe,root,doc,ids,full,padded,block,*,tag="XF07f"):
     image=root/"image"
     count=0
     def check(where,was,change,key):
@@ -21,7 +20,7 @@ def conflicts(exe,root,doc,ids,full,padded,block):
             assert sorted(b)==sorted(v for k,v in PAYLOADS.items() if k!=key),(key,sorted(k for k,v in PAYLOADS.items() if v in b))
             assert {int(c["file"]["key"]["object"]) for c in r["candidates"]} == set(ids.values())-{ids[key]}
             count+=1
-            print("XF07f conflict",count,key,flush=True)
+            print(tag,"conflict",count,key,flush=True)
         finally:
             write_at(image,where,was)
 
@@ -95,12 +94,12 @@ def conflicts(exe,root,doc,ids,full,padded,block):
         check(at,body,raw,key)
     r,b=trial(exe,root,doc,"--include-live")
     assert check_report(r,b,ids,PAYLOADS,padded=padded)==full
-    print("XF07f restored",len(b),count,flush=True)
+    print(tag,"restored",len(b),count,flush=True)
 
 
-def upgrade(exe,prior,root,doc,ids):
+def upgrade(exe,prior,root,doc,ids,*,old="29",tag="XF07f"):
     job=Job(exe,None,root/"upgrade",doc,("--driver","xfs","--include-live"))
-    old,new=("29","30")
+    new="31"
     jobs,indices={},{}
     for binary,version in ((prior,old),(exe,new)):
         job.exe=binary
@@ -123,7 +122,7 @@ def upgrade(exe,prior,root,doc,ids):
         report=job.report(plan)
         assert report["summary"]["reused_index"]==indices[version]
         check_report(report,job.files(plan,report),ids,keys,padded=False)
-    print("XF07f upgrade",old,new,4,flush=True)
+    print(tag,"upgrade",old,new,4,flush=True)
 
 
 def run(exe,root,prior=None,mode="xaliaslast1k"):
@@ -162,7 +161,7 @@ if __name__=="__main__":
     for family in ("xaliasblocklast","xaliaslast","xaliasblockinitial","xaliasinitial"):
         for layout in ("1k","","4k"):
             mode=family+layout
-            with TemporaryDirectory() as td:
+            with retained_case(mode) as td:
                 root=Path(td)
                 create(root,mode)
                 run(args.exe.resolve(strict=True),root,args.previous,mode)
