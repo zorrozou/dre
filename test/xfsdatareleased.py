@@ -72,8 +72,14 @@ def originals(root, interleaved=False):
 
 
 def check_content(r, bodies, expected, truth):
-    assert len(bodies) == len(set(bodies)) == len(expected)
-    assert numbers(r) == expected
+    observed = numbers(r)
+    # Print counts and synthetic object numbers only. Keep the failing
+    # distribution available when a disposable volume has been removed.
+    unique = len(set(bodies))
+    if len(bodies) != unique or unique != len(expected) or observed != expected:
+        raise AssertionError(("XFS delivery counts", len(bodies), unique, len(expected),
+                              "missing", sorted(expected-observed)[:32],
+                              "extra", sorted(observed-expected)[:32]))
     by_id = {c["id"]: c for c in r["candidates"]}
     for receipt, body in zip(r["receipts"], bodies, strict=True):
         candidate = by_id.pop(receipt["candidate_id"])
@@ -114,7 +120,7 @@ def legacy(root, path, truth, released, tag="XF06g"):
 
 
 def upgrade(exe, previous, root, doc, truth, surviving, old="12", tag="XF06g"):
-    current = "27"
+    current = "28"
     j = Job(exe, None, root / "upgrade", doc, ("--driver", "xfs", "--method", "standard", *PART))
     plans, indices = {}, {}
     versions = ((previous, old, surviving), (exe, current, set(truth)))

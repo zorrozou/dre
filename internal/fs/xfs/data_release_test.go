@@ -129,6 +129,89 @@ func TestDataReleaseEvidence(t *testing.T) {
 				t.Fatal(i, ok, err)
 			}
 		}
+		t.Run("multiple preallocation transactions", func(t *testing.T) {
+			written := full
+			written.lsn, written.count, written.forkBlocks, written.size = 17, 2, 3, 2*b+79
+			written.body = make([]byte, 32)
+			be.PutUint64(written.body[8:], 64<<21|2)
+			be.PutUint64(written.body[16:], 2<<9)
+			be.PutUint64(written.body[24:], 72<<21|1)
+			last := written
+			last.lsn, last.body = 16, bytes.Clone(written.body)
+			last.body[0], last.body[16] = 128, 128
+			early := last
+			early.lsn, early.count, early.size, early.forkBlocks, early.body = 14, 1, 2*b, 2, bytes.Clone(last.body[:16])
+			row := []inode{end, empty, written, last, early, init}
+			second := event(72, 1, u.Claimed, 16)
+			marker := func(x inode, s f.Span) u.Observation {
+				return u.Observation{Span: s, Kind: u.Reserved, Source: "XFS unwritten extent", Confirmed: true, Owner: preallocation(x, x.lsn, s)}
+			}
+			events := []u.Observation{home, data, event(72, 1, u.Released, 30), allocation, second, marker(early, data.Span), marker(last, data.Span), marker(last, second.Span)}
+			try := func(want bool, h []inode, changes []u.Observation) {
+				t.Helper()
+				s, a := makeCase(h, changes...)
+				a.images[spaceImage{0, 16}] = true
+				s.d.groups[0].extents = append(s.d.groups[0].extents, region{72, 73})
+				obj, got, err := s.releasedObject(ctx, rr)
+				if err != nil || got != want {
+					t.Fatalf("wanted %v, got %v: %v", want, got, err)
+				}
+				if got && (obj.Status != f.Historical || !obj.RequirePartial || len(obj.Runs) != 2 || obj.Runs[0].Physical != 64*b || obj.Runs[1].Physical != 72*b || obj.Runs[1].Length != 79) {
+					t.Fatal(obj)
+				}
+			}
+			try(true, row, events)
+			try(true, row[:5], events)
+			for i := range events {
+				other := append([]u.Observation(nil), events[:i]...)
+				try(false, row, append(other, events[i+1:]...))
+			}
+			for i := 3; i < len(events); i++ {
+				other := append([]u.Observation(nil), events...)
+				try(false, row, append(other, events[i]))
+			}
+
+			// Identical snapshots at different LSNs are distinct evidence. Neither
+			// substitutes for the other or authorizes a second claim.
+			again := last
+			again.lsn = 17
+			later := written
+			later.lsn = 18
+			repeated := []inode{end, empty, later, again, last, early, init}
+			plus := append(append([]u.Observation(nil), events...), marker(again, data.Span), marker(again, second.Span))
+			try(true, repeated, plus)
+			try(false, repeated, plus[:len(plus)-1])
+			try(false, repeated, append(plus, event(72, 1, u.Claimed, 17)))
+			try(false, repeated, append(plus, event(64, 1, u.Released, 15)))
+			try(false, repeated, append(plus, u.Observation{Span: second.Span, Source: "metadata", Kind: u.Reserved, Confirmed: true}))
+			// Repositioning, shortening, wrong identities and mixed write states
+			// must never be normalized into a complete reservation.
+			for _, change := range []func(*inode){
+				func(x *inode) { x.body[24] ^= 1 }, func(x *inode) { x.body[16] &= 127 },
+				func(x *inode) { x.size-- }, func(x *inode) { x.lsn-- }, func(x *inode) { x.gen++ },
+				func(x *inode) { x.birth++ }, func(x *inode) { x.number++ }, func(x *inode) { x.coreOnly = true },
+				func(x *inode) { x.releaseMapped = false }, func(x *inode) { x.forkBlocks-- }, func(x *inode) { x.attributeCount++ },
+			} {
+				copyRow := append([]inode(nil), repeated...)
+				copyRow[3].body = bytes.Clone(again.body)
+				change(&copyRow[3])
+				try(false, copyRow, plus)
+			}
+			for _, change := range []func(*inode){
+				func(x *inode) { x.size-- }, func(x *inode) { x.body[14]++ }, func(x *inode) { x.body = x.body[:15] },
+				func(x *inode) { x.forkBlocks-- }, func(x *inode) { x.body[0] = 0 }, func(x *inode) { x.links = 0 },
+			} {
+				copyRow := append([]inode(nil), row...)
+				copyRow[4].body = bytes.Clone(early.body)
+				change(&copyRow[4])
+				try(false, copyRow, events)
+			}
+			for i := 5; i < len(events); i++ {
+				other := append([]u.Observation(nil), events...)
+				other[i].Owner += "/other"
+				try(false, row, other)
+			}
+		})
 		t.Run("preallocation conversion", func(t *testing.T) {
 			written := full
 			written.lsn = 16

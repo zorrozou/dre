@@ -77,25 +77,29 @@ func (a *dataRelease) assigned(ctx context.Context, d *disk, w f.Span, since, li
 	return a.assignedTo(ctx, d, w, since, linked, "")
 }
 func (a *dataRelease) assignedTo(ctx context.Context, d *disk, w f.Span, since, linked uint64, token string) error {
-	if a == nil || a.invalid || a.idx == nil || d.block <= 0 || d.agblocks <= 0 || since == 0 || linked < since || linked == since && token == "" || !w.Valid() || w.End() > d.m.Size || w.Offset%d.block != 0 || w.Length%d.block != 0 {
+	return a.assignedReservations(ctx, d, w, since, linked, singleReservation(token))
+}
+func (a *dataRelease) assignedReservations(ctx context.Context, d *disk, w f.Span, since, linked uint64, keys reservationKeys) error {
+	if len(keys) > 21 || a == nil || a.invalid || a.idx == nil || d.block <= 0 || d.agblocks <= 0 || since == 0 || linked < since || linked == since && len(keys) == 0 || !w.Valid() || w.End() > d.m.Size || w.Offset%d.block != 0 || w.Length%d.block != 0 {
 		return f.ErrGap
 	}
 	ag := w.Offset / d.block / d.agblocks
 	if !a.images[spaceImage{ag, linked}] {
 		return f.ErrGap
 	}
-	seen, own := false, false
+	seen := false
+	var matched uint32
 	steps := 0
 	err := a.idx.Visit(ctx, d.m.View.Descriptor(), w, func(_ int, v u.Observation) error {
 		steps++
 		if steps > 4096 {
 			return f.ErrGap
 		}
-		if ownReservation(v, token, w) {
-			if own {
+		if bit := keys.match(v, w); bit != 0 {
+			if matched&bit != 0 {
 				return f.ErrGap
 			}
-			own = true
+			matched |= bit
 			return nil
 		}
 		if v.Kind == u.Reserved || !v.Confirmed || v.At.Timeline != "xlog/"+d.id {
@@ -113,7 +117,7 @@ func (a *dataRelease) assignedTo(ctx context.Context, d *disk, w f.Span, since, 
 	if err != nil {
 		return err
 	}
-	if !seen || (token != "") != own {
+	if !seen || matched != (uint32(1)<<uint(len(keys)))-1 {
 		return f.ErrGap
 	}
 	return nil

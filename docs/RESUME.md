@@ -340,3 +340,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [MP01a 从整盘分区表发现 Linux MD 成员并核对克隆和重叠身份](verification/MP01-md-partitions.md) `internal/layout/partition/members.go`、`internal/layout/md/partitions.go`、`test/member_disks.py`。仅探测完整分区的固定窗口。新作业显式使用获准切片。相同母盘或可能克隆不自动充当独立副本。下一步让 LVM2 物理卷复用同一分区发现与边界核对。
 
 [MP01b 从分区发现 LVM2 物理卷并核对快照分支与历史版本](verification/MP01-lvm-partitions.md) `internal/layout/lvm2/partitions.go`、`test/pv_disks.py`。按分区找到 PV，独立备份和历史文本分别授权。故障域共享、重复标识、备份未获授权和 27 组错误报告各自验证。后续检查 XFS 多次预留的分配证据。
+
+[XF06j 核验 XFS 分次预留和重复记录后写入的历史文件](verification/XF06-reservations.md) `internal/fs/xfs/reservation_history.go` 与 `test/xfsreservations.py`。每段的首次分配必须唯一。重复记录的每次日志观测单独核实。不能解释为任意扩展、搬迁或保证未覆盖。一次同步的旧异常仍需另查。

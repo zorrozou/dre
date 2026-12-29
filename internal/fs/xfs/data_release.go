@@ -177,7 +177,10 @@ func (a *dataRelease) freed(ctx context.Context, d *disk, w f.Span, born, retire
 	return a.freedFrom(ctx, d, w, born, retired, payload, "")
 }
 func (a *dataRelease) freedFrom(ctx context.Context, d *disk, w f.Span, born, retired uint64, payload bool, token string) error {
-	if a == nil || a.invalid || a.idx == nil || d.block <= 0 || d.agblocks <= 0 || born == 0 || retired <= born || !w.Valid() || w.End() > d.m.Size ||
+	return a.freedReservations(ctx, d, w, born, retired, payload, singleReservation(token))
+}
+func (a *dataRelease) freedReservations(ctx context.Context, d *disk, w f.Span, born, retired uint64, payload bool, keys reservationKeys) error {
+	if len(keys) > 21 || a == nil || a.invalid || a.idx == nil || d.block <= 0 || d.agblocks <= 0 || born == 0 || retired <= born || !w.Valid() || w.End() > d.m.Size ||
 		w.Offset%d.block != 0 || w.Length%d.block != 0 {
 		return f.ErrGap
 	}
@@ -207,7 +210,7 @@ func (a *dataRelease) freedFrom(ctx context.Context, d *disk, w f.Span, born, re
 			return f.ErrGap
 		}
 		if v.Kind == u.Reserved {
-			if payload && !ownReservation(v, token, w) {
+			if payload && keys.match(v, w) == 0 {
 				return f.ErrGap
 			}
 			return nil
@@ -236,17 +239,7 @@ func (a *dataRelease) freedFrom(ctx context.Context, d *disk, w f.Span, born, re
 func (s *scanner) checkDataRelease(ctx context.Context, r releaseRange, old inode, h []inode) ([]uint64, error) {
 	d := s.d
 	a := d.releases.data
-	h, _, reservation := stagedFork(h)
-	allocated := old.lsn
-	if reservation != 0 {
-		allocated = reservation
-	}
-	token := func(w f.Span) string {
-		if reservation == 0 {
-			return ""
-		}
-		return preallocation(old, reservation, w)
-	}
+	h, _, chain := releaseFork(h, d.block)
 	off, e := d.inodeOffset(r.number)
 	if e != nil {
 		return nil, e
@@ -280,7 +273,11 @@ func (s *scanner) checkDataRelease(ctx context.Context, r releaseRange, old inod
 			}
 		}
 		if old.lsn != r.created {
-			if e := a.assignedTo(ctx, d, piece, r.created, allocated, token(piece)); e != nil {
+			allocated, keys := chain.claims(old, len(pieces), piece)
+			if len(chain) != 0 && len(keys) == 0 {
+				return nil, f.ErrGap
+			}
+			if e := a.assignedReservations(ctx, d, piece, r.created, allocated, keys); e != nil {
 				return nil, e
 			}
 		}
@@ -309,12 +306,13 @@ func (s *scanner) checkDataRelease(ctx context.Context, r releaseRange, old inod
 	}
 	stamps := make([]uint64, 0, len(pieces))
 	for i, piece := range pieces {
+		allocated, keys := chain.claims(old, i, piece)
 		var stamp uint64
 		for _, step := range h[:len(h)-1] {
 			if step.size != 0 || step.count > uint64(i) {
 				break
 			}
-			if e = a.freedFrom(ctx, d, piece, allocated, step.lsn, true, token(piece)); e == nil {
+			if e = a.freedReservations(ctx, d, piece, allocated, step.lsn, true, keys); e == nil {
 				stamp = step.lsn
 				break
 			}
