@@ -216,6 +216,8 @@ XFS 整组释放后，`--method released --allow-partial` 可显式提取有日�
 
 [存储限制](docs/verification/PF01-storage.md) 区分空间、配额和单文件大小，单独提示停止信息保存失败。参见[工作区建档失败与续跑判断](docs/verification/PF01-limits.md)。
 
+[边核对来源边查找标记](docs/verification/PF01-scan-with-hash.md) 可为文件雕刻计划增加 `--scan-with-hash`。完整读取授权视图时同步发现签名和文本块，减少一次全范围重读。首个扫描进度须等来源校验完成后才能提交。
+
 [大偏移与完整稀疏镜像](docs/verification/PF01-large.md) 分开记录授权范围、实际读取、交付位置和额外扫描成本。
 
 [小件读取](docs/verification/PF01-read.md) 优化直接源的 GZIP 首个预读窗口，保留解码边界和实际字节计量。

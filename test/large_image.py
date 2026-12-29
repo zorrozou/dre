@@ -25,7 +25,7 @@ def mark(path):
     return s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns,s.st_ctime_ns,s.st_blocks
 
 
-def execute(exe,plan,job,work,stats,interval):
+def execute(exe,plan,job,work,stats,interval,tag):
     # Monitor the first *persisted* signature, not the first exported
     # file or the instant of the in-memory match.
     state=work/("job-"+job)/"state.json"
@@ -53,7 +53,7 @@ def execute(exe,plan,job,work,stats,interval):
                     first=now
                 current=body["cursor"]//(128*G)
                 if current!=last:
-                    print("PF01g observed",now,first,body["cursor"],flush=True)
+                    print(tag,"observed",now,first,body["cursor"],flush=True)
                     last=current
                 observed+=1
         ms=(time.monotonic_ns()-start)//1000000
@@ -61,7 +61,10 @@ def execute(exe,plan,job,work,stats,interval):
     return ret,ms,first,peak,observed
 
 
-def full(exe,size):
+def full(exe,size,*,scan_with_hash=False,tag=None):
+    tag=tag or ("PF01h" if scan_with_hash else "PF01g")
+    opts=("--scan-with-hash",) if scan_with_hash else ()
+    passes=1 if scan_with_hash else 2
     # Only this fixture is eligible for a whole-image scan. The image
     # consists of three small files and logical zeros between them.
     with TemporaryDirectory() as td:
@@ -79,19 +82,19 @@ def full(exe,size):
         before=mark(src)
         assert before[2]==size and before[-1]*512<64*1024
         p=cli(exe,"plan","--source",src,"--work",work,"--output",out,"--driver","gzip",
-              "--max-read",2*size+64*M)
+              "--max-read",passes*size+64*M,*opts)
         plan.write_text(json.dumps(p))
-        print("PF01g start",size,before[-1]*512,*offsets,flush=True)
-        run,ms,first,peak,observed=execute(exe,plan,p["id"],work,stats,0.2 if size>T else 0.02)
+        print(tag,"start",size,before[-1]*512,*offsets,flush=True)
+        run,ms,first,peak,observed=execute(exe,plan,p["id"],work,stats,0.2 if size>T else 0.02,tag)
         if run.returncode:
-            print("PF01g failed",size,ms,run.stderr[-360:])
+            print(tag,"failed",size,ms,run.stderr[-360:])
             print(str(cli(exe,"diagnose","--work",work,"--job",p["id"]))[:520])
         run.check_returncode()
         r=cli(exe,"query","--work",work,"--job",p["id"])
         s=r["summary"]
-        print("PF01g result",size,ms,stats.read_text().strip(),s.get("scanned"),s.get("read_bytes"),s.get("written"),flush=True)
+        print(tag,"result",size,ms,stats.read_text().strip(),s.get("scanned"),s.get("read_bytes"),s.get("written"),flush=True)
         assert json.loads(run.stdout)==s and s["scanned"]==size and not s["unscanned"]
-        assert s["status"]=="completed" and 2*size<=s["read_bytes"]<2*size+64*M
+        assert s["status"]=="completed" and passes*size<=s["read_bytes"]<passes*size+64*M
         assert s["delivered"]==s["candidates"]==3 and s["written"]==sum(map(len,objects))
         dest=out/("job-"+p["id"])
         assert len(list(dest.iterdir()))==3
@@ -103,9 +106,10 @@ def full(exe,size):
         with src.open("rb") as opened:
             for x,y in zip(offsets,objects,strict=True):
                 assert os.pread(opened.fileno(),len(y),x)==y
-        print("PF01g checkpoints",size,first,peak,observed,flush=True)
-        print("PF01g full",size,before[-1]*512,ms,stats.read_text().strip(),s["scanned"],s["read_bytes"],
+        print(tag,"checkpoints",size,first,peak,observed,flush=True)
+        print(tag,"full",size,before[-1]*512,ms,stats.read_text().strip(),s["scanned"],s["read_bytes"],
               s["delivered"],s["written"],sum(x.stat().st_size for x in work.rglob("*") if x.is_file()),flush=True)
+        return s["read_bytes"],r["candidates"],r["receipts"]
 
 
 def high(exe,driver,offset):
