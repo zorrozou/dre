@@ -452,3 +452,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [RU02a 按物理来源限制读取速率](verification/RU02-source-rate.md) `test/source_rate.py` 按成员逐次核对系统调用大小、位置及时间。`internal/content/read_rate_test.go` 用虚拟时钟检查同成员共享、取消退款、失败重读和独立推进。按申请字节节流，累计预算计实际返回。
 
 [FC02a 分片并行读取与跨界签名归并](verification/FC02-shards.md) 先用 `test/search_shards.py` 核对 80 个跨界文件的顺序、原件和读取量，再核对双盘条带、缺盘精简快照及七处中断。运行 `TestShardedSearchCoverage` 要求各读取器同时进入视图，直接检查无重复和遗漏。
+
+[JB02a 建立可跨视图复核的分段指纹](verification/JB02-batch-index.md) 先看 `internal/carve/regions.go` 的区间计算和 `test/batch_index.py` 独立重算。分段记录只在索引完成时提交，表内仅保存摘要，旧任务续跑和 `--from-index` 的同一来源要求保留。

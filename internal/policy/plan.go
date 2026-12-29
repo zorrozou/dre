@@ -211,6 +211,15 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		return c.PlanSpec{}, err
 	}
 	q.Rules = rules
+	if q.TrackBatches {
+		if !q.SaveIndex || q.FromIndex != "" || q.Partition != 0 || len(filesystems) != 0 || q.CarveFilter != nil || q.Budget.ScanSeconds != 0 {
+			return p, fmt.Errorf("%w: track-batches requires a full standalone signature index without a scan timer", c.ErrGrant)
+		}
+		p.BatchRules, err = driver.BatchRules(drivers, rules)
+		if err != nil {
+			return p, err
+		}
+	}
 	var streamDrivers []driver.Driver
 	if len(q.StreamFormats) > 0 || len(q.StreamRules) > 0 {
 		streamDrivers, q.StreamRules, err = reg.StreamDrivers(q.StreamFormats, q.StreamRules)
@@ -578,6 +587,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		} else {
 			p.Algorithm += "+fileindex/1"
 		}
+	}
+	if q.TrackBatches {
+		p.Algorithm += c.BatchIndexVersion
 	}
 	if p.IndexedSelection() {
 		p.Algorithm += c.IndexedSelectionVersion

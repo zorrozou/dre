@@ -125,7 +125,7 @@ FS05 统一执行[六项标准](FS_ACCEPTANCE.md)。驱动开发、公共层迭�
 | RU03 完成查询、预览和诊断接口 | RU01 RU02 CA01 | [按选择查询及分词对照](verification/RU03-selected.md) · `pkg/dre + internal/report` · 能力查询、布局、筛选、分页、限长预览、复核、诊断、自检、结构化摘要和 CLI 入口 | 相同请求在库与 CLI 输出等价。预览受范围限制，未经许可不读正文，不执行恢复文件 |
 | SN01 查找快照内仍存在的文件 | ET01 XF01 NT02 RU02 PL01 | `internal/fs + internal/engine` · 三个文件系统按目录遍历历史视图，存活文件提取与误删扫描分开提交 | 用普通卷模拟多份历史视图。同目录同名改写后能取回旧版，越权目录无交付 |
 | SN02 分开核验快照与当前卷 | SN01 LV03 LV05 RU03 | [精简快照范围验证](verification/SN02-thin-scope.md)与[传统快照逐次核对](verification/SN02-classic-scope.md)。`internal/resolve + internal/report` · 列出历史视图、版本差异、候选依据及授权内交付路径 | 传统和精简快照分别提取可访问文件，保留同号异文、同文异件与硬链接。快照取回单列 |
-| JB02 重开与故障恢复 | JB01 EX01 MP02 RU03 | `internal/job + tests/restart` · 按来源、布局、规则、授权与批次判断重算范围，支持补盘和回放分支变化 | 扫描、导出、建链、列表、发布后回执前五处中断，重开两次与全量结果一致 |
+| JB02 重开与故障恢复 | JB01 EX01 MP02 RU03 | `internal/job + tests/restart` · 按来源、布局、规则、授权与[分段指纹](verification/JB02-batch-index.md)判断重算范围，支持补盘和回放分支变化 | 扫描、导出、建链、列表、发布后回执前五处中断，重开两次与全量结果一致 |
 | IO02 全链路隔离和越权检查 | OS01 OS02 OS03 SN02 MP02 | [索引与 LVM 选择冲突](verification/IO02-index-volume.md) · 追溯工作区与输出的所有底层来源，核实依赖读、预览、交付和盘符别名 | 无源写入、无未授权读取与导出、无同名覆盖。缺权限时其他获准范围可继续 |
 | IT02 验证 MD 与四条恢复路径 | IT01 MP02 ET05 XF06 NT04 FC08 | `tests/stack` · 组合 RAID5 与 XFS、RAID1 与 ext4 外部日志、RAID6 与 NTFS、RAID10 与雕刻等布局 | 逐项先比逻辑字节，再比对象、流、路径及片段。错配日志、缺盘和坏区分别验收 |
 | IT03 检验缺盘阵列上的精简快照 | IT02 SN02 JB02 IO02 | [ext4 两份精简快照](verification/IT03-thin-stack.md)、[NTFS 多流与轮转校验](verification/IT03-ntfs-thin.md)、[XFS 三个时间点](verification/IT03-xfs-thin.md)与[雕刻和分配核对](verification/IT03-carve-thin.md) · 冻结 RAID5 缺一盘、LVM2 精简池和不同文件系统快照，在三系统运行 | 同条带再损一处时只降级依赖区间。能说明每段从哪个分支、成员及校验信息取得 |

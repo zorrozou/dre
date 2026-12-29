@@ -10,6 +10,7 @@ import (
 const Schema = 2
 const MaxScanWorkers = 16
 const MaxScanShards = 8
+const BatchIndexVersion = "+batch-index/1"
 const Algorithm = "recovery/5"
 
 var (
@@ -141,6 +142,7 @@ type Request struct {
 	MemberSHA256       []MemberDigest     `json:"member_sha256,omitempty"`
 	MatchSHA256        []string           `json:"match_sha256,omitempty"`
 	SaveIndex          bool               `json:"save_index,omitempty"`
+	TrackBatches       bool               `json:"track_batches,omitempty"`
 	FromIndex          string             `json:"from_index,omitempty"`
 	ReportOnly         bool               `json:"report_only,omitempty"`
 	ListOnly           bool               `json:"list_only,omitempty"`
@@ -179,6 +181,7 @@ type Request struct {
 	Budget             Budget             `json:"budget"`
 }
 type PlanSpec struct {
+	BatchRules        string           `json:"batch_rules,omitempty"`
 	CurrentFilesystem *DriverSpec      `json:"current_filesystem,omitempty"`
 	Anchors           []Anchor         `json:"anchors,omitempty"`
 	Filesystems       []DriverSpec     `json:"filesystems,omitempty"`
@@ -341,6 +344,8 @@ type Summary struct {
 	DigestMatches     int             `json:"digest_matches,omitempty"`
 	UnmatchedSHA256   []string        `json:"unmatched_sha256,omitempty"`
 	IndexID           string          `json:"index_id,omitempty"`
+	IndexRegions      int             `json:"index_regions,omitempty"`
+	IndexRegionBytes  int64           `json:"index_region_bytes,omitempty"`
 	ReusedIndex       string          `json:"reused_index,omitempty"`
 	ListOnly          bool            `json:"list_only,omitempty"`
 	AmbiguousObjects  []string        `json:"ambiguous_objects,omitempty"`

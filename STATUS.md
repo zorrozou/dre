@@ -585,3 +585,5 @@
 - [RU02a 按物理来源限制读取速率](docs/verification/RU02-source-rate.md) `--source-read-bps` 逐来源执行速率上限，`--member-read-bps ID=N` 单独收紧。已核对双盘 262 次读取、缺盘 RAID5/6 精简快照、并发取消及 7 处中断。
 
 - [FC02a 分片并行读取与跨界签名归并](docs/verification/FC02-shards.md) 新增 `--scan-shards`。80 个跨边界文件、113 个含文本的结果、7 处中断及两种缺盘快照对照通过。默认单路，读取字节预算、扫描时限或块分类启用时仍按序读取。
+
+- [JB02a 建立可跨视图复核的分段指纹](docs/verification/JB02-batch-index.md) 新增 `--save-index --track-batches`，把逻辑区间、正文与缺口绑定到索引，检查跨段签名依赖。8 组独立重算与原有读取量对照。
