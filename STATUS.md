@@ -4,7 +4,7 @@
 
 [文件系统扩展评审](docs/FILESYSTEMS.md) 已按盘面、版本、成员、目录层和证据来源梳理通用基础方法。[驱动开发指南](docs/DRIVER_GUIDE.md) 和 [教学模块](examples/tinyfs/tinyfs.go) 已可用。[外部模块验收](docs/verification/M2-drivers.md) 覆盖仓库外编译与恢复、重放、多成员只读映射、[复合键与多版本索引](examples/trees/trees_test.go)、目录层和[压缩切片](docs/UNITS.md)反例。
 
-[2026-12-29 第 280 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8178713562)约 79%，加权中点 78.95%，参考范围 74%～84%。[2026-12-29 第 270 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8176644881)约 78%，加权中点 77.5%，参考范围 72.5%～82.5%。[2026-12-29 第 260 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8172113452)约 76%，参考范围 71%～81%。[2026-12-29 第 247 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8169229080)约 75%，参考范围 70%～80%。[2026-12-28 第二次估算](docs/verification/2026-12-28-progress-2.md)按原始 87 项任务加权，约 68%。[前次估算](docs/verification/2026-12-28-progress.md)约 65%。交付、对照与实机结论以单项验证记录为准。
+[2026-12-29 第 295 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8184429527)约 82%，参考范围 76%～87%。未完成项按证据分别估算，合并数量不作进度分母。[2026-12-29 第 280 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8178713562)约 79%，加权中点 78.95%，参考范围 74%～84%。[2026-12-29 第 270 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8176644881)约 78%，加权中点 77.5%，参考范围 72.5%～82.5%。[2026-12-29 第 260 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8172113452)约 76%，参考范围 71%～81%。[2026-12-29 第 247 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8169229080)约 75%，参考范围 70%～80%。[2026-12-28 第二次估算](docs/verification/2026-12-28-progress-2.md)按原始 87 项任务加权，约 68%。[前次估算](docs/verification/2026-12-28-progress.md)约 65%。交付、对照与实机结论以单项验证记录为准。
 
 ## 接手入口
 
@@ -533,3 +533,5 @@
 - [IO01a 隔离整次请求读错的坏区并逐个文件系统核对恢复结果](docs/verification/IO01-read-failures.md) 1 MiB 请求遇到末尾 512 字节故障时，模拟设备原先导致整段丢失，改后保留其余 1,048,064 字节。另验 2,160 个组合及 16 个驱动的 32 组读错对照。实际设备行为仍待验证。
 
 - [XF07g 复核 XFS 最后解绑后多次清空记录和未变化的正文映射](docs/verification/XF07-clear-history.md) 驱动 31 覆盖同名替换和最后两个硬链接消失后再次提交空状态。三张保留卷由 12 件到 15 件，12 个指定时序的试验由 36 件到 60 件。升级后重建计划和索引。
+
+- [LV03a 合并传统快照连续未改写区的读取，逐项核对物理来源和交付](docs/verification/LV03-origin-reads.md) 4 KiB 块的合成快照读取同样的 36,884,607 字节，成员读取从 9,033 次降到 276 次。30 组同卷对照逐项核对候选、回执、映射和正文。写时复制记录各自保留。

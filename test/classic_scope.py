@@ -174,7 +174,7 @@ def mismatch(job,spec,plan,p,opts,name,limits):
     print("SN02d wrong-view",name,total,calls,flush=True)
 
 
-def trial(exe,root,case,name,mode):
+def trial(exe,root,case,name,mode,previous=None):
     paths,files,other,stores,unit=case
     image,body,first=files[name]
     holes,lost=gap(name,mode,first,stores,unit)
@@ -204,6 +204,22 @@ def trial(exe,root,case,name,mode):
     assert report["summary"]["read_bytes"]==total
     assembly,=report["lvm_assemblies"]
     assert assembly["lv"]==name
+    if previous and mode in ("clean","shared","write","alias","outside"):
+        earlier=Job(previous,None,root/"prior",spec,())
+        old=earlier.plan(*opts)
+        check=trace(previous,earlier.root,earlier.root/(old["id"]+".json"),old["id"],list(limits))
+        assert check.returncode==0,check.stderr[:147]
+        back=earlier.report(old)
+        amount,reads,partial=observed(earlier.root,limits)
+        if partial:raise IncompleteTrace
+        compare(earlier.root,back,image,lost)
+        assert amount==total==back["summary"]["read_bytes"]
+        for field in ("candidates","receipts","coverage","filesystems","lvm_assemblies","attachments"):
+            assert back.get(field)==report.get(field),field
+        assert earlier.files(old,back)==job.files(p,report)
+        print("LV03a compared",name,unit,mode,amount,reads,total,calls,flush=True)
+        if name=="base":assert reads==calls
+        else:assert 0<calls<reads
     if name=="base":
         assert "snapshot" not in assembly
     else:
@@ -287,7 +303,7 @@ def trial(exe,root,case,name,mode):
     return active["id"],active["file"]["key"]["object"],assembly["storage_version"],digest(body)
 
 
-def main(exe):
+def main(exe,previous=None):
     for unit in (PE,4096):
         with TemporaryDirectory() as td:
             root=Path(td).resolve()
@@ -300,7 +316,7 @@ def main(exe):
                     if name=="base" and mode=="meta":continue
                     def run():
                         with TemporaryDirectory(dir=root) as temp:
-                            return trial(exe,Path(temp),case,name,mode)
+                            return trial(exe,Path(temp),case,name,mode,previous)
                     item=complete_copy(run)
                     if mode=="clean":seen.append(item)
                     if mode=="alias":assert item==seen[-1]
@@ -315,4 +331,9 @@ if __name__=="__main__":
     # Multi-worker and race checks run separately without this affinity.
     available=sorted(os.sched_getaffinity(0))
     os.sched_setaffinity(0,{available[os.getpid()%len(available)]})
-    main(Path(sys.argv[1]).resolve(strict=True))
+    import argparse
+    parser=argparse.ArgumentParser()
+    parser.add_argument("exe",type=Path)
+    parser.add_argument("--previous",type=Path)
+    args=parser.parse_args()
+    main(args.exe.resolve(strict=True),args.previous)

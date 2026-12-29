@@ -400,3 +400,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [IO01a 隔离整次请求读错的坏区并逐个文件系统核对恢复结果](verification/IO01-read-failures.md) 检查 `internal/content/read_failures.go` 和 `test/read_faults.py`。同一故障分别通过临时测试读取器和显式缺口输入。只在隔离实验机运行，正式程序不含故障注入。遇到新缺口请重新规划，勿将旧断点视为完整版本。
 
 [XF07g 复核 XFS 最后解绑后多次清空记录和未变化的正文映射](verification/XF07-clear-history.md) `test/xfsclearhistory.py` 对照写入前有无空记录、关闭前增加一至两次空状态提交。按 XF07g 检查三张重复试验留样，另跑 `test/xfsfinalnames.py`。设置 `DRE_XFS_EVIDENCE` 可在隔离目录保存指定试验的失败输入。版本 30 是中间检查点。
+
+[LV03a 合并传统快照连续未改写区的读取，逐项核对物理来源和交付](verification/LV03-origin-reads.md) `test/classic_scope.py --previous` 对照同镜像上两版程序的实际读取和交付。`test/classic_time.py` 另做无跟踪的暖缓存耗时采样。继续验证与阵列组合时是否保留重建依据及读取边界。
