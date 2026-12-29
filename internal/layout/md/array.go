@@ -177,9 +177,10 @@ func resolve(d c.ViewDescriptor, readers map[string]content.View, inv c.MDInvent
 // Proposal computes a size with the runtime mapper without supplying
 // readers or exposing a usable view. The caller provides only the selected
 // direct or partition inputs in ID order, from a checked job snapshot.
-func Proposal(set c.MDArray, inputs []c.MDInput) (c.MDOptions, int64, error) {
+// A degraded array requires all missing slot numbers, in increasing order.
+func Proposal(set c.MDArray, inputs []c.MDInput, missing ...int) (c.MDOptions, int64, error) {
 	var zero c.MDOptions
-	if set.Status != "consistent" || !set.Clean || len(set.Members) != len(inputs) || len(set.Issues) != 0 || len(set.Excluded) != 0 {
+	if !exactSlots(set, len(inputs), missing) || !set.Clean || len(set.Issues) != 0 || len(set.Excluded) != 0 {
 		return zero, 0, c.ErrGrant
 	}
 	seal, err := inputDigest(inputs)
@@ -190,7 +191,7 @@ func Proposal(set c.MDArray, inputs []c.MDInput) (c.MDOptions, int64, error) {
 	if err := ValidateOptions(opt); err != nil {
 		return zero, 0, err
 	}
-	a := &array{layout: set, slots: make([]slot, len(inputs))}
+	a := &array{layout: set, slots: make([]slot, len(set.Members))}
 	for _, m := range inputs {
 		if m.Status != "identified" {
 			return zero, 0, c.ErrGrant
@@ -218,7 +219,77 @@ func Proposal(set c.MDArray, inputs []c.MDInput) (c.MDOptions, int64, error) {
 	if err != nil {
 		return zero, 0, err
 	}
+	if len(missing) > 0 && !a.toleratesMissing(len(missing)) {
+		return zero, 0, c.ErrGrant
+	}
 	return opt, proof.Length, nil
+}
+
+// Account for *every* missing slot before doing arithmetic with the
+// surviving members. Missing IDs are metadata, never synthetic readers.
+func exactSlots(set c.MDArray, inputs int, missing []int) bool {
+	if len(set.Members) > maxSlots || inputs <= 0 || len(missing) >= len(set.Members) || len(set.Members)-len(missing) != inputs {
+		return false
+	}
+	if len(missing) == 0 {
+		return set.Status == "consistent" && !slices.Contains(set.Members, "")
+	}
+	if set.Status != "degraded" {
+		return false
+	}
+	i := 0
+	for slot, id := range set.Members {
+		if id != "" {
+			continue
+		}
+		if i >= len(missing) || missing[i] != slot {
+			return false
+		}
+		i++
+	}
+	return i == len(missing)
+}
+
+// Check redundancy of the layout, not the contents. Bad sectors and
+// checksum or mirror conflicts are still handled by the runtime reader.
+func (a *array) toleratesMissing(n int) bool {
+	switch a.layout.Level {
+	case 1:
+		return n < len(a.slots)
+	case 5, 6:
+		return n <= a.layout.Level-4
+	case 10:
+		// After width logical chunks the starting slot repeats. The physical
+		// row advances monotonically. Check both ends of each residue class,
+		// including the last incomplete row, without walking a multi-TiB LV.
+		g := a.ten
+		width := int64(g.width)
+		if width <= 0 || g.usable <= 0 {
+			return false
+		}
+		for x := int64(0); x < min(width, g.usable); x++ {
+			last := x + (g.usable-1-x)/width*width
+			for _, chunk := range []int64{x, last} {
+				positions, err := g.locations(chunk)
+				if err != nil {
+					return false
+				}
+				present := false
+				for _, req := range positions {
+					if a.slots[req.slot].disk != nil {
+						present = true
+						break
+					}
+				}
+				if !present {
+					return false
+				}
+			}
+		}
+		return true
+	default:
+		return false
+	}
 }
 
 func (a *array) configure(opt c.MDOptions, requiredLength int64, proof c.Assembly) (content.View, c.Assembly, error) {

@@ -18,6 +18,22 @@ import (
 // only a completed MD inventory in the workspace of p. A new Plan
 // binds the actual sources and Run rechecks the selected MD superblocks.
 func ComposeMD(ctx context.Context, p PlanSpec, arrays ...string) (Storage, error) {
+	return composeArrays(ctx, p, arrays, nil)
+}
+
+// ComposeMDMissing proposes a single clean but incomplete MD array.
+// The caller must confirm all absent zero-based slots. It never removes
+// a supplied disk or changes ComposeMD's complete-array requirement.
+func ComposeMDMissing(ctx context.Context, p PlanSpec, array string, missing ...int) (Storage, error) {
+	if len(missing) == 0 || len(missing) >= 256 {
+		return Storage{}, ErrGrant
+	}
+	slots := slices.Clone(missing)
+	slices.Sort(slots)
+	return composeArrays(ctx, p, []string{array}, slots)
+}
+
+func composeArrays(ctx context.Context, p PlanSpec, arrays []string, missing []int) (Storage, error) {
 	if err := ctx.Err(); err != nil {
 		return Storage{}, err
 	}
@@ -39,7 +55,7 @@ func ComposeMD(ctx context.Context, p PlanSpec, arrays ...string) (Storage, erro
 	var out Storage
 	used := map[string]bool{}
 	for i, array := range names {
-		group, err := composeMD(q, *st.Report.MD, array)
+		group, err := composeMD(q, *st.Report.MD, array, missing)
 		if err != nil {
 			return Storage{}, err
 		}
@@ -63,7 +79,7 @@ func ComposeMD(ctx context.Context, p PlanSpec, arrays ...string) (Storage, erro
 // Only a flat members manifest is eligible. In particular a narrower
 // target read, a top-level gap, or a known missing member must not silently
 // turn into a larger read on the next plan.
-func composeMD(q Request, inv MDInventory, array string) (Storage, error) {
+func composeMD(q Request, inv MDInventory, array string, missing []int) (Storage, error) {
 	g := q.Storage
 	if g == nil || len(g.Views) != 0 || len(q.Gaps) != 0 || q.Read.Offset != 0 || len(g.Members) == 0 || len(g.Members) > 256 {
 		return Storage{}, ErrGrant
@@ -123,7 +139,7 @@ func composeMD(q Request, inv MDInventory, array string) (Storage, error) {
 		}
 		set = &inv.Arrays[i]
 	}
-	if set == nil || set.Status != "consistent" || !set.Clean || len(set.Members) == 0 || len(set.Members) > 256 || len(set.Excluded) != 0 || len(set.Issues) != 0 {
+	if set == nil || !set.Clean || len(set.Members) == 0 || len(set.Members) > 256 || len(set.Excluded) != 0 || len(set.Issues) != 0 {
 		return Storage{}, ErrGrant
 	}
 	target := "md-" + array
@@ -133,7 +149,12 @@ func composeMD(q Request, inv MDInventory, array string) (Storage, error) {
 	out := Storage{Target: target}
 	selected := map[string]bool{}
 	used := map[string]bool{}
+	var ids []string
 	for _, id := range set.Members {
+		if id == "" {
+			continue
+		}
+		ids = append(ids, id)
 		x, ok := ready[id]
 		if !ok || used[x.parent] || selected[id] || target == x.parent || q.MemberPartitions && parents[id].ID != "" || id == target {
 			return Storage{}, ErrGrant
@@ -159,11 +180,17 @@ func composeMD(q Request, inv MDInventory, array string) (Storage, error) {
 	if len(inputs) != len(selected) {
 		return Storage{}, ErrCorrupt
 	}
-	opt, n, err := md.Proposal(*set, inputs)
+	// Do not silently turn an unreadable supplied member into an absent
+	// slot. This opt-in path requires one unambiguous array on independent
+	// parents, with no unused probe or physical member.
+	if len(missing) > 0 && (len(inv.Arrays) != 1 || len(inv.Inputs) != len(inputs) || len(used) != len(parents)) {
+		return Storage{}, ErrGrant
+	}
+	opt, n, err := md.Proposal(*set, inputs, missing...)
 	if err != nil {
 		return Storage{}, err
 	}
-	out.Views = append(out.Views, LayerSpec{ID: target, Kind: "md", Inputs: slices.Clone(set.Members), Length: n, MD: &opt})
+	out.Views = append(out.Views, LayerSpec{ID: target, Kind: "md", Inputs: ids, Length: n, MD: &opt})
 	return out, nil
 }
 
