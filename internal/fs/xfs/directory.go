@@ -164,8 +164,10 @@ func (d *disk) dirEntries(ctx context.Context, in inode, parent uint64) ([]entry
 			pos := span.physical*d.block + j
 			for k := int64(0); k < d.dirBlock; k += d.block {
 				at := (pos + k) / d.block
-				free, err := d.groups[at/d.agblocks].unused(at % d.agblocks)
-				if err != nil || free {
+				group, local := &d.groups[at/d.agblocks], at%d.agblocks
+				free, err := group.unused(local)
+				_, ok := group.owners.matches(in.number, span.logical+(j+k)/d.block, local, local+1, false)
+				if err != nil || free || !ok {
 					return nil, f.ErrGap
 				}
 			}

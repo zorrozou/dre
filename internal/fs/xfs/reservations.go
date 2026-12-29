@@ -101,7 +101,10 @@ func (d *disk) protect(ctx context.Context, index int64) error {
 		}
 	}
 	a.normalize()
-	return d.protectRefs(ctx, index)
+	if e := d.protectRefs(ctx, index); e != nil {
+		return e
+	}
+	return d.protectReverse(ctx, index)
 }
 
 // Return the next point where metadata ownership may change.

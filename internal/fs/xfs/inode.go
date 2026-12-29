@@ -180,8 +180,9 @@ func (d *disk) fork(ctx context.Context, in inode) ([]extent, error) {
 				if e = guard.Visit(uint64(block)); e != nil {
 					return e
 				}
-				free, e := d.groups[block/d.agblocks].unused(block % d.agblocks)
-				if e != nil || free {
+				group, local := &d.groups[block/d.agblocks], block%d.agblocks
+				free, e := group.unused(local)
+				if e != nil || free || !group.owners.ownsTree(in.number, local) {
 					return f.ErrGap
 				}
 				child, e := d.read(ctx, block*d.block, d.block)
@@ -259,7 +260,7 @@ func (d *disk) mapping(ctx context.Context, in inode, deleted bool) ([]f.Run, er
 		if e = push(start, 0, f.Zero, "sparse range"); e != nil {
 			return nil, e
 		}
-		if span.unwritten {
+		if span.unwritten && (!d.rmap || in.realtime) {
 			if e = push(start+span.length*d.block, 0, f.Zero, "unwritten extent"); e != nil {
 				return nil, e
 			}
@@ -296,12 +297,27 @@ func (d *disk) mapping(ctx context.Context, in inode, deleted bool) ([]f.Run, er
 				}
 			}
 			stop, system := group.boundary(at, stop)
+			ownerOK := true
+			if !system && free == deleted {
+				stop, ownerOK = group.permits(in.number, deleted, span, first, at, stop)
+			}
 			if stop <= at {
 				return nil, f.ErrCorrupt
 			}
 			next := start + (stop-first)*d.block
 			if system {
 				e = push(next, 0, f.Missing, "reserved XFS allocation metadata")
+			} else if !ownerOK {
+				why := "XFS reverse mapping disagrees with requested owner or logical range"
+				if deleted {
+					why = "current reverse mapping claims an otherwise-free XFS range"
+					if group.mapUnknown {
+						why = "XFS reverse mapping unavailable for deleted range"
+					}
+				}
+				e = push(next, 0, f.Missing, why)
+			} else if free == deleted && span.unwritten {
+				e = push(next, 0, f.Zero, "unwritten extent")
 			} else if free == deleted {
 				e = push(next, (base+at)*d.block, f.Data, "")
 			} else {
