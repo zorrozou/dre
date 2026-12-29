@@ -446,3 +446,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC09k 从纯雕刻和混合索引按候选 ID 交付](verification/FC09-index-selection.md) `test/marker_selection.py` 核对选取和取样、写入上限、12 种记录不一致及 9 处中断。`+index-selection/1` 保留完整证据清单，`selection_excluded` 标出未选项。不要把全体候选的等级当成交付结果。
 
 [RU03h 离线分页只返回本次选取的候选](verification/RU03-selected.md) `test/selected_page.py` 查已选项分页，包括无回执、作业未完成和记录变化。`test/selected_tokens.py` 对照全报告、全量分页、已知行号、筛选分页和独立投影。五种规模各跑三次，完整回答相同问题。
+
+[RU02a 按物理来源限制读取速率](verification/RU02-source-rate.md) `test/source_rate.py` 按成员逐次核对系统调用大小、位置及时间。`internal/content/read_rate_test.go` 用虚拟时钟检查同成员共享、取消退款、失败重读和独立推进。按申请字节节流，累计预算计实际返回。

@@ -141,6 +141,13 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		root = result.Target
 		length = root.Descriptor().Read.Length
 	}
+	if q.Paced() {
+		q.MemberReadRates = slices.Clone(q.MemberReadRates)
+		slices.SortFunc(q.MemberReadRates, func(a, b c.MemberReadRate) int { return strings.Compare(a.ID, b.ID) })
+		if _, e := ReadRates(q, p.Origin, p.Origins); e != nil {
+			return p, e
+		}
+	}
 	if q.LVMBackup != "" {
 		if q.Storage == nil || q.MemberPartitions && len(q.Storage.Attachments) == 0 {
 			return p, c.ErrGrant
@@ -755,6 +762,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	}
 	if q.Budget.CheckpointBytes != 0 {
 		p.Algorithm += c.CheckpointVersion
+	}
+	if q.Paced() {
+		p.Algorithm += c.ReadRateVersion
 	}
 	if q.ReportOnly {
 		p.Algorithm += ReportVersion
