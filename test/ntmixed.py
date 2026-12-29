@@ -80,7 +80,7 @@ def positions(raw,known,listing,mapping):
     return offsets,data,bodies,name_record
 
 
-def verify(r,payloads,truth,faults=None,has_name=True):
+def verify(r,payloads,truth,faults=None,has_name=True,deleted=False):
     faults=faults or {}
     items=r["candidates"] or []
     by={x["id"]:x for x in items}
@@ -97,7 +97,7 @@ def verify(r,payloads,truth,faults=None,has_name=True):
         actual[name].append((pos,len(got)))
     for name,x in names.items():
         o=x["file"]
-        assert o["size"]==len(truth[name]) and o["status"]=="live"
+        assert o["size"]==len(truth[name]) and o["status"]==("deleted" if deleted else "live")
         assert [p["path"] for p in o.get("links",[]) if p.get("proven")]==(["report"] if has_name else [])
         assert any(a["check"]=="NTFS attribute list" for a in o["evidence"])
         holes,parts=faults.get(name,([],[(0,len(truth[name]))]))

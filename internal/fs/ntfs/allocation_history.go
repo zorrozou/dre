@@ -63,7 +63,7 @@ func (Driver) AllocationHistory(ctx context.Context, v f.Volume, p f.Probe, q u.
 			continue
 		}
 		if !r.unlisted() {
-			var rejected int
+			var rejected listIssues
 			r, rejected, e = d.expand(ctx, r)
 			if e != nil {
 				if !isolated(e) {
@@ -72,7 +72,7 @@ func (Driver) AllocationHistory(ctx context.Context, v f.Volume, p f.Probe, q u.
 				incomplete++
 				continue
 			}
-			incomplete += rejected
+			incomplete += rejected.total()
 		}
 		for _, a := range r.attrs {
 			if a.kind != dataAttr || !a.nonresident || a.size == 0 || a.initialized == 0 {

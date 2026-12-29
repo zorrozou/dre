@@ -235,7 +235,7 @@ func (d *disk) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, err
 			continue
 		}
 		if !r.unlisted() {
-			var rejected int
+			var rejected listIssues
 			r, rejected, e = d.expand(ctx, r)
 			if e != nil {
 				if !isolated(e) {
@@ -245,8 +245,8 @@ func (d *disk) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, err
 				attrIndex = 0
 				continue
 			}
-			if rejected > 0 && attrIndex == 0 {
-				note(fmt.Sprintf("%d listed aliases or streams could not be bound", rejected))
+			if rejected.total() > 0 && attrIndex == 0 {
+				note(fmt.Sprintf("unbound attribute list entries: filenames %d, data streams %d", rejected.names, rejected.streams))
 			}
 		}
 		if r.seq == 0 || extended(r) {

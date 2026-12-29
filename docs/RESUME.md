@@ -376,3 +376,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [IT04a 让各平台复用同一批文件系统镜像、缺口与结果基准](verification/IT04-replay.md) 用 `test/platform_pack.py` 生成带全包摘要的合成样本。用 `test/platformcheck` 在各个已获准的原生环境重跑。要求相同样本包、同次代码构建和相同策略。独立核对 JFFS2 与本次读取视图有关的标识。仍需原生三平台实测、原始设备和多层存储矩阵。
 
 [GA01a 离线重建五个目标并核对程序、依赖和版本清单](verification/GA01-build.md) `test/build_matrix.py` 只生成待核对的测试产物。核对 SHA-256、工具链、系统导入、项目与工具链声明及原生运行记录。回退时保留旧程序和旧工作区，避免新旧版本改写同一作业。缺少许可证判定、跨平台实测或签核均保持未发布状态。
+
+[NT04c 分别报告 NTFS 失去的文件名和数据流，复验删除后的混合流](verification/NT04-deleted-mixed.md) `internal/fs/ntfs/list.go` 分开统计未绑定的名称条目和数据流组。`test/ntmixed_delete.py` 以实际删除前后两份卷核对名称和 19 条流。原路径未经证实时不可凭正文摘要扩大目录权限。升级时重建计划和索引，继续补原生 Windows 样本。

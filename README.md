@@ -196,11 +196,11 @@ XFS 整组释放后，`--method released --allow-partial` 可显式提取有日�
 
 [相邻片段合并](docs/verification/CP02-join.md) 用 `--allow-partial --join-fragments` 减少分散的输出文件，保留每一处缺口。
 
-[分段主文件表](docs/verification/NT05-linked.md) 在主副记录和两份位图支持的布局下接续 NTFS 系统表。ntfs/8 另支持[跨簇外置属性列表](docs/verification/NT05-external.md)。升级时须重建计划和索引。
+[分段主文件表](docs/verification/NT05-linked.md) 在主副记录和两份位图支持的布局下接续 NTFS 系统表。ntfs/8 起另支持[跨簇外置属性列表](docs/verification/NT05-external.md)。升级时须重建计划和索引。
 
 [错位与双缺盘](docs/verification/NT05-array.md) 核对 19 条 NTFS 流和 3 类追加缺口。
 
-[NTFS 混合流](docs/verification/NT04-mixed.md) 验证压缩、稀疏、命名流、属性列表和局部缺失。
+[NTFS 混合流](docs/verification/NT04-mixed.md) 验证压缩、稀疏、命名流、属性列表和局部缺失。ntfs/9 在[删除后](docs/verification/NT04-deleted-mixed.md)分别报告未确认的文件名和数据流。
 
 [重叠提示](docs/verification/NT03-overlap.md) 已删除 NTFS 候选引用同一段存储时单列风险。
 
