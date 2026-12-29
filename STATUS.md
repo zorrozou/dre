@@ -627,3 +627,5 @@
 - [MP01g 按独立采集清单核对物理成员](docs/verification/MP01-capture.md) `--verify-capture` 额外核对所有在场物理成员声明的读取窗口。双盘 12 件结果不变，增加 2,097,267 字节。15 组计划反例零读。批次和来源标识由采集方提供。
 
 - [QA06b 逐驱动验收采集范围和交付依据](docs/verification/QA06-captures.md) 16 个驱动、18 个物理成员同时核对两层摘要。交付 302 件共 20,641,311 字节。50 次不一致均拒绝。
+
+- [MP01h 核对缺盘阵列到逻辑卷的采集依据](docs/verification/MP01-capture-md.md) 直接成员和 GPT 上的 RAID5/6 各验齐盘及缺盘，经 LVM 交付 8 份原文。32 个同尺寸副本差异在物理层拒绝。
