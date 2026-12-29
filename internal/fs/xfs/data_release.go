@@ -119,7 +119,12 @@ func (a *dataRelease) observe(ctx context.Context, r logRecord) error {
 			// Normal file and directory claims are also checked by
 			// the scanner. A historical unwritten fork still reserves
 			// physical space; never treat it as an absent allocation.
-			if in.mode == directory || span.unwritten {
+			if span.unwritten && in.mode == regular {
+				w := f.Span{Offset: start, Length: n}
+				if e = a.add(u.Observation{Span: w, Kind: u.Reserved, Source: "XFS unwritten extent", Confirmed: true, Owner: preallocation(in, in.lsn, w)}); e != nil {
+					return e
+				}
+			} else if in.mode == directory {
 				if e = a.reserve(start, n); e != nil {
 					return e
 				}
@@ -169,7 +174,10 @@ func (a *dataRelease) finish(ctx context.Context, d *disk, hist map[uint64][]ino
 // Require positive release evidence. The absence of a competing inode
 // alone cannot establish the provenance of a formerly allocated block.
 func (a *dataRelease) freed(ctx context.Context, d *disk, w f.Span, born, retired uint64, payload bool) error {
-	if a == nil || a.invalid || a.idx == nil || born == 0 || retired <= born || !w.Valid() || w.End() > d.m.Size ||
+	return a.freedFrom(ctx, d, w, born, retired, payload, "")
+}
+func (a *dataRelease) freedFrom(ctx context.Context, d *disk, w f.Span, born, retired uint64, payload bool, token string) error {
+	if a == nil || a.invalid || a.idx == nil || d.block <= 0 || d.agblocks <= 0 || born == 0 || retired <= born || !w.Valid() || w.End() > d.m.Size ||
 		w.Offset%d.block != 0 || w.Length%d.block != 0 {
 		return f.ErrGap
 	}
@@ -199,7 +207,7 @@ func (a *dataRelease) freed(ctx context.Context, d *disk, w f.Span, born, retire
 			return f.ErrGap
 		}
 		if v.Kind == u.Reserved {
-			if payload {
+			if payload && !ownReservation(v, token, w) {
 				return f.ErrGap
 			}
 			return nil
@@ -228,6 +236,17 @@ func (a *dataRelease) freed(ctx context.Context, d *disk, w f.Span, born, retire
 func (s *scanner) checkDataRelease(ctx context.Context, r releaseRange, old inode, h []inode) ([]uint64, error) {
 	d := s.d
 	a := d.releases.data
+	h, _, reservation := stagedFork(h)
+	allocated := old.lsn
+	if reservation != 0 {
+		allocated = reservation
+	}
+	token := func(w f.Span) string {
+		if reservation == 0 {
+			return ""
+		}
+		return preallocation(old, reservation, w)
+	}
 	off, e := d.inodeOffset(r.number)
 	if e != nil {
 		return nil, e
@@ -260,6 +279,11 @@ func (s *scanner) checkDataRelease(ctx context.Context, r releaseRange, old inod
 				return nil, f.ErrGap
 			}
 		}
+		if old.lsn != r.created {
+			if e := a.assignedTo(ctx, d, piece, r.created, allocated, token(piece)); e != nil {
+				return nil, e
+			}
+		}
 		pieces = append(pieces, piece)
 		// Include the final partial block, not just the file's logical bytes.
 		count := 0
@@ -274,7 +298,7 @@ func (s *scanner) checkDataRelease(ctx context.Context, r releaseRange, old inod
 			return nil, e
 		}
 	}
-	if total != (old.size-1)/d.block+1 {
+	if total != (old.size-1)/d.block+1 || old.lsn != r.created && old.forkBlocks != uint64(total) {
 		return nil, f.ErrGap
 	}
 	// Tail extents may be released before the prefix. Check each extent
@@ -290,7 +314,7 @@ func (s *scanner) checkDataRelease(ctx context.Context, r releaseRange, old inod
 			if step.size != 0 || step.count > uint64(i) {
 				break
 			}
-			if e = a.freed(ctx, d, piece, r.created, step.lsn, true); e == nil {
+			if e = a.freedFrom(ctx, d, piece, allocated, step.lsn, true, token(piece)); e == nil {
 				stamp = step.lsn
 				break
 			}

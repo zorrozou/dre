@@ -18,6 +18,7 @@ func (s *scanner) splitUnlink(ctx context.Context, now inode, h []inode) (inode,
 		return none, nil, e
 	}
 	d := s.d
+	h, empty := beforeAllocation(h)
 	if d.agblocks%8 != 0 || !d.cleanEndpoint || d.external || d.secondary || d.v4 || !d.plainRelease || d.rtBlocks != 0 || d.block != 4096 || d.inodeSize != 512 || d.activeTail != 0 || len(h) != 4 || now.gen == 0 || now.birth == 0 || now.size != 0 || now.count != 0 || now.realtime {
 		return none, nil, nil
 	}
@@ -102,6 +103,17 @@ func (s *scanner) splitUnlink(ctx context.Context, now inode, h []inode) (inode,
 	if a == nil {
 		return none, nil, nil
 	}
+	if empty != 0 {
+		if linked.forkBlocks != uint64(ext.length) {
+			return none, nil, nil
+		}
+		if e = a.assigned(ctx, d, w, empty, linked.lsn); e != nil {
+			if !isolated(e) {
+				return none, nil, e
+			}
+			return none, nil, nil
+		}
+	}
 	at := clear.lsn
 	if e = a.freed(ctx, d, w, linked.lsn, at, true); e != nil {
 		if !isolated(e) {
@@ -114,6 +126,13 @@ func (s *scanner) splitUnlink(ctx context.Context, now inode, h []inode) (inode,
 			}
 			return none, nil, nil
 		}
+	}
+	if empty != 0 {
+		mapping := "unlink image"
+		if coreOnly {
+			mapping = "physical residue"
+		}
+		return linked, &f.Finding{Check: "XFS staged unlink", Result: "corroborated", Reason: fmt.Sprintf("empty inode %016x, assigned at linked image %016x, matching %s at unlink %016x, clear %016x, retired slot %016x, release %016x", empty, linked.lsn, mapping, unlinked.lsn, clear.lsn, retired.lsn, at)}, nil
 	}
 	if coreOnly {
 		return linked, &f.Finding{Check: "XFS checkpointed unlink", Result: "corroborated", Reason: fmt.Sprintf("linked mapping %016x matches physical residue, core-only unlink %016x, empty fork %016x, retired slot %016x, allocation released at %016x", linked.lsn, unlinked.lsn, clear.lsn, retired.lsn, at)}, nil

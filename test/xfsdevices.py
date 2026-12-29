@@ -30,10 +30,10 @@ def require_lab():
 
 def create(root, mode):
     require_lab()
-    assert mode in ("log","clean","rt","both","mixed","span","released","ordinary","interleaved","xphys","xphysmulti","xattr","xattr1k","xattrmany","xleaf","xleaf1k","xleaf4k","xlinks","xlinks1k","xlinks4k","refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k","rmapgone","rmapalias")
+    assert mode in ("log","clean","rt","both","mixed","span","released","ordinary","interleaved","xstaged","xstageedges","xstagedall","xphys","xphysmulti","xattr","xattr1k","xattrmany","xleaf","xleaf1k","xleaf4k","xlinks","xlinks1k","xlinks4k","refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k","rmapgone","rmapalias")
     script = Path(__file__).with_name("create-xfs-members.sh")
     parts = [("image",SIZE)]
-    if mode not in ("rt","mixed","span","released","ordinary","interleaved","xphys","xphysmulti","xattr","xattr1k","xattrmany","xleaf","xleaf1k","xleaf4k","xlinks","xlinks1k","xlinks4k","refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k","rmapgone","rmapalias"):
+    if mode not in ("rt","mixed","span","released","ordinary","interleaved","xstaged","xstageedges","xstagedall","xphys","xphysmulti","xattr","xattr1k","xattrmany","xleaf","xleaf1k","xleaf4k","xlinks","xlinks1k","xlinks4k","refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k","rmapgone","rmapalias"):
         parts.append(("log",LOG))
     if mode in ("rt","both","mixed","span","released"):
         parts.append(("rt",SIZE))
@@ -54,7 +54,7 @@ def create(root, mode):
             rows=[line for line in p.stderr.splitlines() if line.startswith(b"DRE_SHARED ")]
             assert 3<=len(rows)<=6144
             (root/"shares").write_bytes(b"\n".join(rows)+b"\n")
-        if mode in ("ordinary","interleaved","xphys","xphysmulti"):
+        if mode in ("ordinary","interleaved","xstaged","xstageedges","xstagedall","xphys","xphysmulti"):
             truth = [line for line in p.stderr.splitlines() if line.startswith(b"DRE_RANGE ")]
             assert len(truth)==240
             (root/"positions").write_bytes(b"\n".join(truth)+b"\n")

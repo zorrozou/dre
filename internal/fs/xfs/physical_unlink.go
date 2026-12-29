@@ -33,6 +33,7 @@ func (a *dataRelease) checkDirectory(v inode) error {
 // reconciling it with a single linked version and checked retirement.
 // This function cannot authorize an export of that incarnation.
 func checkedUnlinkSource(v inode, h []inode, head uint64) bool {
+	h, _, _ = stagedFork(h)
 	if !v.coreOnly || v.mode != regular || v.links != 0 || v.count == 0 || v.forkBlocks < v.count || len(h) < 3 || len(h) > 10 {
 		return false
 	}
