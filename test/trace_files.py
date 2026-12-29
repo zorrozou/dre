@@ -10,7 +10,42 @@ from tempfile import TemporaryDirectory
 
 from acceptance import digest
 from restart import Job
-from trace_reads import DETACHED,IncompleteTrace,audit,complete_copy,records,trace
+from trace_reads import DETACHED,IncompleteTrace,audit,complete_copy,records,thread_records,trace
+
+
+# This exact line occurred twice in separate full lab runs. It carries
+# no verifiable request or result. Never count an observation containing
+# it as a pass, or infer which call (if any) produced it.
+UNRESOLVED = "???()"+" "*35+"= ?"
+
+
+def checked_reads(root, limits, expected):
+    # Preserve thread boundaries. Only one final unresolved line in
+    # one thread is eligible for a fresh run, after all ordinary checks.
+    # A malformed, out-of-bounds, short or unaccounted read is fatal.
+    paths = list(limits)
+    unresolved = False
+
+    def lines():
+        nonlocal unresolved
+        for thread in thread_records(root):
+            if thread and thread[-1] == UNRESOLVED:
+                assert not unresolved
+                unresolved = True
+                yield from thread[:-1]
+            else:
+                yield from thread
+
+    by, detached = separate(lines(), paths)
+    counts = [audit(by[path], limits[path], None, 1) for path in paths]
+    total, calls = map(sum, zip(*counts, strict=True))
+    assert total == expected, (total, expected)
+    if unresolved:
+        assert not detached
+        raise IncompleteTrace("unresolved final record", len(paths), total, calls)
+    if detached:
+        raise IncompleteTrace
+    return total, calls
 
 
 def separate(lines,paths):
@@ -100,8 +135,8 @@ def run(exe,root,spec,driver,holes,ref,mode,sample):
         plan=job.root/(p["id"]+".json")
         paths=list(limits)
         result=trace(exe,here,plan,p["id"],paths)
-        by,detached=separate(records(here),paths)
         if mode=="metadata" and driver=="overlay":
+            by,detached=separate(records(here),paths)
             assert result.returncode==1 and b"incomplete overlay layer manifest" in result.stderr
             assert not list(job.out.iterdir())
             counts=[audit(by[path],limits[path],None,1) for path in paths]
@@ -111,9 +146,6 @@ def run(exe,root,spec,driver,holes,ref,mode,sample):
         result.check_returncode()
         report=job.report(p)
         assert json.loads(result.stdout)==report["summary"]
-        counts=[audit(by[path],limits[path],None,1) for path in paths]
-        total,calls=map(sum,zip(*counts,strict=True))
-        assert total==report["summary"]["read_bytes"],(driver,total,report["summary"]["read_bytes"])
         parts=job.files(p,report)
         piece_count=piece_size=0
         if mode=="metadata":
@@ -122,7 +154,7 @@ def run(exe,root,spec,driver,holes,ref,mode,sample):
             piece_count,piece_size=verify_parts(report,parts,sample)
         else:
             assert Counter(digest(x) for x in parts)==Counter(x["sha256"] for x in ref["receipts"])
-        if detached:raise IncompleteTrace
+        total,calls=checked_reads(here,limits,report["summary"]["read_bytes"])
         print("PF01i files",driver,mode,len(paths),sum(map(len,holes.values())),
               total,calls,len(parts),sum(map(len,parts)),piece_count,piece_size,flush=True)
 

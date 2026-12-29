@@ -428,3 +428,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [IT03b 在轮转校验阵列的精简快照中核对 NTFS 多流恢复](verification/IT03-ntfs-thin.md) `test/ntthin_stack.py` 在两份快照只差 197 字节的情况下核对 NTFS 多流、镜像记录、压缩输入和各底层来源。按范围交付，单独选中受损流时仍需部分恢复授权。
 
 [NT05f 恢复记录位图分散在扩展记录中的 NTFS 文件](verification/NT05-record-bitmap.md) `test/nttable_bitmap.py` 先确认主文件表，再定位记录位图的首段和续段。用 4,160 条记录核对高位命名流及故障隔离。延伸段的分配尾部属于系统区。旧计划及索引需重建，留存旧结果。
+
+[PF01j 逐线程核对读取记录不完整时的判定](verification/PF01-thread-observation.md) `test/trace_completeness.py` 单独核对重测边界。不能把观测作废计作通过，不能丢掉某行后沿用其余计数。无独立读量时不适用。
