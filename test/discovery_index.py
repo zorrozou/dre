@@ -147,7 +147,7 @@ def scope(exe):
         r=j.run(p)
         key=r["summary"]["index_id"]
         take=["--from-index",key]
-        for other in (["--driver","ext4"],["--directory","docs"],["--list-only"],
+        for other in (["--directory","docs"],["--list-only"],
                       ["--object","4"],["--candidate","junk"],["--save-index"]):
             j.plan(*jpeg,*take,*other,fail=True)
         def denied(*args):
@@ -159,6 +159,9 @@ def scope(exe):
                       ["--blocksize",4096,"--scan-block",1],["--driver","png"]):
             denied(*jpeg,*take,*extra)
         denied(*jpeg,"--from-index",key[:-1]+("0" if key[-1]!="0" else "1"))
+        # Mixed plans are now valid. A standalone producer still cannot
+        # supply one. Check this at admission with the other scope changes.
+        denied(*jpeg,"--driver","ext4",*take)
         denied("--driver","ext4",*take)
         rule=definition(root,FIXED)
         saved=j.run(j.plan("--rule",rule,"--report-only","--save-index"))
@@ -172,7 +175,7 @@ def scope(exe):
         os.utime(j.src,ns=(s.st_atime_ns,s.st_mtime_ns))
         denied(*jpeg,*take)
         assert cli(exe,"query",*j.ref(p))==r
-        print("FC09i scopes",6,12,flush=True)
+        print("FC09i scopes",5,13,flush=True)
 
 
 def records(exe):

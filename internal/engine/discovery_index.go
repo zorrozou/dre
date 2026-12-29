@@ -22,7 +22,7 @@ func (x *run) loadDiscovery(q c.Request, drivers []driver.Driver) error {
 	}
 	prior := old.Report.Summary
 	if !q.Read.Contains(w) || old.Cursor != w.End() || old.Checked != m.Headers() || prior.Scanned != w.Length ||
-		prior.Unscanned != 0 || len(m.Groups) != len(drivers) || prior.ReusedIndex != "" || len(old.Plan.Filesystems) > 0 {
+		prior.Unscanned != 0 || len(m.Groups) != len(drivers) || prior.ReusedIndex != "" || len(old.Plan.Filesystems) != len(st.Plan.Filesystems) {
 		return c.ErrCorrupt
 	}
 	if m.Count() > q.Budget.Candidates*4 {
@@ -84,7 +84,7 @@ func (x *run) recheckDiscovery() error {
 	if err != nil {
 		return err
 	}
-	if q.FromIndex == "" || len(filesystems) != 0 || len(drivers) == 0 {
+	if q.FromIndex == "" || len(filesystems) != len(x.state.Plan.Filesystems) || len(drivers) == 0 {
 		return c.ErrCorrupt
 	}
 	return x.loadDiscovery(q, drivers)

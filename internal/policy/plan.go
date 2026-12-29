@@ -557,6 +557,8 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if q.SaveIndex || q.FromIndex != "" {
 		if len(filesystems) == 0 {
 			p.Algorithm += "+carveindex/1"
+		} else if len(drivers) > 0 {
+			p.Algorithm += c.MixedIndexVersion
 		} else {
 			p.Algorithm += "+fileindex/1"
 		}
