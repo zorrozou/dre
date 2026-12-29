@@ -14,6 +14,7 @@ import (
 	"github.com/zorrozou/dre/internal/content"
 	c "github.com/zorrozou/dre/internal/contracts"
 	"github.com/zorrozou/dre/internal/driver"
+	"github.com/zorrozou/dre/internal/validate"
 )
 
 func originals() map[string][]byte {
@@ -93,6 +94,11 @@ func FuzzPicture(f *testing.F) {
 	seed := originals()
 	for i, d := range rules {
 		f.Add(byte(i), seed[d.Name], uint16(65535), uint16(0))
+		if d.Name == "jpeg" {
+			mp, first := jpegSet()
+			f.Add(byte(i), mp, uint16(len(mp)), uint16(0))
+			f.Add(byte(i), mp, uint16(len(mp)), uint16(first+1))
+		}
 	}
 	f.Fuzz(func(t *testing.T, key byte, b []byte, n, gap uint16) {
 		if len(b) > 4096 {
@@ -114,12 +120,15 @@ func FuzzPicture(f *testing.F) {
 		}
 		q := c.Request{MaxRecord: 1 + int64(n)}
 		matches, e := d.Check(t.Context(), v, start, nil, q)
-		if e != nil || len(matches) > 1 {
+		if e != nil || len(matches) > 2 || len(matches) > 1 && (d.Name != "jpeg" || matches[1].Codec != "jpeg-mpf" || validate.Alternatives(matches)) {
 			t.Fatal(e, matches)
 		}
 		for _, m := range matches {
 			if m.End <= start || m.End > span.End() || m.End-start > q.MaxRecord || m.Reason == "" || m.Codec == "" {
 				t.Fatal(d.Name, m)
+			}
+			if d.Name == "jpeg" && m.Bounded() && len(gaps) > 0 && gaps[0].Offset < m.End {
+				t.Fatal("record spans an unreadable byte", m)
 			}
 			if m.Result == "passed" && (d.Name != "png" || len(gaps) > 0 && gaps[0].Offset < m.End) {
 				t.Fatal("unexpected checksum grade", m)

@@ -487,3 +487,5 @@
 - [MP02a 按计划复核保存的阵列与逻辑卷组装记录](docs/verification/MP02-assembly-records.md) 普通查询、统计与续跑共同核对各层记录，拒绝 112 组矛盾。30 组阵列对照中，旧版查询返回 30 组，新版均拒绝。已交付内容在检查前后保持不变。
 
 - [RU03f 从已保存的检查中分页选择阵列和逻辑卷](docs/verification/RU03-storage-choices.md) `dre compose --list` 离线列出阵列、卷组与快照，区分能否生成配置。按真实返回文本测量，8 盘 RAID6 的选择信息从 3,215 降至 115 个输入 Token，64 卷读完四页从 5,238 降至 3,683。
+
+- [FC03b.1 按 MPF 索引和每帧结束位置恢复连续 JPEG 多图文件](docs/verification/FC03-multi-picture.md) `jpeg/2`。旧程序六档的正确整件并集为 0。两种布局下各恢复 7 件共 67,465 字节，并保留上一版找回的 32 帧。更换驱动后重建计划和索引。

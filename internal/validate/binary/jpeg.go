@@ -172,7 +172,8 @@ func nextMarker(s *content.Stream, entropy, restart bool) (byte, error) {
 	}
 }
 
-// JPEG parses one baseline, extended sequential or progressive DCT frame.
+// JPEG validates baseline, extended sequential or progressive DCT frames.
+// An MPF index may identify a complete file in addition to its primary.
 // Segment bytes may themselves contain marker-looking data or other files.
 // No metadata path is interpreted. No pixels are allocated.
 func JPEG(ctx context.Context, v content.View, off int64, _ []int64, q c.Request) ([]validate.Match, error) {
@@ -180,6 +181,18 @@ func JPEG(ctx context.Context, v content.View, off int64, _ []int64, q c.Request
 	if e != nil {
 		return nil, e
 	}
+	var mp pictureIndex
+	first, e := singleJPEG(w, &mp)
+	if e != nil || !mp.seen || len(first) != 1 || !first[0].Bounded() {
+		return first, e
+	}
+	return w.multiJPEG(first[0], mp)
+}
+
+// A declared MP entry must be independently valid all the way to its
+// own EOI. This scanner never opens a nested MP index.
+func singleJPEG(w scope, mp *pictureIndex) ([]validate.Match, error) {
+	ctx, v, off := w.ctx, w.v, w.off
 	h, ok, e := w.read(0, 4)
 	if e != nil || !ok || !JPEGHeader(h) {
 		return nil, e
@@ -249,6 +262,16 @@ func JPEG(ctx context.Context, v content.View, off int64, _ []int64, q c.Request
 				return uncertain(nil)
 			}
 			j.restart = be.Uint16(b) != 0
+		case 0xe2:
+			if len(b) >= 4 && string(b[:4]) == "MPF\x00" {
+				// b is scratch storage. Keep only checked frame lengths.
+				if !mp.seen && j.count == 0 {
+					mp.frames = pictureSizes(b[4:], s.Position()-off-int64(len(b))+4, w.limit)
+				} else {
+					mp.frames = nil
+				}
+				mp.seen = true
+			}
 		case 0xe0:
 			if w.codec == "jpeg" && len(b) >= 5 && string(b[:5]) == "JFIF\x00" {
 				w.codec = "jpeg-jfif"

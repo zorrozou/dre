@@ -2,6 +2,8 @@
 
 2026-12-21，指定远端 Linux amd64。对应[旧格式登记](../ACCEPTANCE.md)的 F001–F006。三种驱动都需显式选择。可以一次列出多项，例如 `dre plan --source "$IMG" --work "$WORK" --output "$OUT" --driver jpeg --driver png --driver gif`。审阅范围与预算后按计划执行。未指定驱动时的原有计划保持不变。
 
+后续的 [JPEG 多图索引](FC03-multi-picture.md)支持单独保留有索引的连续多图文件和每帧。升级到 `jpeg/2` 后重新生成涉及 JPEG 的计划与索引。
+
 ## 为什么要读内部记录
 
 一个 JPEG 中的缩略图也有结束标记。GIF 注释可以含有任意分号字节。PNG 的附加数据可恰好等于一整段结束记录。如果只搜最早的相同字节，找到的范围可能只是文件前缀。
