@@ -15,6 +15,7 @@ import (
 var _ f.Driver = Driver{}
 
 type scanner struct {
+	searchClaims *u.Index
 	physical     []uint64
 	oldHomes     []int64
 	splitChecked bool
@@ -122,12 +123,12 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 		e = nil
 		s.issues = append(s.issues, noLogFinding())
 	} else {
-		if cfg.methods&physicalInodes != 0 {
+		if cfg.methods&(physicalInodes|physicalSearch) != 0 {
 			d.physMeta = &physicalReservations{}
 		}
 		s.hist, e = d.history(ctx)
 		// An explicit log-dependent scan cannot silently finish when its log read exceeds the allowance.
-		if cfg.methods&(currentOnly|journalOnly|userAttributes|linkTargets|physicalInodes) != 0 && errors.Is(e, f.ErrBudget) {
+		if cfg.methods&(currentOnly|journalOnly|userAttributes|linkTargets|physicalInodes|physicalSearch) != 0 && errors.Is(e, f.ErrBudget) {
 			return nil, e
 		}
 	}
@@ -136,6 +137,11 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 			return nil, e
 		}
 		s.issues = append(s.issues, f.Finding{Check: "XFS historical log", Result: "incomplete", Reason: e.Error()})
+	}
+	if s.methods&physicalSearch != 0 && e != nil && !errors.Is(e, f.ErrGap) {
+		s.chunks = nil
+		s.issues = append(s.issues, f.Finding{Check: "XFS physical search", Result: "incomplete", Reason: "inconsistent log structure, withholding detached inodes"})
+		return s, nil
 	}
 	if d.streamMode != 0 && (e != nil || !d.cleanEndpoint || d.logHead == 0 || d.external || d.secondary || d.v4 || d.rtBlocks != 0) {
 		s.chunks = nil
@@ -179,6 +185,12 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 		if e != nil {
 			return nil, e
 		}
+	}
+	if s.methods&physicalSearch != 0 {
+		if err := s.searchPhysical(ctx); err != nil {
+			return nil, err
+		}
+		return s, nil
 	}
 	if e = s.prepareReleased(ctx); e != nil {
 		return nil, e
