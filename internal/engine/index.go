@@ -124,6 +124,7 @@ func (x *run) compatibleIndex(old c.PlanSpec, scoped bool) error {
 	q.StreamFormats = old.Request.StreamFormats
 	q.StreamRules = old.Request.StreamRules
 	q.ScanWithHash = old.Request.ScanWithHash
+	q.ScanShards = old.Request.ScanShards
 	q.SaveIndex = true
 	q.FromIndex = ""
 	q.ObjectIDs = nil

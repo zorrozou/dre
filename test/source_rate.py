@@ -244,7 +244,7 @@ def controls(exe):
         print("RU02a invalid", len(invalid)+1, flush=True)
 
 
-def stack(exe, level):
+def stack(exe, level, shards=0):
     # Read an ext4 snapshot and a carved stream through the same authorized
     # leaf windows on a degraded array. Extra loss crosses the Lucene body.
     from carve_thin import DRIVERS, LENGTH, NAMES, OPTIONS, fixture as versions, picture, record as body
@@ -267,13 +267,17 @@ def stack(exe, level):
         spec, limits = inputs(root, blocks, len(disk), name, LENGTH, level, layout, chunk, absent, faults)
         assert restrict(spec, limits, tables, table)
         stamp = fingerprint(spec)
-        j = Job(exe, None, root/"stack", spec, DRIVERS)
-        normal, first = run(j, j.plan(*OPTIONS))
+        # Standalone carving drops the filesystem and free-space filter.
+        args = DRIVERS[2:] if shards else DRIVERS
+        opts = OPTIONS[1:] if shards else OPTIONS
+        j = Job(exe, None, root/"stack", spec, args)
+        normal, first = run(j, j.plan(*opts))
         rates = {path: 16*M for path in limits}
         member, = [m for m in spec["members"] if m["id"] == f"leaf{last}"]
         rates[Path(member["path"])] = 8*M
         flags = (BPS, 16*M, MEMBER, member["id"]+"="+str(8*M))
-        plan = j.plan(*OPTIONS, *flags)
+        extra = ("--scan-shards", shards) if shards else ()
+        plan = j.plan(*opts, *flags, *extra)
         limited, second, observed_calls = observed(j, plan, limits, rates, copies=0)
         compare(normal, limited)
         assert normal["summary"]["read_bytes"] == limited["summary"]["read_bytes"]
@@ -282,7 +286,7 @@ def stack(exe, level):
         assert first == second and sorted(second) == sorted([picture("old"), picture("unchanged"),
                                                             text[:gap], text[gap+73:]])
         assert stamp == fingerprint(spec)
-        print("RU02a stack", level, len(limits), len(first), sum(map(len, first)),
+        print("FC02a stack" if shards else "RU02a stack", level, len(limits), len(first), sum(map(len, first)),
               normal["summary"]["read_bytes"], sum(sum(c.values()) for c in observed_calls.values()), flush=True)
 
 
