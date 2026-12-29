@@ -82,7 +82,7 @@ FS05 统一执行[六项标准](FS_ACCEPTANCE.md)。驱动开发、公共层迭�
 | XF07 恢复目录别名和现代特性 | XF03 | [已核对最后两个硬链接和同名替换](verification/XF07-final-names.md)、[重复清空](verification/XF07-clear-history.md)与[两页目录的历史条目](verification/XF07-leaf-history.md)。`internal/fs/xfs/dir` · 父指针、目录格式、元数据目录、区间交换、硬链接、孤儿路径与旧名称证据 | 改名后删除时保留可信别名并标过期旧名。交换未完成时不拼接两个版本 |
 | NT03 判定目录失效和簇复用 | NT02 IX01 | `internal/fs/ntfs/history` · 分别读取记录位图和卷位图，核验父引用、序列号、数据簇与时间关系 | N02 中[单独选择时保留重叠提醒](verification/NT03-filtered-overlap.md)，同名重建、记录复用、簇复用和父目录复用不误关联 |
 | NT04 恢复多流与压缩单元 | NT02 CM01 | `internal/fs/ntfs/stream` · 属性列表和扩展记录拼接、命名流、稀疏、有效长度与压缩单元映射 | N03 按流比对原件。缺一段压缩输入时只保留可证实范围，不拿物理字节代替解压结果 |
-| NT05 恢复局部损坏的记录 | NT03 NT04 DI01 | `internal/fs/ntfs/salvage` · 主文件表部分不可读、旧卷定位与受损记录分级，保留损坏范围。已验证[主引导缺失和系统区间隔离](verification/M3-ntboot.md)、[分段主文件表](verification/NT05-linked.md)、[跨簇外置列表](verification/NT05-external.md) | N04 分列可证实文件、片段、雕刻和未验证目录，失效记录不生成确定路径 |
+| NT05 恢复局部损坏的记录 | NT03 NT04 DI01 | `internal/fs/ntfs/salvage` · 主文件表部分不可读、旧卷定位与受损记录分级，保留损坏范围。已验证[主引导缺失和系统区间隔离](verification/M3-ntboot.md)、[分段主文件表](verification/NT05-linked.md)、[跨簇外置列表](verification/NT05-external.md)、[记录位图分段](verification/NT05-record-bitmap.md) | N04 分列可证实文件、片段、雕刻和未验证目录，失效记录不生成确定路径 |
 | VL03 迁移 Lucene 分类与多尾处理 | VL01 BA01 | `internal/validate/lucene` · 123 条编码名、35 种后缀、别名、逻辑流与多尾检查器 | 88 份原件及对应改动件独立复测。分类、协议合法、整套索引可读分别记录 |
 | FC03 迁移固定头尾和长度规则 | FC02 BA01 | `internal/validate/binary` · 头尾 22 条、内嵌长度 11 条，保留偏移、通配符、优先级及上限 | 每条有命中和拒绝样本，跨分片、错误长度与尾部多余字节逐一核验 |
 | FC04 迁移流式和结构定界 | FC02 BA01 | `internal/validate/stream` · 流终止 28 条、记录式 1 条、容器盒 1 条、解码定界 6 条 | 逐条核对真实结束位置。含相邻流、截断、合法尾零、tar 和 MP4 结构反例 |
@@ -126,10 +126,10 @@ FS05 统一执行[六项标准](FS_ACCEPTANCE.md)。驱动开发、公共层迭�
 | SN01 查找快照内仍存在的文件 | ET01 XF01 NT02 RU02 PL01 | `internal/fs + internal/engine` · 三个文件系统按目录遍历历史视图，存活文件提取与误删扫描分开提交 | 用普通卷模拟多份历史视图。同目录同名改写后能取回旧版，越权目录无交付 |
 | SN02 分开核验快照与当前卷 | SN01 LV03 LV05 RU03 | [精简快照范围验证](verification/SN02-thin-scope.md)与[传统快照逐次核对](verification/SN02-classic-scope.md)。`internal/resolve + internal/report` · 列出历史视图、版本差异、候选依据及授权内交付路径 | 传统和精简快照分别提取可访问文件，保留同号异文、同文异件与硬链接。快照取回单列 |
 | JB02 重开与故障恢复 | JB01 EX01 MP02 RU03 | `internal/job + tests/restart` · 按来源、布局、规则、授权与批次判断重算范围，支持补盘和回放分支变化 | 扫描、导出、建链、列表、发布后回执前五处中断，重开两次与全量结果一致 |
-| IO02 全链路隔离和越权检查 | OS01 OS02 OS03 SN02 MP02 | `internal/policy + tests/isolation` · 追溯工作区与输出的所有底层来源，核实依赖读、预览、交付和盘符别名 | 无源写入、无未授权读取与导出、无同名覆盖。缺权限时其他获准范围可继续 |
+| IO02 全链路隔离和越权检查 | OS01 OS02 OS03 SN02 MP02 | [索引与 LVM 选择冲突](verification/IO02-index-volume.md) · 追溯工作区与输出的所有底层来源，核实依赖读、预览、交付和盘符别名 | 无源写入、无未授权读取与导出、无同名覆盖。缺权限时其他获准范围可继续 |
 | IT02 验证 MD 与四条恢复路径 | IT01 MP02 ET05 XF06 NT04 FC08 | `tests/stack` · 组合 RAID5 与 XFS、RAID1 与 ext4 外部日志、RAID6 与 NTFS、RAID10 与雕刻等布局 | 逐项先比逻辑字节，再比对象、流、路径及片段。错配日志、缺盘和坏区分别验收 |
-| IT03 检验缺盘阵列上的精简快照 | IT02 SN02 JB02 IO02 | [两份精简快照与缺盘阵列](verification/IT03-thin-stack.md) · 冻结 RAID5 缺一盘、LVM2 精简池和不同文件系统快照，在三系统运行 | 同条带再损一处时只降级依赖区间。能说明每段从哪个分支、成员及校验信息取得 |
-| PF01 验证资源限制和极端输入 | IT02 JB02 RU03 | [大偏移及整图测量](verification/PF01-large.md)、[合并读取](verification/PF01-scan-with-hash.md)、[实际读取区间](verification/PF01-read-windows.md)与[任务内缓冲区](verification/IO01-job-buffer.md)。 `tests/scale` · 大盘及多快照、海量候选、异常长度、递归容器、读量和内存限制、磁盘耗尽报告 | 记录首次发现、峰值内存、临时空间、读取放大和重读量。触限显式列出未处理部分 |
+| IT03 检验缺盘阵列上的精简快照 | IT02 SN02 JB02 IO02 | [ext4 两份精简快照](verification/IT03-thin-stack.md)和[NTFS 多流与轮转校验](verification/IT03-ntfs-thin.md) · 冻结 RAID5 缺一盘、LVM2 精简池和不同文件系统快照，在三系统运行 | 同条带再损一处时只降级依赖区间。能说明每段从哪个分支、成员及校验信息取得 |
+| PF01 验证资源限制和极端输入 | IT02 JB02 RU03 | [大偏移及整图测量](verification/PF01-large.md)、[合并读取](verification/PF01-scan-with-hash.md)、[实际读取区间](verification/PF01-read-windows.md)、[逐线程完整性](verification/PF01-thread-observation.md)与[任务内缓冲区](verification/IO01-job-buffer.md)。 `tests/scale` · 大盘及多快照、海量候选、异常长度、递归容器、读量和内存限制、磁盘耗尽报告 | 记录首次发现、峰值内存、临时空间、读取放大和重读量。触限显式列出未处理部分 |
 | IT04 三平台一致性和全量回归 | IT03 PF01 CP03 | [同一份 FS05 样本的原生复验](verification/IT04-replay.md)。`tests/crossplatform` · 对同一镜像、算法版本和策略核对三平台。独立列出原始设备与镜像测试 | 45 项存储用例逐项留证。三平台的内容、原始路径证据、版本、缺口和分级一致，合法导出名差异单列 |
 
 ## M6 盲评与发布评审

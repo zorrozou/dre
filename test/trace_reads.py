@@ -29,8 +29,8 @@ def complete_copy(make):
                 result=make()
             print(buf.getvalue(),end="",flush=True)
             return result
-        except IncompleteTrace:
-            print("PF01i discarded incomplete trace",attempt,flush=True)
+        except IncompleteTrace as exc:
+            print("PF01i discarded incomplete trace",attempt,*exc.args,flush=True)
             if attempt==2:
                 raise
 
@@ -89,14 +89,19 @@ def trace_command(root,inputs,command):
             *command],timeout=100,capture_output=True)
 
 
-def records(root):
+def thread_records(root):
     files=list(root.glob("reads.*"))
     assert files
     for file in files:
         assert file.suffix[1:].isdigit() and file.is_file()
         buf=file.read_text()
         assert not buf or buf.endswith("\n")
-        yield from buf.splitlines()
+        yield buf.splitlines()
+
+
+def records(root):
+    for thread in thread_records(root):
+        yield from thread
 
 
 def capture(j,p,windows,copies,*,budget=None):

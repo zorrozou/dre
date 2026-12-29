@@ -18,7 +18,7 @@ from parity import encode
 from restart import Job, compare as same_report, snapshot
 from stack_support import check_piece, inputs, placement, verify_files
 from thin_scope import observed, read_counts, subtract
-from trace_reads import IncompleteTrace, complete_copy, trace
+from trace_reads import IncompleteTrace, complete_copy, trace, trace_command
 from xfsdevices import require_lab
 
 
@@ -59,6 +59,10 @@ def locations(meta, table):
 def make_volume(root, sparse):
     views, _ = linked(root)
     images = [views[name][0] for name in NAMES]
+    return views, *write_pool(root, images, sparse)
+
+
+def write_pool(root, images, sparse):
     omit = {}
     if sparse:
         # Only omit all-zero blocks. The dense variant explicitly maps
@@ -77,7 +81,7 @@ def make_volume(root, sparse):
     path = pv(root, "volume", 0, group(count=1, lvs=lvs, dev=size), dev=size)
     change(path, START, meta)
     change(path, DATA, raw)
-    return views, tables, roots, positions, path.read_bytes()
+    return tables, roots, positions, path.read_bytes()
 
 
 def address(table, logical):
@@ -173,7 +177,7 @@ def resume(exe, root, spec, control, parts):
     print("IT03a exits", len(stages), len(parts), sum(map(len, parts)), flush=True)
 
 
-def isolate(exe, root, spec, name, limits, control, parts):
+def isolate(exe, root, spec, name, limits, control, parts, previous):
     job = Job(exe, None, root/"index", spec)
     source = job.plan("--list-only", "--save-index", "--allow-partial")
     index = job.call("run", source)["index_id"]
@@ -196,15 +200,54 @@ def isolate(exe, root, spec, name, limits, control, parts):
             assert not result.stdout and b"grant does not match plan" in result.stderr
         else:
             denied = json.loads(result.stdout)
-            assert denied["stop_code"] == "identity_mismatch" and denied["stop_phase"] == "filesystem"
+            assert denied["stop_code"] == "identity_mismatch" and denied["stop_phase"] == "index_scope"
             assert not denied.get("delivered") and not denied.get("written") and not denied.get("reused_index")
         total, calls, detached = observed(folder, limits)
         assert not snapshot(job.out) and job.preserve(source) == before
         if detached:
             raise IncompleteTrace
-        if label == "approval":
-            assert total == calls == 0
+        assert total == calls == 0
+        if label == "index":
+            blocked = job.report(alt)
+            assert blocked["summary"] == denied and denied["status"] == "blocked"
+            assert not blocked.get("assemblies") and not blocked.get("lvm_assemblies")
+            assert not blocked.get("receipts") and not blocked.get("candidates")
+            assert denied["unscanned"] == spec["views"][0]["length"]
+            saved = job.preserve(alt)
+            for attempt in range(2):
+                resume_dir = job.root/f"retry{attempt}"
+                resume_dir.mkdir()
+                again = trace_command(resume_dir, list(limits),
+                                      [exe, "resume", "--plan", job.root/(alt["id"]+".json"), "--approve", alt["id"]])
+                assert again.returncode == 1 and json.loads(again.stdout) == denied
+                size, count, partial = observed(resume_dir, limits)
+                if partial:
+                    raise IncompleteTrace
+                assert size == count == 0 and job.preserve(alt) == saved
+            print("IO02a blocked", name, denied["unscanned"], 2, total, calls, flush=True)
         print("IT03a rejected", name, label, total, calls, flush=True)
+    if previous:
+        # Build the other binary's own index over exactly the same members.
+        old = Job(previous, None, root/"old-index", spec)
+        saved = old.plan("--list-only", "--save-index", "--allow-partial")
+        old_index = old.call("run", saved)["index_id"]
+        preserved = old.preserve(saved)
+        old.spec.write_text(json.dumps(other))
+        wrong = old.plan("--from-index", old_index, *OPTIONS)
+        wrong_path = old.root/(wrong["id"]+".json")
+        failed = trace(previous, old.root, wrong_path, wrong["id"], list(limits))
+        amount, reads, partial = observed(old.root, limits)
+        if partial:
+            raise IncompleteTrace
+        assert failed.returncode == 1 and not snapshot(old.out) and old.preserve(saved) == preserved
+        reason = json.loads(failed.stdout)
+        assert reason["stop_code"] == "identity_mismatch" and not reason.get("reused_index")
+        assert reason["read_bytes"] == amount and not reason.get("delivered")
+        if reason["stop_phase"] == "index_scope":
+            assert amount == reads == 0
+        else:
+            assert reason["stop_phase"] == "filesystem" and amount > 0 and reads > 0
+        print("IO02a compared", name, amount, reads, total, calls, flush=True)
     assert job.call("run", selected)["reused_index"] == index
     current = job.report(selected)
     same_report(current, control)
@@ -379,7 +422,7 @@ def exercise(root, exe, name, mode, fixture, blocks, level, layout, chunk, previ
         parts = job.files(plan, report)
         sibling = "prior" if name == "later" else "later"
         restrict(spec, alternate, tables, tables[NAMES.index(sibling)+1])
-        isolate(exe, root, spec, name, alternate, report, parts)
+        isolate(exe, root, spec, name, alternate, report, parts, previous)
         if name == "later":
             resume(exe, root, spec, report, parts)
     assert fingerprint(spec) == before

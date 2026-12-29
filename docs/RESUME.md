@@ -422,3 +422,11 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [SN02e 在精简卷连续取值时保留每个块的映射依据](verification/SN02-thin-contiguous.md) 用 `test/thin_scope.py --previous` 逐位置比较三份精简视图，`test/thin_stack.py --previous` 复核同一输入的阵列证据。`test/classic_time.py --thin` 在无调用跟踪时交替计时。合并读取后仍逐块保留映射来源。
 
 [IO01c 在单次恢复任务内复用已清空的读取缓冲区](verification/IO01-job-buffer.md) 先看 `test/classic_time.py` 的 5 组暖缓存对照和 `test/thin_scope.py --previous … --same-calls` 的逐位置记录。独立 ReaderView 不留备用区。回调只借用数据，保留时必须复制。
+
+[IO02a 复用索引前识别明确的 LVM 选择冲突](verification/IO02-index-volume.md) `test/index_volume.py` 与 `test/thin_stack.py` 核对错误快照和批准范围。`index_scope` 只保存已批准计划，不产生卷摘要或可用索引。改选正确视图后创建新计划。
+
+[IT03b 在轮转校验阵列的精简快照中核对 NTFS 多流恢复](verification/IT03-ntfs-thin.md) `test/ntthin_stack.py` 在两份快照只差 197 字节的情况下核对 NTFS 多流、镜像记录、压缩输入和各底层来源。按范围交付，单独选中受损流时仍需部分恢复授权。
+
+[NT05f 恢复记录位图分散在扩展记录中的 NTFS 文件](verification/NT05-record-bitmap.md) `test/nttable_bitmap.py` 先确认主文件表，再定位记录位图的首段和续段。用 4,160 条记录核对高位命名流及故障隔离。延伸段的分配尾部属于系统区。旧计划及索引需重建，留存旧结果。
+
+[PF01j 逐线程核对读取记录不完整时的判定](verification/PF01-thread-observation.md) `test/trace_completeness.py` 单独核对重测边界。不能把观测作废计作通过，不能丢掉某行后沿用其余计数。无独立读量时不适用。

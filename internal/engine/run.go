@@ -189,6 +189,9 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 		if err = policy.ValidateWith(reg, st.Plan, g); err != nil {
 			return empty, err
 		}
+		if st.IndexStopped() {
+			return st.Report, fmt.Errorf("%w: LVM selection differs from index", c.ErrIdentity)
+		}
 		if inspect != nil {
 			if e := inspect.bind(st, seal); e != nil {
 				return empty, e
@@ -196,6 +199,18 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 		}
 		prior = st.Report.Summary.ReadBytes
 	} else {
+		if inspect == nil && conflictingVolume(p) {
+			if err = ctx.Err(); err != nil {
+				return empty, err
+			}
+			blocked := job.IndexStop(p).Report
+			why := fmt.Errorf("%w: LVM selection differs from index", c.ErrIdentity)
+			if e := s.SaveIndexStop(p); e != nil {
+				blocked.Summary.StopSaveFailed = true
+				return blocked, errors.Join(why, e)
+			}
+			return blocked, why
+		}
 		st = &job.State{Plan: p, Phase: "scan", Cursor: p.Request.Read.Offset}
 		st.Report.Summary = c.Summary{JobID: p.ID, Status: "scanning", Unscanned: p.Request.Read.Length}
 		if n := p.Request.PreviewBudget; n > 0 {

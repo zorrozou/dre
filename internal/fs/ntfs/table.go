@@ -17,44 +17,61 @@ const (
 // record must in turn fit in a prefix established BEFORE following its
 // reference. Never infer that a table continues at the next disk cluster.
 type tableChain struct {
-	root     record
-	slots    []int64
-	listRuns []f.Run
-	detail   string
+	root           record
+	slots          []int64
+	listRuns       []f.Run
+	bitmapLinks    int
+	bitmapSegments int
+	detail         string
 }
 
-func (d *disk) tableExtension(ctx context.Context, base record, entry listEntry, runs []f.Run, count int64) ([]f.Run, error) {
+// Locate a single extension in already mapped table records. A bitmap
+// link never extends the prefix within which other links can be read.
+func (d *disk) tableAttribute(ctx context.Context, base record, entry listEntry, runs []f.Run, count int64) (attribute, error) {
 	n := entry.segment.index
-	if n < 16 || n >= uint64(count) || entry.segment.seq == 0 || entry.kind != dataAttr || entry.name != "" || len(runs) == 0 {
-		return nil, f.ErrCorrupt
+	if count <= 16 || count > 1<<24 || d.recordSize <= 0 || d.cluster <= 0 ||
+		n < 16 || n >= uint64(count) || entry.segment.seq == 0 || entry.name != "" ||
+		(entry.kind != dataAttr && entry.kind != bitmapAttr) || len(runs) == 0 {
+		return attribute{}, f.ErrCorrupt
 	}
 	end := runs[len(runs)-1].End()
-	if entry.start != uint64(end/d.cluster) || (int64(n)+1)*d.recordSize > end {
-		return nil, f.ErrCorrupt
+	if (entry.kind == dataAttr && entry.start != uint64(end/d.cluster)) || int64(n) >= end/d.recordSize {
+		return attribute{}, f.ErrCorrupt
 	}
 	view, e := d.v.Map("mft-prefix", end, runs)
 	if e != nil {
-		return nil, e
+		return attribute{}, e
 	}
 	b, ok, e := f.Exact(ctx, view, int64(n)*d.recordSize, d.recordSize)
 	if e != nil {
-		return nil, e
+		return attribute{}, e
 	}
 	if !ok {
-		return nil, f.ErrGap
+		return attribute{}, f.ErrGap
 	}
 	rec, e := parse(b, n, d.geometry)
 	if e != nil {
-		return nil, e
+		return attribute{}, e
 	}
 	if rec.usa < 48 || uint64(u32(rec.bytes, 44)) != n || rec.flags != 1 || rec.seq != entry.segment.seq ||
 		reference(rec.base) != referenceFromRecord(&base) || len(rec.attrs) != 1 {
-		return nil, f.ErrCorrupt
+		return attribute{}, f.ErrCorrupt
 	}
 	a := rec.attrs[0]
-	if a.kind != dataAttr || !a.nonresident || a.name != "" || a.flags != 0 || a.instance != entry.instance ||
+	if a.kind != entry.kind || !a.nonresident || a.name != "" || a.flags != 0 || a.instance != entry.instance ||
 		len(a.bytes) < 64 || u64(a.bytes, 16) != entry.start || u16(a.bytes, 34) != 0 {
+		return attribute{}, f.ErrCorrupt
+	}
+	return a, nil
+}
+
+func (d *disk) tableExtension(ctx context.Context, base record, entry listEntry, runs []f.Run, count int64) ([]f.Run, error) {
+	if entry.kind != dataAttr {
 		return nil, f.ErrCorrupt
+	}
+	a, err := d.tableAttribute(ctx, base, entry, runs, count)
+	if err != nil {
+		return nil, err
 	}
 	return d.segment(a, d.m.ID, false)
 }
@@ -120,14 +137,64 @@ func (c *tableChain) listKind() string {
 	return "resident"
 }
 
-// Accept one complete list attribute. The bitmap and both identifying attributes
-// have to live in the base. Other layouts require their own independent
-// bootstrap proofs. The returned form is used for metadata only.
+type tableLinks struct {
+	data, bitmap []listEntry
+	slots        []int64
+}
+
+// Match all attributes of the base record except the list itself. A linked
+// slot is used once, even if a second entry names a different attribute.
+func matchTableLinks(seq uint16, base map[uint16]attribute, entries []listEntry) (tableLinks, error) {
+	var links tableLinks
+	if len(entries) < 4 || len(entries) > 4+maxTableExtensions {
+		return tableLinks{}, f.ErrCorrupt
+	}
+	seen := make(map[uint64]bool)
+	matched := make(map[uint16]bool)
+	for _, entry := range entries {
+		if entry.name != "" || entry.kind == attrList || entry.segment.seq == 0 {
+			return tableLinks{}, f.ErrCorrupt
+		}
+		n := entry.segment.index
+		if n == 0 {
+			a, ok := base[entry.instance]
+			if !ok || matched[entry.instance] || a.kind != entry.kind || entry.start != 0 || entry.segment.seq != seq ||
+				(a.kind == dataAttr && len(links.data) > 0) || (a.kind == bitmapAttr && len(links.bitmap) > 0) {
+				return tableLinks{}, f.ErrCorrupt
+			}
+			matched[entry.instance] = true
+			continue
+		}
+		if n < 16 || n >= 1<<24 || seen[n] || len(links.slots) >= maxTableExtensions {
+			return tableLinks{}, f.ErrCorrupt
+		}
+		switch entry.kind {
+		case dataAttr:
+			if entry.start == 0 {
+				return tableLinks{}, f.ErrCorrupt
+			}
+			links.data = append(links.data, entry)
+		case bitmapAttr:
+			links.bitmap = append(links.bitmap, entry)
+		default:
+			return tableLinks{}, f.ErrCorrupt
+		}
+		seen[n] = true
+		links.slots = append(links.slots, int64(n))
+	}
+	if len(matched) != len(base)-1 || len(links.slots) == 0 {
+		return tableLinks{}, f.ErrCorrupt
+	}
+	return links, nil
+}
+
+// Both identifying attributes and the first table extent must live in the
+// base. Establish the complete table before following any bitmap links.
 func (d *disk) linkedMFT(ctx context.Context, r record) (*tableChain, error) {
 	if e := ctx.Err(); e != nil {
 		return nil, e
 	}
-	if r.number != 0 || r.flags != 1 || r.seq == 0 || r.usa < 48 || r.base != 0 || len(r.attrs) != 5 {
+	if d.recordSize <= 0 || d.cluster <= 0 || r.number != 0 || r.flags != 1 || r.seq == 0 || r.usa < 48 || r.base != 0 || (len(r.attrs) != 4 && len(r.attrs) != 5) {
 		return nil, f.ErrCorrupt
 	}
 	mirror, e := d.mirrorRecord(ctx, 0)
@@ -141,7 +208,7 @@ func (d *disk) linkedMFT(ctx context.Context, r record) (*tableChain, error) {
 	kinds := make(map[uint32]bool)
 	joint := r
 	joint.attrs = nil
-	var leader int
+	leader := -1
 	for _, a := range r.attrs {
 		if _, dupe := byID[a.instance]; dupe || a.name != "" || a.flags != 0 || kinds[a.kind] || a.initialized != a.size {
 			return nil, f.ErrCorrupt
@@ -169,31 +236,15 @@ func (d *disk) linkedMFT(ctx context.Context, r record) (*tableChain, error) {
 		}
 		joint.attrs = append(joint.attrs, a)
 	}
+	if leader < 0 || !kinds[0x10] || !kinds[filename] || !kinds[attrList] {
+		return nil, f.ErrCorrupt
+	}
 	entries, listRuns, e := d.tableList(ctx, r)
 	if e != nil {
 		return nil, e
 	}
-	// Four base attributes, plus one entry per extension.
-	if len(entries) < 5 || len(entries) > 4+maxTableExtensions {
-		return nil, f.ErrCorrupt
-	}
-	var rest []listEntry
-	for _, entry := range entries {
-		if entry.segment.index != 0 {
-			if entry.kind != dataAttr || entry.name != "" || entry.start == 0 {
-				return nil, f.ErrCorrupt
-			}
-			rest = append(rest, entry)
-			continue
-		}
-		a, ok := byID[entry.instance]
-		if !ok || entry.kind != a.kind || entry.name != "" || entry.start != 0 || entry.segment.seq != r.seq ||
-			a.kind == dataAttr && len(rest) > 0 {
-			return nil, f.ErrCorrupt
-		}
-		delete(byID, entry.instance)
-	}
-	if len(byID) != 1 || len(rest) == 0 {
+	links, e := matchTableLinks(r.seq, byID, entries)
+	if e != nil || (!kinds[bitmapAttr] && len(links.bitmap) == 0) {
 		return nil, f.ErrCorrupt
 	}
 	a := &joint.attrs[leader]
@@ -212,10 +263,8 @@ func (d *disk) linkedMFT(ctx context.Context, r record) (*tableChain, error) {
 	if len(parts) == 0 || parts[0].Physical != d.mft || parts[0].Length < 4*d.recordSize {
 		return nil, f.ErrCorrupt
 	}
-	seen := make(map[uint64]bool)
-	var slots []int64
-	for _, entry := range rest {
-		if seen[entry.segment.index] || parts[len(parts)-1].End() >= a.size {
+	for _, entry := range links.data {
+		if parts[len(parts)-1].End() >= a.size {
 			return nil, f.ErrCorrupt
 		}
 		more, e := d.tableExtension(ctx, r, entry, parts, count)
@@ -226,8 +275,6 @@ func (d *disk) linkedMFT(ctx context.Context, r record) (*tableChain, error) {
 			return nil, f.ErrCorrupt
 		}
 		parts = append(parts, more...)
-		seen[entry.segment.index] = true
-		slots = append(slots, int64(entry.segment.index))
 	}
 	if uint64(parts[len(parts)-1].End()) != allocated {
 		return nil, f.ErrCorrupt
@@ -242,7 +289,13 @@ func (d *disk) linkedMFT(ctx context.Context, r record) (*tableChain, error) {
 		last = run.Physical + run.Length
 	}
 	a.joined = parts
-	return &tableChain{root: joint, slots: slots, listRuns: listRuns}, nil
+	chain := &tableChain{root: joint, slots: links.slots, listRuns: listRuns}
+	if len(links.bitmap) > 0 {
+		if e = d.joinTableBitmap(ctx, chain, links.bitmap, parts, count); e != nil {
+			return nil, e
+		}
+	}
+	return chain, nil
 }
 
 // The table is still provisional until the MFT bitmap, mirror pairs,

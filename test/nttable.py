@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 
 from acceptance import cli,digest
 from ext4 import tool
-from ntboot import new,num,erased
+from ntboot import CURRENT_NTFS,new,num,erased
 from ntfs import layout
 from ntlist import raw_attrs
 from restart import Job,compare,snapshot
@@ -252,7 +252,7 @@ def native(exe,previous,build=linked,check_proof=chain_proof,tag="NT05d"):
         print(tag,"deletion",n,len(want),sum(map(len,want)),len(files),sum(map(len,files)),flush=True)
 
 
-def versions(exe,previous,old="6",current="8",tag="NT05d"):
+def versions(exe,previous,old="6",current=CURRENT_NTFS,tag="NT05d"):
     source,expected=new(512,4096)
     for before,after,v in ((previous,exe,old),(exe,previous,current)):
         with TemporaryDirectory() as td:
