@@ -8,6 +8,7 @@ test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 case "$1" in
     log|clean|rt|both|mixed|ordinary) mode=$1 ;;
     interleaved) mode=ordinary ;;
+    refsmall|refdeep|ref1k|refremoved) mode=refcount ;;
     span|released) mode=mixed ;;
     *) exit 2 ;;
 esac
@@ -62,7 +63,15 @@ make_image() {
 }
 make_image data 1G
 options=(nosuid nodev noexec nodiscard noatime)
-if [ "$mode" = ordinary ]; then
+if [ "$mode" = refcount ]; then
+    if [ "$1" = ref1k ]; then
+        flags+=(-m rmapbt=0,reflink=1 -b size=1024 -s size=512 -i size=512,sparse=0)
+    elif [ "$1" = refdeep ]; then
+        flags+=(-m rmapbt=1,reflink=1 -b size=4096 -s size=4096)
+    else
+        flags+=(-m rmapbt=0,reflink=1 -b size=4096 -s size=512)
+    fi
+elif [ "$mode" = ordinary ]; then
     flags+=(-m rmapbt=0,reflink=0)
 elif [ "$mode" != rt ] && [ "$mode" != mixed ]; then
     make_image log 128M
@@ -91,6 +100,41 @@ import hashlib
 from pathlib import Path
 import sys
 p=Path(sys.argv[1])
+if sys.argv[2] in ("refsmall","refdeep","ref1k","refremoved"):
+    import fcntl
+    import os
+    import struct
+    n={"refremoved":20,"refsmall":20,"refdeep":896,"ref1k":448}[sys.argv[2]]
+    path=p/"d"/"source"
+    data=hashlib.shake_256(b"base").digest(4096*n)
+    path.write_bytes(data)
+    with path.open("rb") as src:
+        os.fsync(src.fileno())
+        for name in ("twin","third"):
+            with (p/"d"/name).open("xb") as dest:
+                fcntl.ioctl(dest,0x40049409,src.fileno())
+                for i in range(n):
+                    if i%2==1 or (name=="third" and i%4==2):
+                        dest.seek(i*4096)
+                        dest.write(hashlib.shake_256(f"{name}-{i}".encode()).digest(4096))
+                dest.flush()
+                os.fsync(dest.fileno())
+    for name in ("source","twin","third"):
+        with (p/"d"/name).open("rb") as src:
+            expected=bytearray(data)
+            if name!="source":
+                for i in range(n):
+                    if i%2==1 or (name=="third" and i%4==2):
+                        expected[i*4096:(i+1)*4096]=hashlib.shake_256(f"{name}-{i}".encode()).digest(4096)
+            assert src.read()==expected
+            raw=bytearray(32 + 56*2048)
+            struct.pack_into("=QQIIII", raw, 0, 0, 0xffffffffffffffff, 1, 0, 2048, 0)
+            fcntl.ioctl(src.fileno(),0xc020660b,raw,True)
+            number=os.fstat(src.fileno()).st_ino
+            count=struct.unpack_from("=I",raw,20)[0]
+            for i in range(count):
+                print("DRE_SHARED",name,number,*struct.unpack_from("=QQQ16xI",raw,32+56*i))
+    sys.exit(0)
 if sys.argv[2]=="interleaved":
     import os
     (p/"keep").write_bytes(b"active")
@@ -154,6 +198,8 @@ if [ "$mode" = log ] || [ "$mode" = clean ]; then
     frozen=0
     rm -- "$mp"/d/f{1..50}
     rmdir "$mp/d"
+elif [ "$mode" = refcount ]; then
+    if [ "$1" = refremoved ]; then rm -- "$mp/d/source"; fi
 elif [ "$mode" = ordinary ]; then
     # Read back every live original after sync. Record Linux FIEMAP
     # offsets before deletion; do not infer positions from recovery output.

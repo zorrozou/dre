@@ -16,6 +16,8 @@ type chunk struct {
 	free  uint64
 }
 type ag struct {
+	refRoot                  agIndexRoot
+	refUnknown, refConflict  bool
 	system                   []region
 	flFirst, flLast, flCount int64
 	extents                  []region
@@ -29,7 +31,11 @@ func (g *ag) unused(block int64) (bool, error) {
 		return false, f.ErrGap
 	}
 	i := sort.Search(len(g.extents), func(i int) bool { return g.extents[i].end > block })
-	return i < len(g.extents) && g.extents[i].first <= block, nil
+	free := i < len(g.extents) && g.extents[i].first <= block
+	if free && g.refUnknown {
+		return false, f.ErrGap
+	}
+	return free, nil
 }
 func (d *disk) header(ctx context.Context, index int64, space bool) ([]byte, error) {
 	magic, sector, uuid, crc := "XAGI", int64(2), 296, 312
@@ -81,6 +87,9 @@ func (d *disk) tree(ctx context.Context, index int64, space bool) error {
 	// The count tree, reverse mappings, reference counts and free-inode
 	// indexes have independent roots even when we do not descend them.
 	if space {
+		if d.reflink {
+			a.refRoot = agIndexRoot{block: u32(hdr, 88), levels: u32(hdr, 92), pages: u32(hdr, 84)}
+		}
 		a.flFirst, a.flLast, a.flCount = int64(u32(hdr, 40)), int64(u32(hdr, 44)), int64(u32(hdr, 48))
 		for _, pos := range [][2]int{{16, 28}, {20, 32}, {24, 36}, {88, 92}} {
 			if u32(hdr, pos[1]) != 0 {

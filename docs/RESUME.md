@@ -304,3 +304,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF06g XFS 普通数据区整组释放后的历史片段](verification/XF06-data-release.md) `test/xfsdatareleased.py` 记录删除前位置，核对完整分配变化、12 组日志变体、4 处缺口和 5 个中断点。仅覆盖普通区单段文件。下一步交错分配多个不连续数据段，逐段核对归属与后续复用。
 
 [XF06h XFS 整组释放后的交错多段文件](verification/XF06-fragmented-release.md) `test/xfsfragmented.py` 和 `internal/fs/xfs/data_release_test.go`。使用 `--allow-partial --join-fragments` 可按连续逻辑区间输出。旧索引和计划须重建。下一步核对共享区间的引用计数树。
+
+[XF03a 识别 XFS 共享块和写时复制暂存区](verification/XF03-refcount.md) `test/xfsrefcount.py`、`internal/fs/xfs/refcount.go`。重建旧计划和索引。下一步核对反向映射树的实际文件编号和逻辑偏移，引用计数本身无法确定对象。

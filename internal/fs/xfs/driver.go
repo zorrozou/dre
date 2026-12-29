@@ -459,6 +459,13 @@ func (s *scanner) loadGroups(ctx context.Context, chunks bool) error {
 				s.issues = append(s.issues, f.Finding{Check: "XFS metadata reservations", Result: "incomplete", Reason: fmt.Sprintf("group %d invalid or unavailable freelist, allocation unknown", i)})
 			}
 		}
+		if (d.groups[i].refUnknown || d.groups[i].refConflict) && len(s.issues) < 96 {
+			why := "reference count tree unavailable, free blocks cannot be confirmed"
+			if d.groups[i].refConflict {
+				why = "reference count tree conflicts with free space, affected ranges withheld"
+			}
+			s.issues = append(s.issues, f.Finding{Check: "XFS reference counts", Result: "incomplete", Reason: fmt.Sprintf("group %d: %s", i, why)})
+		}
 		if d.remaining != nil && (!d.groups[i].spaceOK || !d.groups[i].filesOK) {
 			d.groups[i] = ag{}
 			continue

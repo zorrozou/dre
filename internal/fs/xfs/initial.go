@@ -44,6 +44,19 @@ func (d *disk) initialGroup(ctx context.Context, id int64) (int64, error) {
 	if e = d.tree(ctx, id, true); e != nil {
 		return 0, e
 	}
+	if d.reflink {
+		d.groups[id].normalize()
+		entries, pages, err := d.refcounts(ctx, id)
+		if err != nil {
+			return 0, err
+		}
+		if len(entries) != 0 || len(pages) != 1 {
+			return 0, f.ErrCorrupt
+		}
+		if free, err := d.groups[id].unused(pages[0].first); err != nil || free {
+			return 0, f.ErrCorrupt
+		}
+	}
 	rows := d.groups[id].extents
 	origin := id * d.agblocks
 	var longest int64
