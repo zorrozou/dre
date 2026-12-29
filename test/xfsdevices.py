@@ -30,10 +30,10 @@ def require_lab():
 
 def create(root, mode):
     require_lab()
-    assert mode in ("log","clean","rt","both","mixed","span","released","ordinary","interleaved","refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k","rmapgone","rmapalias")
+    assert mode in ("log","clean","rt","both","mixed","span","released","ordinary","interleaved","xattr","xattr1k","xattrmany","refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k","rmapgone","rmapalias")
     script = Path(__file__).with_name("create-xfs-members.sh")
     parts = [("image",SIZE)]
-    if mode not in ("rt","mixed","span","released","ordinary","interleaved","refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k","rmapgone","rmapalias"):
+    if mode not in ("rt","mixed","span","released","ordinary","interleaved","xattr","xattr1k","xattrmany","refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k","rmapgone","rmapalias"):
         parts.append(("log",LOG))
     if mode in ("rt","both","mixed","span","released"):
         parts.append(("rt",SIZE))
@@ -42,6 +42,10 @@ def create(root, mode):
                             "/bin/bash","-s","--",mode],input=script.read_bytes(),
                            stdout=f,stderr=subprocess.PIPE,timeout=120)
         assert p.returncode==0,p.stderr[-500:]
+        if mode in ("xattr","xattr1k","xattrmany"):
+            rows=[line for line in p.stderr.splitlines() if line.startswith((b"DRE_ATTR ",b"DRE_VALUE "))]
+            assert len(rows)==(152 if mode=="xattrmany" else 15)
+            (root/"attributes").write_bytes(b"\n".join(rows)+b"\n")
         if mode in ("refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k","rmapgone","rmapalias"):
             rows=[line for line in p.stderr.splitlines() if line.startswith(b"DRE_SHARED ")]
             assert 3<=len(rows)<=6144

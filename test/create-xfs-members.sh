@@ -8,7 +8,7 @@ test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 case "$1" in
     log|clean|rt|both|mixed|ordinary) mode=$1 ;;
     interleaved) mode=ordinary ;;
-    refsmall|refdeep|ref1k|refremoved|rmap1k|rmap4k|rmapgone|rmapalias) mode=refcount ;;
+    refsmall|refdeep|ref1k|refremoved|rmap1k|rmap4k|rmapgone|rmapalias|xattr|xattr1k|xattrmany) mode=refcount ;;
     span|released) mode=mixed ;;
     *) exit 2 ;;
 esac
@@ -66,9 +66,9 @@ options=(nosuid nodev noexec nodiscard noatime)
 if [ "$mode" = refcount ]; then
     if [ "$1" = rmap1k ]; then
         flags+=(-m rmapbt=1,reflink=1 -b size=1024 -s size=512 -i size=512,sparse=0)
-    elif [ "$1" = rmap4k ] || [ "$1" = rmapgone ] || [ "$1" = rmapalias ]; then
+    elif [ "$1" = rmap4k ] || [ "$1" = rmapgone ] || [ "$1" = rmapalias ] || [ "$1" = xattr ] || [ "$1" = xattrmany ]; then
         flags+=(-m rmapbt=1,reflink=1 -b size=4096 -s size=512)
-    elif [ "$1" = ref1k ]; then
+    elif [ "$1" = ref1k ] || [ "$1" = xattr1k ]; then
         flags+=(-m rmapbt=0,reflink=1 -b size=1024 -s size=512 -i size=512,sparse=0)
     elif [ "$1" = refdeep ]; then
         flags+=(-m rmapbt=1,reflink=1 -b size=4096 -s size=4096)
@@ -104,6 +104,34 @@ import hashlib
 from pathlib import Path
 import sys
 p=Path(sys.argv[1])
+if sys.argv[2] in ("xattr","xattr1k","xattrmany"):
+    import os
+    def add(name,body,items):
+        out=p/"d"/name
+        out.write_bytes(body)
+        for key,value in items:
+            os.setxattr(out,b"user."+key,value)
+        with out.open("rb") as src:
+            os.fsync(src.fileno())
+            assert src.read()==body
+            print("DRE_ATTR",name,os.fstat(src.fileno()).st_ino,len(items))
+            for key,value in items:
+                assert os.getxattr(src.fileno(),b"user."+key)==value
+                print("DRE_VALUE",name,key.hex(),len(value),hashlib.sha256(value).hexdigest())
+        return out
+    if sys.argv[2]=="xattrmany":
+        for number in range(19):
+            name=f"part-{number}"
+            add(name,b"body",[(f"key-{j}".encode(),f"sample-{number}-{j}".encode()) for j in range(7)])
+        sys.exit(0)
+    small=add("small",b"file data",[(b"note",b"alpha"),(b"empty",b""),(b"binary",bytes(range(33))),
+         (b"folder/item",b"/a/b"),(b"%FF",b"percent"),(b"\xff",b"last"),(bytes.fromhex("e6a087e7adbe"),b"tag")])
+    os.link(small,p/"d"/"alias")
+    add("zero",b"",[(b"note",b"zero")])
+    add("large",b"large data fork",[(b"blob",hashlib.shake_256(b"blob").digest(4901))])
+    add("plain",b"ordinary",[])
+    add("retire",b"old",[(b"gone",b"prior")])
+    sys.exit(0)
 if sys.argv[2] in ("refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k","rmapgone","rmapalias"):
     import fcntl
     import os
@@ -212,6 +240,7 @@ if [ "$mode" = log ] || [ "$mode" = clean ]; then
     rm -- "$mp"/d/f{1..50}
     rmdir "$mp/d"
 elif [ "$mode" = refcount ]; then
+    if [ "$1" = xattr ] || [ "$1" = xattr1k ]; then rm -- "$mp/d/retire"; fi
     if [ "$1" = refremoved ] || [ "$1" = rmapgone ]; then rm -- "$mp/d/source"; fi
 elif [ "$mode" = ordinary ]; then
     # Read back every live original after sync. Record Linux FIEMAP

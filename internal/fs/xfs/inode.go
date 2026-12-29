@@ -19,6 +19,7 @@ const (
 )
 
 type inode struct {
+	attr               *attributeFork
 	releaseMapped      bool
 	frames             uint16
 	realtime           bool
@@ -90,6 +91,13 @@ func (d *disk) inodeAt(ctx context.Context, n uint64) (inode, error) {
 	in.body = b[base:end]
 	if d.v4 {
 		return d.v4Terminal(in)
+	}
+	if b[82] != 0 && in.mode == regular && in.links != 0 {
+		count := uint32(u16(b, 80))
+		if u64(b, 120)&0x10 != 0 {
+			count = u32(b, 76)
+		}
+		in.attr = &attributeFork{start: pos + int64(end), format: b[83], count: count, raw: b[end:]}
 	}
 	return in, nil
 }

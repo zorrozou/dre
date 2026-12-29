@@ -12,6 +12,7 @@ import (
 // logical positions for allocated data. All positions are AG-relative.
 type ownerTable struct {
 	occupied   []region
+	inodes     []region
 	file, tree []reverseExtent
 }
 
@@ -19,7 +20,7 @@ func (o *ownerTable) cost() int {
 	if o == nil {
 		return 0
 	}
-	return len(o.occupied) + len(o.file) + len(o.tree)
+	return len(o.inodes) + len(o.occupied) + len(o.file) + len(o.tree)
 }
 
 func (d *disk) protectReverse(ctx context.Context, id int64) error {
@@ -51,6 +52,9 @@ func (d *disk) protectReverse(ctx context.Context, id int64) error {
 			if e := ctx.Err(); e != nil {
 				return e
 			}
+		}
+		if r.owner == inodeChunkOwner {
+			o.inodes = append(o.inodes, r.region)
 		}
 		n := len(o.occupied)
 		if n > 0 && r.first <= o.occupied[n-1].end {

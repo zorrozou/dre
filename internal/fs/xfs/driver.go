@@ -121,7 +121,7 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 	} else {
 		s.hist, e = d.history(ctx)
 		// An explicit log-dependent scan cannot silently finish when its log read exceeds the allowance.
-		if cfg.methods&(currentOnly|journalOnly) != 0 && errors.Is(e, f.ErrBudget) {
+		if cfg.methods&(currentOnly|journalOnly|userAttributes) != 0 && errors.Is(e, f.ErrBudget) {
 			return nil, e
 		}
 	}
@@ -130,6 +130,11 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 			return nil, e
 		}
 		s.issues = append(s.issues, f.Finding{Check: "XFS historical log", Result: "incomplete", Reason: e.Error()})
+	}
+	if cfg.methods == userAttributes && (e != nil || !d.cleanEndpoint || d.logHead == 0 || d.external || d.secondary || d.v4 || d.rtBlocks != 0) {
+		s.chunks = nil
+		s.issues = append(s.issues, f.Finding{Check: "XFS user attribute", Result: "incomplete", Reason: "requires primary V5 with complete internal log and clean terminal unmount"})
+		return s, nil
 	}
 	if cfg.methods == currentOnly && (e != nil || !d.cleanEndpoint) {
 		s.chunks = nil
@@ -297,6 +302,9 @@ func (s *scanner) file(ctx context.Context, in inode, free, pending bool) (f.Obj
 // The cursor is a slot in the sorted inode chunks, including sparse holes.
 // A damaged group's inode tree is excluded as a whole and reported.
 func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, error) {
+	if s.methods == userAttributes {
+		return s.nextAttributes(ctx, cursor, limit)
+	}
 	var b f.Batch
 	ordinary := uint64(len(s.chunks)) * 64
 	total := ordinary + uint64(len(s.released))
