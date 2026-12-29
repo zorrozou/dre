@@ -12,7 +12,7 @@ formatter=mkfs.ext4
 extra=()
 pair=0
 case "$1" in
-  file-pair|chain-pair|inline-pair|indirect-pair|indirect1k-pair|indirect2k-pair|held1k-pair|held2k-pair|held4k-pair)
+  file-pair|chain-pair|inline-pair|indirect-pair|indirect1k-pair|indirect2k-pair|double1k-pair|double2k-pair|double4k-pair|deep1k-pair|sparse2k-pair|held1k-pair|held2k-pair|held4k-pair)
     pair=1
     set -- "${1%-pair}" ;;
 esac
@@ -24,9 +24,9 @@ case "$1" in
   chain) flags=^orphan_file ;;
   legacy128) formatter=mkfs.ext3; flags=^orphan_file,^metadata_csum,^64bit,^extent; extra=(-I 128) ;;
   inline) flags=orphan_file,inline_data ;;
-  indirect) flags=^orphan_file,^extent,^64bit ;;
-  indirect1k) block=1024; flags=^orphan_file,^extent,^64bit ;;
-  indirect2k) block=2048; flags=^orphan_file,^extent,^64bit ;;
+  indirect|double4k) flags=^orphan_file,^extent,^64bit ;;
+  indirect1k|double1k|deep1k) block=1024; flags=^orphan_file,^extent,^64bit ;;
+  indirect2k|double2k|sparse2k) block=2048; flags=^orphan_file,^extent,^64bit ;;
   prior1k|prior2k|prior4k|prior32|priorsmall|priortree)
     flags=orphan_file,metadata_csum,^sparse_super2
     extra=(-g 1024 -I 256)
@@ -87,6 +87,19 @@ for name, n in [("stable", 5237), ("large", 161201), ("short", 65), ("empty", 0)
                 os.posix_fallocate(out.fileno(),i*b,b)
             os.ftruncate(out.fileno(),n)
             os.fsync(out.fileno())
+    elif name == "large" and sys.argv[2].startswith("double"):
+        unit = os.statvfs(root).f_bsize
+        n = (12 + 2*(unit//4) + 5)*unit - 37
+        p.write_bytes(hashlib.shake_256(b"double").digest(n))
+    elif name == "large" and sys.argv[2] in ("deep1k", "sparse2k"):
+        unit = os.statvfs(root).f_bsize
+        slots = unit//4
+        second = 12 + slots
+        start = second + slots*slots if sys.argv[2] == "deep1k" else second
+        with p.open("xb") as out:
+            for i, index in enumerate((0, 11, start, start+slots+3)):
+                assert os.pwrite(out.fileno(), bytes([i+1])*unit, index*unit) == unit
+            os.ftruncate(out.fileno(), (start+slots+4)*unit-37)
     elif sys.argv[2]=="priortree" and name=="large":
         with p.open("xb") as out:
             for i in range(9):
