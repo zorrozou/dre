@@ -4,7 +4,7 @@
 
 已知两份或更多分卷的顺序，或者掌握硬件控制器的有效数据起点、成员顺序和条带大小时，可以直接在内存中建立只读映射。文件系统、分区和雕刻模块仍使用相同的字节视图。没有把原件重新写成整盘副本的步骤。盘序未知时不要把随意尝试的一个顺序当成已验证的布局。Linux MD 可按元数据读取，详见 [MD 操作](MD.md)。[校验重建](verification/M4-md.md) 已有缺盘样本。已对照[缺盘阵列、精简快照与四项恢复](verification/M4-graph.md)的文件结果和整卷摘要。
 
-LVM2 物理卷可用 [`--inspect-lvm`](LVM.md) 核对标签、成员身份与不同代次的元数据。Linux MD 成员可用 [`--inspect-md`](MD.md) 单独核验元数据，检查盘序、槽位与事件。输入为整盘时，在相应检查选项后加 `--member-partitions`，定位完整分区中的 [MD 成员](verification/MP01-md-partitions.md)或 [LVM2 物理卷](verification/MP01-lvm-partitions.md)。核对后可用 [`dre compose --plan … --array …`](verification/MP01-md-compose.md) 生成下一步配置。完成物理卷检查后可按[卷组文本和目标逻辑卷](verification/MP01-lvm-compose.md)继续生成文件系统输入。
+LVM2 物理卷可用 [`--inspect-lvm`](LVM.md) 核对标签、成员身份与不同代次的元数据。Linux MD 成员可用 [`--inspect-md`](MD.md) 单独核验元数据，检查盘序、槽位与事件。输入为整盘时，在相应检查选项后加 `--member-partitions`，定位完整分区中的 [MD 成员](verification/MP01-md-partitions.md)或 [LVM2 物理卷](verification/MP01-lvm-partitions.md)。核对后可用 [`dre compose --plan … --array …`](verification/MP01-md-compose.md) 生成下一步配置。[离线检查](verification/MP02-assembly-records.md)重新计算每个组装层的结构和边界。完成物理卷检查后可按[卷组文本和目标逻辑卷](verification/MP01-lvm-compose.md)继续生成文件系统输入。
 
 [离线 NAND 采集](NAND.md) 支持主区、主区与带外区交错、数据和标签分开三个布局。主区与标签可以分别创建视图。几何参数、采集报告和坏块状态纳入计划。
 

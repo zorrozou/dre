@@ -23,7 +23,7 @@ def select(exe,plan,inv,name):
     assert layer["inputs"]==[v["input"] for v in g["physical_volumes"]]
     expected=digest(encoded({k:v for k,v in inv.items() if k!="disks"}))
     assert layer["lvm"]==dict(vg=g["id"],sequence=g["sequence"],digest=g["digest"],
-                              lv=name,lv_id=target["id"],inventory_digest=expected)
+                              lv=name,lv_id=target["id"],inventory_digest=expected,mapping_digest=digest(encoded(g)))
     if inv.get("disks"):
         assert all(x["kind"]=="slice" for x in spec["views"][:-1])
     return spec
@@ -217,6 +217,7 @@ def controls(exe):
         next(m for m in changed["members"] if m["id"]=="a")["path"]=str(shifted)
         with TemporaryDirectory(dir=root) as run:
             rejected(exe,Path(run),changed)
+        del changed["views"][-1]["lvm"]["mapping_digest"]
         del changed["views"][-1]["lvm"]["inventory_digest"]
         with TemporaryDirectory(dir=root) as run:
             case=Path(run)

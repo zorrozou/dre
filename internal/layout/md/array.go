@@ -112,7 +112,14 @@ func Open(ctx context.Context, d c.ViewDescriptor, inputs []Input, opt c.MDOptio
 	if e != nil {
 		return nil, proof, e
 	}
-	proof.Inventory = inv
+	readers := map[string]content.View{}
+	for _, m := range inputs {
+		readers[m.ID] = m.View
+	}
+	return resolve(d, readers, inv, opt, requiredLength)
+}
+func resolve(d c.ViewDescriptor, readers map[string]content.View, inv c.MDInventory, opt c.MDOptions, requiredLength int64) (content.View, c.Assembly, error) {
+	proof := c.Assembly{View: d.ID, Inventory: inv}
 	if opt.InputsSHA256 != "" {
 		seal, err := inputDigest(inv.Inputs)
 		if err != nil || seal != opt.InputsSHA256 {
@@ -142,10 +149,6 @@ func Open(ctx context.Context, d c.ViewDescriptor, inputs []Input, opt c.MDOptio
 	}
 	a := &array{desc: d, layout: *set, slots: make([]slot, len(set.Members))}
 	a.layout.Members = slices.Clone(set.Members)
-	readers := map[string]content.View{}
-	for _, m := range inputs {
-		readers[m.ID] = m.View
-	}
 	records := map[string]*c.MDRecord{}
 	for _, m := range inv.Inputs {
 		if m.Status != "identified" {
@@ -162,7 +165,7 @@ func Open(ctx context.Context, d c.ViewDescriptor, inputs []Input, opt c.MDOptio
 			continue
 		}
 		rec := records[name]
-		if rec == nil || rec.Slot != i || readers[name] == nil || !usableMember(rec) || len(rec.Issues) > 0 {
+		if rec == nil || rec.Slot != i || readers != nil && readers[name] == nil || !usableMember(rec) || len(rec.Issues) > 0 {
 			return nil, proof, c.ErrIdentity
 		}
 		own := *rec

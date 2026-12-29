@@ -240,30 +240,52 @@ def isolate(job, previous, buf):
     assert digest(encoded(state)) == wrapper["digest"]
     assert seal(state) == current["summary"]["index_id"]
     prior = previous["lvm_assemblies"][0]["thin"]["metadata_digest"]
-    thin = state["report"]["lvm_assemblies"][0]["thin"]
+    assembly = state["report"]["lvm_assemblies"][0]
+    thin = assembly["thin"]
+
+    def version():
+        return digest(encoded(dict(VG=assembly["group"]["id"], LV=assembly["lv_id"],
+                                   Digest=assembly["group"]["digest"], Snapshot=None, Thin=thin)))
+
     assert thin["metadata_digest"] != prior
+    assert version() == assembly["storage_version"]
     thin["metadata_digest"] = prior
-    bad = seal(state)
-    state["report"]["summary"]["index_id"] = bad
-    wrapper["digest"] = digest(encoded(state))
-    file.write_bytes(encoded(wrapper))
-    preserved = job.preserve(p)
-    for action, plan, reason in (
-        ("resume", p, "source or plan changed"),
-        ("run", job.plan("--from-index", bad), "source image, missing ranges or selected layout changed"),
-    ):
-        proc = subprocess.run([job.exe, action, "--plan", job.root/(plan["id"]+".json"),
-                               "--approve", plan["id"]], capture_output=True, timeout=60)
-        assert proc.returncode and reason.encode() in proc.stderr, (action, proc.stderr[-500:])
-        if action == "run":
-            assert not job.output(plan).exists()
-        assert job.preserve(p) == preserved
+    for consistent in (False, True):
+        if consistent:
+            # The first record is already invalid offline. Bind the changed
+            # thin proof to its matching version for the independent reopen.
+            assembly["storage_version"] = version()
+        bad = seal(state)
+        state["report"]["summary"]["index_id"] = bad
+        wrapper["digest"] = digest(encoded(state))
+        file.write_bytes(encoded(wrapper))
+        stored = snapshot(file.parent), snapshot(job.output(p))
+        denied = job.plan("--from-index", bad)
+        if consistent:
+            assert job.report(p)["lvm_assemblies"] == [assembly]
+        for action, plan, reason in (
+            ("query", p, "invalid job record"),
+            ("resume", p, "source or plan changed"),
+            ("run", denied, "source image, missing ranges or selected layout changed"),
+        ):
+            if action == "query":
+                if consistent:
+                    continue
+                args = ["--work", job.work, "--job", p["id"]]
+            else:
+                args = ["--plan", job.root/(plan["id"]+".json"), "--approve", plan["id"]]
+            if not consistent:
+                reason = "invalid job record"
+            proc = subprocess.run([job.exe, action, *args], capture_output=True, timeout=60)
+            assert proc.returncode and reason.encode() in proc.stderr, (consistent, action, proc.stderr[-500:])
+            assert not job.output(denied).exists()
+            assert (snapshot(file.parent), snapshot(job.output(p))) == stored
     file.write_bytes(original)
     job.call("resume", p)
     compare(job.report(p), current)
     _, reused = run(job, [buf], "--from-index", current["summary"]["index_id"])
     compare(reused, current)
-    print("S43 unchanged source and plan, only stored thin digest stale, resume and resealed index rejected")
+    print("S43 unchanged source and plan, stale thin digest rejected offline, rebound history rejected on reopen")
 
 
 def remap(make, paths, metas, offsets, relative, data):

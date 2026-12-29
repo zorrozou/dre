@@ -3,6 +3,7 @@ package lvm2
 import (
 	"encoding/hex"
 	"encoding/json"
+	"math"
 	"strings"
 
 	c "github.com/zorrozou/dre/internal/contracts"
@@ -31,13 +32,58 @@ func validDigest(s string) bool {
 	return e == nil
 }
 
+// ValidParents checks the assignment and capacity of every bound PV.
+// A missing PV can be documented but can never be attributed to a parent.
+func ValidParents(p c.LVMAssembly, parents map[string]int64) bool {
+	g := p.Group
+	if len(g.PVs) == 0 || len(g.PVs) > 4096 || g.ExtentBytes <= 0 || g.ExtentBytes%512 != 0 {
+		return false
+	}
+	seen := map[string]bool{}
+	ids := map[string]bool{}
+	for _, pv := range g.PVs {
+		if idText(pv.ID) == "" || ids[pv.ID] || pv.Start <= 0 || pv.Start%512 != 0 || pv.Extents < 1 || pv.Extents > math.MaxUint32 || pv.Extents > (math.MaxInt64-pv.Start)/g.ExtentBytes {
+			return false
+		}
+		ids[pv.ID] = true
+		if pv.Input == "" {
+			if pv.Reason == "" {
+				return false
+			}
+			continue
+		}
+		n := parents[pv.Input]
+		if n <= 0 || seen[pv.Input] || pv.Reason != "" || pv.Start+pv.Extents*g.ExtentBytes > n || pv.DeviceBytes < 0 || pv.DeviceBytes > n ||
+			pv.DeviceBytes != 0 && pv.Start+pv.Extents*g.ExtentBytes > pv.DeviceBytes {
+			return false
+		}
+		seen[pv.Input] = true
+	}
+	for _, id := range g.Committed {
+		if parents[id] <= 0 {
+			return false
+		}
+	}
+	return g.Backup == "" || parents[g.Backup] > 0
+}
+
+// mappingDigest covers the decoded group and the actual assignment of
+// PV IDs to view names. The text digest alone cannot attest to this binding.
+func mappingDigest(g c.LVMGroup) string {
+	b, e := json.Marshal(g)
+	if e != nil || len(b) > maxObservation {
+		return ""
+	}
+	return digest(b)
+}
+
 // ValidAssembly cross-checks offline labels against the selected plan,
 // stored group and version. It cannot attest to the actual PV contents.
 func ValidAssembly(p c.LVMAssembly, layer c.LayerSpec) bool {
 	o := layer.LVM
 	if layer.Kind != "lvm2" || o == nil || ValidateOptions(*o) != nil || layer.ID != p.View || layer.Length != 0 && layer.Length != p.Length ||
 		p.LV != o.LV || o.ID != "" && p.ID != o.ID || idText(p.ID) == "" || idText(p.Group.ID) == "" || p.Length <= 0 || !validDigest(p.Group.Digest) ||
-		!validDigest(p.InventoryDigest) || o.InventoryDigest != "" && o.InventoryDigest != p.InventoryDigest || p.Snapshot != nil && p.Thin != nil {
+		o.MappingDigest != "" && o.MappingDigest != mappingDigest(p.Group) || !validDigest(p.InventoryDigest) || o.InventoryDigest != "" && o.InventoryDigest != p.InventoryDigest || p.Snapshot != nil && p.Thin != nil {
 		return false
 	}
 	version, e := assemblyVersion(p)

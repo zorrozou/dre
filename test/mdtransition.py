@@ -57,7 +57,7 @@ def recovering(exe):
     print("MD interrupted recovery prefix, current, overlapping, sole, bitmap, stale and invalid cases passed",flush=True)
 
 
-def reshape(exe,mode,level):
+def reshape(exe,mode,level,review=None):
     # Primary reference parameterized by independent pre/post encoders.
     parity = level-4
     old_n = parity + (3 if mode=="shrink" else 2)
@@ -145,6 +145,8 @@ def reshape(exe,mode,level):
             assert all("uncertain" in p["reason"] for p in r["coverage"]["evidence"])
         else:
             assert out==[target],(level,mode,r["summary"])
+        if review is not None:
+            review(root,r)
 
 
 if __name__=="__main__":

@@ -660,6 +660,12 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 			}
 			p.Algorithm += "+" + lvm2.Algorithm
 			for _, layer := range q.Storage.Views {
+				if layer.LVM != nil && layer.LVM.MappingDigest != "" {
+					p.Algorithm += "+lvm-mapping/1"
+					break
+				}
+			}
+			for _, layer := range q.Storage.Views {
 				if layer.LVM != nil && layer.LVM.InventoryDigest != "" {
 					p.Algorithm += "+lvm-inventory/1"
 					break

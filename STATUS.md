@@ -4,7 +4,7 @@
 
 [文件系统扩展评审](docs/FILESYSTEMS.md) 已按盘面、版本、成员、目录层和证据来源梳理通用基础方法。[驱动开发指南](docs/DRIVER_GUIDE.md) 和 [教学模块](examples/tinyfs/tinyfs.go) 已可用。[外部模块验收](docs/verification/M2-drivers.md) 覆盖仓库外编译与恢复、重放、多成员只读映射、[复合键与多版本索引](examples/trees/trees_test.go)、目录层和[压缩切片](docs/UNITS.md)反例。
 
-[2026-12-29 第 260 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8172113452)约 76%，参考范围 71%～81%。[2026-12-29 第 247 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8169229080)约 75%，参考范围 70%～80%。[2026-12-28 第二次估算](docs/verification/2026-12-28-progress-2.md)按原始 87 项任务加权，约 68%。[前次估算](docs/verification/2026-12-28-progress.md)约 65%。交付、对照与实机结论以单项验证记录为准。
+[2026-12-29 第 270 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8176644881)约 78%，加权中点 77.5%，参考范围 72.5%～82.5%。[2026-12-29 第 260 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8172113452)约 76%，参考范围 71%～81%。[2026-12-29 第 247 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8169229080)约 75%，参考范围 70%～80%。[2026-12-28 第二次估算](docs/verification/2026-12-28-progress-2.md)按原始 87 项任务加权，约 68%。[前次估算](docs/verification/2026-12-28-progress.md)约 65%。交付、对照与实机结论以单项验证记录为准。
 
 ## 接手入口
 
@@ -483,3 +483,5 @@
 - [MP01c 从已完成的分区检查生成可复核的 MD 阵列配置](docs/verification/MP01-md-compose.md) 增加 `dre compose --plan … --array …` 和 `dre.ComposeMD`。核对 5 种 RAID 级别、2 个阵列上的传统快照及 4 个精简卷版本。2、4、8 盘样例的配置输出分别少 128、236、452 个 token，只计算这一步。
 
 - [MP01d 按卷组版本和目标逻辑卷生成恢复配置](docs/verification/MP01-lvm-compose.md) 从保存的 LVM 检查中选择已提交的一版。5 组整盘与直接物理卷、6 类其他输入、传统与精简快照都按实际字节核对。另拒绝 16 个不能确定的版本和 17 个矛盾记录。
+
+- [MP02a 按计划复核保存的阵列与逻辑卷组装记录](docs/verification/MP02-assembly-records.md) 普通查询、统计与续跑共同核对各层记录，拒绝 112 组矛盾。30 组阵列对照中，旧版查询返回 30 组，新版均拒绝。已交付内容在检查前后保持不变。
