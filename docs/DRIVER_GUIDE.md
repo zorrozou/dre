@@ -168,7 +168,7 @@ func recoverTiny(ctx context.Context, q dre.Request,
 
 ## 7. 提交前清单
 
-- [ ] 按 [FS05](FS_ACCEPTANCE.md) 登记造样器、参考原件和关键元数据范围。六项全部通过，包含[同一源文件的不同授权位置](../test/fsranges.py)，独立格式专项无已知退步。每个待验变体单列。
+- [ ] 按 [FS05](FS_ACCEPTANCE.md) 登记造样器、参考原件和关键元数据范围。六项全部通过，包含[同一源文件的不同授权位置](../test/fsranges.py)与[实际读取边界核对](verification/PF01-read-windows.md)，独立格式专项无已知退步。每个待验变体单列。
 
 - [ ] 若原始大小或内容无法确证，设置 Object.Unresolved 并附原因。保留未决证据，避免把已截短的删除记录当作原始空文件。
 - [ ] 使用独立造样器冻结原件、物理位置、对象版本、路径、有效区间和故障注入位置。不得把预期答案传给解析器。

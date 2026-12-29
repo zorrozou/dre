@@ -382,3 +382,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [MP01e 从直接指定的 MD 成员生成阵列配置](verification/MP01-md-direct.md) `pkg/dre/compose.go` 区分直接成员和母盘分区。前者保留已授权的物理起点，不再叠加切片。`test/compose_direct.py` 与 `test/compose_device.py` 检查成员顺序、拒绝条件、中断和设备重连。选定配置仍需创建计划。
 
 [MP01f 逐槽确认缺失的 MD 成员并验证重建范围](verification/MP01-md-missing.md) `--missing-slot N` 从 0 开始，可重复。`missing_slots` 仅对符合条件的降级阵列显示，`can_compose` 继续表示不加选项时能否生成配置。`test/compose_missing.py` 有独立布局和缺盘重建量，程序仍按实际读取区分缺失和重建。
+
+[PF01i 逐次核对 16 个文件系统驱动的来源读取区间](verification/PF01-read-windows.md) `test/fsquality.py` 对每个驱动调用 `test/trace_files.py`。`test/trace_reads.py` 独立核对请求范围、返回长度、窗口覆盖及累计读取量。观测缺失要作废，不能跳过未分类记录。新驱动执行同一套测试，需具备 Linux strace。
