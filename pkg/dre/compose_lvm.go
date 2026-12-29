@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/zorrozou/dre/internal/engine"
+	"github.com/zorrozou/dre/internal/job"
 	"github.com/zorrozou/dre/internal/layout/lvm2"
 	"github.com/zorrozou/dre/internal/policy"
 )
@@ -16,32 +17,11 @@ import (
 // by exact committed VG text digest and LV name. It reads the inspection
 // job, never the source media. Plan and Run must still check the graph.
 func ComposeLVM(ctx context.Context, p PlanSpec, vgDigest, lv string) (Storage, error) {
-	if err := ctx.Err(); err != nil {
-		return Storage{}, err
-	}
-	q := p.Request
-	if !q.InspectLVM || q.LVMHistory || q.LVMBackup != "" || !policy.BoundPlan(p, Grant{PlanID: p.ID}) {
-		return Storage{}, ErrGrant
-	}
-	st, err := engine.ReadSnapshot(q.Work, p.ID, nil)
+	st, err := readLVInspection(ctx, p)
 	if err != nil {
 		return Storage{}, err
 	}
 	r := st.Report
-	if st.Phase != "done" || st.Plan.ID != p.ID || r.Summary.JobID != p.ID || r.LVM == nil ||
-		r.MD != nil || r.Layout != nil || len(r.Candidates) != 0 || len(r.Receipts) != 0 || r.Summary.LVMVersions != len(r.LVM.Groups) ||
-		(r.Summary.Status != "completed" && r.Summary.Status != "partial") || (r.Summary.Status == "completed") != (r.LVM.Status == "consistent") ||
-		q.MemberPartitions != (len(r.LVM.Disks) > 0) {
-		return Storage{}, ErrCorrupt
-	}
-	b, err := json.Marshal(r.LVM)
-	sum := sha256.Sum256(b)
-	if err != nil || hex.EncodeToString(sum[:]) != st.Digest {
-		return Storage{}, ErrCorrupt
-	}
-	if err := ctx.Err(); err != nil {
-		return Storage{}, err
-	}
 	o, n, ids, err := lvm2.Proposal(*r.LVM, vgDigest, lv)
 	if err != nil {
 		return Storage{}, err
@@ -72,15 +52,7 @@ func extendLVM(ctx context.Context, p *PlanSpec, inv LVMInventory, lv LayerSpec)
 		eligible[a.View] = true
 	}
 	all := slices.Clone(g.Views)
-	if !q.MemberPartitions {
-		expected := map[string]int64{}
-		for id := range eligible {
-			expected[id] = sizes[id]
-		}
-		if !lvm2.ValidDirectReport(&inv, expected) {
-			return Storage{}, ErrCorrupt
-		}
-	} else {
+	if q.MemberPartitions {
 		next := map[string]bool{}
 		for _, disk := range inv.Disks {
 			if disk.Status != "consistent" || !eligible[disk.ID] || sizes[disk.ID] != disk.Size {
@@ -156,4 +128,54 @@ func extendLVM(ctx context.Context, p *PlanSpec, inv LVMInventory, lv LayerSpec)
 	}
 	out.Views = append(out.Views, lv)
 	return out, nil
+}
+
+// readLVInspection opens the existing report only, never the input media.
+func readLVInspection(ctx context.Context, p PlanSpec) (*job.State, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	q := p.Request
+	if !q.InspectLVM || q.LVMHistory || q.LVMBackup != "" || !policy.BoundPlan(p, Grant{PlanID: p.ID}) {
+		return nil, ErrGrant
+	}
+	st, err := engine.ReadSnapshot(q.Work, p.ID, nil)
+	if err != nil {
+		return nil, err
+	}
+	r := st.Report
+	if !policy.BoundPlan(st.Plan, Grant{PlanID: p.ID}) || st.Phase != "done" || st.Plan.ID != p.ID || r.Summary.JobID != p.ID || r.LVM == nil ||
+		r.MD != nil || r.Layout != nil || len(r.Candidates) != 0 || len(r.Receipts) != 0 || r.Summary.LVMVersions != len(r.LVM.Groups) ||
+		(r.Summary.Status != "completed" && r.Summary.Status != "partial") || (r.Summary.Status == "completed") != (r.LVM.Status == "consistent") ||
+		q.MemberPartitions != (len(r.LVM.Disks) > 0) {
+		return nil, ErrCorrupt
+	}
+	b, err := json.Marshal(r.LVM)
+	sum := sha256.Sum256(b)
+	if err != nil || hex.EncodeToString(sum[:]) != st.Digest {
+		return nil, ErrCorrupt
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	if !q.MemberPartitions {
+		expected := map[string]int64{}
+		if q.Storage == nil {
+			expected[p.Origin.ID] = q.Read.Length
+		} else {
+			sizes := map[string]int64{}
+			for _, v := range p.Views {
+				sizes[v.ID] = v.Read.Length
+			}
+			expected[q.Storage.Target] = q.Read.Length
+			for _, port := range q.Storage.Attachments {
+				expected[port.View] = sizes[port.View]
+			}
+		}
+		if !lvm2.ValidDirectReport(r.LVM, expected) {
+			return nil, ErrCorrupt
+		}
+	}
+	return st, nil
 }
