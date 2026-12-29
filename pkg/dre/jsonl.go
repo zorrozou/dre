@@ -3,20 +3,26 @@ package dre
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 
 	"github.com/zorrozou/dre/internal/job"
+	"github.com/zorrozou/dre/internal/policy"
 	"github.com/zorrozou/dre/internal/safefs"
 )
 
 // JSONLQuery selects saved candidates, not paths, evidence items or files.
 // Snapshot optionally pins a previous page. Offset counts filtered rows.
 type JSONLQuery struct {
-	Driver   string `json:"driver,omitempty"`
-	Grade    string `json:"grade,omitempty"`
-	Offset   int    `json:"offset"`
-	Limit    int    `json:"limit"`
-	Snapshot string `json:"snapshot,omitempty"`
+	// SelectedOnly restricts rows to a completed selector job's explicit
+	// candidate or object IDs. Withheld matches remain visible. Page-level
+	// statistics and the snapshot checksum still refer to the whole job.
+	SelectedOnly bool   `json:"selected_only,omitempty"`
+	Driver       string `json:"driver,omitempty"`
+	Grade        string `json:"grade,omitempty"`
+	Offset       int    `json:"offset"`
+	Limit        int    `json:"limit"`
+	Snapshot     string `json:"snapshot,omitempty"`
 }
 
 type pageHeader struct {
@@ -88,6 +94,15 @@ func line(ctx context.Context, w io.Writer, v any) error {
 }
 
 func (p snapshot) writePage(ctx context.Context, w io.Writer, q JSONLQuery) error {
+	// Early checkpoints may hold only the unfiltered validation prefix.
+	if q.SelectedOnly {
+		if p.plan == nil || !p.plan.Request.Selecting() || !p.stats.Finished {
+			return fmt.Errorf("%w: selected-only requires a finished job with explicit candidate or object IDs", ErrGrant)
+		}
+		if !policy.BoundPlan(*p.plan, Grant{PlanID: p.stats.JobID}) {
+			return ErrCorrupt
+		}
+	}
 	// The header already carries the seal, so do not repeat the input pin.
 	q.Snapshot = ""
 	h := pageHeader{Event: "summary", Stats: p.stats, Query: q}
@@ -97,6 +112,16 @@ func (p snapshot) writePage(ctx context.Context, w io.Writer, q JSONLQuery) erro
 			return e
 		}
 		x := &p.report.Candidates[i]
+		if q.SelectedOnly {
+			// Check every row before emitting the header, even when the
+			// requested page is full or another filter hides this row.
+			if x.SelectionExcluded == p.plan.Request.Selects(*x) {
+				return ErrCorrupt
+			}
+			if x.SelectionExcluded {
+				continue
+			}
+		}
 		if q.Driver != "" && q.Driver != x.Driver || q.Grade != "" && q.Grade != x.Grade {
 			continue
 		}

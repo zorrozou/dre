@@ -81,6 +81,7 @@ type DriverCounts struct {
 }
 
 type snapshot struct {
+	plan       *PlanSpec
 	deleted    deletedReview
 	stats      JobStats
 	report     Report
@@ -186,5 +187,6 @@ func summarize(ctx context.Context, st *job.State, seal string) (snapshot, error
 		return snapshot{}, e
 	}
 	a.NTFSOverlapStats = review.NTFSOverlapStats
-	return snapshot{stats: a, report: r, deliveries: rows, deleted: review}, nil
+	plan := st.Plan
+	return snapshot{plan: &plan, stats: a, report: r, deliveries: rows, deleted: review}, nil
 }
