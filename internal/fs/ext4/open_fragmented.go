@@ -13,7 +13,18 @@ type editRun struct{ logical, start, count int64 }
 type editLayout struct {
 	runs   [4]editRun
 	n      int
-	blocks int64
+	blocks int64 // allocated blocks, excluding sparse ranges
+}
+
+// Only full, interior holes can be derived from this root. The logical
+// end, unlike i_blocks, includes them. Compare allocation at this end;
+// using the count of physical blocks would drop data following a hole.
+func (m editLayout) end() int64 {
+	if m.n < 1 || m.n > len(m.runs) {
+		return 0
+	}
+	last := m.runs[m.n-1]
+	return last.logical + last.count
 }
 
 func readEditLayout(v inode, block int64) (editLayout, bool) {
@@ -25,10 +36,11 @@ func readEditLayout(v inode, block int64) (editLayout, bool) {
 	if m.n < 1 || m.n > len(m.runs) {
 		return editLayout{}, false
 	}
+	var end int64
 	for i := 0; i < m.n; i++ {
 		b := v.bytes[52+12*i:]
 		r := editRun{int64(u32(b, 0)), int64(u32(b, 8)) | int64(u16(b, 6))<<32, int64(u16(b, 4))}
-		if r.logical != m.blocks || r.start == 0 || r.count <= 0 || r.count > 32768 {
+		if (i == 0 && r.logical != 0) || r.logical < end || r.start == 0 || r.count <= 0 || r.count > 32768 {
 			return editLayout{}, false
 		}
 		for _, earlier := range m.runs[:i] {
@@ -38,8 +50,9 @@ func readEditLayout(v inode, block int64) (editLayout, bool) {
 		}
 		m.runs[i] = r
 		m.blocks += r.count
+		end = r.logical + r.count
 	}
-	if m.blocks != (v.size-1)/block+1 || m.blocks*(block/512) != int64(u32(v.bytes, 28)) {
+	if end != (v.size-1)/block+1 || (end != m.blocks && end > maxOrphanBlocks) || m.blocks*(block/512) != int64(u32(v.bytes, 28)) {
 		return editLayout{}, false
 	}
 	return m, true
@@ -165,12 +178,12 @@ func (o *closedOrphan) verifyFragmented(ctx context.Context, d *disk, h *history
 	if e != nil {
 		return e
 	}
-	previous := first.blocks
+	previous := first.end()
 	for t := order; t >= o.release; t-- {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		length := first.blocks
+		length := first.end()
 		if t == o.release {
 			length = 0
 		} else if t <= o.unlink {
@@ -178,7 +191,7 @@ func (o *closedOrphan) verifyFragmented(ctx context.Context, d *disk, h *history
 			if !ok || !v.prefixOf(largest) {
 				return f.ErrCorrupt
 			}
-			length = v.blocks
+			length = v.end()
 		}
 		p := closeProof{d, h, t, o}
 		for _, g := range groups {
