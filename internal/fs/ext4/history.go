@@ -276,6 +276,9 @@ func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, 
 			obj.Evidence = append(obj.Evidence, proof)
 			if held.edits > 0 && held.last.flags == extentFlag {
 				obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-unlink extent version", Result: "matched", Reason: fmt.Sprintf("%d version changes after unlink, revision %d at transaction %d, final size and allocation checked, bytes read from the data device, no former name inferred", held.edits, changeCounter(held.last.bytes), h.index.Transactions[held.latest].Sequence)})
+				if held.fragmented(old) {
+					obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-unlink extent layout", Result: "matched", Reason: fmt.Sprintf("%d final written extents with consistent physical prefixes and per-group allocation and release bitmaps", u16(held.last.bytes, 42))})
+				}
 				if held.groupedDecrease() {
 					obj.Evidence = append(obj.Evidence, f.Finding{Check: "intermediate extent versions", Result: "unknown", Reason: "two version increments in a committed length decrease with a matching release bitmap, intermediate bytes are not established"})
 				}
@@ -325,7 +328,10 @@ func (s *scanner) restoreVersion(ctx context.Context, h *history, now, old inode
 			}
 			for b := r.Physical / d.block; b <= (r.Physical+r.Length-1)/d.block; b++ {
 				if h.blocked(uint64(b), ch.order) {
-					return false, nil
+					if at := h.revoked[uint64(b)]; at >= 0 && at < len(h.index.Transactions) {
+						obj.Evidence = append(obj.Evidence, f.Finding{Check: "journal data revocation", Result: "conflict", Reason: fmt.Sprintf("block %d revoked in transaction %d, ordinary recovery withheld", b, h.index.Transactions[at].Sequence)})
+					}
+					return s.revokedMatch(ctx, h, now, old, ch, deletedOrder, runs, obj)
 				}
 			}
 		}
