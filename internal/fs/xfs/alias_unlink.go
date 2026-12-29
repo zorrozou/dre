@@ -93,19 +93,27 @@ func (s *scanner) aliasUnlink(ctx context.Context, now inode, h []inode) (inode,
 		h, repeats = aliasClears(now, h)
 	}
 	var empty uint64
-	// An independently committed empty file can precede two linked
-	// images and the final unlink. It cannot supply an extent.
-	if (d.aliasRelease || d.wideRelease) && len(h) == 6 {
-		init := h[5]
-		if init.attributeCount == 0 && init.attr == nil && !init.coreOnly {
-			h, empty = beforeAllocation(h)
-		}
+	// A separately committed empty creation can precede the first
+	// complete mapping. It supplies no contents and cannot bridge a change
+	// of generation, a partial fork or an older non-empty version.
+	if (d.aliasRelease || d.wideRelease) && len(h) >= 5 {
+		h, empty = linkedCreation(h)
 	}
 	if (!d.wideRelease && !d.plainRelease && !d.aliasRelease) || d.v4 || d.external || d.secondary || d.rtBlocks != 0 || !d.cleanEndpoint ||
 		d.activeTail != 0 || d.block != 4096 && !d.narrowAlias() || d.inodeSize != 512 || d.agblocks%8 != 0 || !aliasChain(now, h, d.logHead) {
 		return none, nil, nil
 	}
-	proof := s.aliasSlotProof(now, h)
+	var proof string
+	if empty == 0 || len(h) == 5 {
+		proof = s.aliasSlotProof(now, h)
+	}
+	if proof == "" && len(repeats) == 0 {
+		var err error
+		proof, err = s.finalNames(ctx, now, h)
+		if err != nil {
+			return none, nil, err
+		}
+	}
 	if proof == "" {
 		return none, nil, nil
 	}
@@ -148,7 +156,8 @@ func (s *scanner) aliasUnlink(ctx context.Context, now inode, h []inode) (inode,
 	}
 	first := h[len(h)-1].lsn
 	if empty != 0 {
-		if h[4].links != 1 || h[4].coreOnly || !d.reflink || d.agblocks <= 0 || len(bytes.TrimRight(now.body, "\x00")) != 0 {
+		firstLinked := h[len(h)-1]
+		if firstLinked.links != 1 || firstLinked.coreOnly || !d.reflink || d.agblocks <= 0 || len(bytes.TrimRight(now.body, "\x00")) != 0 {
 			return none, nil, nil
 		}
 		ag := r.physical / d.agblocks
@@ -158,8 +167,8 @@ func (s *scanner) aliasUnlink(ctx context.Context, now inode, h []inode) (inode,
 		}
 		// A preceding free-tree image must show the entire new allocation.
 		// Without an earlier image, only claim occupancy at the first
-		// complete image. The two linked mappings, independent rename,
-		// full unlinked mapping and later free transition are mandatory.
+		// complete image. Require independent directory observations,
+		// the matching unlinked mapping and a later free transition.
 		if earliest < first {
 			if e = a.assigned(ctx, d, area, empty, first); e != nil {
 				if !isolated(e) {
