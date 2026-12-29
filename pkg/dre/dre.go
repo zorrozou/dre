@@ -114,6 +114,7 @@ type (
 	LayerSpec         = c.LayerSpec
 	MemberSpec        = c.MemberSpec
 	MemberDigest      = c.MemberDigest
+	MemberReadRate    = c.MemberReadRate
 	VerifiedMember    = c.VerifiedMember
 	Layout            = c.Layout
 	Partition         = c.Partition

@@ -133,6 +133,7 @@ func (x *run) compatibleIndex(old c.PlanSpec, scoped bool) error {
 		q.Output = ""
 	}
 	q.AllowPartial = q.CopyToLimit || q.JoinFragments
+	q.MemberReadRates = old.Request.MemberReadRates
 	q.Budget = old.Request.Budget
 	q.MaxRecord = old.Request.MaxRecord
 	q.MaxExpanded = old.Request.MaxExpanded

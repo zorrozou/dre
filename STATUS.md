@@ -581,3 +581,5 @@
 - [FC09k 从纯雕刻和混合索引按候选 ID 交付](docs/verification/FC09-index-selection.md) 预览后用 `--from-index KEY --candidate ID` 指定文件。目录、分配、去重和嵌套规则仍然生效。9 个纯雕刻、28 个混合计划与 12 个缺盘快照计划已逐件核对。
 
 - [RU03h 离线分页只返回本次选取的候选](docs/verification/RU03-selected.md) `query --jsonl --selected-only` 可查已选但未交付的项。512 选 3，按页查完的工具回复中位 42,026 个 token，已知行号时 850，新查询 531，独立脚本只投影答案 77。
+
+- [RU02a 按物理来源限制读取速率](docs/verification/RU02-source-rate.md) `--source-read-bps` 逐来源执行速率上限，`--member-read-bps ID=N` 单独收紧。已核对双盘 262 次读取、缺盘 RAID5/6 精简快照、并发取消及 7 处中断。

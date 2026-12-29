@@ -30,6 +30,7 @@ type Source struct {
 	desc  c.ViewDescriptor
 	gaps  []c.Span
 	meter *Meter
+	pacer *readPacer
 	chunk int64
 }
 
@@ -70,7 +71,7 @@ func NewMeteredSource(r io.ReaderAt, id string, d c.ViewDescriptor, gaps []c.Spa
 		return nil, err
 	}
 	d.Parents = append([]string(nil), d.Parents...)
-	return &Source{src: r, id: id, desc: d, gaps: normalized, chunk: chunk, meter: meter}, nil
+	return &Source{src: r, id: id, desc: d, gaps: normalized, chunk: chunk, meter: meter, pacer: meter.pace[id]}, nil
 }
 func (s *Source) Descriptor() c.ViewDescriptor {
 	v := s.desc
@@ -121,6 +122,13 @@ func (s *Source) Read(ctx context.Context, w c.Span, emit func(Piece) error) err
 		want, err := s.meter.reserve(faults.next(p, min(s.chunk, stop-p)))
 		if err != nil {
 			return err
+		}
+		if s.pacer != nil {
+			if err := s.pacer.wait(ctx, want); err != nil {
+				// No physical request was issued while waiting.
+				s.meter.refund(want)
+				return err
+			}
 		}
 		n, err := s.src.ReadAt(buf[:want:want], p)
 		if n < 0 || int64(n) > want {

@@ -51,7 +51,7 @@ FS05 统一执行[六项标准](FS_ACCEPTANCE.md)。驱动开发、公共层迭�
 | --- | --- | --- | --- |
 | BA02 封存旧工具对照输出 | BA01 QA03 | `testkit/baseline` · 同镜像独立保留 ext4、XFS C 与 Go、filecarver 的命令、版本、清单、实物与缺项 | 跳过、失败和无法核实单列。按原件裁决，不用程序退出码代替评测 |
 | QA03 制作文件系统和雕刻样本 | QA01 EN01 | `testdata/single` · 独立冻结 ext4、XFS 误删盘、Windows NTFS 删除前后副本与雕刻语料，留出盲测组 | 包含改名、硬链接、空文件、同名复用、片段和真实噪声。能从原件重算真值 |
-| RU02 注册驱动并调度扫描 | CT02 JB01 PL01 | `internal/engine + scheduler` · 驱动登记、Probe、Inventory、Discover、覆盖范围、取消、预算及按来源限流 | 每条路径可独立开关。注入早停后报告未扫范围，多次发现不重复交付 |
+| RU02 注册驱动并调度扫描 | CT02 JB01 PL01 | `internal/engine + scheduler` · 驱动登记、Probe、Inventory、Discover、覆盖范围、取消、预算及[按来源限流](verification/RU02-source-rate.md) | 每条路径可独立开关。注入早停后报告未扫范围，多次发现不重复交付 |
 | DI01 建立分区与旧卷视图 | IO01 | `internal/layout/partition` · MBR、GPT 主备、分区偏移、错位和截短视图，允许新旧布局并存 | 分区表丢失或主备冲突可单列候选。起点、长度与已知镜像一致，错误偏移不越界 |
 | XF01 拆出可导入的 XFS 解析器 | CT02 BA01 | `internal/fs/xfs` · 移出 package main 中的卷几何、分配组、目录、inode 与 BMBT 逻辑，改用 View | 等价镜像与切片得到相同几何和映射。算法包不持有宿主设备句柄 |
 | XF02 恢复第一批 XFS 删除对象 | XF01 RU02 CM01 QA03 | `internal/fs/xfs` · 普通误删、别名、缺段记录，向共享候选接口提交映射与目录证据 | 关闭雕刻后找回独立样本。3 MiB 样本按原抢救策略只导出首尾各 1 MiB，列出共享段 |
