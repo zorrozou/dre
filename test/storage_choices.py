@@ -173,7 +173,15 @@ def lvm(exe,prior):
             if case=="history":
                 args+=["--lvm-history"]
             plan,p,r=inspect(exe,root,spec,*args)
-            if case in ("history","md-plain"):
+            if case=="md-plain":
+                # The input is an LVM fixture. Direct MD inspection may be
+                # listed now but must not offer any array.
+                view,ok=verify(exe,plan,r["md"],"md",[1,0,128])
+                assert not ok and view["total"]==0
+                cli(exe,"compose","--plan",plan,"--array",UUID.hex(),fail=True)
+                print("RU03f no-array",case,flush=True)
+                continue
+            if case=="history":
                 cli(exe,"compose","--plan",plan,"--list",fail=True)
                 print("RU03f unsupported",case,flush=True)
                 continue

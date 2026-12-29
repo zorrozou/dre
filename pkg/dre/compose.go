@@ -2,23 +2,27 @@ package dre
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"slices"
 
 	"github.com/zorrozou/dre/internal/engine"
+	"github.com/zorrozou/dre/internal/job"
 	"github.com/zorrozou/dre/internal/layout/md"
 	"github.com/zorrozou/dre/internal/policy"
 )
 
 // ComposeMD returns a proposed storage manifest, never a grant. It reads
-// only a completed partition inventory in the workspace of p. A new Plan
+// only a completed MD inventory in the workspace of p. A new Plan
 // binds the actual sources and Run rechecks the selected MD superblocks.
 func ComposeMD(ctx context.Context, p PlanSpec, arrays ...string) (Storage, error) {
 	if err := ctx.Err(); err != nil {
 		return Storage{}, err
 	}
 	q := p.Request
-	if !q.InspectMD || !q.MemberPartitions || !policy.BoundPlan(p, Grant{PlanID: p.ID}) || len(arrays) == 0 || len(arrays) > 256 {
+	if len(arrays) == 0 || len(arrays) > 256 {
 		return Storage{}, ErrGrant
 	}
 	names := slices.Clone(arrays)
@@ -28,14 +32,8 @@ func ComposeMD(ctx context.Context, p PlanSpec, arrays ...string) (Storage, erro
 			return Storage{}, ErrGrant
 		}
 	}
-	st, err := engine.ReadSnapshot(q.Work, p.ID, nil)
+	st, err := readMDInspection(ctx, p)
 	if err != nil {
-		return Storage{}, err
-	}
-	if st.Phase != "done" || st.Plan.ID != p.ID || st.Report.MD == nil || st.Report.Summary.JobID != p.ID {
-		return Storage{}, ErrCorrupt
-	}
-	if err := ctx.Err(); err != nil {
 		return Storage{}, err
 	}
 	var out Storage
@@ -67,7 +65,7 @@ func ComposeMD(ctx context.Context, p PlanSpec, arrays ...string) (Storage, erro
 // turn into a larger read on the next plan.
 func composeMD(q Request, inv MDInventory, array string) (Storage, error) {
 	g := q.Storage
-	if g == nil || len(g.Views) != 0 || len(q.Gaps) != 0 || q.Read.Offset != 0 || len(g.Members) != len(inv.Disks) || len(g.Members) == 0 || len(g.Members) > 256 {
+	if g == nil || len(g.Views) != 0 || len(q.Gaps) != 0 || q.Read.Offset != 0 || len(g.Members) == 0 || len(g.Members) > 256 {
 		return Storage{}, ErrGrant
 	}
 	parents := map[string]MemberSpec{}
@@ -80,25 +78,39 @@ func composeMD(q Request, inv MDInventory, array string) (Storage, error) {
 	if parents[g.Target].Read.Length != q.Read.Length || !q.Read.Valid() {
 		return Storage{}, ErrGrant
 	}
-	// Only complete, uniquely attributed partitions may be selected. Other
-	// arrays and unrecognized partitions cannot enter the proposed graph.
+	// Each input must resolve to a unique authorized member or complete
+	// partition. Never synthesize a partition offset for a direct member.
 	type source struct {
 		parent string
-		part   MemberPartition
+		span   Span
 	}
 	ready := map[string]source{}
-	for _, disk := range inv.Disks {
-		if disk.Status != "consistent" || disk.Size != parents[disk.ID].Read.Length {
-			continue
+	if !q.MemberPartitions {
+		if len(inv.Disks) != 0 || len(g.Members) != len(inv.Inputs) {
+			return Storage{}, ErrGrant
 		}
-		for _, p := range disk.Partitions {
-			if p.Input == "" || p.PossibleClone || !(Span{Length: disk.Size}).Contains(p.Span) {
+		// A direct member already names the authorized read view. Another
+		// slice would apply its physical offset twice.
+		for id, m := range parents {
+			ready[id] = source{id, Span{Length: m.Read.Length}}
+		}
+	} else {
+		if len(g.Members) != len(inv.Disks) {
+			return Storage{}, ErrGrant
+		}
+		for _, disk := range inv.Disks {
+			if disk.Status != "consistent" || disk.Size != parents[disk.ID].Read.Length {
 				continue
 			}
-			if _, ok := ready[p.Input]; ok {
-				return Storage{}, ErrCorrupt
+			for _, p := range disk.Partitions {
+				if p.Input == "" || p.PossibleClone || !(Span{Length: disk.Size}).Contains(p.Span) {
+					continue
+				}
+				if _, ok := ready[p.Input]; ok {
+					return Storage{}, ErrCorrupt
+				}
+				ready[p.Input] = source{disk.ID, p.Span}
 			}
-			ready[p.Input] = source{disk.ID, p}
 		}
 	}
 	var set *MDArray
@@ -123,21 +135,23 @@ func composeMD(q Request, inv MDInventory, array string) (Storage, error) {
 	used := map[string]bool{}
 	for _, id := range set.Members {
 		x, ok := ready[id]
-		if !ok || used[x.parent] || selected[id] || target == x.parent || parents[id].ID != "" || id == target {
+		if !ok || used[x.parent] || selected[id] || target == x.parent || q.MemberPartitions && parents[id].ID != "" || id == target {
 			return Storage{}, ErrGrant
 		}
 		selected[id], used[x.parent] = true, true
 		m := parents[x.parent]
 		m.Gaps = slices.Clone(m.Gaps)
 		out.Members = append(out.Members, m)
-		out.Views = append(out.Views, LayerSpec{ID: id, Kind: "slice", Inputs: []string{x.parent}, Offset: x.part.Span.Offset, Length: x.part.Span.Length})
+		if q.MemberPartitions {
+			out.Views = append(out.Views, LayerSpec{ID: id, Kind: "slice", Inputs: []string{x.parent}, Offset: x.span.Offset, Length: x.span.Length})
+		}
 	}
 	var inputs []MDInput
 	for _, m := range inv.Inputs {
 		if !selected[m.ID] {
 			continue
 		}
-		if m.Status != "identified" || m.Size != ready[m.ID].part.Span.Length {
+		if m.Status != "identified" || m.Size != ready[m.ID].span.Length {
 			return Storage{}, ErrGrant
 		}
 		inputs = append(inputs, m)
@@ -151,4 +165,65 @@ func composeMD(q Request, inv MDInventory, array string) (Storage, error) {
 	}
 	out.Views = append(out.Views, LayerSpec{ID: target, Kind: "md", Inputs: slices.Clone(set.Members), Length: n, MD: &opt})
 	return out, nil
+}
+
+// The inspection uses its own target range plus each companion's view.
+// Never substitute the full underlying devices for these observed sizes.
+func inspectionSizes(p PlanSpec) map[string]int64 {
+	q := p.Request
+	expected := map[string]int64{}
+	if q.Storage == nil {
+		expected[p.Origin.ID] = q.Read.Length
+	} else {
+		sizes := map[string]int64{}
+		for _, v := range p.Views {
+			sizes[v.ID] = v.Read.Length
+		}
+		expected[q.Storage.Target] = q.Read.Length
+		for _, port := range q.Storage.Attachments {
+			expected[port.View] = sizes[port.View]
+		}
+	}
+
+	return expected
+}
+
+func readMDInspection(ctx context.Context, p PlanSpec) (*job.State, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	q := p.Request
+	if !q.InspectMD || !policy.BoundPlan(p, Grant{PlanID: p.ID}) {
+		return nil, ErrGrant
+	}
+	st, err := engine.ReadSnapshot(q.Work, p.ID, nil)
+	if err != nil {
+		return nil, err
+	}
+	r := st.Report
+	if !policy.BoundPlan(st.Plan, Grant{PlanID: p.ID}) || st.Phase != "done" || st.Plan.ID != p.ID || r.Summary.JobID != p.ID || r.MD == nil ||
+		r.LVM != nil || r.Layout != nil || len(r.Candidates) != 0 || len(r.Receipts) != 0 || r.Summary.MDArrays != len(r.MD.Arrays) || r.Summary.LVMVersions != 0 ||
+		st.Pending != nil || st.Staging != nil || st.Cleanup != "" || st.Batch != nil ||
+		r.Inodes != nil || r.Directories != nil || r.Allocation != nil || r.RawFragments != nil || len(r.Filesystems) != 0 || len(r.Volumes) != 0 ||
+		r.Summary.Candidates != 0 || r.Summary.Delivered != 0 || r.Summary.Written != 0 || r.Summary.Scanned != 0 ||
+		(r.Summary.Status != "completed" && r.Summary.Status != "partial") || (r.Summary.Status == "completed") != (r.MD.Status == "consistent") ||
+		q.MemberPartitions != (len(r.MD.Disks) > 0) {
+		return nil, ErrCorrupt
+	}
+	b, err := json.Marshal(r.MD)
+	sum := sha256.Sum256(b)
+	if err != nil || hex.EncodeToString(sum[:]) != st.Digest {
+		return nil, ErrCorrupt
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	if !q.MemberPartitions {
+		expected := inspectionSizes(p)
+		if !md.ValidDirectReport(r.MD, expected) {
+			return nil, ErrCorrupt
+		}
+	}
+	return st, nil
 }

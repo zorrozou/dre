@@ -14,6 +14,12 @@ func ValidPartitionReport(inv *c.MDInventory, sizes map[string]int64) bool {
 	return validReport(inv, sizes, true)
 }
 
+// ValidDirectReport recomputes membership against the original input
+// sizes. Logical inputs may be bounded member ranges.
+func ValidDirectReport(inv *c.MDInventory, sizes map[string]int64) bool {
+	return inv != nil && len(inv.Disks) == 0 && validReport(inv, sizes, false)
+}
+
 // ValidAssembly verifies a saved array without touching a source. Rebuild
 // membership from the probes, then run the same layout, zone and reshape
 // decisions as Open. A nil reader map is used only by this offline check.
