@@ -290,3 +290,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET03e ext4 四种方法对照仍打开的文件](verification/ET03-held.md) test/heldmodes.py。最后一次关闭是不同时间点，已复现三份镜像日志模式 3/12 的差距。下一步要求闭合中间态和释放证据。
 
 [ET03f ext4 最后一次关闭后的日志恢复](verification/ET03-closed.md) test/releasedmodes.py。同一卷分别冻结与卸载取样，旧计划和索引要重新生成。下一步核对传统间接页与较早提交中的同一记录。
+
+[ET03g 传统单重间接页的早期提交](verification/ET03-indirect.md) test/closed_indirect.py 与 internal/fs/ext4/earlier_indirect.go。下一步验证多笔目录变化后仍可核实的历史名字。

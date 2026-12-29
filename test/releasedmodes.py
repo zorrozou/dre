@@ -102,9 +102,9 @@ def exercise(exe,kind,paths):
     controls(exe,kind,later,b,blocks,truth,ids)
 
 
-def retained(raw,b):
+def retained(raw,b,pages=None):
     # Unwrapped, checksummed V3 descriptors in just these test images.
-    pages=physical_pages(raw)
+    if pages is None:pages=physical_pages(raw)
     head=be(raw,pages[0]*b+88)
     assert 0<head<len(pages)
     found={}
