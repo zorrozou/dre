@@ -82,6 +82,8 @@ DRE_RESTART_TEST="$temp/restart" python3 test/picture_index.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/discovery_index.py "$temp/dre"
 if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 test/discovery_device.py suite "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/mixed_index.py "$temp/dre"
+    python3 test/discovery_device.py mixed "$temp/dre"
 fi
 python3 test/restore.py "$temp/dre" "$temp/restart"
 python3 test/oci.py "$temp/dre"

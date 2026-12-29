@@ -19,7 +19,7 @@ import (
 // diagnostics and aliases are part of the index, too. Budget counters change
 // on resume, so they do not participate in the stable key.
 func sealIndex(st *job.State) (string, error) {
-	if len(st.Plan.Filesystems) == 0 {
+	if st.Plan.HasCarvers() {
 		return st.DiscoverySeal()
 	}
 	snapshot := st.Report
@@ -73,7 +73,7 @@ func (x *run) finishIndex() error {
 			return err
 		}
 		seal = job.ScopedIndexID(seal, scope)
-		if len(st.Plan.Filesystems) == 0 {
+		if st.Plan.HasCarvers() {
 			st.DiscoveryScope = scope
 		}
 	}
@@ -89,7 +89,7 @@ func (x *run) finishIndex() error {
 // needs the approved work root, not the old destination.
 func (x *run) compatibleIndex(old c.PlanSpec, scoped bool) error {
 	q := x.state.Plan.Request
-	if len(old.Filesystems) == 0 {
+	if old.HasCarvers() {
 		// A different record or expansion ceiling can change the result of a
 		// block classifier. Only reconsider delivery under the same scan rules.
 		if q.MaxRecord != old.Request.MaxRecord || q.MaxExpanded != old.Request.MaxExpanded {
@@ -156,7 +156,7 @@ func (x *run) compatibleIndex(old c.PlanSpec, scoped bool) error {
 	}
 	old.Request.AllowPartial = old.Request.CopyToLimit || old.Request.JoinFragments
 	if !sameListing(want, old) {
-		if len(old.Filesystems) == 0 {
+		if old.HasCarvers() {
 			return fmt.Errorf("%w: incompatible carving index scope", c.ErrIdentity)
 		}
 		return fmt.Errorf("%w: incompatible filesystem index scope", c.ErrIdentity)
@@ -183,9 +183,13 @@ func (x *run) checkedIndex(carving bool) (*job.State, error) {
 		return nil, e
 	}
 	r := before.Report
+	expectsFiles := len(before.Plan.Filesystems) > 0
+	if before.Plan.HasCarvers() != carving || (len(r.Filesystems) > 0) != expectsFiles {
+		return nil, c.ErrCorrupt
+	}
 	if !before.ValidPreviewState() || !before.Plan.Request.SaveIndex || before.Phase != "done" || r.Summary.ListOnly != before.Plan.Request.ListOnly ||
 		(r.Summary.Status != "completed" && r.Summary.Status != "partial") || r.Summary.IndexID != q.FromIndex ||
-		r.Summary.ListOnly && (len(r.Receipts) != 0 || r.Summary.Written != 0) || before.Pending != nil || before.Staging != nil || before.Cleanup != "" || (len(r.Filesystems) == 0) != carving || (len(before.Plan.Filesystems) == 0) != carving ||
+		r.Summary.ListOnly && (len(r.Receipts) != 0 || r.Summary.Written != 0) || before.Pending != nil || before.Staging != nil || before.Cleanup != "" ||
 		carving && !policy.BoundPlan(before.Plan, c.Grant{PlanID: id}) {
 		return nil, c.ErrCorrupt
 	}

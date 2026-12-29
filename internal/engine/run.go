@@ -360,7 +360,7 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 			return st.Report, err
 		}
 	}
-	if resume && len(p.Filesystems) == 0 && st.Report.Summary.ReusedIndex != "" {
+	if resume && p.HasCarvers() && st.Report.Summary.ReusedIndex != "" {
 		if err = x.recheckDiscovery(); err != nil {
 			return empty, err
 		}
@@ -641,7 +641,7 @@ func (x *run) process() error {
 		return x.finishAllocation()
 	}
 	if layoutReportOnly(st) {
-		if q.FromIndex != "" && len(st.Plan.Filesystems) == 0 {
+		if q.FromIndex != "" && st.Plan.HasCarvers() {
 			return c.ErrIdentity
 		}
 		if len(st.Report.Candidates) != 0 || len(st.Report.Receipts) != 0 || st.Pending != nil || st.Staging != nil || st.Cleanup != "" {
@@ -696,14 +696,9 @@ func (x *run) process() error {
 	if q.ListOnly {
 		return x.selectObjects(filesystems)
 	}
-	if q.FromIndex != "" && len(drivers) != 0 {
-		if len(filesystems) != 0 {
-			return c.ErrGrant
-		}
-		if s.ReusedIndex == "" {
-			if err = x.loadDiscovery(q, drivers); err != nil {
-				return err
-			}
+	if q.FromIndex != "" && len(drivers) != 0 && s.ReusedIndex == "" {
+		if err = x.loadDiscovery(q, drivers); err != nil {
+			return err
 		}
 	}
 	if q.ScanWithHash {
