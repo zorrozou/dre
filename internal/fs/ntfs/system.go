@@ -120,6 +120,11 @@ func (d *disk) confirmSystem(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("%w: require a clean NTFS 3.1 volume record", f.ErrCorrupt)
 	}
 	var regions []f.Span
+	if d.chain != nil {
+		for _, run := range d.chain.listRuns {
+			regions = append(regions, f.Span{Offset: run.Physical, Length: run.Length})
+		}
+	}
 	for _, p := range []struct {
 		index       int
 		kind        uint32

@@ -1,4 +1,4 @@
-"""NT05d. Synthetic NTFS primary table with one or two linked records."""
+"""NT05d. Synthetic NTFS primary table with linked data records."""
 import os
 from pathlib import Path
 import struct
@@ -90,7 +90,7 @@ def bit(raw,base,index,flag):
 
 
 def linked(source,n=2):
-    assert n in (1,2)
+    assert n in (1,2,13)
     out=bytearray(source)
     m,c,r=layout(source)
     mirror=num(source,56)*c
@@ -109,12 +109,17 @@ def linked(source,n=2):
     # one is inside a relocated piece, beyond that prefix.
     slots=[16,40][:n]
     cuts=[0,32*r//c,56*r//c][:n+1]+[total]
+    if n==13:
+        # Enough references to cross a 512-byte cluster boundary.
+        assert c==512 and r==1024
+        slots=[16]+list(range(32,44))
+        cuts=[0]+[i*r//c for i in range(32,57,2)]+[total]
     assert sorted(set(cuts))==cuts and cuts[1]*c==32*r
     segments=[(0,first,cuts[1])]
     for k in range(1,n+1):
         count=cuts[k+1]-cuts[k]
         # Move into a free interval, away from the original location.
-        target=next(i for i in range((k*11<<20)//c,len(out)//c-count-1)
+        target=next(i for i in range(((k*2+9 if n==13 else k*11)<<20)//c,len(out)//c-count-1)
                     if all(not active(out,vb,i+j) for j in range(count)))
         assert target>first+total
         start=first+cuts[k]
@@ -179,18 +184,18 @@ def chain_proof(r,n):
         assert x["grade"]=="mapped"
 
 
-def layouts(exe,previous):
+def layouts(exe,previous,build=linked,check_proof=chain_proof,tag="NT05d"):
     from indexed import deny
     from ntboot import check
     for s,c in ((512,4096),(512,1024),(4096,4096),(512,8192)):
         source,expected=new(s,c)
         for n in (1,2):
-            raw,m=linked(source,n)
+            raw,m=build(source,n)
             independent(raw,expected)
             with TemporaryDirectory() as td:
                 j=ImageJob(exe,Path(td),"ntfs",raw)
                 r,files=j.run("--include-live","--save-index")
-                chain_proof(r,n)
+                check_proof(r,n)
                 assert sorted(files)==sorted(expected) and len(files)==len(r["candidates"])==3
                 assert all(rec["verified"] and rec["sha256"]==digest(b)
                            for rec,b in zip(r["receipts"],files,strict=True))
@@ -204,23 +209,23 @@ def layouts(exe,previous):
                 assert not j.run()[1]
                 assert (j.root/"source").read_bytes()==raw
             fallback=check(exe,erased(raw),expected)
-            chain_proof(fallback,n)
-            print("NT05d streams",s,c,n,len(files),sum(map(len,files)),flush=True)
+            check_proof(fallback,n)
+            print(tag,"streams",s,c,n,len(files),sum(map(len,files)),flush=True)
             if previous:
                 with TemporaryDirectory() as td:
                     old=ImageJob(previous,Path(td),"ntfs",raw)
                     deny(old,"--include-live")
-                    print("NT05d previous",s,c,n,0,len(files),flush=True)
+                    print(tag,"previous",s,c,n,0,len(files),flush=True)
 
 
-def native(exe,previous):
+def native(exe,previous,build=linked,check_proof=chain_proof,tag="NT05d"):
     from ext4 import kernel_image
     from indexed import deny
     source=kernel_image("ntfs")
     large=b"DRE-kernel-data\n"*8192+b"EndOfRecord"
     want=[large,b"",b"abc"]
     for n in (1,2):
-        raw,m=linked(source,n)
+        raw,m=build(source,n)
         with TemporaryDirectory() as td:
             j=ImageJob(exe,Path(td),"ntfs",raw)
             path=j.root/"source"
@@ -230,7 +235,7 @@ def native(exe,previous):
             assert not none and len(listing["candidates"])==3
             r,files=j.run("--from-index",listing["summary"]["index_id"])
             assert sorted(files)==sorted(want)
-            chain_proof(r,n)
+            check_proof(r,n)
             for x in r["candidates"]:
                 assert x["file"]["status"]=="deleted" and not any(v["proven"] for v in x["file"].get("links",[]))
             assert not j.run("--directory","project")[1]
@@ -244,12 +249,12 @@ def native(exe,previous):
         if previous:
             with TemporaryDirectory() as td:
                 deny(ImageJob(previous,Path(td),"ntfs",raw),"--include-live")
-        print("NT05d deletion",n,len(want),sum(map(len,want)),len(files),sum(map(len,files)),flush=True)
+        print(tag,"deletion",n,len(want),sum(map(len,want)),len(files),sum(map(len,files)),flush=True)
 
 
-def versions(exe,previous):
+def versions(exe,previous,old="6",current="8",tag="NT05d"):
     source,expected=new(512,4096)
-    for before,after,v in ((previous,exe,"6"),(exe,previous,"7")):
+    for before,after,v in ((previous,exe,old),(exe,previous,current)):
         with TemporaryDirectory() as td:
             path=Path(td)/"input"
             path.write_bytes(source)
@@ -270,7 +275,7 @@ def versions(exe,previous):
             clean=j.plan("--save-index")
             j.call("run",clean)
             assert sorted(j.files(clean,j.report(clean)))==sorted(expected)
-            print("NT05d version",v,len(expected),flush=True)
+            print(tag,"version",v,len(expected),flush=True)
 
 
 def edits(raw,m):
@@ -356,10 +361,10 @@ def conflicts(exe):
     print("NT05d conflicts",refused,len(holes),1,len(files),flush=True)
 
 
-def interrupt(exe):
+def interrupt(exe,build=linked,tag="NT05d"):
     worker=Path(os.environ["DRE_RESTART_TEST"]).resolve()
     source,expected=new(512,4096)
-    raw,m=linked(source)
+    raw,m=build(source)
     with TemporaryDirectory() as td:
         root=Path(td)
         image=root/"volume"
@@ -388,7 +393,7 @@ def interrupt(exe):
             j.call("run",q)
             assert j.files(q,j.report(q))==[expected[1]]
         assert image.read_bytes()==raw
-        print("NT05d exits",6,len(expected),len(expected[1]),flush=True)
+        print(tag,"exits",6,len(expected),len(expected[1]),flush=True)
 
 
 if __name__=="__main__":

@@ -63,3 +63,35 @@ func TestLinkedTablePrefix(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+// Unlike a user's own nonresident list, an external MFT list belongs
+// exclusively to the system, including the unused part of its cluster.
+func TestLinkedTableListReservations(t *testing.T) {
+	const c = 4096
+	span := func(physical int64) f.Run {
+		return f.Run{Span: f.Span{Length: c}, Physical: physical * c, State: f.Data, Member: "disk"}
+	}
+	d := &disk{geometry: geometry{cluster: c, limit: 64 * c, mft: 4 * c, mirror: 48 * c, recordSize: 1024},
+		chain: &tableChain{root: record{attrs: []attribute{{kind: dataAttr, joined: []f.Run{span(4)}}}}, listRuns: []f.Run{span(29)}}}
+	if e := d.reserveSystem(t.Context()); e != nil {
+		t.Fatal(e)
+	}
+	d.system.normalize()
+	if d.system.contains(29*c-1) || d.system.contains(30*c) {
+		t.Fatal(d.system)
+	}
+	for _, o := range []int64{29 * c, 29*c + 192, 30*c - 1} {
+		for _, kind := range []uint32{dataAttr, attrList} {
+			for _, r := range []record{{flags: 1}, {}} {
+				issue, e := d.clusterIssue(t.Context(), r, kind, o)
+				if e != nil || issue != metadataConflict {
+					t.Fatal(kind, o, issue, e)
+				}
+			}
+		}
+	}
+	d.chain.listRuns = []f.Run{span(64)}
+	if e := d.reserveSystem(t.Context()); !errors.Is(e, f.ErrRange) {
+		t.Fatal(e)
+	}
+}
