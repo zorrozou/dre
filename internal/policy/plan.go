@@ -515,6 +515,19 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if err = q.NormalizeChain(); err != nil {
 		return p, err
 	}
+	// A replay survey exposes only the validated journal window. It cannot
+	// select objects, publish content or seed a filesystem index.
+	survey := false
+	for _, entry := range filesystems {
+		if method, ok := entry.Driver.(f.ReplayCatalogDriver); ok && method.ReplayCatalogOnly() {
+			survey = true
+		}
+	}
+	if survey && (!q.ListOnly || len(filesystems) != 1 || len(drivers) != 0 || len(q.Methods) != 1 || q.IncludeLive ||
+		q.Selecting() || q.Directory != "" || q.ExpectedFile != nil || q.ReplayAt != "" || q.SaveIndex || q.FromIndex != "" ||
+		len(q.MatchSHA256) != 0 || q.InspectDirectories || q.InodeInspection() || q.FindVolumes || q.LayoutOnly || q.InspectMD || q.InspectLVM || q.InspectAllocation.Valid()) {
+		return p, fmt.Errorf("%w: replay survey requires --list-only, one method and no file or index selection", c.ErrGrant)
+	}
 	if err = driver.BindLeafEvidence(filesystems, q); err != nil {
 		return p, err
 	}
@@ -537,6 +550,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	p.Request = q
 	p.Schema = c.Schema
 	p.Algorithm = c.Algorithm
+	if survey {
+		p.Algorithm += c.ReplayCatalogVersion
+	}
 	if q.Trim {
 		if len(drivers)+len(filesystems) == 0 {
 			return p, c.ErrGrant

@@ -15,13 +15,15 @@ const (
 var _ f.MethodSelector = Driver{}
 
 func (Driver) Methods() []string {
-	return []string{"aggressive", "backup", "backup-gdt", "fast-commit", "journal", "normal", "orphan", "prior-journal", "prior-orphan", "prior-orphan-home", "prior-orphan-log", "prior-unmount", "raw-leaves", "raw-tree", "replay", "replay-empty", "replay-journal", "replay-orphan"}
+	return []string{"aggressive", "backup", "backup-gdt", "fast-commit", "journal", "normal", "orphan", "prior-journal", "prior-orphan", "prior-orphan-home", "prior-orphan-log", "prior-unmount", "raw-leaves", "raw-tree", "replay", "replay-empty", "replay-journal", "replay-orphan", "replay-points"}
 }
 func (Driver) SelectMethods(names []string) (f.Driver, error) {
 	if len(names) == 1 {
 		switch names[0] {
 		case "fast-commit":
 			return Driver{replay: true, fastCommit: true, methods: journalMethod}, nil
+		case "replay-points":
+			return replayCatalog{Driver{replay: true}}, nil
 		case "replay":
 			return Driver{replay: true, methods: journalMethod | orphanMethod}, nil
 		case "replay-empty":

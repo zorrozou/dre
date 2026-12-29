@@ -32,6 +32,9 @@ func CopyBatch(p f.Probe, cursor uint64, limit int, b f.Batch) (f.Batch, error) 
 	if b.Next < cursor {
 		return out, c.ErrCorrupt
 	}
+	if b.Replay != nil && (!p.Matched || p.Unsupported != "" || cursor != 0 || b.Next != 0 || !b.Done || len(b.Objects) != 0 || len(b.Issues) != 0 || !b.Replay.Valid()) {
+		return out, c.ErrCorrupt
+	}
 	for _, finding := range b.Issues {
 		if !validFinding(finding) {
 			return out, c.ErrCorrupt

@@ -109,6 +109,14 @@ func (x *run) filesystems(selected []driver.Filesystem) error {
 			if e != nil {
 				return fmt.Errorf("%s cursor %d: %w", entry.Spec.Name, p.Cursor, e)
 			}
+			if opt, ok := entry.Driver.(fs.ReplayCatalogDriver); ok && opt.ReplayCatalogOnly() {
+				if !q.ListOnly || p.Batches != 0 || len(batch.Objects) != 0 || !batch.Done || batch.Next != 0 || batch.Replay == nil && len(batch.Issues) == 0 {
+					return c.ErrCorrupt
+				}
+				p.Replay = batch.Replay
+			} else if batch.Replay != nil {
+				return c.ErrCorrupt
+			}
 			for _, obj := range batch.Objects {
 				if obj.Status == fs.Live && !q.IncludeLive {
 					continue
