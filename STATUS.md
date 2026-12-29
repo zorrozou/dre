@@ -599,3 +599,5 @@
 - [JB02f 在只读回放中隔离无法还原的旧区间](docs/verification/JB02-masked-replay.md) `ReplayWithGaps` 同时接受可证明的替换页和无旧副本的范围。后者在读取元数据与反向映射正文时均保持缺失。原有 `Replay` 的输入限制不变。
 
 - [JB02g 按指定提交恢复 ext4 文件](docs/verification/JB02-ext4-point.md) `--replay-at` 在 `replay-journal`、`replay-empty` 选择一个已核对的提交。三种块大小分别核对四个时点，均找回 0、1、2、3 件。旧日志没有可验证的正文副本时保留缺口。
+
+- [JB02h 核对回放点切换与三种作业的中断恢复](docs/verification/JB02-replay-isolation.md) 四个成员按 4 KiB 交错排列，恢复区偏移 513 字节。三个时点分别重扫、建索引和复用。九次过期或跨时点选择均拒绝。16 处中断期间另跑一个新时点，原作业各续跑两次。

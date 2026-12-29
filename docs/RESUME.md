@@ -466,3 +466,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [JB02f 在只读回放中隔离无法还原的旧区间](verification/JB02-masked-replay.md) `pkg/fsdriver/replay.go` 和 `examples/replay`。以独立数组核对临时视图与出库前映射。驱动仍须验证事务、判定撤销和标出没有旧副本的位置。
 
 [JB02g 按指定提交恢复 ext4 文件](verification/JB02-ext4-point.md) `ext4/31` 需要重建旧计划及索引。`test/replay_point.py` 验证序号回绕、物理环回绕、撤销、后续覆写、原位残留和部分交付。显式时点不授权目录，不接受不完整的活动链。
+
+[JB02h 核对回放点切换与三种作业的中断恢复](verification/JB02-replay-isolation.md) `test/replay_isolation.py` 检查四盘物理偏移、三份索引的交叉选择、被中断作业和独立新分支共存。每次续跑都比较原件、版本、交付及后开的独立分支。
