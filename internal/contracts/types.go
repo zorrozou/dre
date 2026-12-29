@@ -146,6 +146,7 @@ type Request struct {
 	InspectLVM         bool               `json:"inspect_lvm,omitempty"`
 	LVMBackup          string             `json:"lvm_backup,omitempty"`
 	LVMHistory         bool               `json:"lvm_history,omitempty"`
+	MemberPartitions   bool               `json:"member_partitions,omitempty"`
 	InspectMD          bool               `json:"inspect_md,omitempty"`
 	Storage            *Storage           `json:"storage,omitempty"`
 	FreeCarvesOnly     bool               `json:"free_carves_only,omitempty"`

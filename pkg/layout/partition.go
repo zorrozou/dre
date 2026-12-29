@@ -10,9 +10,11 @@ import (
 )
 
 type (
-	Inventory = c.Layout
-	Table     = c.PartitionTable
-	Partition = c.Partition
+	Inventory       = c.Layout
+	Table           = c.PartitionTable
+	MemberDisk      = c.MemberDisk
+	MemberPartition = c.MemberPartition
+	Partition       = c.Partition
 )
 
 // Inspect returns primary, backup and conflicting layouts without selecting a

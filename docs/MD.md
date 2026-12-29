@@ -22,6 +22,8 @@ dre query --work work --job "$REVIEWED_PLAN_ID"
 
 也可单独检查 `--source IMAGE`，或用[成员的 read 与 gaps](STORAGE.md) 指定磁盘镜像里确切的成员分区。每个成员的元数据位置均相对获准视图的零点。仅提供成员清单时，会按名称选择可读取的主输入作为作业入口。这个顺序与阵列槽位无关。多层输入需明确主目标与关联视图。Go 应用可直接向 [layout.InspectMD](../pkg/layout/md.go) 传入已授权的零基视图。
 
+若输入是整盘镜像，可加 [`--member-partitions`](verification/MP01-md-partitions.md) 列出分区位置、标识冲突与完整成员。分区表冲突或分区不完整时不会自动使用。核对后另行选择切片和阵列视图。
+
 ## 怎么看报告
 
 - `md.inputs` 按 ID 记录元数据窗口。状态包含未命中、不可读、校验不符、已识别与多套元数据冲突。`record.number` 为设备编号，`record.slot` 为布局槽位，二者可以不同。`record.data` 给出该成员上可用数据段的起点和长度。事件号、创建标识和清洁状态分开记录。

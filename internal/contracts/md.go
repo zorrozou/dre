@@ -3,9 +3,10 @@ package contracts
 // MDInventory is a metadata-only observation. A valid member does not
 // establish data integrity, freshness, or the safety of a parity rebuild.
 type MDInventory struct {
-	Status string    `json:"status"`
-	Inputs []MDInput `json:"inputs"`
-	Arrays []MDArray `json:"arrays,omitempty"`
+	Disks  []MemberDisk `json:"disks,omitempty"`
+	Status string       `json:"status"`
+	Inputs []MDInput    `json:"inputs"`
+	Arrays []MDArray    `json:"arrays,omitempty"`
 }
 
 type MDInput struct {

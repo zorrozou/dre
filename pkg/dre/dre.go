@@ -94,6 +94,8 @@ type (
 	LVMVolume         = c.LVMVolume
 	LVMSegment        = c.LVMSegment
 	LVMColumn         = c.LVMColumn
+	MemberDisk        = c.MemberDisk
+	MemberPartition   = c.MemberPartition
 	MDInventory       = c.MDInventory
 	MDInput           = c.MDInput
 	MDProbe           = c.MDProbe
