@@ -404,3 +404,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [LV03a 合并传统快照连续未改写区的读取，逐项核对物理来源和交付](verification/LV03-origin-reads.md) `test/classic_scope.py --previous` 对照同镜像上两版程序的实际读取和交付。`test/classic_time.py` 另做无跟踪的暖缓存耗时采样。继续验证与阵列组合时是否保留重建依据及读取边界。
 
 [XF06k 核对 XFS 整组注销与下一笔事务完成的空间释放](verification/XF06-deferred-chunk.md) `test/xfsdeferred.py` 在卸载后的合成卷上构造相邻提交，核对 64 个对象的恢复依据。修改释放标识、范围或计数时整组退出，独立对象仍可查。参见 XF06k 的成对记录、已知限制和旧版对照。
+
+[XF06l 按实际提交边界核对 XFS 目录与空间证据](verification/XF06-fixture-evidence.md) `test/xfsdeferred.py` 在可用的相邻记录上开始验证，造样条件不成立和恢复失败分开记录。`test/xfsblockaliases.py` 先核对原始卷的证据，再逐处破坏目录项。区分只缺旧名与文件不可交付。

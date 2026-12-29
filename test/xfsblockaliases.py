@@ -5,6 +5,7 @@ from pathlib import Path
 from xfsaliases import PAYLOADS, check, check_report, path_hint, saved, scope
 from xfsdevices import retained_case, require_lab, seal_xlog, trial, write_at
 from xfssearch import log_extent
+from xfsrefcount import read_at
 
 
 def record(image,order,*,block=4096):
@@ -31,7 +32,31 @@ def record(image,order,*,block=4096):
     return at,body,unfolded,word
 
 
-def faults(exe,root,doc,ids,got):
+def dependencies(image,ids,got):
+    # The intact file and a documented split commit must both be present
+    # before a conflict is introduced. Never infer the expected result
+    # from the outcome of that conflict.
+    dependent=set()
+    for key,rule in (("raw","separate directory entries"),("replace","same-commit replacement")):
+        notes=[e for e in got[key]["evidence"] if e["check"]=="XFS linked versions"]
+        if not notes:continue
+        note,=notes
+        assert note["result"]=="corroborated"
+        slot=read_at(image,ids[key]*512,512)
+        assert slot[:2]==b"IN" and int.from_bytes(slot[152:160],"big")==ids[key]
+        if "physical extent residue agrees" in note["reason"]:
+            assert any(slot[176:192])
+            continue
+        assert not any(slot[176:]) and rule in note["reason"]
+        dependent.add(key)
+    return dependent
+
+
+def faults(exe,root,doc,ids,got,*,case="ordinary"):
+    dependent=dependencies(root/"image",ids,got)
+    if case in ("held","last"):assert "raw" in dependent
+    if case=="last":assert dependent=={"raw","replace"}
+    expected=set(PAYLOADS)-dependent
     image=root/"image"
     mark,=[l["name_change"] for l in got["raw"]["file"]["links"] if l["path"]=="d/plain"]
     at,body,unfolded,word=record(image,int(mark["observed"]))
@@ -52,10 +77,12 @@ def faults(exe,root,doc,ids,got):
         try:
             write_at(image,at,raw)
             report,b=trial(exe,root,doc,"--include-live")
-            assert sorted(b)==sorted(PAYLOADS.values())
+            assert sorted(b)==sorted(PAYLOADS[k] for k in expected),(off,case,dependent)
             seen={c["id"]:c for c in report["candidates"]}
-            assert len(seen)==5
-            for key,c in got.items():
+            assert len(report["candidates"])==len(expected)
+            assert set(seen)=={got[k]["id"] for k in expected}
+            for key in expected:
+                c=got[key]
                 candidate=seen[c["id"]]
                 assert candidate["content"]==c["content"]
                 links=candidate["file"]["links"]
@@ -69,7 +96,7 @@ def faults(exe,root,doc,ids,got):
             write_at(image,at,body)
     r,b=trial(exe,root,doc,"--include-live")
     assert check_report(r,b,ids,PAYLOADS,padded=True)==got
-    print("XF07d withheld",len(offsets),7,len(offsets)*len(b),len(b),flush=True)
+    print("XF07d withheld",case,len(offsets),len(dependent),len(offsets)*len(expected),len(b),flush=True)
 
 
 if __name__=="__main__":
@@ -88,3 +115,12 @@ if __name__=="__main__":
                 scope(exe,root,doc,ids,padded=True,tag="XF07d")
                 saved(exe,root,doc,ids,padded=True,tag="XF07d")
                 faults(exe,root,doc,ids,got)
+
+    if not a.previous:
+        # Cover both dependencies explicitly even if the scheduler
+        # coalesced the unlink, clear and retirement in the first case.
+        for case in ("held","last"):
+            mode="xaliasblock"+case
+            with retained_case(mode) as root:
+                doc,ids,got=check(exe,root,mode,None,None,padded=True)
+                faults(exe,root,doc,ids,got,case=case)
