@@ -32,7 +32,7 @@ def make(cluster,count=18):
         return raw,known,listing,mapping
 
 
-def positions(raw,known,listing,mapping):
+def positions(raw,known,listing,mapping,*,all_runs=False):
     # Independent ntfs-3g operations enumerate the run order, references
     # and each live stream. No DRE offset is used to select a fault.
     cluster=layout(raw)[1]
@@ -67,15 +67,19 @@ def positions(raw,known,listing,mapping):
     bodies={}
     unit=16*cluster
     for name,lines in zip(data,records,strict=True):
-        if len(known[name])<=unit:continue
         locations={}
         for vcn,lcn,n in spans(lines):
             if lcn<0:continue
             for v in range(n):locations[vcn+v]=(lcn+v)*cluster
+        if len(known[name])<=unit:
+            if all_runs and locations:
+                assert locations.keys()=={0}
+                bodies[name]=locations
+            continue
         assert all(k in locations for k in [0,32,48])
         assert b"".join(raw[locations[i]:locations[i]+cluster] for i in range(32,48))==known[name][2*unit:3*unit]
         bodies[name]=locations
-    assert len(bodies)==6
+    assert sum(32 in v for v in bodies.values())==6
     name_record,=names
     return offsets,data,bodies,name_record
 

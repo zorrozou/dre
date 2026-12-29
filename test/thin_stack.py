@@ -59,6 +59,10 @@ def locations(meta, table):
 def make_volume(root, sparse):
     views, _ = linked(root)
     images = [views[name][0] for name in NAMES]
+    return views, *write_pool(root, images, sparse)
+
+
+def write_pool(root, images, sparse):
     omit = {}
     if sparse:
         # Only omit all-zero blocks. The dense variant explicitly maps
@@ -77,7 +81,7 @@ def make_volume(root, sparse):
     path = pv(root, "volume", 0, group(count=1, lvs=lvs, dev=size), dev=size)
     change(path, START, meta)
     change(path, DATA, raw)
-    return views, tables, roots, positions, path.read_bytes()
+    return tables, roots, positions, path.read_bytes()
 
 
 def address(table, logical):
