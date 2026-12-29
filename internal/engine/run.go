@@ -32,6 +32,7 @@ import (
 // without source bytes. Production entry points leave it unset.
 type Hook func(event string) error
 type run struct {
+	regionHashes   []byte
 	discovery      *hashDiscovery
 	pages          *job.PageWriter
 	inspect        *inspection
@@ -53,6 +54,14 @@ type run struct {
 // separate loss map. Chunk boundaries do not enter either digest.
 func (checks *memberChecks) fingerprint(ctx context.Context, id string, v content.View, losses *[]c.Span, obs *observation) (string, error) {
 	var observed int64
+	var regions *carve.RegionBuilder
+	if checks.trackBatches && id == "data" {
+		var e error
+		regions, e = carve.NewRegionBuilder(v.Descriptor().Read)
+		if e != nil || len(checks.regionHashes) != 0 {
+			return "", c.ErrCorrupt
+		}
+	}
 	var blocks *raw.Builder
 	if id == "data" && checks.block != 0 {
 		if checks.raw != nil {
@@ -81,6 +90,11 @@ func (checks *memberChecks) fingerprint(ctx context.Context, id string, v conten
 		}
 	}
 	e := checks.discovery.read(ctx, id, v, func(p content.Piece) error {
+		if regions != nil {
+			if err := regions.Add(p); err != nil {
+				return err
+			}
+		}
 		if blocks != nil {
 			if e := blocks.Add(p); e != nil {
 				return e
@@ -109,6 +123,12 @@ func (checks *memberChecks) fingerprint(ctx context.Context, id string, v conten
 		return "", e
 	}
 	flush()
+	if regions != nil {
+		checks.regionHashes, e = regions.Finish()
+		if e != nil {
+			return "", e
+		}
+	}
 	if blocks != nil {
 		checks.raw, e = blocks.Finish()
 		if e != nil {
@@ -343,7 +363,7 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 		return empty, err
 	}
 	st.Digest = digest
-	x := run{discovery: checks.discovery, inspect: inspect, raw: checks.raw, storageVersion: storageVersion(p.Request, resolver.LVM), registry: reg, ctx: ctx, hook: h, store: s, state: st, file: f, view: scoped, meter: meter, prior: prior, losses: losses}
+	x := run{regionHashes: checks.regionHashes, discovery: checks.discovery, inspect: inspect, raw: checks.raw, storageVersion: storageVersion(p.Request, resolver.LVM), registry: reg, ctx: ctx, hook: h, store: s, state: st, file: f, view: scoped, meter: meter, prior: prior, losses: losses}
 	if err = x.bindCarveSelection(resume); err != nil {
 		return empty, err
 	}
@@ -484,7 +504,7 @@ func (x *run) scanPass(ctx context.Context, q c.Request, drivers []driver.Driver
 	}
 	if st.Phase == "scan" {
 		s.Status = "scanning"
-		batch := 4 << 20
+		batch := carve.BatchBytes
 		// Keep restarts practical for very small reads. Both sizes obey every block grid.
 		if q.Budget.ScanSeconds > 0 && q.Window < 1024 {
 			batch = 256 << 10
@@ -512,6 +532,9 @@ func (x *run) scanPass(ctx context.Context, q c.Request, drivers []driver.Driver
 			}
 		}
 		st.Phase = "validate"
+	}
+	if q.TrackBatches && !st.Markers.MatchGaps(x.losses, q.Read, q.Read) {
+		return c.ErrIdentity
 	}
 	if st.Phase == "validate" {
 		s.Status = "validating"

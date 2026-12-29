@@ -62,6 +62,11 @@ func (x *run) deviceIndexScope() (string, error) {
 
 func (x *run) finishIndex() error {
 	st := x.state
+	if st.Plan.Request.TrackBatches {
+		if e := st.BindRegions(x.regionHashes); e != nil {
+			return e
+		}
+	}
 	seal, e := sealIndex(st)
 	if e != nil {
 		return e
@@ -125,6 +130,7 @@ func (x *run) compatibleIndex(old c.PlanSpec, scoped bool) error {
 	q.StreamRules = old.Request.StreamRules
 	q.ScanWithHash = old.Request.ScanWithHash
 	q.ScanShards = old.Request.ScanShards
+	q.TrackBatches = old.Request.TrackBatches
 	q.SaveIndex = true
 	q.FromIndex = ""
 	q.ObjectIDs = nil
