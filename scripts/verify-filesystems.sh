@@ -32,6 +32,7 @@ if [ "${DRE_JOURNALS:-}" = 1 ]; then
 fi
 python3 test/md.py "$temp/dre"
 python3 test/member_disks.py "$temp/dre"
+python3 test/compose_md.py "$temp/dre"
 python3 test/mdread.py "$temp/dre"
 python3 test/parity.py "$temp/dre"
 python3 test/mdten.py "$temp/dre"

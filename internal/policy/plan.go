@@ -647,6 +647,12 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 				return c.PlanSpec{}, c.ErrGrant
 			}
 			p.Algorithm += "+" + md.Algorithm
+			for _, layer := range q.Storage.Views {
+				if layer.MD != nil && layer.MD.InputsSHA256 != "" {
+					p.Algorithm += "+md-inputs/1"
+					break
+				}
+			}
 		}
 		if hasLVM {
 			if q.InspectLVM {

@@ -90,9 +90,10 @@ type MDArray struct {
 // MDOptions can pin the expected array and event counter. MemberBytes
 // gives usable RAID0 bytes in slot order when a zone layout is incomplete.
 type MDOptions struct {
-	Array       string  `json:"array,omitempty"`
-	Events      uint64  `json:"events,omitempty"`
-	MemberBytes []int64 `json:"member_bytes,omitempty"`
+	InputsSHA256 string  `json:"inputs_sha256,omitempty"`
+	Array        string  `json:"array,omitempty"`
+	Events       uint64  `json:"events,omitempty"`
+	MemberBytes  []int64 `json:"member_bytes,omitempty"`
 }
 type Assembly struct {
 	View      string      `json:"view"`

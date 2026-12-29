@@ -479,3 +479,5 @@
 - [XF07e 核对 XFS 文件改名后分次解除链接、清空和关闭的历史](docs/verification/XF07-held-aliases.md) 驱动 29。96 张单块目录新卷中，保留 1 张从 4 件到 5 件的输入。独立核对 6 种提交次序与布局的组合，另查 4 种空文件先提交与 2 种重复清空记录。
 
 - [ET03k 恢复 ext4 最后一次关闭前分散在多个区域的写入](docs/verification/ET03-open-fragments.md) 驱动 24。15 个多段目标共 2,403,679 字节均找回。整批默认由 44 件增至 59 件，覆盖固定旧工具 56 件中的 55 件。另一件有后续撤销记录，只有另给原件摘要才交付。
+
+- [MP01c 从已完成的分区检查生成可复核的 MD 阵列配置](docs/verification/MP01-md-compose.md) 增加 `dre compose --plan … --array …` 和 `dre.ComposeMD`。核对 5 种 RAID 级别、2 个阵列上的传统快照及 4 个精简卷版本。2、4、8 盘样例的配置输出分别少 128、236、452 个 token，只计算这一步。
