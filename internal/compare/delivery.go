@@ -49,15 +49,16 @@ type Counts struct {
 }
 
 type Delivery struct {
-	CopyLimited bool   `json:"copy_limited,omitempty"`
-	TrimFiles   int    `json:"trim_files,omitempty"`
-	TrimWritten int64  `json:"trim_written,omitempty"`
-	AssumedZero int64  `json:"inferred_zero_bytes,omitempty"`
-	Grade       string `json:"grade"`
-	Disposition string `json:"disposition"`
-	Receipts    int    `json:"receipts"`
-	Written     int64  `json:"written"`
-	Whole       bool   `json:"whole"`
+	SelectionExcluded bool   `json:"selection_excluded,omitempty"`
+	CopyLimited       bool   `json:"copy_limited,omitempty"`
+	TrimFiles         int    `json:"trim_files,omitempty"`
+	TrimWritten       int64  `json:"trim_written,omitempty"`
+	AssumedZero       int64  `json:"inferred_zero_bytes,omitempty"`
+	Grade             string `json:"grade"`
+	Disposition       string `json:"disposition"`
+	Receipts          int    `json:"receipts"`
+	Written           int64  `json:"written"`
+	Whole             bool   `json:"whole"`
 }
 
 type Row struct {
@@ -133,7 +134,7 @@ func inspect(ctx context.Context, r c.Report, q c.Request, pending bool) (map[st
 		} else if !x.Region.Valid() {
 			return nil, zero, c.ErrCorrupt
 		}
-		entries[x.ID] = &entry{x: x, window: window, delivery: Delivery{Grade: x.Grade, Disposition: x.Disposition}}
+		entries[x.ID] = &entry{x: x, window: window, delivery: Delivery{SelectionExcluded: x.SelectionExcluded, Grade: x.Grade, Disposition: x.Disposition}}
 	}
 	if err := applyCopyLimit(r, q, entries, pending); err != nil {
 		return nil, zero, err
@@ -144,7 +145,7 @@ func inspect(ctx context.Context, r c.Report, q c.Request, pending bool) (map[st
 			return nil, zero, err
 		}
 		e := entries[rec.CandidateID]
-		if e == nil || !q.Trim || !rec.Verified || !rec.Logical.Valid() || !e.window.Contains(rec.Logical) || rec.Logical.Length > math.MaxInt64-clipped {
+		if e == nil || e.x.SelectionExcluded || !q.Trim || !rec.Verified || !rec.Logical.Valid() || !e.window.Contains(rec.Logical) || rec.Logical.Length > math.MaxInt64-clipped {
 			return nil, zero, c.ErrCorrupt
 		}
 		e.delivery.TrimFiles++
@@ -194,7 +195,7 @@ func inspect(ctx context.Context, r c.Report, q c.Request, pending bool) (map[st
 		if err := ctx.Err(); err != nil {
 			return nil, zero, err
 		}
-		suppressed := e.x.NestedReportOnly || e.x.Correlation != nil && e.x.Correlation.DeliverVia != "" && e.x.Correlation.DeliverVia != e.x.ID
+		suppressed := e.x.SelectionExcluded || e.x.NestedReportOnly || e.x.Correlation != nil && e.x.Correlation.DeliverVia != "" && e.x.Correlation.DeliverVia != e.x.ID
 		if len(e.receipts) == 0 {
 			if !pending && e.delivery.Disposition != "withheld" && !suppressed && !(e.delivery.CopyLimited && e.plannedFiles == 0) {
 				return nil, zero, c.ErrCorrupt

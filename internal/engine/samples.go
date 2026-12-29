@@ -68,7 +68,7 @@ func (t *inspection) bind(st *job.State, seal string) error {
 	if t.size > s.PreviewUsage.Limit-s.PreviewUsage.Used {
 		return c.ErrBudget
 	}
-	if e := verifySelection(q, r); e != nil {
+	if e := verifySelection(st.Plan, r); e != nil {
 		return e
 	}
 	candidates := make(map[string]*c.Candidate, len(r.Candidates))

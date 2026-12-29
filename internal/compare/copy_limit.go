@@ -46,7 +46,7 @@ func applyCopyLimit(r c.Report, q c.Request, entries map[string]*entry, pending 
 	}
 	for _, item := range entries {
 		x := item.x
-		if x.Disposition == "withheld" || x.NestedReportOnly || x.Correlation != nil && x.Correlation.DeliverVia != "" && x.Correlation.DeliverVia != x.ID {
+		if x.SelectionExcluded || x.Disposition == "withheld" || x.NestedReportOnly || x.Correlation != nil && x.Correlation.DeliverVia != "" && x.Correlation.DeliverVia != x.ID {
 			continue
 		}
 		expected := x.Readable

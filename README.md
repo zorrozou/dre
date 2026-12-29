@@ -128,7 +128,7 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [纯雕刻复用](docs/verification/FC09-index.md) 可在首次报告或交付时保存标记。同一份镜像之后根据原件摘要选图时，省去重复定位。仍须核验完整来源和候选文件。
 
-[混合索引](docs/verification/FC09-mixed-index.md) 支持文件系统和文件雕刻一起运行。可在正常交付或只出报告时加 `--save-index`，后续复用标记，重新确认文件及分配状态。
+[混合索引](docs/verification/FC09-mixed-index.md) 支持文件系统和文件雕刻一起运行。可在正常交付或只出报告时加 `--save-index`，后续复用标记，重新确认文件及分配状态。使用 `--from-index KEY --candidate ID` 从[纯雕刻或混合索引中点选交付](docs/verification/FC09-index-selection.md)。
 
 [复用索引](docs/INDEX.md) 可在常规文件系统恢复时加 `--save-index`。后续计划用 `--from-index KEY`，继续独立检查来源、正文和交付范围。单独建索引与顺便保存的读量见实测表。
 

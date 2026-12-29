@@ -442,3 +442,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [IT03d 验证快照中雕刻结果的归属、去重及缺段交付](verification/IT03-carve-thin.md) `test/carve_thin.py` 联合检查 ext4、PNG 和 Lucene。分配位图缺失时，12 次均保留候选且不交付。与已删除文件重合的 PNG 只交付一次。核对成员读取、未选快照、双校验和片段偏移。
 
 [FC09j 让文件系统与雕刻混合任务复用已定位的标记](verification/FC09-mixed-index.md) `test/mixed_index.py` 核对 20 组普通镜像、18 组缺盘快照、工作记录与 13 个中断点。`+mixedindex/1` 只复用标记。先核实来源，重新枚举文件系统和评估归属。纯雕刻、文件系统和混合索引不可互换。
+
+[FC09k 从纯雕刻和混合索引按候选 ID 交付](verification/FC09-index-selection.md) `test/marker_selection.py` 核对选取和取样、写入上限、12 种记录不一致及 9 处中断。`+index-selection/1` 保留完整证据清单，`selection_excluded` 标出未选项。不要把全体候选的等级当成交付结果。

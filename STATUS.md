@@ -575,3 +575,5 @@
 - [IT03d 验证快照中雕刻结果的归属、去重及缺段交付](docs/verification/IT03-carve-thin.md) 同一位置依次为在用 PNG、已删除 PNG 和重写的新 PNG。78 个缺盘任务与 15 份直接读取结果对照，共 182 份输出和 21,704,630 字节。另验 15 次筛选、6 处中断。
 
 - [FC09j 让文件系统与雕刻混合任务复用已定位的标记](docs/verification/FC09-mixed-index.md) `--save-index` 和 `--from-index` 支持文件系统与雕刻一起运行。20 次同镜像对照少读 671,089,620 字节。当前计划重新核对文件系统、内容和交付条件。18 次改选其他快照均在成员首次读取前拒绝。
+
+- [FC09k 从纯雕刻和混合索引按候选 ID 交付](docs/verification/FC09-index-selection.md) 预览后用 `--from-index KEY --candidate ID` 指定文件。目录、分配、去重和嵌套规则仍然生效。9 个纯雕刻、28 个混合计划与 12 个缺盘快照计划已逐件核对。

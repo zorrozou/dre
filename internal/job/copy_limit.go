@@ -40,11 +40,19 @@ func BuildCopyPlan(q c.Request, items []c.Candidate) (CopyPlan, error) {
 	seen := make(map[string]bool, len(items))
 	for i := range items {
 		x := &items[i]
-		if !safefs.Name(x.ID) || seen[x.ID] || !q.Selects(*x) || !catalog.ValidPrefix(q.CarveFilter, x) {
+		if !safefs.Name(x.ID) || seen[x.ID] || !catalog.ValidPrefix(q.CarveFilter, x) {
+			return out, c.ErrCorrupt
+		}
+		wanted := q.Selects(*x)
+		if x.SelectionExcluded {
+			if wanted || q.FromIndex == "" || len(q.CandidateIDs) == 0 {
+				return out, c.ErrCorrupt
+			}
+		} else if !wanted {
 			return out, c.ErrCorrupt
 		}
 		seen[x.ID] = true
-		if x.Disposition == "withheld" || x.NestedReportOnly || x.Correlation != nil && x.Correlation.DeliverVia != "" && x.Correlation.DeliverVia != x.ID {
+		if x.SelectionExcluded || x.Disposition == "withheld" || x.NestedReportOnly || x.Correlation != nil && x.Correlation.DeliverVia != "" && x.Correlation.DeliverVia != x.ID {
 			continue
 		}
 		if x.AssumedZero != 0 || x.HypothesisSHA256 != "" || x.CheckedSHA256 != "" || x.File != nil && !catalog.Allowed(q, *x.File) {
