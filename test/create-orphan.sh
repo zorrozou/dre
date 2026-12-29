@@ -12,6 +12,9 @@ formatter=mkfs.ext4
 extra=()
 case "$1" in
   file) flags=orphan_file ;;
+  held1k) block=1024; flags=orphan_file,inline_data ;;
+  held2k) block=2048; flags=^orphan_file ;;
+  held4k) flags=orphan_file ;;
   chain) flags=^orphan_file ;;
   legacy128) formatter=mkfs.ext3; flags=^orphan_file,^metadata_csum,^64bit,^extent; extra=(-I 128) ;;
   inline) flags=orphan_file,inline_data ;;
@@ -65,7 +68,18 @@ def commit():
 held = []
 for name, n in [("stable", 5237), ("large", 161201), ("short", 65), ("empty", 0), ("closed", 3431)]:
     p = root/name
-    if sys.argv[2]=="priortree" and name=="large":
+    if sys.argv[2].startswith("held") and name=="stable":
+        n=os.statvfs(root).f_bsize
+    if sys.argv[2].startswith("held") and name=="large":
+        b=os.statvfs(root).f_bsize
+        with p.open("xb") as out:
+            for i in (1,4,7,11,14,19):
+                assert os.pwrite(out.fileno(),bytes([i])*b,i*b)==b
+            for i in (3,9):
+                os.posix_fallocate(out.fileno(),i*b,b)
+            os.ftruncate(out.fileno(),n)
+            os.fsync(out.fileno())
+    elif sys.argv[2]=="priortree" and name=="large":
         with p.open("xb") as out:
             for i in range(9):
                 out.seek(8192*i)
