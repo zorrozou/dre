@@ -28,6 +28,9 @@ func (d *disk) protectReverse(ctx context.Context, id int64) error {
 		return nil
 	}
 	rows, pages, e := d.reverseMap(ctx, id)
+	if e != nil {
+		g.pendingRefs = nil
+	}
 	g.system = append(g.system, pages...)
 	if e != nil {
 		if !isolated(e) {
@@ -36,6 +39,9 @@ func (d *disk) protectReverse(ctx context.Context, id int64) error {
 		g.mapUnknown = true
 		g.normalize()
 		return nil
+	}
+	if e = g.compareRefs(ctx, rows); e != nil {
+		return e
 	}
 	var o ownerTable
 	// The physical order allows the union to be built even for a

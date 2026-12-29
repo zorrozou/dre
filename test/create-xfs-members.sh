@@ -8,7 +8,7 @@ test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 case "$1" in
     log|clean|rt|both|mixed|ordinary) mode=$1 ;;
     interleaved) mode=ordinary ;;
-    refsmall|refdeep|ref1k|refremoved|rmap1k|rmap4k|rmapgone) mode=refcount ;;
+    refsmall|refdeep|ref1k|refremoved|rmap1k|rmap4k|rmapgone|rmapalias) mode=refcount ;;
     span|released) mode=mixed ;;
     *) exit 2 ;;
 esac
@@ -66,7 +66,7 @@ options=(nosuid nodev noexec nodiscard noatime)
 if [ "$mode" = refcount ]; then
     if [ "$1" = rmap1k ]; then
         flags+=(-m rmapbt=1,reflink=1 -b size=1024 -s size=512 -i size=512,sparse=0)
-    elif [ "$1" = rmap4k ] || [ "$1" = rmapgone ]; then
+    elif [ "$1" = rmap4k ] || [ "$1" = rmapgone ] || [ "$1" = rmapalias ]; then
         flags+=(-m rmapbt=1,reflink=1 -b size=4096 -s size=512)
     elif [ "$1" = ref1k ]; then
         flags+=(-m rmapbt=0,reflink=1 -b size=1024 -s size=512 -i size=512,sparse=0)
@@ -104,11 +104,11 @@ import hashlib
 from pathlib import Path
 import sys
 p=Path(sys.argv[1])
-if sys.argv[2] in ("refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k","rmapgone"):
+if sys.argv[2] in ("refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k","rmapgone","rmapalias"):
     import fcntl
     import os
     import struct
-    n={"rmapgone":20,"rmap4k":20,"rmap1k":448,"refremoved":20,"refsmall":20,"refdeep":896,"ref1k":448}[sys.argv[2]]
+    n={"rmapalias":20,"rmapgone":20,"rmap4k":20,"rmap1k":448,"refremoved":20,"refsmall":20,"refdeep":896,"ref1k":448}[sys.argv[2]]
     path=p/"d"/"source"
     data=hashlib.shake_256(b"base").digest(4096*n)
     path.write_bytes(data)
@@ -123,9 +123,18 @@ if sys.argv[2] in ("refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k","
                         dest.write(hashlib.shake_256(f"{name}-{i}".encode()).digest(4096))
                 dest.flush()
                 os.fsync(dest.fileno())
+    if sys.argv[2]=="rmapalias":
+        # Two non-overlapping clones inside the same file.
+        with path.open("r+b") as source:
+            fd=source.fileno()
+            for where,count in ((20,2),(22,1)):
+                fcntl.ioctl(fd,0x4020940d,struct.pack("=qQQQ",fd,0,count*4096,where*4096))
+            os.fsync(fd)
     for name in ("source","twin","third"):
         with (p/"d"/name).open("rb") as src:
             expected=bytearray(data)
+            if sys.argv[2]=="rmapalias" and name=="source":
+                expected.extend(data[:8192]+data[:4096])
             if name!="source":
                 for i in range(n):
                     if i%2==1 or (name=="third" and i%4==2):

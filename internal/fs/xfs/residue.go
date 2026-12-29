@@ -108,6 +108,9 @@ func (d *disk) staleExtents(in inode) ([]f.Run, bool) {
 			return nil, false
 		}
 		start := e.physical % d.agblocks
+		if end, ok := col.agreement(start, start+e.length); !ok || end != start+e.length {
+			return nil, false
+		}
 		if end, ok := col.owners.free(start, start+e.length); !ok || end != start+e.length {
 			return nil, false
 		}

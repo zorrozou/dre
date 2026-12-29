@@ -188,7 +188,11 @@ def faults(exe, root, mode, truth, target):
         write_at(image,leaf_at,b)
         conflict = inspect(exe,root,doc,own,unit)
         assert conflict["status"]=="partial" and conflict["conflict_bytes"]==unit
-        assert {v["kind"] for v in conflict["evidence"]}=={"free","shared"}
+        want={"free","shared"}
+        if mode=="refdeep":
+            want.add("unknown")
+            assert any("sharing mismatch" in v["source"] for v in conflict["evidence"])
+        assert {v["kind"] for v in conflict["evidence"]}==want
     finally:
         write_at(image,leaf_at,leaf)
     assert inspect(exe,root,doc,own,unit)["free_bytes"]==unit

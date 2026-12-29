@@ -277,6 +277,12 @@ func (d *disk) reportReverse(ctx context.Context, id int64, q u.Query, w f.Span,
 		}
 		return emit(u.Observation{Span: w, Kind: u.Unknown, Source: fmt.Sprintf("XFS AG %d reverse mapping tree unavailable", id)})
 	}
+	if e = d.groups[id].compareRefs(ctx, rows); e != nil {
+		return e
+	}
+	if e = d.reportMismatches(ctx, id, q, emit); e != nil {
+		return e
+	}
 	for _, r := range rows {
 		if e = ctx.Err(); e != nil {
 			return e

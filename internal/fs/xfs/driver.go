@@ -476,12 +476,15 @@ func (s *scanner) loadGroups(ctx context.Context, chunks bool) error {
 			}
 			s.issues = append(s.issues, f.Finding{Check: "XFS reverse mapping", Result: "incomplete", Reason: fmt.Sprintf("group %d: %s", i, reason)})
 		}
+		if n := len(d.groups[i].mismatches); n > 0 && len(s.issues) < 96 {
+			s.issues = append(s.issues, f.Finding{Check: "XFS sharing agreement", Result: "conflict", Reason: fmt.Sprintf("group %d has %d ranges with contradictory reverse mappings and reference counts, affected blocks withheld", i, n)})
+		}
 		if d.remaining != nil && (!d.groups[i].spaceOK || !d.groups[i].filesOK) {
 			d.groups[i] = ag{}
 			continue
 		}
 		a := d.groups[i]
-		total += len(a.extents) + len(a.inodes) + len(a.system) + a.owners.cost()
+		total += len(a.extents) + len(a.inodes) + len(a.system) + a.owners.cost() + len(a.mismatches)
 		if total > 1<<22 {
 			return f.ErrBudget
 		}

@@ -297,15 +297,18 @@ func (d *disk) mapping(ctx context.Context, in inode, deleted bool) ([]f.Run, er
 				}
 			}
 			stop, system := group.boundary(at, stop)
+			stop, agree := group.agreement(at, stop)
 			ownerOK := true
-			if !system && free == deleted {
+			if agree && !system && free == deleted {
 				stop, ownerOK = group.permits(in.number, deleted, span, first, at, stop)
 			}
 			if stop <= at {
 				return nil, f.ErrCorrupt
 			}
 			next := start + (stop-first)*d.block
-			if system {
+			if !agree {
+				e = push(next, 0, f.Missing, "XFS reference count disagrees with reverse mappings")
+			} else if system {
 				e = push(next, 0, f.Missing, "reserved XFS allocation metadata")
 			} else if !ownerOK {
 				why := "XFS reverse mapping disagrees with requested owner or logical range"
