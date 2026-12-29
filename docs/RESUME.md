@@ -468,3 +468,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [JB02g 按指定提交恢复 ext4 文件](verification/JB02-ext4-point.md) `ext4/31` 需要重建旧计划及索引。`test/replay_point.py` 验证序号回绕、物理环回绕、撤销、后续覆写、原位残留和部分交付。显式时点不授权目录，不接受不完整的活动链。
 
 [JB02h 核对回放点切换与三种作业的中断恢复](verification/JB02-replay-isolation.md) `test/replay_isolation.py` 检查四盘物理偏移、三份索引的交叉选择、被中断作业和独立新分支共存。每次续跑都比较原件、版本、交付及后开的独立分支。
+
+[IO02b 提前拒绝与索引不一致的回放点](verification/IO02-replay-scope.md) `test/replay_scope.py` 比较文件和条带成员上的回放点。只有完整旧记录、计划及索引标识一致才允许提前拒绝。不同的方法、失效的索引和正确选择仍须核验当前输入。
