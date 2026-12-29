@@ -265,7 +265,7 @@ def authorization(exe, old):
         work.mkdir()
         out.mkdir()
         args = ["plan","--source",src,"--work",work,"--output",out]
-        invalid = [[],["--layout"],["--find-volumes"],["--inspect-lvm"],
+        invalid = [[],["--layout"],["--find-volumes"],["--inspect-lvm","--partition",1],
                    ["--inspect-md","--partition",1],["--inspect-md","--driver","lucene"],
                    ["--inspect-md","--sector-size",1024],["--inspect-md","--include-live"]]
         for flags in invalid:

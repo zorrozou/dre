@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	c "github.com/zorrozou/dre/internal/contracts"
+	"github.com/zorrozou/dre/internal/layout/lvm2"
 	"github.com/zorrozou/dre/internal/layout/md"
 	"github.com/zorrozou/dre/internal/policy"
 )
@@ -16,9 +17,9 @@ func (st *State) validMemberPartitions() bool {
 	p, r := &st.Plan, &st.Report
 	q := p.Request
 	if !q.MemberPartitions {
-		return r.MD == nil || len(r.MD.Disks) == 0
+		return (r.MD == nil || len(r.MD.Disks) == 0) && (r.LVM == nil || len(r.LVM.Disks) == 0)
 	}
-	if !q.InspectMD || q.InspectLVM || r.MD == nil || r.LVM != nil || !strings.Contains(p.Algorithm, "+member-partitions/1+partitions/1") || !policy.BoundPlan(*p, c.Grant{PlanID: p.ID}) {
+	if q.InspectMD == q.InspectLVM || q.InspectMD != (r.MD != nil) || q.InspectLVM != (r.LVM != nil) || !strings.Contains(p.Algorithm, "+member-partitions/1+partitions/1") || !policy.BoundPlan(*p, c.Grant{PlanID: p.ID}) {
 		return false
 	}
 	if st.Phase != "scan" && st.Phase != "done" || st.Pending != nil || st.Staging != nil || st.Cleanup != "" || st.Batch != nil ||
@@ -27,20 +28,32 @@ func (st *State) validMemberPartitions() bool {
 		r.Summary.Candidates != 0 || r.Summary.Delivered != 0 || r.Summary.Written != 0 || r.Summary.Scanned != 0 {
 		return false
 	}
-	sizes := childSizes(p, r.MD.Disks)
-	if sizes == nil || !md.ValidPartitionReport(r.MD, sizes) {
-		return false
+	var inventory any
+	var status string
+	var arrays, versions int
+	if q.InspectMD {
+		sizes := childSizes(p, r.MD.Disks)
+		if sizes == nil || !md.ValidPartitionReport(r.MD, sizes) {
+			return false
+		}
+		inventory, status, arrays = r.MD, r.MD.Status, len(r.MD.Arrays)
+	} else {
+		sizes := childSizes(p, r.LVM.Disks)
+		if sizes == nil || !lvm2.ValidPartitionReport(r.LVM, sizes, c.LVMInspectOptions{History: q.LVMHistory, Backup: q.LVMBackup}) {
+			return false
+		}
+		inventory, status, versions = r.LVM, r.LVM.Status, len(r.LVM.Groups)
 	}
-	b, err := json.Marshal(r.MD)
+	b, err := json.Marshal(inventory)
 	if err != nil || checksum(b) != st.Digest {
 		return false
 	}
 	if st.Phase == "done" {
 		want := "partial"
-		if r.MD.Status == "consistent" {
+		if status == "consistent" {
 			want = "completed"
 		}
-		if r.Summary.Status != want || r.Summary.MDArrays != len(r.MD.Arrays) {
+		if r.Summary.Status != want || r.Summary.MDArrays != arrays || r.Summary.LVMVersions != versions {
 			return false
 		}
 	}
@@ -67,11 +80,18 @@ func childSizes(p *c.PlanSpec, disks []c.MemberDisk) map[string]int64 {
 			parents[b.View] = bounds[b.View]
 		}
 	}
+	sizes := map[string]int64{}
+	if q.LVMBackup != "" {
+		if !q.InspectLVM || parents[q.LVMBackup] <= 0 {
+			return nil
+		}
+		sizes[q.LVMBackup] = parents[q.LVMBackup]
+		delete(parents, q.LVMBackup)
+	}
 	if len(parents) != len(disks) {
 		return nil
 	}
-	sizes := map[string]int64{}
-	count := 0
+	count := len(sizes)
 	for i, d := range disks {
 		if i > 0 && disks[i-1].ID >= d.ID || d.Size <= 0 || d.Size != parents[d.ID] || !ValidID(d.Digest) {
 			return nil
@@ -115,7 +135,7 @@ func childSizes(p *c.PlanSpec, disks []c.MemberDisk) map[string]int64 {
 				}
 				continue
 			}
-			if part.Input != fmt.Sprintf("d%03dp%05d", i, part.Number) {
+			if part.Input == q.LVMBackup || part.Input != fmt.Sprintf("d%03dp%05d", i, part.Number) {
 				return nil
 			}
 			sizes[part.Input] = s.Length

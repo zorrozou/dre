@@ -130,10 +130,10 @@ def pvck(path,kind):
     return run.stdout
 
 
-def inspect(exe, root, paths, *extra, fail=False, gaps=None):
+def inspect(exe, root, paths, *extra, fail=False, gaps=None, controls=None):
     members = []
     for i,path in enumerate(paths):
-        m = dict(id="pvinput"+str(i), path=str(path))
+        m = dict(path) if isinstance(path,dict) else dict(id="pvinput"+str(i), path=str(path))
         if gaps and i in gaps:
             m["gaps"] = [dict(offset=start,length=n) for start,n in gaps[i]]
         members.append(m)
@@ -168,6 +168,8 @@ def inspect(exe, root, paths, *extra, fail=False, gaps=None):
         after=cli(exe,*query)
         assert after["lvm"]==r["lvm"]
         assert after["summary"]["read_bytes"]==2*s["read_bytes"]
+        if controls:
+            controls(exe,work,auth,query,key)
         return s,r["lvm"]
 
 

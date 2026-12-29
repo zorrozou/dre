@@ -31,7 +31,14 @@ func inspectLVM(ctx context.Context, st *job.State, v content.View, resume bool)
 		}
 		inputs[m.View] = m.Input
 	}
-	inv, err := lvm2.Inspect(ctx, inputs, c.LVMInspectOptions{History: st.Plan.Request.LVMHistory, Backup: st.Plan.Request.LVMBackup})
+	q := st.Plan.Request
+	opts := c.LVMInspectOptions{History: q.LVMHistory, Backup: q.LVMBackup}
+	var inv c.LVMInventory
+	if q.MemberPartitions {
+		inv, err = lvm2.InspectPartitions(ctx, inputs, q.SectorSize, opts)
+	} else {
+		inv, err = lvm2.Inspect(ctx, inputs, opts)
+	}
 	if err != nil {
 		return "", err
 	}

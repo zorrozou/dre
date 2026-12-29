@@ -39,6 +39,20 @@ func InspectLVM(ctx context.Context, inputs map[string]f.View, opts LVMInspectOp
 	return lvm2.Inspect(ctx, inputs, opts)
 }
 
+// InspectLVMPartitions checks PV labels on complete partitions. The
+// explicitly authorized backup input, if any, remains a standalone file.
+func InspectLVMPartitions(ctx context.Context, inputs map[string]f.View, sector int64, opts LVMInspectOptions) (LVMInventory, error) {
+	if len(inputs) < 1 || len(inputs) > 256 {
+		return LVMInventory{}, f.ErrRange
+	}
+	for name, v := range inputs {
+		if v == nil || v.Descriptor().ID != name || !f.ValidText(name, 256) {
+			return LVMInventory{}, f.ErrRange
+		}
+	}
+	return lvm2.InspectPartitions(ctx, inputs, sector, opts)
+}
+
 // OpenLVM selects an authorized logical volume by metadata. It reads labels
 // and referenced metadata, without activation or discovery outside inputs.
 func OpenLVM(ctx context.Context, id string, inputs map[string]f.View, options LVMOptions) (f.View, LVMAssembly, error) {

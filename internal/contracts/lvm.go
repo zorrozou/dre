@@ -8,10 +8,11 @@ type LVMInspectOptions struct {
 // LVMInventory contains only verified structural fields and observations.
 // Device paths and host hints from untrusted metadata are never exported.
 type LVMInventory struct {
-	Status string     `json:"status"`
-	Inputs []LVMInput `json:"inputs"`
-	Groups []LVMGroup `json:"groups,omitempty"`
-	Issues []string   `json:"issues,omitempty"`
+	Disks  []MemberDisk `json:"disks,omitempty"`
+	Status string       `json:"status"`
+	Inputs []LVMInput   `json:"inputs"`
+	Groups []LVMGroup   `json:"groups,omitempty"`
+	Issues []string     `json:"issues,omitempty"`
 }
 
 type LVMInput struct {
