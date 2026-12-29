@@ -45,7 +45,7 @@ def example(exe,scheme="gpt",sector=4096,version="1.2",logical=False):
             r,out=storage_job(exe,Path(nxt),g,["--driver","lucene"])
             assert out==[record()]
             print("MP01c recovered",scheme,sector,version,int(logical),len(out[0]))
-def stacked(exe,root,paths,compose=None):
+def stacked(exe,root,paths,compose=None,*,direct=False):
     members=[]
     arrays=[]
     for index,path in sorted(paths.items()):
@@ -60,6 +60,9 @@ def stacked(exe,root,paths,compose=None):
                          ident=uid,span=span,dev_id=index*2+1-i)
             data[pos:pos+len(b)]=b
             data[START:START+n]=raw
+            if direct:
+                members.append(grant(root,index*2+i,data))
+                continue
             full,parts=make_table(4096,"gpt",f"start=512,size={span//4096},type=linux\n",size=span+4*MIB)
             start=parts[0]["start"]*4096
             full[start:start+span]=data
@@ -67,10 +70,10 @@ def stacked(exe,root,paths,compose=None):
             del full,data
     first=root/"first"
     first.mkdir()
-    plan,_,rep=inspect(exe,first,dict(members=members),"--inspect-md",OPTION)
+    plan,_,rep=inspect(exe,first,dict(members=members),"--inspect-md",*(() if direct else (OPTION,)))
     assert rep["summary"]["status"]=="completed",rep["md"]["arrays"]
     spec=cli(exe,"compose","--plan",plan,*arrays)
-    assert len(spec["views"])==3*len(paths)
+    assert len(spec["views"])==(1 if direct else 3)*len(paths)
     assert len(spec.get("attachments",[]))==len(paths)-1
     assert cli(exe,"compose","--plan",plan,*sum([arrays[i:i+2] for i in range(len(arrays)-2,-1,-2)],[]))==spec
     second=root/"second"
@@ -91,11 +94,11 @@ def stacked(exe,root,paths,compose=None):
         return job,r,parts
     return select
 
-def snapshots(exe,compose=None,tag="MP01c"):
+def snapshots(exe,compose=None,tag="MP01c",*,direct=False):
     with TemporaryDirectory() as td:
         root=Path(td)
         now,old,record_data,cow,lookup=basecase()
-        partitions=stacked(exe,root,image(root,now,cow),compose)
+        partitions=stacked(exe,root,image(root,now,cow),compose,direct=direct)
         for lv,target in (("base",now),("prior",old)):
             job,r,parts=partitions(lv,["--driver","lucene"])
             compare(job,r,target,[])
@@ -108,7 +111,7 @@ def snapshots(exe,compose=None,tag="MP01c"):
     with TemporaryDirectory() as td:
         root=Path(td)
         paths,images,_,start,earlier,later,_=fixture(root)
-        partitions=stacked(exe,root,paths,compose)
+        partitions=stacked(exe,root,paths,compose,direct=direct)
         versions=set()
         for i,name in enumerate(("home","prior","next","retained")):
             opts=["--driver","ext4","--allow-partial"]
@@ -131,7 +134,7 @@ def snapshots(exe,compose=None,tag="MP01c"):
         assert len(versions)==4
 
 
-def geometries(exe):
+def geometries(exe,*,direct=False):
     import mdten
     import parity
     from mdread import graph
@@ -157,10 +160,13 @@ def geometries(exe):
                        component=min(map(len,blocks)),flags=4096 if level==0 else 0)
             members=[]
             for i,m in enumerate(spec["members"][::-1]):
+                if direct:
+                    members.append(m)
+                    continue
                 data=Path(m["path"]).read_bytes()
                 raw,_=table(512,"gpt",[data])
                 members.append(grant(root,i,raw))
-            plan,p,r=inspect(exe,root,dict(members=members),"--inspect-md",OPTION)
+            plan,p,r=inspect(exe,root,dict(members=members),"--inspect-md",*(() if direct else (OPTION,)))
             a,=r["md"]["arrays"]
             assert a["clean"] and a["status"]=="consistent",a
             graph_spec=cli(exe,"compose","--plan",plan,"--array",UUID.hex())
@@ -172,7 +178,7 @@ def geometries(exe):
                 report,parts=storage_job(exe,run,graph_spec,["--driver","lucene"])
                 assert parts==[body]
                 compare(run,report,ref,[])
-            print("MP01c geometry",level,len(blocks),len(ref),len(body),flush=True)
+            print("MP01e geometry" if direct else "MP01c geometry",level,len(blocks),len(ref),len(body),flush=True)
 
 def boundaries(exe):
     # Adjust only our synthetic images. Never open a block device.

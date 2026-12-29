@@ -5,10 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 
-	"github.com/zorrozou/dre/internal/engine"
 	"github.com/zorrozou/dre/internal/job"
 	"github.com/zorrozou/dre/internal/layout/lvm2"
-	"github.com/zorrozou/dre/internal/policy"
 )
 
 // ChoiceQuery paginates selectable and manual rows in canonical inspection
@@ -67,7 +65,7 @@ type VolumeChoice struct {
 	CanCompose bool   `json:"can_compose"`
 }
 
-// ListStorageChoices reads a completed MD partition or plain LVM inspection
+// ListStorageChoices reads a completed MD or plain LVM inspection
 // from its workspace. No paths, user bytes or raw metadata are returned.
 func ListStorageChoices(ctx context.Context, p PlanSpec, q ChoiceQuery) (StorageChoices, error) {
 	var zero StorageChoices
@@ -85,8 +83,8 @@ func ListStorageChoices(ctx context.Context, p PlanSpec, q ChoiceQuery) (Storage
 	var err error
 	if p.Request.InspectLVM {
 		st, err = readLVInspection(ctx, p)
-	} else if p.Request.InspectMD && p.Request.MemberPartitions && policy.BoundPlan(p, Grant{PlanID: p.ID}) {
-		st, err = engine.ReadSnapshot(p.Request.Work, p.ID, nil)
+	} else if p.Request.InspectMD {
+		st, err = readMDInspection(ctx, p)
 	} else {
 		return zero, ErrGrant
 	}

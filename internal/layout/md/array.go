@@ -176,7 +176,7 @@ func resolve(d c.ViewDescriptor, readers map[string]content.View, inv c.MDInvent
 
 // Proposal computes a size with the runtime mapper without supplying
 // readers or exposing a usable view. The caller provides only the selected
-// partition inputs in ID order, from a checked job snapshot.
+// direct or partition inputs in ID order, from a checked job snapshot.
 func Proposal(set c.MDArray, inputs []c.MDInput) (c.MDOptions, int64, error) {
 	var zero c.MDOptions
 	if set.Status != "consistent" || !set.Clean || len(set.Members) != len(inputs) || len(set.Issues) != 0 || len(set.Excluded) != 0 {

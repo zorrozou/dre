@@ -10,7 +10,7 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [Linux 只读设备](docs/verification/OS01-source.md) 使用 `--device` 明确选择离线整盘或分区。测试入口仅验证过隔离环境中的临时 loop 映射。
 
-已完成整盘 MD 检查或常规 LVM2 检查时，可先用 [`dre compose --plan … --list`](docs/verification/RU03-storage-choices.md) 只读列出阵列与逻辑卷，核对目标身份和快照来源。生成的存储配置另行进入计划和授权。
+已完成 [MD 直接成员](docs/verification/MP01-md-direct.md)、MD 整盘分区或常规 LVM2 检查时，可先用 [`dre compose --plan … --list`](docs/verification/RU03-storage-choices.md) 只读列出阵列与逻辑卷，核对目标身份和快照来源。生成的存储配置另行进入计划和授权。
 
 [LVM2 卷组检查](docs/LVM.md) 通过 `--inspect-lvm` 区分物理卷、版本、提交与预提交记录。加 [`--member-partitions`](docs/verification/MP01-lvm-partitions.md) 可在完整分区内查找物理卷。可选择搜索历史文本或核对独立备份。用 [`dre compose --plan … --vg-digest … --lv …`](docs/verification/MP01-lvm-compose.md) 按已提交的记录选择目标卷。`kind: lvm2` 视图可读取线性、多段与条带逻辑卷，也能分别提取原卷、传统快照、精简卷及精简快照。精简池支持 v2 静态映射和外部原卷。
 
