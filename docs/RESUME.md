@@ -374,3 +374,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET03l 区分 ext4 最后一次关闭前写入的稀疏区和数据缺口](verification/ET03-open-sparse.md) `internal/fs/ext4/open_fragmented.go` 与 `test/opened_sparse.py`。分别检查逻辑末尾、分配计数和物理前缀。只认最多四段已写入数据之间、有连续证据的完整稀疏块。部分恢复时不要把不可读块或新占用块补零。ET03k 的单段撤销差异仍待解决。
 
 [IT04a 让各平台复用同一批文件系统镜像、缺口与结果基准](verification/IT04-replay.md) 用 `test/platform_pack.py` 生成带全包摘要的合成样本。用 `test/platformcheck` 在各个已获准的原生环境重跑。要求相同样本包、同次代码构建和相同策略。独立核对 JFFS2 与本次读取视图有关的标识。仍需原生三平台实测、原始设备和多层存储矩阵。
+
+[GA01a 离线重建五个目标并核对程序、依赖和版本清单](verification/GA01-build.md) `test/build_matrix.py` 只生成待核对的测试产物。核对 SHA-256、工具链、系统导入、项目与工具链声明及原生运行记录。回退时保留旧程序和旧工作区，避免新旧版本改写同一作业。缺少许可证判定、跨平台实测或签核均保持未发布状态。

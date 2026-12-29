@@ -13,6 +13,8 @@ trap 'rm -rf -- "$temp"' EXIT
 trap 'exit 1' INT TERM
 CGO_ENABLED=0 go build -trimpath -o "$temp/dre" ./cmd/dre
 sha256sum "$temp/dre"
+CGO_ENABLED=0 go build -trimpath -o "$temp/buildprobe" ./test/buildprobe
+"$temp/buildprobe" "linux/$(go env GOHOSTARCH)" "$temp/dre"
 python3 test/selftest.py "$temp/dre"
 python3 test/workspacetest.py "$temp/dre"
 python3 test/partitions.py "$temp/dre"
