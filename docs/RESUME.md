@@ -316,3 +316,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF03e 单独提取 XFS 普通文件的内联用户属性](verification/XF03-attributes.md) `test/xfsattrs.py`、`internal/fs/xfs/attributes.go`。只支持属性短表，暂不交付外置值。下一步检查 V5 属性叶与独立值块的身份、归属和缺口。
 
 [XF03f 核对 XFS 属性页和跨块用户属性](verification/XF03-attrleaf.md) `internal/fs/xfs/attrleaf.go`、`test/xfsattrleaf.py`。当前限直接映射的单个属性叶，保留分块缺口。暂不处理多层属性树和已删除属性。下一步核验当前符号链接的短目标和外置目标，输出普通文件。
+
+[XF03g 将 XFS 符号链接目标单独恢复为普通文件](verification/XF03-links.md) `internal/fs/xfs/linktarget.go`、`test/xfslinks.py`。当前 V5 短目标与直接映射的外置目标已验证。下一步对照旧程序的物理 inode 扫描，区分完整释放的旧块和已重用的区域。

@@ -46,7 +46,7 @@ func (d *disk) protectReverse(ctx context.Context, id int64) error {
 		return e
 	}
 	var o ownerTable
-	if d.attributes {
+	if d.streamMode == userAttributes {
 		// Keep attribute mappings only when they do not overlap an
 		// independently known metadata page. They remain reserved
 		// against file reads below. Reverse records are in block order.

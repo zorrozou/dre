@@ -86,7 +86,7 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 	if cfg.methods == 0 {
 		cfg.methods = standard
 	}
-	d.attributes = cfg.methods == userAttributes
+	d.streamMode = cfg.methods & (userAttributes | linkTargets)
 	s := &scanner{d: d, links: make(map[uint64][]f.Link), methods: cfg.methods}
 	if cfg.backup {
 		s.backup = p.Reason
@@ -122,7 +122,7 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 	} else {
 		s.hist, e = d.history(ctx)
 		// An explicit log-dependent scan cannot silently finish when its log read exceeds the allowance.
-		if cfg.methods&(currentOnly|journalOnly|userAttributes) != 0 && errors.Is(e, f.ErrBudget) {
+		if cfg.methods&(currentOnly|journalOnly|userAttributes|linkTargets) != 0 && errors.Is(e, f.ErrBudget) {
 			return nil, e
 		}
 	}
@@ -132,9 +132,13 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 		}
 		s.issues = append(s.issues, f.Finding{Check: "XFS historical log", Result: "incomplete", Reason: e.Error()})
 	}
-	if cfg.methods == userAttributes && (e != nil || !d.cleanEndpoint || d.logHead == 0 || d.external || d.secondary || d.v4 || d.rtBlocks != 0) {
+	if d.streamMode != 0 && (e != nil || !d.cleanEndpoint || d.logHead == 0 || d.external || d.secondary || d.v4 || d.rtBlocks != 0) {
 		s.chunks = nil
-		s.issues = append(s.issues, f.Finding{Check: "XFS user attribute", Result: "incomplete", Reason: "requires primary V5 with complete internal log and clean terminal unmount"})
+		check := "XFS user attribute"
+		if cfg.methods == linkTargets {
+			check = "XFS symlink target"
+		}
+		s.issues = append(s.issues, f.Finding{Check: check, Result: "incomplete", Reason: "requires primary V5 with complete internal log and clean terminal unmount"})
 		return s, nil
 	}
 	if cfg.methods == currentOnly && (e != nil || !d.cleanEndpoint) {
@@ -303,8 +307,8 @@ func (s *scanner) file(ctx context.Context, in inode, free, pending bool) (f.Obj
 // The cursor is a slot in the sorted inode chunks, including sparse holes.
 // A damaged group's inode tree is excluded as a whole and reported.
 func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, error) {
-	if s.methods == userAttributes {
-		return s.nextAttributes(ctx, cursor, limit)
+	if s.methods == userAttributes || s.methods == linkTargets {
+		return s.nextStreams(ctx, cursor, limit)
 	}
 	var b f.Batch
 	ordinary := uint64(len(s.chunks)) * 64
