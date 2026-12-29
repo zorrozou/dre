@@ -20,13 +20,13 @@ def check(exe, size, kind, expected, previous=None, legacy=None):
     wanted = {v for v in targets if int(v[2][-1:]) in expected}
     local, _ = exercise(exe, raw)
     assert not identity(local) & targets
-    report, (stats, tree) = exercise(exe, raw, HISTORY, browse=True, retry=True, history_version=2)
+    report, (stats, tree) = exercise(exe, raw, HISTORY, browse=True, retry=True, history_version=3)
     got = releases(report)
     assert len(got) == len(wanted) and identity(report) == identity(local) | wanted, (size, kind, got, report.get("issues"))
     assert report["status"] == ("completed" if len(wanted) == 3 else "partial")
     assert stats["generated"] == 3-len(wanted)
-    if kind in ("window", "sequence-gap"):
-        reason = "version limit" if kind == "window" else "nonconsecutive parent versions"
+    if kind == "window":
+        reason = "version limit"
         assert any(reason in finding["reason"] for finding in report["issues"])
     paths = {v["display_path"] for v in tree}
     for _, _, name in targets:
@@ -184,7 +184,7 @@ if __name__ == "__main__":
     legacy = Path(sys.argv[3]).resolve() if len(sys.argv) > 3 else None
     for size in (1024, 2048, 4096):
         for kind, expected in (("tandem", {0, 1, 2}), ("later", {0, 1, 2}), ("rename-again", {1, 2}),
-                               ("sequence-gap", {2}), ("sequence", {0, 1, 2})):
+                               ("sequence-gap", {0, 1, 2}), ("sequence", {0, 1, 2})):
             image, base, result = check(exe, size, kind, expected, previous, legacy)
     faults(exe, image, base, result)
     check(exe, 4096, "window", {1, 2}, previous, legacy)

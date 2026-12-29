@@ -33,6 +33,8 @@ func TestDirectoryWitnesses(t *testing.T) {
 		func(d *c.DirectoryReport) { d.Pages[2].Journal.AfterOffset = 64 + 1 },
 		func(d *c.DirectoryReport) { d.Pages[2].Journal.AfterOffset = 256 },
 		func(d *c.DirectoryReport) { d.Pages[2].Journal.Sequence = 0 },
+		func(d *c.DirectoryReport) { d.Pages[2].Journal.Sequence = 5 },
+		func(d *c.DirectoryReport) { d.Pages[2].Journal.VerifiedBetween = 1 },
 		func(d *c.DirectoryReport) { d.Pages[2].Generation = "4" },
 		func(d *c.DirectoryReport) { d.Pages[1].Parent = "3" },
 		func(d *c.DirectoryReport) { d.Pages[2].Journal = nil },
@@ -79,6 +81,19 @@ func TestDirectoryAdjacentReleases(t *testing.T) {
 	}
 	if !validDirectoryReport(makeReport(), view, opts, true) {
 		t.Fatal("adjacent release at sequence wrap")
+	}
+	for _, n := range []uint32{1, 16, 17, 0xffffffff} {
+		sample := makeReport()
+		claim := sample.Pages[4].Journal
+		claim.Sequence -= n
+		claim.VerifiedBetween = n
+		if validDirectoryReport(sample, view, opts, true) != (n <= 16) {
+			t.Fatalf("interval count %d", n)
+		}
+		claim.VerifiedBetween = 2
+		if validDirectoryReport(sample, view, opts, true) {
+			t.Fatalf("wrong count for %d", n)
+		}
 	}
 	for i, change := range []func(*c.DirectoryReport){
 		func(d *c.DirectoryReport) { d.Pages[4].Journal.AfterOffset = 176 },

@@ -43,9 +43,25 @@ func (s *formerFiles) page(ctx context.Context, block, order uint64) ([]byte, in
 }
 
 func (s *formerFiles) bitmap(ctx context.Context, gi int64, order uint64, exact bool) ([]byte, error) {
+	return s.allocationBitmap(ctx, gi, order, exact, true)
+}
+
+// Both maps must be tied to a checked group descriptor from this
+// historical view. An uninitialized map never proves ownership.
+func (s *formerFiles) allocationBitmap(ctx context.Context, gi int64, order uint64, exact, inodes bool) ([]byte, error) {
 	d := s.d
+	if gi < 0 || gi >= d.groups {
+		return nil, f.ErrCorrupt
+	}
 	g := d.groupsData[gi]
-	raw, _, r, e := s.page(ctx, uint64(g.inodeMap), order)
+	block, count, flag := g.blockMap, d.bpg, uint16(2)
+	if inodes {
+		block, count, flag = g.inodeMap, d.ipg, 1
+	}
+	if count <= 0 || count%8 != 0 || count > d.block*8 {
+		return nil, f.ErrCorrupt
+	}
+	raw, _, r, e := s.page(ctx, uint64(block), order)
 	if e != nil {
 		return nil, e
 	}
@@ -59,15 +75,19 @@ func (s *formerFiles) bitmap(ctx context.Context, gi int64, order uint64, exact 
 	}
 	off := at % d.block
 	observed, checked := d.descriptor(gi, desc[off:off+d.descSize])
-	if !checked || observed.invalid || observed.flags&1 != 0 || observed.flags&^uint16(7) != 0 || !sameLocations(g, observed) {
+	if !checked || observed.invalid || observed.flags&flag != 0 || observed.flags&^uint16(7) != 0 || !sameLocations(g, observed) {
 		return nil, f.ErrCorrupt
 	}
-	bits := raw[:d.ipg/8]
+	expected := observed.blockCRC
+	if inodes {
+		expected = observed.inodeCRC
+	}
+	bits := raw[:count/8]
 	got := rawCRC(d.seed, bits)
 	if d.descSize == 32 {
 		got &= 0xffff
 	}
-	if got != observed.inodeCRC {
+	if got != expected {
 		return nil, f.ErrCorrupt
 	}
 	return bits, nil

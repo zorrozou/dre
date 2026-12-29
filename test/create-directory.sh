@@ -7,7 +7,7 @@ test "$(id -u)" = 0
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 test "$#" = 2
 case "$1" in 1024|2048|4096) ;; *) exit 2 ;; esac
-case "$2" in small|indexed|legacy|inline|inline-old|inline-large|slots|sequence|rename-again|later|sequence-gap|tandem|window) ;; *) exit 2 ;; esac
+case "$2" in small|indexed|legacy|inline|inline-old|inline-large|slots|sequence|rename-again|later|sequence-gap|tandem|window|interval|between16|between17|child-change|parent-change) ;; *) exit 2 ;; esac
 lab=$(mktemp -d /tmp/dre-dirs.XXXXXXXX)
 mkdir "$lab/m"
 cleanup(){
@@ -33,7 +33,7 @@ mkfs.ext4 -F -q -b "$1" "${inode_args[@]}" -O "$features" -E lazy_itable_init=0,
 # otherwise add another transaction between the two parent pages.
 layout=loop,noatime,nosuid,nodev,noexec,nodiscard
 case "$2" in
-    small|indexed|sequence|rename-again|later|sequence-gap|tandem|window) layout=$layout,nodelalloc,commit=60 ;;
+    small|indexed|sequence|rename-again|later|sequence-gap|tandem|window|interval|between16|between17|child-change|parent-change) layout=$layout,nodelalloc,commit=60 ;;
 esac
 mount -t ext4 -o "$layout" "$img" "$lab/m"
 mountpoint -q "$lab/m"
@@ -75,11 +75,11 @@ def commit():
         os.close(fd)
 
 
-if sys.argv[2] in ("sequence", "rename-again", "later", "sequence-gap", "tandem", "window"):
+if sys.argv[2] in ("sequence", "rename-again", "later", "sequence-gap", "tandem", "window", "interval", "between16", "between17", "child-change", "parent-change"):
     # Create everything before the first removal so the original slots can
     # be checked independently throughout the series.
     add(b"box")
-    add(b"box/keep", b"ok")
+    add(b"box/keep", b"ok"*8192 if sys.argv[2] == "between16" else b"ok")
     for i in range(3):
         path = b"box/start%d" % i
         os.mkdir(path)
@@ -91,6 +91,18 @@ if sys.argv[2] in ("sequence", "rename-again", "later", "sequence-gap", "tandem"
         remember(path)
         os.unlink(path+b"/note%d" % i)
         commit()
+        if i == 1 and sys.argv[2] in ("interval", "between16", "between17", "child-change", "parent-change"):
+            # Separate, committed updates. No entry is added to the parent.
+            name = {"parent-change": b"box", "child-change": path}.get(sys.argv[2], b"box/keep")
+            count = {"between16": 16, "between17": 17, "interval": 1}.get(sys.argv[2], 2)
+            base = os.stat(name).st_mode & 0o777
+            for j in range(count):
+                os.chmod(name, base if j % 2 else base ^ 0o100)
+                if sys.argv[2] == "between16":
+                    os.chmod(b"box/start2/note2", 0o600 if j % 2 else 0o400)
+                    if j in (6, 8):
+                        os.truncate(name, 8192 if j == 6 else 2)
+                commit()
         os.rmdir(path)
         if i == 2 or sys.argv[2] != "tandem":
             commit()

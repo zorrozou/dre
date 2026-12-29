@@ -49,7 +49,7 @@ func validDirectoryReport(r *c.DirectoryReport, w c.Span, options f.DirectoryOpt
 			return false
 		}
 		if j := p.Journal; j != nil {
-			if !history || j.HomePage < 0 || j.HomePage >= i || p.Kind != "journal" || p.State != "active" || p.Checksum != "passed" || p.Parent != "" || j.AfterOffset%r.BlockSize != 0 || j.AfterOffset == p.Offset || !w.Contains(c.Span{Offset: j.AfterOffset, Length: r.BlockSize}) || j.Sequence == j.ReleaseSequence {
+			if !history || j.HomePage < 0 || j.HomePage >= i || p.Kind != "journal" || p.State != "active" || p.Checksum != "passed" || p.Parent != "" || j.AfterOffset%r.BlockSize != 0 || j.AfterOffset == p.Offset || !w.Contains(c.Span{Offset: j.AfterOffset, Length: r.BlockSize}) || !j.ValidInterval() {
 				return false
 			}
 			home := r.Pages[j.HomePage]
@@ -76,11 +76,6 @@ func validDirectoryReport(r *c.DirectoryReport, w c.Span, options f.DirectoryOpt
 			}
 			source, shared := sources[j.AfterOffset]
 			if after[j.AfterOffset] || seen[j.AfterOffset] && (!shared || source != key) {
-				return false
-			}
-			// Shared copies require forward adjacency, including uint32 wrap.
-			// Otherwise two contradictory releases could point at each other.
-			if shared && j.Sequence+1 != j.ReleaseSequence {
 				return false
 			}
 			positions[key] = j.AfterOffset

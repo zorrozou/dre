@@ -116,6 +116,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [ext4 目录证据](docs/verification/ET08-directories.md) 用 `--driver ext4 --inspect-directories` 单独核对目录页、残留文件名和父子关系。`query --directory-tree` 分页查看，不能凭目录观察结果导出文件。
 
+[其他提交之间的目录关系](docs/verification/ET08-intervals.md) 历史算法第 3 版逐笔核对中间最多 16 次提交。日志缺口仍不允许补名。
+
 [连续删除后的目录名](docs/verification/ET08-sequence.md) 历史算法第 2 版可向前核对连续的多次删除。后面出现过相同编号或相同名字时保留代号。
 
 [用日志核对旧目录名](docs/verification/ET08-history.md) 在目录检查计划中加 `--directory-history`，可用两次相邻提交核对已删除目录的旧名。没有足够证据时保留代号。
