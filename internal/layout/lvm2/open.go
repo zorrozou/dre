@@ -25,6 +25,9 @@ func ValidateOptions(o c.LVMOptions) error {
 			return c.ErrRange
 		}
 	}
+	if v := o.MappingDigest; v != "" && (!validDigest(v) || o.InventoryDigest == "") {
+		return c.ErrRange
+	}
 	if v := o.InventoryDigest; v != "" && (!validDigest(v) || o.ID == "" || o.VG == "" || o.Digest == "" || o.Sequence == 0 || o.Backup != "") {
 		return c.ErrRange
 	}
@@ -113,6 +116,9 @@ func Open(ctx context.Context, d c.ViewDescriptor, inputs map[string]content.Vie
 	g, method, e := selectGroup(inv, o)
 	if e != nil {
 		return nil, p, e
+	}
+	if o.MappingDigest != "" && o.MappingDigest != mappingDigest(g) {
+		return nil, p, c.ErrIdentity
 	}
 	p.Selection = method
 	if method != "committed" {

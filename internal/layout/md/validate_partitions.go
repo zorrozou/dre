@@ -11,6 +11,29 @@ import (
 // then recomputes membership and exclusions. It cannot attest to the original
 // sectors. A resume separately reads and compares those observations.
 func ValidPartitionReport(inv *c.MDInventory, sizes map[string]int64) bool {
+	return validReport(inv, sizes, true)
+}
+
+// ValidAssembly verifies a saved array without touching a source. Rebuild
+// membership from the probes, then run the same layout, zone and reshape
+// decisions as Open. A nil reader map is used only by this offline check.
+func ValidAssembly(proof *c.Assembly, layer c.LayerSpec, parents map[string]int64) bool {
+	if proof == nil || layer.Kind != "md" || proof.View == "" || proof.View != layer.ID || proof.Length <= 0 || len(proof.Inventory.Disks) != 0 ||
+		len(parents) != len(layer.Inputs) || len(parents) == 0 || layer.Length < 0 {
+		return false
+	}
+	var opt c.MDOptions
+	if layer.MD != nil {
+		opt = *layer.MD
+	}
+	if ValidateOptions(opt) != nil || !validReport(&proof.Inventory, parents, false) {
+		return false
+	}
+	_, want, err := resolve(c.ViewDescriptor{ID: layer.ID}, nil, proof.Inventory, opt, layer.Length)
+	return err == nil && reflect.DeepEqual(*proof, want)
+}
+
+func validReport(inv *c.MDInventory, sizes map[string]int64, partitions bool) bool {
 	if inv == nil || len(sizes) > maxSlots || len(inv.Inputs) != len(sizes) {
 		return false
 	}
@@ -50,7 +73,9 @@ func ValidPartitionReport(inv *c.MDInventory, sizes map[string]int64) bool {
 	}
 	derived := c.MDInventory{Disks: inv.Disks, Inputs: inv.Inputs}
 	group(&derived)
-	restrictPartitions(&derived)
+	if partitions {
+		restrictPartitions(&derived)
+	}
 	return inv.Status == derived.Status && reflect.DeepEqual(inv.Arrays, derived.Arrays)
 }
 

@@ -83,7 +83,7 @@ func Proposal(inv c.LVMInventory, key, name string) (c.LVMOptions, int64, []stri
 	if err != nil || len(b) > maxObservation {
 		return zero, 0, nil, c.ErrBudget
 	}
-	opt := c.LVMOptions{VG: g.ID, LV: name, ID: lv.ID, Sequence: g.Sequence, Digest: g.Digest, InventoryDigest: digest(b)}
+	opt := c.LVMOptions{VG: g.ID, LV: name, ID: lv.ID, Sequence: g.Sequence, Digest: g.Digest, InventoryDigest: digest(b), MappingDigest: mappingDigest(g)}
 	if e := ValidateOptions(opt); e != nil {
 		return zero, 0, nil, e
 	}
