@@ -1,0 +1,91 @@
+"""XF07d. A still allocated block directory contains only a newer view."""
+import argparse
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from xfsaliases import PAYLOADS, check, check_report, path_hint, saved, scope
+from xfsdevices import require_lab, seal_xlog, trial, write_at
+from xfssearch import log_extent
+
+
+def record(image,order):
+    # The test writer used a first-cycle internal log with 512 byte sectors.
+    assert order>>32==1
+    region=log_extent(image)
+    at=region["offset"]+(order&0xffffffff)*512
+    with image.open("rb") as f:
+        f.seek(at)
+        h=f.read(512)
+        assert h[:4]==bytes.fromhex("feedbabe") and int.from_bytes(h[16:24],"big")==order
+        n=int.from_bytes(h[12:16],"big")
+        assert 0<n<=32768 and n%512==0 and at+512+n<=region["offset"]+region["length"]
+        body=h+f.read(n)
+    assert len(body)==512+n
+    def word(off):
+        if off%512<4:
+            return 44+4*(off//512-1)+off%512
+        return off
+    unfolded=bytearray(body)
+    for p in range(512,len(body),512):
+        for i in range(p,p+4):
+            unfolded[i]=body[word(i)]
+    return at,body,unfolded,word
+
+
+def faults(exe,root,doc,ids,got):
+    image=root/"image"
+    mark,=[l["name_change"] for l in got["raw"]["file"]["links"] if l["path"]=="d/plain"]
+    at,body,unfolded,word=record(image,int(mark["observed"]))
+    start=unfolded.index(b"XDB3",512)
+    name=unfolded.index(b"plain",start)
+    assert unfolded[name-1]==5 and int.from_bytes(unfolded[name-9:name-1],"big")==ids["raw"]
+    # 8-byte inode, length, "plain", file type, alignment, 2-byte tag.
+    # The page may have been recorded as disjoint 128-byte regions.
+    tag=name-9+24-2
+    offset=int.from_bytes(unfolded[tag:tag+2],"big")
+    assert offset%8==0 and 96<=offset<4096-24
+    seal=seal_xlog(body)
+    offsets=[start+i for i in (3,15,39,47,71,87)]+[name,tag+1]
+    for off in offsets:
+        raw=bytearray(body)
+        raw[word(off)]^=1
+        seal(raw)
+        try:
+            write_at(image,at,raw)
+            report,b=trial(exe,root,doc,"--include-live")
+            assert sorted(b)==sorted(PAYLOADS.values())
+            seen={c["id"]:c for c in report["candidates"]}
+            assert len(seen)==5
+            for key,c in got.items():
+                candidate=seen[c["id"]]
+                assert candidate["content"]==c["content"]
+                links=candidate["file"]["links"]
+                if key!="raw":
+                    assert links==c["file"]["links"]
+                    continue
+                hint,=links
+                assert path_hint(hint)=="d/raw-ff" and not hint["proven"]
+                assert "name_change" not in hint and hint["visibility"]=="deleted"
+        finally:
+            write_at(image,at,body)
+    r,b=trial(exe,root,doc,"--include-live")
+    assert check_report(r,b,ids,PAYLOADS,padded=True)==got
+    print("XF07d withheld",len(offsets),7,len(offsets)*len(b),len(b),flush=True)
+
+
+if __name__=="__main__":
+    require_lab()
+    parser=argparse.ArgumentParser()
+    parser.add_argument("exe",type=Path)
+    parser.add_argument("--previous",type=Path)
+    parser.add_argument("--tools",type=Path)
+    a=parser.parse_args()
+    exe=a.exe.resolve(strict=True)
+    for mode in ("xaliasblock","xaliasblock1k","xaliasblock4k"):
+        with TemporaryDirectory() as t:
+            root=Path(t)
+            doc,ids,got=check(exe,root,mode,a.previous,a.tools,padded=True)
+            if mode=="xaliasblock":
+                scope(exe,root,doc,ids,padded=True,tag="XF07d")
+                saved(exe,root,doc,ids,padded=True,tag="XF07d")
+                faults(exe,root,doc,ids,got)

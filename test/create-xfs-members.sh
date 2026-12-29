@@ -8,7 +8,7 @@ test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 case "$1" in
     log|clean|rt|both|mixed|ordinary) mode=$1 ;;
     interleaved|xstaged|xstageedges|xstagedall|xphys|xphysmulti|xcut|xcutmix|xcutreuse) mode=ordinary ;;
-    refsmall|refdeep|ref1k|refremoved|rmap1k|rmap4k|rmapgone|rmapalias|xattr|xattr1k|xattrmany|xleaf|xleaf1k|xleaf4k|xlinks|xlinks1k|xlinks4k|xalias|xalias1k|xalias4k) mode=refcount ;;
+    refsmall|refdeep|ref1k|refremoved|rmap1k|rmap4k|rmapgone|rmapalias|xattr|xattr1k|xattrmany|xleaf|xleaf1k|xleaf4k|xlinks|xlinks1k|xlinks4k|xalias|xalias1k|xalias4k|xaliasblock|xaliasblock1k|xaliasblock4k) mode=refcount ;;
     span|released) mode=mixed ;;
     *) exit 2 ;;
 esac
@@ -66,11 +66,11 @@ options=(nosuid nodev noexec nodiscard noatime)
 if [ "$mode" = refcount ]; then
     if [ "$1" = rmap1k ]; then
         flags+=(-m rmapbt=1,reflink=1 -b size=1024 -s size=512 -i size=512,sparse=0)
-    elif [ "$1" = rmap4k ] || [ "$1" = rmapgone ] || [ "$1" = rmapalias ] || [ "$1" = xattr ] || [ "$1" = xattrmany ] || [ "$1" = xleaf ] || [ "$1" = xlinks ] || [ "$1" = xalias ]; then
+    elif [ "$1" = rmap4k ] || [ "$1" = rmapgone ] || [ "$1" = rmapalias ] || [ "$1" = xattr ] || [ "$1" = xattrmany ] || [ "$1" = xleaf ] || [ "$1" = xlinks ] || [ "$1" = xalias ] || [ "$1" = xaliasblock ]; then
         flags+=(-m rmapbt=1,reflink=1 -b size=4096 -s size=512)
-    elif [ "$1" = ref1k ] || [ "$1" = xattr1k ] || [ "$1" = xleaf1k ] || [ "$1" = xlinks1k ] || [ "$1" = xalias1k ]; then
+    elif [ "$1" = ref1k ] || [ "$1" = xattr1k ] || [ "$1" = xleaf1k ] || [ "$1" = xlinks1k ] || [ "$1" = xalias1k ] || [ "$1" = xaliasblock1k ]; then
         flags+=(-m rmapbt=0,reflink=1 -b size=1024 -s size=512 -i size=512,sparse=0)
-    elif [ "$1" = refdeep ] || [ "$1" = xleaf4k ] || [ "$1" = xlinks4k ] || [ "$1" = xalias4k ]; then
+    elif [ "$1" = refdeep ] || [ "$1" = xleaf4k ] || [ "$1" = xlinks4k ] || [ "$1" = xalias4k ] || [ "$1" = xaliasblock4k ]; then
         flags+=(-m rmapbt=1,reflink=1 -b size=4096 -s size=4096)
     else
         flags+=(-m rmapbt=0,reflink=1 -b size=4096 -s size=512)
@@ -104,7 +104,7 @@ import hashlib
 from pathlib import Path
 import sys
 p=Path(sys.argv[1])
-if sys.argv[2] in ("xalias","xalias1k","xalias4k"):
+if sys.argv[2].startswith("xalias"):
     import os
     (p/"archive").mkdir()
     for key,name,length in (
@@ -118,6 +118,10 @@ if sys.argv[2] in ("xalias","xalias1k","xalias4k"):
         with open(path,"rb") as f:
             assert f.read()==body
             print("DRE_ALIAS",key,os.fstat(f.fileno()).st_ino,length)
+    if sys.argv[2].startswith("xaliasblock"):
+        for base in ("d","archive"):
+            for j in range(12):
+                os.link(p/"d"/"current",p/base/f"filler-entry-{j:02}")
     sys.exit(0)
 if sys.argv[2] in ("xlinks","xlinks1k","xlinks4k"):
     import os
