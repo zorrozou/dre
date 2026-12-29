@@ -4,7 +4,7 @@
 
 [文件系统扩展评审](docs/FILESYSTEMS.md) 已按盘面、版本、成员、目录层和证据来源梳理通用基础方法。[驱动开发指南](docs/DRIVER_GUIDE.md) 和 [教学模块](examples/tinyfs/tinyfs.go) 已可用。[外部模块验收](docs/verification/M2-drivers.md) 覆盖仓库外编译与恢复、重放、多成员只读映射、[复合键与多版本索引](examples/trees/trees_test.go)、目录层和[压缩切片](docs/UNITS.md)反例。
 
-[2026-12-29 第 270 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8176644881)约 78%，加权中点 77.5%，参考范围 72.5%～82.5%。[2026-12-29 第 260 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8172113452)约 76%，参考范围 71%～81%。[2026-12-29 第 247 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8169229080)约 75%，参考范围 70%～80%。[2026-12-28 第二次估算](docs/verification/2026-12-28-progress-2.md)按原始 87 项任务加权，约 68%。[前次估算](docs/verification/2026-12-28-progress.md)约 65%。交付、对照与实机结论以单项验证记录为准。
+[2026-12-29 第 280 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8178713562)约 79%，加权中点 78.95%，参考范围 74%～84%。[2026-12-29 第 270 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8176644881)约 78%，加权中点 77.5%，参考范围 72.5%～82.5%。[2026-12-29 第 260 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8172113452)约 76%，参考范围 71%～81%。[2026-12-29 第 247 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8169229080)约 75%，参考范围 70%～80%。[2026-12-28 第二次估算](docs/verification/2026-12-28-progress-2.md)按原始 87 项任务加权，约 68%。[前次估算](docs/verification/2026-12-28-progress.md)约 65%。交付、对照与实机结论以单项验证记录为准。
 
 ## 接手入口
 
@@ -493,3 +493,5 @@
 - [FC09i 复用文件雕刻标记并重新检查内容和交付范围](docs/verification/FC09-index.md) 同一张 8,385,477 字节镜像二次导出，计入任务的读取由 16,939,371 降到 8,553,891 字节。复用定位结果，重新核对源和每份候选。
 
 - [RU03g 按原件摘要离线查找交付回执，区分整件、片段和假设](docs/verification/RU03-receipt.md) `dre query --receipt-sha256 HEX` 只查已提交的普通交付。256 份交付中查 1 件，紧凑完整报告与定向回包的离线计数为 60,427 和 237 个 token。仅投影出名字与范围的已有脚本返回 29 个。
+
+- [BM03a 用同一份独立答案对照专用脚本与 DRE 的首次恢复、追问和续跑](docs/verification/BM03-reuse.md) 12 件共 24,653 字节，含不同位置的两份同内容文件和两处损坏对照。首次与续跑只取件数及字节数时两边各 11 个 token。完整模型成本未测。
