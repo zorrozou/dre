@@ -145,7 +145,7 @@ def read_counts(root,paths):
     return result
 
 
-def trial(exe,root,fixture,device,mode,previous=None):
+def trial(exe,root,fixture,device,mode,previous=None,same_calls=False):
     paths,table,bodies,other,middle,relative,images=fixture
     body=bodies[device-1]
     spec=graph(paths,NAMES[device-1])
@@ -215,7 +215,10 @@ def trial(exe,root,fixture,device,mode,previous=None):
         same_report(reference,report)
         assert earlier.files(old,reference)==job.files(p,report)
         print("SN02e compared",device,mode,amount,reads,total,calls,flush=True)
-        assert 0<calls<reads
+        if same_calls:
+            assert 0<calls==reads
+        else:
+            assert 0<calls<reads
     target,blocked=sorted(report["candidates"],key=lambda x:-len(x["file"]["links"]))
     assert all(l["proven"] for x in (target,blocked) for l in x["file"]["links"])
     assert {l["path"] for l in target["file"]["links"]}=={"docs/report","docs/alias2","shared/alias"}
@@ -261,7 +264,7 @@ def trial(exe,root,fixture,device,mode,previous=None):
     return target["id"],target["file"]["key"]["object"],target["storage_version"]
 
 
-def main(exe,previous=None):
+def main(exe,previous=None,same_calls=False):
     with TemporaryDirectory() as td:
         root=Path(td).resolve()
         fixture=image(root)
@@ -272,7 +275,7 @@ def main(exe,previous=None):
             for mode in ("clean","alias","data","preview","outside","meta"):
                 def check():
                     with TemporaryDirectory(dir=root) as d:
-                        return trial(exe,Path(d),fixture,device,mode,previous)
+                        return trial(exe,Path(d),fixture,device,mode,previous,same_calls)
                 answer=complete_copy(check)
                 if mode=="clean":
                     identity.append(answer)
@@ -288,5 +291,8 @@ if __name__=="__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("exe",type=Path)
     parser.add_argument("--previous",type=Path)
+    parser.add_argument("--same-calls",action="store_true",help="require the same pread count on both versions")
     args=parser.parse_args()
-    main(args.exe.resolve(strict=True),args.previous)
+    if args.same_calls and not args.previous:
+        parser.error("--same-calls requires --previous")
+    main(args.exe.resolve(strict=True),args.previous,args.same_calls)

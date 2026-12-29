@@ -13,6 +13,7 @@ type Meter struct {
 	mu          sync.Mutex
 	limit, used int64
 	denied      bool
+	scratch     *readScratch
 }
 
 func NewMeter(limit int64) *Meter {
@@ -46,4 +47,12 @@ func (m *Meter) refund(n int64) {
 	m.mu.Lock()
 	m.used -= n
 	m.mu.Unlock()
+}
+
+// NewJobMeter shares a single cleared spare among a job's physical
+// inputs. Independent reader views retain no spare.
+func NewJobMeter(limit int64) *Meter {
+	m := NewMeter(limit)
+	m.scratch = &readScratch{}
+	return m
 }
