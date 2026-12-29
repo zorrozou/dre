@@ -10,7 +10,7 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [Linux 只读设备](docs/verification/OS01-source.md) 使用 `--device` 明确选择离线整盘或分区。测试入口仅验证过隔离环境中的临时 loop 映射。
 
-[LVM2 卷组检查](docs/LVM.md) 通过 `--inspect-lvm` 区分物理卷、版本、提交与预提交记录。加 [`--member-partitions`](docs/verification/MP01-lvm-partitions.md) 可在完整分区内查找物理卷。可选择搜索历史文本或核对独立备份。`kind: lvm2` 视图可读取线性、多段与条带逻辑卷，也能分别提取原卷、传统快照、精简卷及精简快照。精简池支持 v2 静态映射和外部原卷。
+[LVM2 卷组检查](docs/LVM.md) 通过 `--inspect-lvm` 区分物理卷、版本、提交与预提交记录。加 [`--member-partitions`](docs/verification/MP01-lvm-partitions.md) 可在完整分区内查找物理卷。可选择搜索历史文本或核对独立备份。用 [`dre compose --plan … --vg-digest … --lv …`](docs/verification/MP01-lvm-compose.md) 按已提交的记录选择目标卷。`kind: lvm2` 视图可读取线性、多段与条带逻辑卷，也能分别提取原卷、传统快照、精简卷及精简快照。精简池支持 v2 静态映射和外部原卷。
 
 [Linux MD 成员检查](docs/MD.md) 通过 `--inspect-md` 检查常规位置的 0.90 小端与 1.x 超级块、事件、槽位、冲突和排除项。加 [`--member-partitions`](docs/verification/MP01-md-partitions.md) 可定位整盘上的成员分区。此模式只报告元数据。核对后可通过 [`dre compose --plan … --array …`](docs/verification/MP01-md-compose.md) 生成独立的阵列配置，供下一步计划使用。另可用 `kind: md` 视图只读组合 RAID0、RAID1、RAID5、RAID6 和 RAID10，按区间报告重建、缺失与冲突。
 

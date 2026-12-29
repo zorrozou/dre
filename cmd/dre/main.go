@@ -37,6 +37,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre plan --source IMAGE --work DIR --driver FS --list-only [--save-index] [--include-live]
   dre plan --source IMAGE --work DIR --output DIR --driver FS [--check-stream FORMAT] [--save-index | --from-index KEY] [--object ID | --candidate ID]
   dre compose --plan MD_INSPECTION.json --array UUID [--array UUID ...]
+  dre compose --plan LVM_INSPECTION.json --vg-digest HEX --lv NAME
   dre plan --storage MEMBERS.json --work DIR --output DIR --inspect-md [--member-partitions [--sector-size N]]
   dre plan --source IMAGE --work DIR --driver ext4 [--inspect-geometry] [--inspect-inode NUMBER ...] [--include-live] [--inode-details] [--inode-map]
   dre plan --storage MEMBERS.json --work DIR --output DIR --inspect-lvm [--member-partitions [--sector-size N]] [--lvm-history] [--lvm-backup INPUT_ID]
@@ -500,17 +501,43 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		}
 		return enc.Encode(result)
 	case "compose":
-		plan := fs.String("plan", "", "completed partition inspection plan")
+		var plan, vg, lv string
+		once := func(dst *string) func(string) error {
+			return func(s string) error {
+				if *dst != "" || s == "" {
+					return dre.ErrGrant
+				}
+				*dst = s
+				return nil
+			}
+		}
+		fs.Func("plan", "completed storage inspection plan", once(&plan))
+		fs.Func("vg-digest", "committed LVM volume group text digest", once(&vg))
+		fs.Func("lv", "logical volume name", once(&lv))
 		var arrays []string
-		fs.Func("array", "selected lowercase MD UUID (repeatable)", func(s string) error { arrays = append(arrays, s); return nil })
+		fs.Func("array", "selected lowercase MD UUID (repeatable)", func(s string) error {
+			if len(arrays) >= 256 || s == "" {
+				return dre.ErrRange
+			}
+			arrays = append(arrays, s)
+			return nil
+		})
 		if err := parse(); err != nil {
 			return err
 		}
-		p, err := readSpec[dre.PlanSpec](*plan)
+		if plan == "" || (vg == "") != (lv == "") || (lv != "") == (len(arrays) > 0) {
+			return dre.ErrGrant
+		}
+		p, err := readSpec[dre.PlanSpec](plan)
 		if err != nil {
 			return err
 		}
-		g, err := dre.ComposeMD(ctx, p, arrays...)
+		var g dre.Storage
+		if lv != "" {
+			g, err = dre.ComposeLVM(ctx, p, vg, lv)
+		} else {
+			g, err = dre.ComposeMD(ctx, p, arrays...)
+		}
 		if err != nil {
 			return err
 		}

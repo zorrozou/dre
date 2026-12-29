@@ -481,3 +481,5 @@
 - [ET03k 恢复 ext4 最后一次关闭前分散在多个区域的写入](docs/verification/ET03-open-fragments.md) 驱动 24。15 个多段目标共 2,403,679 字节均找回。整批默认由 44 件增至 59 件，覆盖固定旧工具 56 件中的 55 件。另一件有后续撤销记录，只有另给原件摘要才交付。
 
 - [MP01c 从已完成的分区检查生成可复核的 MD 阵列配置](docs/verification/MP01-md-compose.md) 增加 `dre compose --plan … --array …` 和 `dre.ComposeMD`。核对 5 种 RAID 级别、2 个阵列上的传统快照及 4 个精简卷版本。2、4、8 盘样例的配置输出分别少 128、236、452 个 token，只计算这一步。
+
+- [MP01d 按卷组版本和目标逻辑卷生成恢复配置](docs/verification/MP01-lvm-compose.md) 从保存的 LVM 检查中选择已提交的一版。5 组整盘与直接物理卷、6 类其他输入、传统与精简快照都按实际字节核对。另拒绝 16 个不能确定的版本和 17 个矛盾记录。

@@ -11,7 +11,7 @@ import (
 	c "github.com/zorrozou/dre/internal/contracts"
 )
 
-func makeVolume(t *testing.T) (*content.Source, []byte) {
+func makeVolume(t testing.TB) (*content.Source, []byte) {
 	t.Helper()
 	b := make([]byte, 2<<20)
 	label := b[512:1024]

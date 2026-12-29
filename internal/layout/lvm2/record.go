@@ -37,7 +37,7 @@ func ValidAssembly(p c.LVMAssembly, layer c.LayerSpec) bool {
 	o := layer.LVM
 	if layer.Kind != "lvm2" || o == nil || ValidateOptions(*o) != nil || layer.ID != p.View || layer.Length != 0 && layer.Length != p.Length ||
 		p.LV != o.LV || o.ID != "" && p.ID != o.ID || idText(p.ID) == "" || idText(p.Group.ID) == "" || p.Length <= 0 || !validDigest(p.Group.Digest) ||
-		!validDigest(p.InventoryDigest) || p.Snapshot != nil && p.Thin != nil {
+		!validDigest(p.InventoryDigest) || o.InventoryDigest != "" && o.InventoryDigest != p.InventoryDigest || p.Snapshot != nil && p.Thin != nil {
 		return false
 	}
 	version, e := assemblyVersion(p)

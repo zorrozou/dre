@@ -25,6 +25,9 @@ func ValidateOptions(o c.LVMOptions) error {
 			return c.ErrRange
 		}
 	}
+	if v := o.InventoryDigest; v != "" && (!validDigest(v) || o.ID == "" || o.VG == "" || o.Digest == "" || o.Sequence == 0 || o.Backup != "") {
+		return c.ErrRange
+	}
 	if o.Backup != "" && (o.Digest == "" || o.Sequence == 0 || o.VG == "") {
 		return fmt.Errorf("%w: offline backup needs VG, sequence and digest", c.ErrGrant)
 	}
@@ -104,6 +107,9 @@ func Open(ctx context.Context, d c.ViewDescriptor, inputs map[string]content.Vie
 		return nil, p, e
 	}
 	p.InventoryDigest = digest(raw)
+	if o.InventoryDigest != "" && o.InventoryDigest != p.InventoryDigest {
+		return nil, p, c.ErrIdentity
+	}
 	g, method, e := selectGroup(inv, o)
 	if e != nil {
 		return nil, p, e
@@ -180,12 +186,12 @@ func auditClaims(g *c.LVMGroup) {
 	}
 }
 
-func (m *mapper) open(ctx context.Context, lv c.LVMVolume) (content.View, error) {
+func snapshotRelation(g c.LVMGroup, lv c.LVMVolume) (*c.LVMVolume, error) {
 	// Snapshots are named after a backing LV in the metadata. The public
 	// length belongs to the snapshot relation rather than the private store.
 	var relation *c.LVMVolume
-	for i := range m.proof.Group.LVs {
-		other := &m.proof.Group.LVs[i]
+	for i := range g.LVs {
+		other := &g.LVs[i]
 		for _, s := range other.Segments {
 			if s.Store == lv.Name {
 				if relation != nil || s.Kind != "snapshot" || len(other.Segments) != 1 || len(other.Issues) != 0 {
@@ -197,6 +203,14 @@ func (m *mapper) open(ctx context.Context, lv c.LVMVolume) (content.View, error)
 				return nil, fmt.Errorf("%w: LV requires a specialized mapping", c.ErrGrant)
 			}
 		}
+	}
+	return relation, nil
+}
+
+func (m *mapper) open(ctx context.Context, lv c.LVMVolume) (content.View, error) {
+	relation, err := snapshotRelation(m.proof.Group, lv)
+	if err != nil {
+		return nil, err
 	}
 	if relation != nil {
 		return m.snapshot(ctx, lv, *relation)

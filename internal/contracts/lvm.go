@@ -105,12 +105,13 @@ type LVMColumn struct {
 // LVMOptions selects an LV by name, with optional immutable identifiers.
 // An external backup requires exact VG, generation, and metadata digest.
 type LVMOptions struct {
-	VG       string `json:"vg,omitempty"`
-	LV       string `json:"lv"`
-	ID       string `json:"lv_id,omitempty"`
-	Sequence uint64 `json:"sequence,omitempty"`
-	Digest   string `json:"digest,omitempty"`
-	Backup   string `json:"backup,omitempty"`
+	InventoryDigest string `json:"inventory_digest,omitempty"`
+	VG              string `json:"vg,omitempty"`
+	LV              string `json:"lv"`
+	ID              string `json:"lv_id,omitempty"`
+	Sequence        uint64 `json:"sequence,omitempty"`
+	Digest          string `json:"digest,omitempty"`
+	Backup          string `json:"backup,omitempty"`
 }
 
 type LVMAssembly struct {

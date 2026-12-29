@@ -11,6 +11,9 @@ import (
 // ValidPartitionReport replays PV-to-group assignment from the saved
 // observations. It neither follows paths nor asserts that metadata is fresh.
 func ValidPartitionReport(inv *c.LVMInventory, sizes map[string]int64, opts c.LVMInspectOptions) bool {
+	return validReport(inv, sizes, opts, true)
+}
+func validReport(inv *c.LVMInventory, sizes map[string]int64, opts c.LVMInspectOptions, partitions bool) bool {
 	if inv == nil || len(sizes) > 256 || len(inv.Inputs) != len(sizes) || len(inv.Groups) > 256 {
 		return false
 	}
@@ -98,7 +101,9 @@ func ValidPartitionReport(inv *c.LVMInventory, sizes map[string]int64, opts c.LV
 		return false
 	}
 	bind(&trial)
-	restrictPartitions(&trial)
+	if partitions {
+		restrictPartitions(&trial)
+	}
 	return trial.Status == inv.Status && slices.Equal(trial.Issues, inv.Issues) && reflect.DeepEqual(trial.Groups, inv.Groups)
 }
 
