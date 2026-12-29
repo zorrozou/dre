@@ -22,6 +22,7 @@ const DefaultCheckpointBytes = c.DefaultCheckpointBytes
 const MaxCheckpointBytes = c.MaxCheckpointBytes
 const MaxRules = driver.RuleLimit
 const MaxScanWorkers = c.MaxScanWorkers
+const MaxScanShards = c.MaxScanShards
 const MaxInodeRequests = c.MaxInodeRequests
 
 type (

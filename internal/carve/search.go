@@ -56,11 +56,22 @@ func (nd needle) search(ctx context.Context, b []byte, base, origin, stop, split
 	return nil
 }
 
-func saveMarker(remaining *int, dest *[]int64, at int64) error {
-	if *remaining <= 0 {
-		return markerLimit
+type markerBudget struct {
+	local  *int
+	shared *atomic.Int64
+}
+
+func (b markerBudget) save(dest *[]int64, at int64) error {
+	if b.shared != nil {
+		if b.shared.Add(-1) < 0 {
+			return markerLimit
+		}
+	} else {
+		if *b.local <= 0 {
+			return markerLimit
+		}
+		*b.local--
 	}
-	*remaining--
 	*dest = append(*dest, at)
 	return nil
 }
@@ -75,14 +86,14 @@ type shard struct {
 }
 
 // searchPiece borrows one read-only piece until all workers have joined.
-// Read requests, block classifiers and the checkpoint writer remain serial.
+// One reader owns this piece. Each request may have several such readers.
 // Each worker owns disjoint start positions; its lookahead is never charged
 // or searched twice. Merge only successful work and in input order.
-func searchPiece(ctx context.Context, p content.Piece, needles []needle, origin, stop int64, halo, workers int, remaining *int) error {
+func searchPiece(ctx context.Context, p content.Piece, needles []needle, origin, stop int64, halo, workers int, budget markerBudget) error {
 	n := len(p.Bytes)
 	count := min(workers, n/(64<<10))
 	if count < 2 || len(needles) == 0 {
-		emit := func(dst *[]int64, at int64) error { return saveMarker(remaining, dst, at) }
+		emit := budget.save
 		for _, nd := range needles {
 			if err := nd.search(ctx, p.Bytes, p.Offset, origin, stop, -1, false, emit); err != nil {
 				return err
@@ -90,8 +101,11 @@ func searchPiece(ctx context.Context, p content.Piece, needles []needle, origin,
 		}
 		return nil
 	}
-	var left atomic.Int64
-	left.Store(int64(*remaining))
+	left := budget.shared
+	if left == nil {
+		left = new(atomic.Int64)
+		left.Store(int64(*budget.local))
+	}
 	results := make([]shard, count)
 	var wg sync.WaitGroup
 	for i := range count {
@@ -130,6 +144,8 @@ func searchPiece(ctx context.Context, p content.Piece, needles []needle, origin,
 			*h.dest = append(*h.dest, h.at)
 		}
 	}
-	*remaining = int(left.Load())
+	if budget.shared == nil {
+		*budget.local = int(left.Load())
+	}
 	return nil
 }

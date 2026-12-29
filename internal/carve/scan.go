@@ -8,6 +8,7 @@ import (
 	"github.com/zorrozou/dre/internal/driver"
 	"github.com/zorrozou/dre/internal/validate"
 	"slices"
+	"sync/atomic"
 )
 
 type Group struct {
@@ -77,20 +78,29 @@ func (m *Markers) Merge(other Markers) error {
 // A driver with a shorter signature may match in both halves of a seam.
 // Record only true crossings there, then inspect the new piece separately.
 func Batch(ctx context.Context, v content.View, w c.Span, remaining int, selected ...driver.Driver) (Markers, error) {
-	return batch(ctx, v, w, remaining, c.Request{MaxRecord: 256 << 20}, nil, selected...)
+	return batch(ctx, v, w, remaining, c.Request{MaxRecord: 256 << 20}, nil, nil, nil, selected...)
 }
 
 // Extend is a checkpointable scan. Charge a continuation that touches the
 // preceding batch only once, even when the marker budget is exhausted.
 func (m *Markers) Extend(ctx context.Context, v content.View, w c.Span, remaining int, q c.Request, selected ...driver.Driver) error {
-	next, err := batch(ctx, v, w, remaining, q, m.Groups, selected...)
+	if q.ScanShards < 0 || q.ScanShards > c.MaxScanShards || q.ScanWorkers < 0 || q.ScanWorkers > c.MaxScanWorkers {
+		return c.ErrRange
+	}
+	var next Markers
+	var err error
+	if n := readParallelism(w, q, selected); n > 1 {
+		next, err = readParts(ctx, v, w, remaining, n, q, selected)
+	} else {
+		next, err = batch(ctx, v, w, remaining, q, m.Groups, nil, nil, selected...)
+	}
 	if err != nil {
 		return err
 	}
 	return m.Merge(next)
 }
 
-func batch(ctx context.Context, v content.View, w c.Span, remaining int, q c.Request, prior []Group, selected ...driver.Driver) (Markers, error) {
+func batch(ctx context.Context, v content.View, w c.Span, remaining int, q c.Request, prior []Group, part *scanPart, allowance *atomic.Int64, selected ...driver.Driver) (Markers, error) {
 	var m Markers
 	var readers []*validate.Blocks
 	bound := v.Descriptor().Read
@@ -100,9 +110,7 @@ func batch(ctx context.Context, v content.View, w c.Span, remaining int, q c.Req
 	if len(selected) == 0 {
 		return m, c.ErrGrant
 	}
-	if q.ScanWorkers < 0 || q.ScanWorkers > c.MaxScanWorkers {
-		return m, c.ErrRange
-	}
+	budget := markerBudget{local: &remaining, shared: allowance}
 	var needles []needle
 	m.Groups = make([]Group, len(selected))
 	halo := 0
@@ -162,7 +170,7 @@ func batch(ctx context.Context, v content.View, w c.Span, remaining int, q c.Req
 	tail := make([]byte, halo)
 	seam := make([]byte, 2*halo)
 	size := 0
-	emit := func(dst *[]int64, at int64) error { return saveMarker(&remaining, dst, at) }
+	emit := budget.save
 	search := func(nd needle, b []byte, base, split int64, partial bool) error {
 		return nd.search(ctx, b, base, bound.Offset, w.End(), split, partial, emit)
 	}
@@ -180,7 +188,7 @@ func batch(ctx context.Context, v content.View, w c.Span, remaining int, q c.Req
 		}
 		return nil
 	}
-	err := v.Read(ctx, scan, func(p content.Piece) error {
+	err := part.read(ctx, v, scan, halo, func(p content.Piece) error {
 		for _, reader := range readers {
 			if e := reader.Push(p); e != nil {
 				return e
@@ -203,7 +211,7 @@ func batch(ctx context.Context, v content.View, w c.Span, remaining int, q c.Req
 				return err
 			}
 		}
-		if err := searchPiece(ctx, p, needles, bound.Offset, w.End(), halo, q.ScanWorkers, &remaining); err != nil {
+		if err := searchPiece(ctx, p, needles, bound.Offset, w.End(), halo, q.ScanWorkers, budget); err != nil {
 			return err
 		}
 		if len(p.Bytes) >= halo {
