@@ -57,8 +57,8 @@ def inventory(image):
     return {name: sorted(values) for name, values in refs.items()}
 
 
-def upgrade(exe, previous, root, name, spec, original):
-    current, old = ("19", "15") if name == "ext4" else ("5", "4")
+def upgrade(exe, previous, root, name, spec, original, old_version=None):
+    current, old = ("20", old_version or "15") if name == "ext4" else ("5", "4")
     j = Job(exe, None, root / ("upgrade-" + name), spec, ("--driver", name, "--include-live"))
     plans, indices = {}, {}
     for binary, version in ((previous, old), (exe, current)):
