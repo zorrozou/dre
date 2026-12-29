@@ -37,19 +37,19 @@ func ShiftMapping(head *c.Mapping, n int64) *c.Mapping {
 	if head == nil || n == 0 {
 		return head
 	}
-	var root *c.Mapping
-	link := &root
-	for p := head; p != nil; p = p.Next {
-		x := *p
-		x.Logical += n
-		if x.Parent != "" {
-			x.Address += n
-		}
-		x.Next = nil
-		*link = &x
-		link = &x.Next
-	}
+	root := ownMapping(head)
+	advanceMapping(root, n)
 	return root
+}
+
+// Only modify a bounded chain owned by the caller.
+func advanceMapping(m *c.Mapping, n int64) {
+	for ; m != nil; m = m.Next {
+		m.Logical += n
+		if m.Parent != "" {
+			m.Address += n
+		}
+	}
 }
 
 func sameMapping(a, b *c.Mapping, n int64) bool {

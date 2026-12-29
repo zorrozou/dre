@@ -1,8 +1,9 @@
 """S44. Ext4 hard links, independent thin branches and physical read scopes."""
 from hashlib import shake_256
+import argparse
+from collections import Counter
 import json
 from pathlib import Path
-import sys
 from tempfile import TemporaryDirectory
 
 from acceptance import cli, digest
@@ -11,11 +12,11 @@ from lvm import M,PE,START
 from lvmbranch import pool
 from lvmread import graph
 from lvmthin import metadata,install
-from restart import Job
+from restart import Job,compare as same_report
 from fsranges import fingerprint
 from versions import versions
 from trace_files import containers,separate
-from trace_reads import audit,complete_copy,records,trace,IncompleteTrace
+from trace_reads import CALL,audit,complete_copy,records,trace,IncompleteTrace
 from xfsdevices import require_lab
 
 
@@ -127,7 +128,24 @@ def review(job,p,active,blocked,body,limits,*,label="SN02c"):
     return individual,reads,total,calls
 
 
-def trial(exe,root,fixture,device,mode):
+def read_counts(root,paths):
+    # Compare the piecewise number of physical visits per byte. Adjacent
+    # calls inside one visit cancel at their shared boundary.
+    by,detached=separate(records(root),paths)
+    if detached:raise IncompleteTrace
+    result={}
+    for path,lines in by.items():
+        delta=Counter()
+        for line in lines:
+            size,at,got=map(int,CALL.fullmatch(line).groups())
+            assert size==got>0
+            delta[at]+=1
+            delta[at+size]-=1
+        result[path]={k:v for k,v in delta.items() if v}
+    return result
+
+
+def trial(exe,root,fixture,device,mode,previous=None,same_calls=False):
     paths,table,bodies,other,middle,relative,images=fixture
     body=bodies[device-1]
     spec=graph(paths,NAMES[device-1])
@@ -184,6 +202,23 @@ def trial(exe,root,fixture,device,mode):
     assert json.loads(result.stdout)==report["summary"]
     assert report["summary"]["read_bytes"]==total
     assert report["lvm_assemblies"][0]["thin"]["device_id"]==device
+    if previous:
+        earlier=Job(previous,None,root/"earlier",wrapped,())
+        old=earlier.plan(*args)
+        back=trace(previous,earlier.root,earlier.root/(old["id"]+".json"),old["id"],paths)
+        assert back.returncode==0,back.stderr[:170]
+        reference=earlier.report(old)
+        amount,reads,incomplete=observed(earlier.root,limits)
+        if incomplete or detached:raise IncompleteTrace
+        assert amount==total==reference["summary"]["read_bytes"]
+        assert read_counts(earlier.root,paths)==read_counts(here,paths)
+        same_report(reference,report)
+        assert earlier.files(old,reference)==job.files(p,report)
+        print("SN02e compared",device,mode,amount,reads,total,calls,flush=True)
+        if same_calls:
+            assert 0<calls==reads
+        else:
+            assert 0<calls<reads
     target,blocked=sorted(report["candidates"],key=lambda x:-len(x["file"]["links"]))
     assert all(l["proven"] for x in (target,blocked) for l in x["file"]["links"])
     assert {l["path"] for l in target["file"]["links"]}=={"docs/report","docs/alias2","shared/alias"}
@@ -229,7 +264,7 @@ def trial(exe,root,fixture,device,mode):
     return target["id"],target["file"]["key"]["object"],target["storage_version"]
 
 
-def main(exe):
+def main(exe,previous=None,same_calls=False):
     with TemporaryDirectory() as td:
         root=Path(td).resolve()
         fixture=image(root)
@@ -240,7 +275,7 @@ def main(exe):
             for mode in ("clean","alias","data","preview","outside","meta"):
                 def check():
                     with TemporaryDirectory(dir=root) as d:
-                        return trial(exe,Path(d),fixture,device,mode)
+                        return trial(exe,Path(d),fixture,device,mode,previous,same_calls)
                 answer=complete_copy(check)
                 if mode=="clean":
                     identity.append(answer)
@@ -253,4 +288,11 @@ def main(exe):
 
 if __name__=="__main__":
     require_lab()
-    main(Path(sys.argv[1]).resolve(strict=True))
+    parser=argparse.ArgumentParser()
+    parser.add_argument("exe",type=Path)
+    parser.add_argument("--previous",type=Path)
+    parser.add_argument("--same-calls",action="store_true",help="require the same pread count on both versions")
+    args=parser.parse_args()
+    if args.same_calls and not args.previous:
+        parser.error("--same-calls requires --previous")
+    main(args.exe.resolve(strict=True),args.previous,args.same_calls)

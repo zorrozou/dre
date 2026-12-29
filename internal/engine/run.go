@@ -218,7 +218,7 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 		}
 		limit -= prior
 	}
-	meter := content.NewMeter(limit)
+	meter := content.NewJobMeter(limit)
 	if inspect != nil {
 		defer func() {
 			if runErr != nil {

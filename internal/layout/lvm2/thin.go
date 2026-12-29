@@ -25,6 +25,55 @@ func (v *thinView) Descriptor() c.ViewDescriptor {
 	return d
 }
 
+// Keep each request within the validated part of one leaf and 1 MiB.
+// A single larger pool block is still read as before. Never round either
+// end outwards or look up data from another mapping to fill a batch.
+func (v *thinView) adjacent(r thinRun, block, physical uint64, first, remaining int64) int64 {
+	const limit = 1 << 20
+	n := first
+	for next := uint64(1); block+next < r.hi && n < remaining; next++ {
+		length := min(remaining-n, v.info.Chunk)
+		if n > limit-length {
+			break
+		}
+		candidate := physical + next
+		if v.allocated[candidate/thinBitmapBlocks].check(candidate) != "" {
+			break
+		}
+		n += length
+	}
+	return n
+}
+
+// Parent callbacks may start in the middle of a block or cover several
+// blocks. Keep every mapping tied to its own 8-byte leaf value. A parent
+// that already splits at smaller boundaries needs no evidence copies.
+func thinEntries(ctx context.Context, start c.Mapping, unit int64, emit func(content.Piece) error) func(content.Piece) error {
+	return func(p content.Piece) error {
+		for at := p.Offset; at < p.End(); {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			n := min(unit-at%unit, p.End()-at)
+			piece := p
+			if n != p.Length {
+				var err error
+				piece, err = p.Subspan(c.Span{Offset: at, Length: n})
+				if err != nil {
+					return err
+				}
+			}
+			// MappedRead owns the head. Subspan owns all of its mapping nodes.
+			piece.Mapping.Record = start.Record + 8*(at/unit-start.Logical/unit)
+			if err := emit(piece); err != nil {
+				return err
+			}
+			at += n
+		}
+		return nil
+	}
+}
+
 func (v *thinView) Read(ctx context.Context, w c.Span, emit func(content.Piece) error) error {
 	if emit == nil || !v.d.Read.Contains(w) {
 		return c.ErrRange
@@ -59,6 +108,7 @@ func (v *thinView) Read(ctx context.Context, w c.Span, emit func(content.Piece) 
 				if why = v.allocated[physical/thinBitmapBlocks].check(physical); why == "" {
 					m.Kind = "thin-data"
 					src = v.data
+					n = v.adjacent(r, block, physical, n, w.End()-at)
 				} else {
 					m.Kind = "thin-unverified"
 				}
@@ -74,7 +124,11 @@ func (v *thinView) Read(ctx context.Context, w c.Span, emit func(content.Piece) 
 			state, why = c.Zero, "unmapped thin block in selected view"
 		}
 		if src != nil {
-			if e := content.MappedRead(ctx, src, m, n, emit); e != nil {
+			send := emit
+			if n > unit-off {
+				send = thinEntries(ctx, m, unit, emit)
+			}
+			if e := content.MappedRead(ctx, src, m, n, send); e != nil {
 				return e
 			}
 		} else {
