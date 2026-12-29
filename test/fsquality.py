@@ -454,7 +454,10 @@ def exercise(exe, worker, root, driver, originals):
         run = pos["file"]["runs"][0]
         missing = masked(spec, {"data": [(run["physical"]+1, 1)]})
         loss(Job(exe, worker, lab/"resident", missing, opts), key, original, True)
-    key,origin,holes,expected_gaps=body_sample(spec,driver,report,originals)
+    sample=body_sample(spec,driver,report,originals)
+    key,origin,holes,expected_gaps=sample
+    from trace_files import check as check_reads
+    check_reads(exe,lab,driver,spec,report,sample)
     original=digest(origin)
     damaged = Job(exe, worker, lab/"body", masked(spec, holes), opts)
     # An earlier inventory cannot authorize a scan with a new loss map.
