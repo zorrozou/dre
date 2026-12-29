@@ -14,13 +14,14 @@ type ownerTable struct {
 	occupied   []region
 	inodes     []region
 	file, tree []reverseExtent
+	attributes []reverseExtent
 }
 
 func (o *ownerTable) cost() int {
 	if o == nil {
 		return 0
 	}
-	return len(o.inodes) + len(o.occupied) + len(o.file) + len(o.tree)
+	return len(o.attributes) + len(o.inodes) + len(o.occupied) + len(o.file) + len(o.tree)
 }
 
 func (d *disk) protectReverse(ctx context.Context, id int64) error {
@@ -45,6 +46,23 @@ func (d *disk) protectReverse(ctx context.Context, id int64) error {
 		return e
 	}
 	var o ownerTable
+	if d.attributes {
+		// Keep attribute mappings only when they do not overlap an
+		// independently known metadata page. They remain reserved
+		// against file reads below. Reverse records are in block order.
+		g.normalize()
+		for i, r := range rows {
+			if i%512 == 0 && ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if r.owner >= 1<<63 || r.offset&(treeMap|attrMap) != attrMap {
+				continue
+			}
+			if end, system := g.boundary(r.first, r.end); !system && end == r.end {
+				o.attributes = append(o.attributes, r)
+			}
+		}
+	}
 	// The physical order allows the union to be built even for a
 	// long shared extent covering many shorter runs.
 	for j, r := range rows {

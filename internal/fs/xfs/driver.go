@@ -86,6 +86,7 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 	if cfg.methods == 0 {
 		cfg.methods = standard
 	}
+	d.attributes = cfg.methods == userAttributes
 	s := &scanner{d: d, links: make(map[uint64][]f.Link), methods: cfg.methods}
 	if cfg.backup {
 		s.backup = p.Reason
@@ -492,7 +493,7 @@ func (s *scanner) loadGroups(ctx context.Context, chunks bool) error {
 			continue
 		}
 		a := d.groups[i]
-		total += len(a.extents) + len(a.inodes) + len(a.system) + a.owners.cost() + len(a.mismatches)
+		total += len(a.extents) + len(a.inodes) + len(a.system) + a.owners.cost() + len(a.mismatches) + len(a.shared)
 		if total > 1<<22 {
 			return f.ErrBudget
 		}

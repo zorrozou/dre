@@ -138,10 +138,15 @@ func (s *scanner) attributeValues(ctx context.Context, n uint64) ([]f.Object, er
 	if a.format == extents && a.count == 0 {
 		return nil, nil
 	}
-	if a.format != local {
+	var values []userValue
+	switch a.format {
+	case local:
+		values, e = d.shortUser(a)
+	case extents:
+		values, e = d.leafUser(ctx, in)
+	default:
 		return nil, f.ErrGap
 	}
-	values, e := d.shortUser(a)
 	if e != nil {
 		return nil, e
 	}
@@ -154,10 +159,20 @@ func (s *scanner) attributeValues(ctx context.Context, n uint64) ([]f.Object, er
 	objects := make([]f.Object, 0, len(values))
 	for _, v := range values {
 		k := f.Key{Volume: d.id, Object: strconv.FormatUint(n, 10), Generation: strconv.FormatUint(uint64(in.gen), 10), Stream: v.name}
-		objects = append(objects, f.Object{Key: k, Size: v.size, Status: f.Live, Links: links, Runs: v.runs, Evidence: []f.Finding{
+		obj := f.Object{Key: k, Size: v.size, Status: f.Live, Links: links, Runs: v.runs, Evidence: []f.Finding{
 			{Check: "XFS user attribute", Result: "corroborated", Reason: v.source},
 			{Check: "XFS attribute home", Result: "corroborated", Reason: fmt.Sprintf("allocated regular inode %d generation %d, attribute fork starts at member byte %d", n, in.gen, a.start)},
-		}})
+		}}
+		var missing int64
+		for _, r := range v.runs {
+			if r.State == f.Missing {
+				missing += r.Length
+			}
+		}
+		if missing > 0 {
+			obj.Evidence = append(obj.Evidence, f.Finding{Check: "XFS remote attribute", Result: "incomplete", Reason: fmt.Sprintf("%d bytes withheld, missing or unverified value blocks", missing)})
+		}
+		objects = append(objects, obj)
 	}
 	return objects, nil
 }

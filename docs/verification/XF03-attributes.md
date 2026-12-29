@@ -8,7 +8,7 @@
 - 短表在 inode 校验范围内。先检查整张表的长度、记录数量、命名空间标记、名字节、值长度和用户属性重名，再构造流。无效或不完整的表不交付。系统、受信任和安全属性均无输出。删除的属性不能从当前表推断。
 - `file.key.stream` 使用 `xattr.user.` 和 Go 的 `url.PathEscape` 编码。原始字节 FF 和字面文本 `%FF` 分别表示为 `%FF` 和 `%25FF`。斜杠变为 `%2F`。流名用于标识，不作为输出路径。硬链接共用一套值。空值保留为零长度文件。
 - `mapped` 表示可从归属和结构构造映射。回执摘要用于重读核对，不能单靠摘要判定业务含义。获得授权的人也应限制报告、索引和输出目录的访问范围，属性名和值都可能包含业务信息。
-- 驱动 19 只处理短表。样本中 4,901 字节的外置值保留未支持说明。后续版本支持范围见[文件系统清单](../FILESYSTEMS.md)。升级需重建计划及索引。磁盘字段依据 Linux XFS 的 [属性结构](https://github.com/torvalds/linux/blob/master/fs/xfs/libxfs/xfs_da_format.h)和 [inode 结构](https://github.com/torvalds/linux/blob/master/fs/xfs/libxfs/xfs_format.h)。
+- 驱动 19 只处理短表。样本中 4,901 字节的外置值保留未支持说明。从第 20 版开始，该值由[单叶和跨块属性](XF03-attrleaf.md)路径核对，原 8 项短表检查仍按同一口径计数。升级需重建计划及索引。磁盘字段依据 Linux XFS 的 [属性结构](https://github.com/torvalds/linux/blob/master/fs/xfs/libxfs/xfs_da_format.h)和 [inode 结构](https://github.com/torvalds/linux/blob/master/fs/xfs/libxfs/xfs_format.h)。
 
 ## 指定实验服务器复验
 
