@@ -406,3 +406,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF06k 核对 XFS 整组注销与下一笔事务完成的空间释放](verification/XF06-deferred-chunk.md) `test/xfsdeferred.py` 在卸载后的合成卷上构造相邻提交，核对 64 个对象的恢复依据。修改释放标识、范围或计数时整组退出，独立对象仍可查。参见 XF06k 的成对记录、已知限制和旧版对照。
 
 [XF06l 按实际提交边界核对 XFS 目录与空间证据](verification/XF06-fixture-evidence.md) `test/xfsdeferred.py` 在可用的相邻记录上开始验证，造样条件不成立和恢复失败分开记录。`test/xfsblockaliases.py` 先核对原始卷的证据，再逐处破坏目录项。区分只缺旧名与文件不可交付。
+
+[MP02b 逐段核对缺盘 MD 阵列上的传统快照与目录恢复](verification/MP02-classic-stack.md) `test/classic_stack.py` 根据写入时的原卷、快照和阵列编码计算整卷摘要及每段依赖，`--previous` 可对照优化前程序。按例外表所在区间和数据落点核对额外故障，多处缺失按文件逻辑偏移累计。
