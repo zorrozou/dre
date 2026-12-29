@@ -121,7 +121,7 @@ func extendLVM(ctx context.Context, p *PlanSpec, inv LVMInventory, lv LayerSpec)
 			return Storage{}, ErrGrant
 		}
 		delete(need, m.ID)
-		out.Members = append(out.Members, m)
+		out.Members = append(out.Members, m.Clone())
 	}
 	if len(need) != 0 || len(out.Members) == 0 || len(out.Views) >= 1024 {
 		return Storage{}, ErrGrant

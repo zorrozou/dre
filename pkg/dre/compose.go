@@ -161,7 +161,7 @@ func composeMD(q Request, inv MDInventory, array string, missing []int) (Storage
 		}
 		selected[id], used[x.parent] = true, true
 		m := parents[x.parent]
-		m.Gaps = slices.Clone(m.Gaps)
+		m = m.Clone()
 		out.Members = append(out.Members, m)
 		if q.MemberPartitions {
 			out.Views = append(out.Views, LayerSpec{ID: id, Kind: "slice", Inputs: []string{x.parent}, Offset: x.span.Offset, Length: x.span.Length})

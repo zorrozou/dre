@@ -289,6 +289,9 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 			}
 		}()
 	}
+	if err = verifyCapture(ctx, p.Request, f, meter, st, resume); err != nil {
+		return empty, err
+	}
 	resolver := &graph.Resolver{Context: ctx}
 	v, err := graph.Open(p, f, meter, resolver)
 	if err != nil {
