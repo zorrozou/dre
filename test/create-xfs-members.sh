@@ -8,7 +8,7 @@ test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 case "$1" in
     log|clean|rt|both|mixed|ordinary) mode=$1 ;;
     interleaved) mode=ordinary ;;
-    refsmall|refdeep|ref1k|refremoved|rmap1k|rmap4k|rmapgone|rmapalias|xattr|xattr1k|xattrmany) mode=refcount ;;
+    refsmall|refdeep|ref1k|refremoved|rmap1k|rmap4k|rmapgone|rmapalias|xattr|xattr1k|xattrmany|xleaf|xleaf1k|xleaf4k) mode=refcount ;;
     span|released) mode=mixed ;;
     *) exit 2 ;;
 esac
@@ -66,11 +66,11 @@ options=(nosuid nodev noexec nodiscard noatime)
 if [ "$mode" = refcount ]; then
     if [ "$1" = rmap1k ]; then
         flags+=(-m rmapbt=1,reflink=1 -b size=1024 -s size=512 -i size=512,sparse=0)
-    elif [ "$1" = rmap4k ] || [ "$1" = rmapgone ] || [ "$1" = rmapalias ] || [ "$1" = xattr ] || [ "$1" = xattrmany ]; then
+    elif [ "$1" = rmap4k ] || [ "$1" = rmapgone ] || [ "$1" = rmapalias ] || [ "$1" = xattr ] || [ "$1" = xattrmany ] || [ "$1" = xleaf ]; then
         flags+=(-m rmapbt=1,reflink=1 -b size=4096 -s size=512)
-    elif [ "$1" = ref1k ] || [ "$1" = xattr1k ]; then
+    elif [ "$1" = ref1k ] || [ "$1" = xattr1k ] || [ "$1" = xleaf1k ]; then
         flags+=(-m rmapbt=0,reflink=1 -b size=1024 -s size=512 -i size=512,sparse=0)
-    elif [ "$1" = refdeep ]; then
+    elif [ "$1" = refdeep ] || [ "$1" = xleaf4k ]; then
         flags+=(-m rmapbt=1,reflink=1 -b size=4096 -s size=4096)
     else
         flags+=(-m rmapbt=0,reflink=1 -b size=4096 -s size=512)
@@ -104,7 +104,7 @@ import hashlib
 from pathlib import Path
 import sys
 p=Path(sys.argv[1])
-if sys.argv[2] in ("xattr","xattr1k","xattrmany"):
+if sys.argv[2] in ("xattr","xattr1k","xattrmany","xleaf","xleaf1k","xleaf4k"):
     import os
     def add(name,body,items):
         out=p/"d"/name
@@ -119,6 +119,13 @@ if sys.argv[2] in ("xattr","xattr1k","xattrmany"):
                 assert os.getxattr(src.fileno(),b"user."+key)==value
                 print("DRE_VALUE",name,key.hex(),len(value),hashlib.sha256(value).hexdigest())
         return out
+    if sys.argv[2] in ("xleaf","xleaf1k","xleaf4k"):
+        add("values",b"body",[(b"remote",hashlib.shake_256(b"remote").digest(4901)),
+            (b"local",b"local value"),(b"empty",b""),
+            (b"more",hashlib.shake_256(b"more").digest(8903)),
+            (b"mix",bytes(range(244)))])
+        add("other",b"sibling",[(b"note",b"independent")])
+        sys.exit(0)
     if sys.argv[2]=="xattrmany":
         for number in range(19):
             name=f"part-{number}"

@@ -16,6 +16,7 @@ type chunk struct {
 	free  uint64
 }
 type ag struct {
+	shared                   []region
 	pendingRefs              *[]refExtent
 	mismatches               []shareMismatch
 	refRoot                  agIndexRoot

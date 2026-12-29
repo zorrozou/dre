@@ -17,11 +17,13 @@ SMALL={b"note":b"alpha",b"empty":b"",b"binary":bytes(range(33)),b"folder/item":b
 JOBS=("--driver","xfs",*ARGS)
 
 
-def sources(root,many=False):
+def sources(root,many=False,*,entries=None):
     expected={"small":SMALL,"zero":{b"note":b"zero"},"plain":{},
               "large":{b"blob":shake_256(b"blob").digest(4901)},"retire":{b"gone":b"prior"}}
     if many:
         expected={f"part-{i}":{f"key-{j}".encode():f"sample-{i}-{j}".encode() for j in range(7)} for i in range(19)}
+    if entries is not None:
+        expected=entries
     ids={}
     truth={}
     for row in (root/"attributes").read_text().splitlines():
@@ -74,6 +76,17 @@ def verify(root,report,data,want,ids):
             assert {x["path"] for x in obj["links"] if x["proven"]}==({"d/small","d/alias"} if name=="small" else {"d/"+name})
             if not value:
                 assert not obj.get("runs")
+                continue
+            if name=="large":
+                cursor=0
+                for r in obj["runs"]:
+                    assert r["offset"]==cursor and r["state"]=="data"
+                    image.seek(r["physical"]-56)
+                    assert image.read(4)==b"XARM"
+                    image.seek(r["physical"])
+                    assert image.read(r["length"])==value[cursor:cursor+r["length"]]
+                    cursor+=r["length"]
+                assert cursor==len(value)
                 continue
             run,=obj["runs"]
             assert run["state"]=="data" and run["length"]==len(value) and run["offset"]==0
@@ -128,7 +141,8 @@ def faults(exe,root,doc,ids,want):
             write_at(path,pos,raw)
     assert read_at(path,pos,512)==raw
     attempt(doc,want)
-    print("XF03e isolation",len(changes),1,3,len(other),flush=True)
+    assert len(other)==2 and any(k[0]==ids["large"] for k in other)
+    print("XF03e isolation",len(changes),1,3,sum(k[0]==ids["zero"] for k in other),flush=True)
 
 
 def scope(exe,root,doc,ids,want):
@@ -200,9 +214,13 @@ def check(exe,root,mode):
         listing(prior,root,doc,*ARGS,invalid=True)
         print("XF03e prior",mode,len(main),flush=True)
     report,bodies=trial(exe,root,doc,*ARGS,"--directory","d")
-    assert any(f'inode {ids["large"]}:' in row["reason"] for row in report["filesystems"][0]["issues"])
+    want.update({k:v for k,v in truth.items() if k[0]==ids["large"]})
     verify(root,report,bodies,want,ids)
-    print("XF03e values",mode,len(want),sum(map(len,bodies)),len(SMALL),1,flush=True)
+    assert len(want)==9 and sum(map(len,bodies))==4961
+    short=[v for k,v in want.items() if k[0]!=ids["large"]]
+    external=[v for k,v in want.items() if k[0]==ids["large"]]
+    print("XF03e values",mode,len(short),sum(map(len,short)),len(SMALL),1,flush=True)
+    print("XF03f additional",mode,len(external),sum(map(len,external)),flush=True)
     faults(exe,root,doc,ids,want)
     if mode=="xattr":
         scope(exe,root,doc,ids,want)
