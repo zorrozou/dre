@@ -171,7 +171,7 @@ def high(exe,driver,offset):
 
 
 def bounds(exe):
-    import re
+    from trace_reads import capture
     from preview import Pair
     n=8*M
     start=16*T+513
@@ -195,22 +195,9 @@ def bounds(exe):
         rows=[]
         for pos in (start,other):
             p=j.plan(*opts(pos),"--save-index")
-            plan=root/"observed.json"
-            plan.write_text(json.dumps(p))
-            trace=root/"reads"
-            result=subprocess.run(["strace","-f","-qq","-s","0","-P",j.src,"-e","trace=read,readv,pread64,preadv,preadv2","-e","signal=none","-o",trace,
-                exe,"run","--plan",plan,"--approve",p["id"]],timeout=40,capture_output=True,check=True)
-            r=cli(exe,"query",*j.ref(p))
+            r,used,_=capture(j,p,[(pos,pos+n)],2)
             s=r["summary"]
-            assert json.loads(result.stdout)==s and s["delivered"]==2
-            used=0
-            for text in trace.read_text().splitlines():
-                fields=re.search(r"pread64\(\d+, .*, (\d+), (\d+)\)\s+= (\d+)$",text)
-                assert fields,text[:164]
-                size,off,got=map(int,fields.groups())
-                assert size==got>0 and pos<=off<off+size<=pos+n
-                used+=got
-            assert used==s["read_bytes"] and 2*n<=used<3*n
+            assert s["delivered"]==2 and 2*n<=used<3*n
             keys.append(s["index_id"])
             rows.append(used)
             out=j.target/("job-"+p["id"])
@@ -236,7 +223,8 @@ def bounds(exe):
 if __name__=="__main__":
     assert __debug__ and os.getenv("DRE_REMOTE_LAB")=="1" and os.getuid()!=0 and sys.platform=="linux"
     exe=Path(sys.argv[1]).resolve()
-    bounds(exe)
+    from trace_reads import complete_copy
+    complete_copy(lambda:bounds(exe))
     full(exe,T+513 if os.getenv("DRE_TIB_SCAN")=="1" else 4*G+513)
     if os.getenv("DRE_PRIVATE_MOUNT")=="1":
         for i,driver in enumerate(("gzip","ext4","ntfs","xfs")):
