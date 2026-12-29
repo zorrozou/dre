@@ -10,6 +10,12 @@ test "$#" = 1
 block=4096
 formatter=mkfs.ext4
 extra=()
+pair=0
+case "$1" in
+  held1k-pair|held2k-pair|held4k-pair)
+    pair=1
+    set -- "${1%-pair}" ;;
+esac
 case "$1" in
   file) flags=orphan_file ;;
   held1k) block=1024; flags=orphan_file,inline_data ;;
@@ -108,3 +114,4 @@ os.close(fd)
 PY
 umount "$lab/m"
 cat "$lab/copy"
+if [[ $pair = 1 ]]; then cat "$lab/disk.img"; fi
