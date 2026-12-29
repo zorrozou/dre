@@ -3,9 +3,10 @@ package contracts
 // InodeMap describes counters in a record. No member span in this report
 // authorizes content reads. A residual entry can never be a delivery run.
 type InodeMap struct {
-	State  string          `json:"state"`
-	Header *InodeMapHeader `json:"header,omitempty"`
-	Slots  []InodeSlot     `json:"slots,omitempty"`
+	State    string          `json:"state"`
+	Header   *InodeMapHeader `json:"header,omitempty"`
+	Slots    []InodeSlot     `json:"slots,omitempty"`
+	Pointers []InodePointer  `json:"pointers,omitempty"`
 }
 type InodeMapHeader struct {
 	Entries    uint16 `json:"entries"`
@@ -41,7 +42,7 @@ func (h InodeMapHeader) Valid() bool {
 // The caller must supply exactly four typed entries for an accepted root.
 func (m *InodeMap) ClassifySlots(blocks uint64) bool {
 	h := m.Header
-	if h == nil || !h.Valid() || len(m.Slots) != 4 || blocks == 0 {
+	if m.Pointers != nil || h == nil || !h.Valid() || len(m.Slots) != 4 || blocks == 0 {
 		return false
 	}
 	m.State = "root"
@@ -112,4 +113,6 @@ func (m *InodeMap) ClassifySlots(blocks uint64) bool {
 	return true
 }
 
-func (m *InodeMap) Partial() bool { return m.State != "root" && m.State != "inline" }
+func (m *InodeMap) Partial() bool {
+	return m.State != "root" && m.State != "inline" && m.State != "pointers"
+}

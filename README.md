@@ -112,7 +112,7 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [ext4 记录详情](docs/verification/ET08-inode-details.md) 在编号检查时显式加 `--inode-details` 才报告 UID、GID、创建时间与块计量。
 
-[ext4 映射根](docs/verification/ET08-extent-slots.md) `--inode-map` 只解释指定编号中的映射根。按声明和残留分列，不能当作内容恢复凭据。
+[ext4 映射根](docs/verification/ET08-extent-slots.md)与[传统块指针](docs/verification/ET08-pointers.md)共用 `--inode-map`，只解释指定编号中的映射项。按声明和残留分列，不能当作内容恢复凭据。
 
 [ext4 目录证据](docs/verification/ET08-directories.md) 用 `--driver ext4 --inspect-directories` 单独核对目录页、残留文件名和父子关系。`query --directory-tree` 分页查看，不能凭目录观察结果导出文件。
 

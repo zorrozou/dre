@@ -205,7 +205,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		confidence := fs.Int("min-conf", 0, "minimum reference signature points (0-100); 0 displays known scores")
 		prior := fs.String("prior-file", "", "inspect physical overlap with a pre-format file map in JSON, no export")
 		fs.BoolVar(&q.DirectoryHistory, "directory-history", false, "also check committed historical evidence for missing directory names")
-		fs.BoolVar(&q.InodeMap, "inode-map", false, "describe extent root slots for authorized --inspect-inode records without reading through them")
+		fs.BoolVar(&q.InodeMap, "inode-map", false, "describe extent root slots or classic block pointers for authorized --inspect-inode records without reading through them")
 		fs.BoolVar(&q.InodeDetails, "inode-details", false, "include owner IDs, time fields and usage for authorized --inspect-inode records")
 		fs.BoolVar(&q.InspectGeometry, "inspect-geometry", false, "report filesystem geometry only or with --inspect-inode, no export")
 		fs.Func("inspect-inode", "observe one inode number (repeatable, up to 128), no export", func(s string) error {

@@ -84,6 +84,8 @@ func (cfg Driver) InspectInodes(ctx context.Context, vol f.Volume, probe f.Probe
 	}
 	if info.TableCheck != "checked" {
 		r.Status = "partial"
+	} else if opts.Map && d != nil && !d.extentMaps && !d.inlineData {
+		info.ClassicPointers = true
 	}
 	for i, no := range opts.Numbers {
 		if e = ctx.Err(); e != nil {
@@ -112,7 +114,7 @@ func (cfg Driver) InspectInodes(ctx context.Context, vol f.Volume, probe f.Probe
 			case info.TableCheck != "checked":
 				row.State = "unsafe_layout"
 			default:
-				if e = d.inspectOne(ctx, &row, opts); e != nil {
+				if e = d.inspectOne(ctx, &row, opts, info); e != nil {
 					return r, e
 				}
 			}
@@ -133,7 +135,7 @@ func (cfg Driver) InspectInodes(ctx context.Context, vol f.Volume, probe f.Probe
 
 // The allocation decision precedes the record read. Never follow data,
 // indirect block, symlink, journal, ACL or external attribute pointers.
-func (d *disk) inspectOne(ctx context.Context, row *f.InodeObservation, opts f.InodeOptions) error {
+func (d *disk) inspectOne(ctx context.Context, row *f.InodeObservation, opts f.InodeOptions, info *f.InodeGeometry) error {
 	group := *row.Group
 	g := d.groupsData[group]
 	if g.flags&1 != 0 {
@@ -214,7 +216,18 @@ func (d *disk) inspectOne(ctx context.Context, row *f.InodeObservation, opts f.I
 	row.Fields = &f.InodeFields{Kind: kind, Mode: u16(b, 0), Links: in.links, Size: size, Flags: in.flags, Generation: in.gen,
 		ATimeLow: u32(b, 8), CTimeLow: u32(b, 12), MTimeLow: u32(b, 16), DTimeRaw: in.dtime, BlocksLow: u32(b, 28)}
 	if opts.Map {
-		row.Fields.Map = d.inspectRoot(b, row.Fields.Flags)
+		if info.CanInspectPointers(row.Fields) {
+			m := &f.InodeMap{Pointers: make([]f.InodePointer, 15)}
+			for i := range m.Pointers {
+				m.Pointers[i].Physical = u32(b, 40+4*i)
+			}
+			if !m.ClassifyPointers(info, row) {
+				return f.ErrCorrupt
+			}
+			row.Fields.Map = m
+		} else {
+			row.Fields.Map = d.inspectRoot(b, row.Fields.Flags)
+		}
 	}
 	if opts.Details {
 		row.Fields.Details = d.details(b, row.Fields)

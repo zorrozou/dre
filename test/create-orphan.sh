@@ -11,6 +11,13 @@ block=4096
 formatter=mkfs.ext4
 extra=()
 pair=0
+linked=0
+case "$1" in
+  indirect-linked|indirect1k-linked|indirect2k-linked|double1k-linked|double2k-linked|double4k-linked|deep1k-linked|sparse2k-linked|legacy128-linked)
+    linked=1
+    pair=1
+    set -- "${1%-linked}" ;;
+esac
 case "$1" in
   data[124]k-pair|grow[124]k-pair|append[124]k-pair|reduce[124]k-pair|shrink[124]k-pair|edited1k-pair|edited2k-pair|edited4k-pair|file-pair|chain-pair|inline-pair|indirect-pair|indirect1k-pair|indirect2k-pair|double1k-pair|double2k-pair|double4k-pair|deep1k-pair|sparse2k-pair|held1k-pair|held2k-pair|held4k-pair)
     pair=1
@@ -65,7 +72,7 @@ test "$(findmnt -n -o FSTYPE --mountpoint "$lab/m")" = ext4
 leased=$(findmnt -n -o SOURCE --mountpoint "$lab/m")
 case "$leased" in /dev/loop[0-9]*) ;; *) exit 3 ;; esac
 test "$(losetup -j "$lab/disk.img" | cut -d: -f1)" = "$leased"
-python3 -I - "$lab/m" "$1" >&2 <<'PY'
+python3 -I - "$lab/m" "$1" "$linked" >&2 <<'PY'
 import ctypes
 import time
 import hashlib
@@ -121,6 +128,14 @@ for name, n in [("stable", 5237), ("large", 161201), ("short", 65), ("empty", 0)
         held.append(p.open("r+b" if writable else "rb"))
     print(name, p.stat().st_ino)
 commit()
+def capture():
+    subprocess.run(["fsfreeze", "--freeze", root], check=True)
+    try:
+        shutil.copyfile(root.parent/"disk.img", root.parent/"copy")
+    finally:
+        subprocess.run(["fsfreeze", "--unfreeze", root], check=True)
+if sys.argv[3]=="1":
+    capture()
 (root/"closed").unlink()
 commit()
 for stream in held:
@@ -154,11 +169,8 @@ if block_change:
         os.fsync(out.fileno())
         commit()
         assert os.pread(out.fileno(),length+1,0)==data
-subprocess.run(["fsfreeze", "--freeze", root], check=True)
-try:
-    shutil.copyfile(root.parent/"disk.img", root.parent/"copy")
-finally:
-    subprocess.run(["fsfreeze", "--unfreeze", root], check=True)
+if sys.argv[3]!="1":
+    capture()
 for stream in held:
     stream.close()
 os.close(fd)

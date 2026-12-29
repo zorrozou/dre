@@ -28,6 +28,9 @@ func ValidInodeReport(r *c.InodeReport, w c.Span, q c.Request) bool {
 	if !w.Contains(g.Superblock) {
 		return false
 	}
+	if g.ClassicPointers && (!q.InodeMap || len(q.InspectInodes) == 0 || g.TableCheck != "checked" || g.CreatorOS == nil || *g.CreatorOS != 0 || g.InodeSize < 128 || g.BlockSize < 1024 || g.BlockSize > 65536 || g.BlockSize&(g.BlockSize-1) != 0) {
+		return false
+	}
 	if len(q.InspectInodes) == 0 {
 		return g.TableCheck == "not_requested" && r.Status == "completed"
 	}
@@ -50,7 +53,7 @@ func ValidInodeReport(r *c.InodeReport, w c.Span, q c.Request) bool {
 				return false
 			}
 			if m := o.Fields.Map; m != nil {
-				if !validInodeMap(m, o.Fields.Flags, g) {
+				if !validInodeMap(m, &o, g) {
 					return false
 				}
 				if m.Partial() {
