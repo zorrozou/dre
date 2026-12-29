@@ -26,6 +26,7 @@ type disk struct {
 	system, lists      reservedRanges
 	unknownMetadata    int64
 	hints              map[ref][]name
+	index              indexNames
 	parents            map[uint64]record
 	unavailable        int64
 	firstUnavailable   int64
@@ -192,6 +193,12 @@ func (d *disk) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, err
 	if cursor == 0 && d.unknownMetadata > 0 {
 		batch.Issues = append(batch.Issues, f.Finding{Check: "NTFS metadata coverage", Result: "incomplete", Reason: fmt.Sprintf("%d system records or metadata mappings could not be checked", d.unknownMetadata)})
 	}
+	if cursor == 0 && d.index.limited {
+		batch.Issues = append(batch.Issues, f.Finding{Check: "NTFS directory index", Result: "incomplete", Reason: "resident name hint limit exceeded, hints withheld"})
+	}
+	if cursor == 0 && d.index.skipped > 0 {
+		batch.Issues = append(batch.Issues, f.Finding{Check: "NTFS directory index", Result: "incomplete", Reason: fmt.Sprintf("too many resident aliases for %d objects, affected hints withheld", d.index.skipped)})
+	}
 	if cursor == 0 && d.unavailable > 0 {
 		batch.Issues = append(batch.Issues, f.Finding{Check: "MFT record bitmap", Result: "incomplete", Reason: fmt.Sprintf("%d records without readable allocation bits, first %d", d.unavailable, d.firstUnavailable)})
 	}
@@ -234,7 +241,8 @@ func (d *disk) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, err
 			attrIndex = 0
 			continue
 		}
-		if !r.unlisted() {
+		listed := !r.unlisted()
+		if listed {
 			var rejected listIssues
 			r, rejected, e = d.expand(ctx, r)
 			if e != nil {
@@ -254,6 +262,9 @@ func (d *disk) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, err
 			continue
 		}
 		links := d.links(r)
+		if !listed && len(links) == 0 {
+			links = d.indexLinks(r)
+		}
 		status := f.Deleted
 		if r.live() {
 			status = f.Live
@@ -400,6 +411,7 @@ func (d *disk) directories(ctx context.Context) error {
 		}
 		d.parents[r.number] = r
 		if r.unlisted() {
+			d.collectNames(r)
 			d.directoryHints(r)
 		}
 	}

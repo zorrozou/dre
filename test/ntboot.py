@@ -13,7 +13,7 @@ from restart import Job as Restart, compare
 from selectfiles import Job
 from storage import striped
 
-CURRENT_NTFS = "11"
+CURRENT_NTFS = "12"
 MODE=("--method","backup-boot")
 ALL=(*MODE,"--include-live")
 
