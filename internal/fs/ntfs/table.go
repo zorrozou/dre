@@ -17,9 +17,10 @@ const (
 // record must in turn fit in a prefix established BEFORE following its
 // reference. Never infer that a table continues at the next disk cluster.
 type tableChain struct {
-	root   record
-	slots  []int64
-	detail string
+	root     record
+	slots    []int64
+	listRuns []f.Run
+	detail   string
 }
 
 func (d *disk) tableExtension(ctx context.Context, base record, entry listEntry, runs []f.Run, count int64) ([]f.Run, error) {
@@ -58,7 +59,68 @@ func (d *disk) tableExtension(ctx context.Context, base record, entry listEntry,
 	return d.segment(a, d.m.ID, false)
 }
 
-// Accept one resident list. The bitmap and both identifying attributes
+// The record and cluster bitmaps cannot yet be consulted. Permit a
+// single fully initialized attribute on the corroborated root, then
+// check ALL of its clusters together with the other system streams
+// before allowing any user lookup. Never ask fileRuns to infer a
+// user's cluster status from uninitialized bitmaps.
+func (d *disk) tableList(ctx context.Context, root record) ([]listEntry, []f.Run, error) {
+	a, ok := root.find(attrList)
+	if !ok || a.name != "" || a.flags != 0 || a.size <= 0 || a.initialized != a.size {
+		return nil, nil, f.ErrCorrupt
+	}
+	if !a.nonresident {
+		entries, err := parseList(ctx, a.bytes)
+		return entries, nil, err
+	}
+	// Only unnamed entries are supported. Bound the read independently
+	// of both the allocation length and the general list parser.
+	if a.size > 32*(4+maxTableExtensions) || a.size%32 != 0 || len(a.bytes) < 64 ||
+		u64(a.bytes, 16) != 0 || u16(a.bytes, 34) != 0 || d.cluster <= 0 {
+		return nil, nil, f.ErrCorrupt
+	}
+	parts, err := d.segment(a, d.m.ID, false)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(parts) == 0 || parts[0].Offset != 0 || parts[len(parts)-1].End() != ((a.size-1)/d.cluster+1)*d.cluster ||
+		uint64(parts[len(parts)-1].End()) != u64(a.bytes, 40) {
+		return nil, nil, f.ErrCorrupt
+	}
+	a.joined = parts
+	viewRuns, err := d.decodeRuns(a, d.m.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	view, err := d.v.Map("mft-attribute-list", a.size, viewRuns)
+	if err != nil {
+		return nil, nil, err
+	}
+	raw, complete, err := f.Exact(ctx, view, 0, a.size)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !complete {
+		return nil, nil, f.ErrGap
+	}
+	entries, err := parseList(ctx, raw)
+	if err != nil {
+		return nil, nil, err
+	}
+	if int64(len(entries)*32) != a.size {
+		return nil, nil, f.ErrCorrupt
+	}
+	return entries, parts, nil
+}
+
+func (c *tableChain) listKind() string {
+	if len(c.listRuns) > 0 {
+		return "nonresident"
+	}
+	return "resident"
+}
+
+// Accept one complete list attribute. The bitmap and both identifying attributes
 // have to live in the base. Other layouts require their own independent
 // bootstrap proofs. The returned form is used for metadata only.
 func (d *disk) linkedMFT(ctx context.Context, r record) (*tableChain, error) {
@@ -88,9 +150,6 @@ func (d *disk) linkedMFT(ctx context.Context, r record) (*tableChain, error) {
 		kinds[a.kind] = true
 		switch a.kind {
 		case attrList:
-			if a.nonresident {
-				return nil, f.ErrCorrupt
-			}
 			continue
 		case 0x10, filename:
 			if a.nonresident {
@@ -110,7 +169,7 @@ func (d *disk) linkedMFT(ctx context.Context, r record) (*tableChain, error) {
 		}
 		joint.attrs = append(joint.attrs, a)
 	}
-	entries, e := d.list(ctx, r)
+	entries, listRuns, e := d.tableList(ctx, r)
 	if e != nil {
 		return nil, e
 	}
@@ -183,7 +242,7 @@ func (d *disk) linkedMFT(ctx context.Context, r record) (*tableChain, error) {
 		last = run.Physical + run.Length
 	}
 	a.joined = parts
-	return &tableChain{root: joint, slots: slots}, nil
+	return &tableChain{root: joint, slots: slots, listRuns: listRuns}, nil
 }
 
 // The table is still provisional until the MFT bitmap, mirror pairs,

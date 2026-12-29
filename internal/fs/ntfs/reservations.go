@@ -89,6 +89,13 @@ func (d *disk) reserveSystem(ctx context.Context) error {
 			return f.ErrCorrupt
 		}
 		parts = a.joined
+		// A user's external attribute list may be read from the list pool,
+		// but the bootstrap list is reserved for the system exclusively.
+		for _, run := range d.chain.listRuns {
+			if e := d.reserve(f.Span{Offset: run.Physical, Length: run.Length}, false); e != nil {
+				return e
+			}
+		}
 	}
 	for _, p := range parts {
 		if p.State == f.Data {
