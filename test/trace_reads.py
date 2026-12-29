@@ -73,6 +73,10 @@ def audit(lines,windows,expected,copies):
 
 
 def trace(exe,root,plan,approval,inputs):
+    return trace_command(root,inputs,[exe,"run","--plan",plan,"--approve",approval])
+
+
+def trace_command(root,inputs,command):
     # Separate trace for each thread avoids interleaved records from workers.
     # Only paths created by this test in its private fixture are passed.
     paths=[]
@@ -82,7 +86,7 @@ def trace(exe,root,plan,approval,inputs):
     return subprocess.run(["strace","-ff","-qq","-s","0",*(["-y"] if len(inputs)>1 else []),
             *paths,"-e","trace=read,readv,pread64,preadv,preadv2,sendfile,splice,copy_file_range,mmap",
             "-e","signal=none","-o",root/"reads",
-            exe,"run","--plan",plan,"--approve",approval],timeout=100,capture_output=True)
+            *command],timeout=100,capture_output=True)
 
 
 def records(root):

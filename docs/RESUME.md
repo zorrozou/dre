@@ -392,3 +392,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET03n 区分 ext4 删除后仍在写入文件中的预留区、空洞和正文缺口](verification/ET03-open-unwritten.md) `committedEditRoot` 将预留状态纳入删除前后各版本的固定映射。保留块参与分配和释放核对，仅已写区段可用作内容来源。见 `test/opened_reservations.py`。升级后重建计划和索引。未覆盖预留状态变化和外部树。
 
 [BM01a 将五类对照输入和答案分开留存并演练逐件核对](verification/BM01-holdout.md) `test/blind_pack.py` 独立制样。用 `test/blind_roundtrip.py` 在临时副本演练。未启用的留样输入与答案分档保管，先核对 BM01a 公布的摘要和评测方案。三方参数、实际许可、操作记录、盲评及完整场景尚未验收。
+
+[SN02c 核对精简快照的硬链接、目录筛选和逐成员读取范围](verification/SN02-thin-scope.md) `test/thin_scope.py` 结合两个 PV 的系统调用与独立映射检查 S44。`--directory` 限制交付，完整报告仍按整份任务的权限保管。向目录级调用方提供经过筛选的 `versions` 结果。继续补传统快照、跨池和多层介质。
