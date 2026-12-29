@@ -192,9 +192,14 @@ func (tailDriver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, e
 	if e != nil {
 		return nil, e
 	}
-	detail, e := d.confirmSystem(ctx)
-	if e != nil {
-		return nil, e
+	var detail string
+	if d.chain != nil {
+		detail = d.chain.detail
+	} else {
+		detail, e = d.confirmSystem(ctx)
+		if e != nil {
+			return nil, e
+		}
 	}
 	d.alternate = p.Reason + ", " + detail
 	if e = d.directories(ctx); e != nil {

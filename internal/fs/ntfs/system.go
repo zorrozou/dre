@@ -99,6 +99,12 @@ func (d *disk) confirmSystem(ctx context.Context) (string, error) {
 		} else if e != nil {
 			return "", e
 		}
+		if i == 0 && d.chain != nil {
+			if e != nil || !sameRecord(r, d.chain.root) {
+				return "", f.ErrCorrupt
+			}
+			r = d.chain.root
+		}
 		if r.usa < 48 || u32(r.bytes, 44) != uint32(i) || r.seq == 0 || !r.live() || r.directory() != (i == 5) || r.base != 0 || !r.unlisted() {
 			return "", f.ErrCorrupt
 		}
@@ -130,9 +136,13 @@ func (d *disk) confirmSystem(ctx context.Context) (string, error) {
 		if !ok || !a.nonresident || a.size < p.need || u64(a.bytes, 16) != 0 {
 			return "", f.ErrCorrupt
 		}
-		runs, e := d.segment(a, d.m.ID, false)
-		if e != nil {
-			return "", e
+		runs := a.joined
+		if runs == nil {
+			var e error
+			runs, e = d.segment(a, d.m.ID, false)
+			if e != nil {
+				return "", e
+			}
 		}
 		if len(runs) == 0 || runs[0].Offset != 0 || runs[len(runs)-1].End() < a.size || uint64(runs[len(runs)-1].End()) != u64(a.bytes, 40) {
 			return "", f.ErrCorrupt

@@ -235,7 +235,7 @@ def versions(exe, previous, raw, values, worker):
         image.chmod(0o400)
         spec = dict(members=[dict(id="disk", path=str(image))], target="disk")
         args = ("--driver", "ntfs", "--include-live")
-        for before, after, version in [(previous, exe, "5"), (exe, previous, "6")]:
+        for before, after, version in [(previous, exe, "5"), (exe, previous, "7")]:
             job = Restart(before, worker, root/version, spec, args)
             plan = job.plan("--list-only", "--save-index")
             job.call("run", plan)
@@ -253,7 +253,7 @@ def versions(exe, previous, raw, values, worker):
             assert recovered["summary"]["index_id"] != key
             assert sorted(job.files(rebuilt, recovered)) == sorted(values)
         assert image.read_bytes() == raw
-    print("NT05b v5 and v6 reject previous plans and indexes in both directions, new plans match originals", flush=True)
+    print("NT05b v5 and v7 reject previous plans and indexes in both directions, new plans match originals", flush=True)
 
 
 def checks(exe):
