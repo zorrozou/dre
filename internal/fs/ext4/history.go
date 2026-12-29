@@ -276,6 +276,9 @@ func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, 
 			obj.Evidence = append(obj.Evidence, proof)
 			if held.edits > 0 && held.last.flags == extentFlag {
 				obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-unlink extent version", Result: "matched", Reason: fmt.Sprintf("%d version changes after unlink, revision %d at transaction %d, final size and allocation checked, bytes read from the data device, no former name inferred", held.edits, changeCounter(held.last.bytes), h.index.Transactions[held.latest].Sequence)})
+				if layout, ok := readEditLayout(held.last, d.block); ok && layout.end() > layout.blocks {
+					obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-unlink interior holes", Result: "matched", Reason: fmt.Sprintf("%d full sparse blocks bounded by written extents in the final committed root; missing data is not a hole", layout.end()-layout.blocks)})
+				}
 				if held.fragmented(old) {
 					obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-unlink extent layout", Result: "matched", Reason: fmt.Sprintf("%d final written extents with consistent physical prefixes and per-group allocation and release bitmaps", u16(held.last.bytes, 42))})
 				}
