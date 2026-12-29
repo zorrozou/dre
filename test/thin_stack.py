@@ -65,10 +65,11 @@ def make_volume(root, sparse):
 def write_pool(root, images, sparse):
     omit = {}
     if sparse:
+        zero = bytes(PE)
         # Only omit all-zero blocks. The dense variant explicitly maps
         # these same bytes and uses a multi-level device tree.
         for i, image in enumerate(images, 1):
-            omit[i] = {j for j in range(len(image)//PE) if not any(image[j*PE:(j+1)*PE])}
+            omit[i] = {j for j in range(len(image)//PE) if image[j*PE:(j+1)*PE] == zero}
             assert omit[i]
     tables, raw = pool(images, omit)
     meta = metadata(root, tables, len(raw)//PE)
@@ -129,6 +130,33 @@ def accounting(length, table, level, layout, chunk, absent, faults):
                     losses.append((begin, begin+size))
                     rebuilt -= size
     return losses, rebuilt, length-len(table)*PE
+
+
+def coverage(start, length, table, level, layout, chunk, absent, faults):
+    # Count just the read window, not the padding in the first/last PE.
+    assert PE % (2*chunk) == 0
+    losses = []
+    rebuilt = zero = 0
+    pos = start
+    while pos < start+length:
+        block, inner = divmod(pos, PE)
+        n = min(start+length-pos, chunk-pos%chunk)
+        if block not in table:
+            zero += n
+        else:
+            physical = DATA + table[block]*PE + inner
+            _, slot, _, _, at, _ = placement(level, layout, chunk, physical)
+            if slot in absent:
+                rebuilt += n
+                for ranges in faults.values():
+                    for off, size in ranges:
+                        lo, hi = max(at, off), min(at+n, off+size)
+                        if lo < hi:
+                            a = pos-start+lo-at
+                            losses.append((a, a+hi-lo))
+                            rebuilt -= hi-lo
+        pos += n
+    return losses, rebuilt, zero
 
 
 def restrict(spec, limits, tables, selected):
