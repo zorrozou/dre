@@ -10,7 +10,7 @@ import (
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
 
-type methodSet uint8
+type methodSet uint16
 
 const (
 	standard methodSet = 1 << iota
@@ -20,12 +20,13 @@ const (
 	journalOnly
 	withoutLog
 	released
+	userAttributes
 )
 
 var _ f.MethodSelector = Driver{}
 
 func (Driver) Methods() []string {
-	return []string{"backup", "current", "journal", "no-log", "released", "residue", "residue-trim", "standard", "surviving-groups", "truncated", "v4"}
+	return []string{"backup", "current", "journal", "no-log", "released", "residue", "residue-trim", "standard", "surviving-groups", "truncated", "user-xattr", "v4"}
 }
 func (Driver) SelectMethods(names []string) (f.Driver, error) {
 	if len(names) == 1 && names[0] == "v4" {
@@ -44,6 +45,8 @@ func (Driver) SelectMethods(names []string) (f.Driver, error) {
 		switch names[0] {
 		case "no-log":
 			return Driver{methods: withoutLog}, nil
+		case "user-xattr":
+			return Driver{methods: userAttributes}, nil
 		case "current":
 			return Driver{methods: currentOnly}, nil
 		}

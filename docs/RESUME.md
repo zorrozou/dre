@@ -312,3 +312,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF03c 导出 XFS 文件前逐段核对当前归属](verification/XF03-owners.md) `internal/fs/xfs/owners.go`、`test/xfsowners.py`。不复用旧计划或索引。下一步对照引用计数树和反向树给出的同区间映射数量，区分相同文件不同偏移。
 
 [XF03d 交叉核对 XFS 引用次数与反向映射](verification/XF03-sharing.md) `test/xfssharing.py`、`internal/fs/xfs/sharing.go`。更换版本后重建计划及索引。下一步单独核对已授权用户属性的名字节、归属、长度与内容，隔离系统属性。
+
+[XF03e 单独提取 XFS 普通文件的内联用户属性](verification/XF03-attributes.md) `test/xfsattrs.py`、`internal/fs/xfs/attributes.go`。只支持属性短表，暂不交付外置值。下一步检查 V5 属性叶与独立值块的身份、归属和缺口。
