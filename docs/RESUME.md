@@ -368,3 +368,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [NT05e 跨簇读取并保留 NTFS 主文件表的外置属性列表](verification/NT05-external.md) 查 `internal/fs/ntfs/table.go` 的 `tableList` 和 `test/ntexternal.py`。先确认完整列表的内容长度，再交叉检查整簇分配，不能将列表的空余部分用作文件。自然分段样本及跨记录的位图仍需补充。
 
 [PF01g 核对 16 TiB 之后的交付位置和整张稀疏镜像的读取量](verification/PF01-large.md) `test/large_image.py` 常规跑四条大偏移路径、两段同文异位授予区间与整张 4 GiB 加 513 字节的稀疏镜像。单独设置 `DRE_TIB_SCAN=1` 才扩大至 1 TiB 加 513 字节。全量逻辑读取与实盘性能分开。
+
+[PF01h 在核对来源时同步查找文件标记，减少一次全范围读取](verification/PF01-scan-with-hash.md) 新计划可用 `Request.ScanWithHash` 或 `--scan-with-hash`，保持默认分批模式。先看 `hash_discovery.go` 与 `test/scan_hash.py`。需限定扫描起止块、预先匹配成员摘要、设置扫描计时或从索引重开时采用对应的独立入口。

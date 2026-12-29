@@ -278,7 +278,7 @@ def packed_streams(exe):
     print("FC04a",len(records),"compressed streams inside one delivered SquashFS file",len(data),flush=True)
 
 
-def framed_archives(exe):
+def framed_inputs():
     import ararchives
     import cpioarchives
     import containers
@@ -314,6 +314,11 @@ def framed_archives(exe):
     prefix=b"pre"*21844
     data=prefix+data+bytes(131072)
     want={(at+len(prefix),len(inputs[key]),key[0]) for at,key in positions.items()}
+    return suites,inputs,data,want
+
+
+def framed_archives(exe):
+    suites,inputs,data,want=framed_inputs()
     _,raw,receipts=trial(exe,data,sorted(suites))
     expected={(x["region"]["offset"],x["region"]["length"],x["driver"],x["grade"]) for x in raw}
     assert {(o,n,d) for o,n,d,g in expected}==want and len(receipts)==len(want),(len(raw),len(receipts),len(want))

@@ -297,10 +297,18 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 			return p, fmt.Errorf("%w: parallel search needs at least one signature driver", c.ErrGrant)
 		}
 	}
-	if q.ScanWorkers > 0 || q.CarveFilter != nil || q.Budget.ScanSeconds > 0 {
+	if q.ScanWithHash {
+		f := q.CarveFilter
+		restricted := f != nil && (f.From != 0 || f.To != 0 || f.Limit != 0)
+		if q.Budget.ScanSeconds != 0 || restricted || q.FromIndex != "" || len(q.MemberSHA256) > 0 {
+			return p, fmt.Errorf("%w: scan-with-hash requires whole-view discovery without a scan timer, incoming index or expected member digest", c.ErrGrant)
+		}
+
+	}
+	if q.ScanWithHash || q.ScanWorkers > 0 || q.CarveFilter != nil || q.Budget.ScanSeconds > 0 {
 		if len(drivers) == 0 || len(filesystems) != 0 || q.RawBlockSize != 0 || q.LayoutOnly || q.FindVolumes || q.InspectMD || q.InspectLVM || q.ListOnly ||
 			q.InspectDirectories || q.InspectAllocation.Valid() || len(q.ProbeBlockSizes) > 0 || q.ProbeBackups {
-			return p, fmt.Errorf("%w: block, size, worker and time controls are for standalone carving only", c.ErrGrant)
+			return p, fmt.Errorf("%w: scan combination, block, size, worker and time controls are for standalone carving only", c.ErrGrant)
 		}
 	}
 	if q.CarveFilter != nil {
@@ -704,6 +712,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	}
 	if q.ScanWorkers > 0 {
 		p.Algorithm += "+parallel-search/1"
+	}
+	if q.ScanWithHash {
+		p.Algorithm += "+scan-with-hash/1"
 	}
 	if q.CopyToLimit {
 		if len(drivers)+len(filesystems) == 0 {

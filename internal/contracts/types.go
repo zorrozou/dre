@@ -114,6 +114,7 @@ type Request struct {
 	NoDedup            bool               `json:"no_dedup,omitempty"`
 	Trim               bool               `json:"trim,omitempty"`
 	ScanWorkers        int                `json:"scan_workers,omitempty"`
+	ScanWithHash       bool               `json:"scan_with_hash,omitempty"`
 	CarveFilter        *CarveFilter       `json:"carve_filter,omitempty"`
 	Rules              []FileRule         `json:"rules,omitempty"`
 	StreamRules        []FileRule         `json:"stream_rules,omitempty"`
