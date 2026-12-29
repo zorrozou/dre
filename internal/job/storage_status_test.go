@@ -20,6 +20,15 @@ func TestStorageStatus(t *testing.T) {
 			r.StopSaveFailed = false
 		}
 	}
+	// A workspace stop precedes opening a fresh store. It is never a
+	// checkpoint, including when someone omits the live-only flag.
+	r.StopPhase, r.StopCode, r.Status = "workspace", "storage_quota", "interrupted"
+	for _, flag := range []bool{false, true} {
+		r.StopSaveFailed = flag
+		if st.validStop() {
+			t.Fatal("saved pre-open summary")
+		}
+	}
 	r.StopCode = ""
 	r.StopPhase = ""
 	r.StopSaveFailed = true

@@ -160,6 +160,17 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 	}
 	s, err := job.Open(p.Request.Work, p.WorkObject, p.ID, true, !resume)
 	if err != nil {
+		// A fresh run can exhaust the directory or lock-file quota
+		// before there is a store in which to record its first stop.
+		// A resume has unknown prior progress until its state is loaded.
+		if !resume && inspect == nil {
+			if code := StorageStopCode(err); code != "" {
+				return c.Report{Summary: c.Summary{
+					JobID: p.ID, Status: "interrupted", StopPhase: "workspace",
+					StopCode: code, StopSaveFailed: true, Unscanned: p.Request.Read.Length,
+				}}, err
+			}
+		}
 		return empty, err
 	}
 	defer s.Close()
