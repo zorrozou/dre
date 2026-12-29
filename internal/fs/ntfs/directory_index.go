@@ -27,17 +27,27 @@ type directoryKey struct {
 	id    ref
 	label name
 	at    int
+	page  *uint64 // nil for an entry resident in the parent FILE record
 }
 
-// Only a small $I30 index contained entirely inside the checked FILE
-// record is eligible. No external pages or unallocated bytes are read.
+// Keep resident hints available without reading an external page.
 func (g geometry) smallIndex(dir record) ([]directoryKey, bool) {
+	root, allocation, bitmap, ok := g.directoryAttributes(dir)
+	if !ok || allocation.kind != 0 || bitmap.kind != 0 || u32(root.bytes, 28) != 0 {
+		return nil, false
+	}
+	node, ok := indexEntries(root.bytes[16:], referenceFromRecord(&dir), root.valuePos+16, nil)
+	return node.keys, ok
+}
+
+// Accept one self-contained FILE record. Attribute lists, alternate
+// indexes and partial or conflicting layouts confer no authority.
+func (g geometry) directoryAttributes(dir record) (root, allocation, bitmap attribute, ok bool) {
 	if !dir.live() || !dir.directory() || dir.seq == 0 || dir.base != 0 ||
 		dir.number < 24 && dir.number != 5 || !dir.unlisted() || extended(dir) ||
 		g.indexSize == 0 || g.cluster <= 0 || g.sector <= 0 {
-		return nil, false
+		return
 	}
-	var root attribute
 	for _, a := range dir.attrs {
 		if a.name != "$I30" {
 			continue
@@ -45,66 +55,90 @@ func (g geometry) smallIndex(dir record) ([]directoryKey, bool) {
 		switch a.kind {
 		case 0x90:
 			if root.kind != 0 || a.nonresident || a.flags != 0 {
-				return nil, false
+				return
 			}
 			root = a
-		case 0xa0, bitmapAttr:
-			return nil, false
+		case 0xa0:
+			if allocation.kind != 0 {
+				return
+			}
+			allocation = a
+		case bitmapAttr:
+			if bitmap.kind != 0 {
+				return
+			}
+			bitmap = a
 		}
 	}
 	b := root.bytes
 	if len(b) < 48 || len(b) > 65536 || u32(b, 0) != filename || u32(b, 4) != 1 ||
 		int64(u32(b, 8)) != g.indexSize || b[12] == 0 || u32(b, 12) != uint32(b[12]) {
-		return nil, false
+		return
 	}
 	unit := g.cluster
 	if unit > g.indexSize {
 		unit = g.sector
 	}
-	if int64(b[12])*unit != g.indexSize {
-		return nil, false
+	ok = int64(b[12])*unit == g.indexSize
+	return
+}
+
+type directoryNode struct {
+	keys     []directoryKey
+	children []uint64
+}
+
+// The first and used offsets are relative to the index header, not the
+// page start. The last key of a branch is followed by one more child.
+func indexEntries(h []byte, parent ref, base int, page *uint64) (directoryNode, bool) {
+	var node directoryNode
+	if len(h) < 32 || len(h) > 65536 || u32(h, 8) != uint32(len(h)) || u32(h, 12) > 1 {
+		return node, false
 	}
-	h := b[16:]
-	if u32(h, 0) != 16 || u32(h, 4) != uint32(len(h)) || u32(h, 8) != uint32(len(h)) || u32(h, 12) != 0 {
-		return nil, false
+	first, used := int64(u32(h, 0)), int64(u32(h, 4))
+	if first < 16 || first%8 != 0 || used < first+16 || used > int64(len(h)) || used%8 != 0 ||
+		page == nil && (first != 16 || used != int64(len(h))) {
+		return node, false
 	}
-	var entries []directoryKey
+	branch := int(u32(h, 12))
 	seen := make(map[string]bool)
-	for at := 16; at+16 <= len(h); {
-		e := h[at:]
-		length, key, flags := int(u16(e, 8)), int(u16(e, 10)), u16(e, 12)
-		if u16(e, 14) != 0 {
-			return nil, false
+	for at := int(first); at+16 <= int(used); {
+		e := h[at:used]
+		length, key, flags := int(u16(e, 8)), int(u16(e, 10)), int(u16(e, 12))
+		if u16(e, 14) != 0 || flags&^2 != branch || length > len(e) || length < 16+8*branch {
+			return directoryNode{}, false
 		}
-		if flags == 2 {
-			if length != 16 || len(e) != 16 || key != 0 || u64(e, 0) != 0 {
-				return nil, false
+		if branch != 0 {
+			node.children = append(node.children, u64(e, length-8))
+		}
+		if flags&2 != 0 {
+			if length != 16+8*branch || len(e) != length || key != 0 || u64(e, 0) != 0 {
+				return directoryNode{}, false
 			}
-			return entries, true
+			return node, true
 		}
-		if flags != 0 || length > len(e) || key < 68 || length != (16+key+7)&^7 {
-			return nil, false
+		if key < 68 || length != ((16+key+7)&^7)+8*branch {
+			return directoryNode{}, false
 		}
 		v := e[16 : 16+key]
 		id := reference(u64(e, 0))
-		if id.seq == 0 || id.index == dir.number || key != 66+2*int(v[64]) {
-			return nil, false
+		if id.seq == 0 || id.index == parent.index || key != 66+2*int(v[64]) {
+			return directoryNode{}, false
 		}
 		label, ok := parseName(v)
-		if !ok || label.parent != referenceFromRecord(&dir) || seen[label.raw] {
-			return nil, false
+		if !ok || label.parent != parent || seen[label.raw] {
+			return directoryNode{}, false
 		}
 		if _, ok := text(v[66:]); !ok {
-			return nil, false
+			return directoryNode{}, false
 		}
 		seen[label.raw] = true
 		if id.index >= 24 {
-			entries = append(entries, directoryKey{id, label, root.valuePos + 16 + at})
+			node.keys = append(node.keys, directoryKey{id, label, base + at, page})
 		}
 		at += length
 	}
-	// Reject the entire directory if the terminal entry is missing.
-	return nil, false
+	return directoryNode{}, false
 }
 
 type indexNames struct {
@@ -127,6 +161,13 @@ func (d *disk) collectNames(dir record) {
 		if k.id.index >= uint64(d.count) {
 			return
 		}
+	}
+	idx.remember(keys)
+}
+
+func (idx *indexNames) remember(keys []directoryKey) {
+	if idx.limited {
+		return
 	}
 	if idx.byID == nil {
 		idx.byID = make(map[ref][]directoryKey)
@@ -156,7 +197,10 @@ func (d *disk) collectNames(dir record) {
 // A matching sequence is necessary, but by itself does not supersede
 // the object's own name or confer any delivery authority.
 func (d *disk) indexLinks(r record) []f.Link {
-	keys := d.index.byID[referenceFromRecord(&r)]
+	keys, known := d.index.byID[referenceFromRecord(&r)]
+	if !known {
+		keys = d.pageNames.byID[referenceFromRecord(&r)]
+	}
 	if len(keys) == 0 {
 		return nil
 	}
@@ -183,6 +227,9 @@ func (d *disk) indexLinks(r record) []f.Link {
 		}
 		p := k.label.parent
 		why := fmt.Sprintf("resident $I30 entry at FILE offset %d, record references agree, no matching FILE_NAME on object, hint only", k.at)
+		if k.page != nil {
+			why = fmt.Sprintf("$I30 INDX at VCN %d, page offset %d, record references agree, no matching FILE_NAME on object, hint only", *k.page, k.at)
+		}
 		out = append(out, f.Named(f.Link{Parent: fmt.Sprintf("%d-%d", p.index, p.seq), Visibility: f.Unknown, Reason: why}, path))
 	}
 	return out

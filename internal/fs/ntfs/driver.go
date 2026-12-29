@@ -27,6 +27,8 @@ type disk struct {
 	unknownMetadata    int64
 	hints              map[ref][]name
 	index              indexNames
+	pageNames          indexNames
+	pageIssues         int
 	parents            map[uint64]record
 	unavailable        int64
 	firstUnavailable   int64
@@ -68,12 +70,12 @@ func (d *disk) metadata(r record, kind uint32, id string) (f.View, error) {
 	}
 	return d.v.Map(id, a.size, runs)
 }
-func (Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error) {
+func (op Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error) {
 	d, e := openTables(ctx, v, p)
 	if e != nil {
 		return nil, e
 	}
-	if e = d.directories(ctx); e != nil {
+	if e = d.directories(ctx, op.directoryPages); e != nil {
 		return nil, e
 	}
 	return d, nil
@@ -192,6 +194,9 @@ func (d *disk) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, err
 	}
 	if cursor == 0 && d.unknownMetadata > 0 {
 		batch.Issues = append(batch.Issues, f.Finding{Check: "NTFS metadata coverage", Result: "incomplete", Reason: fmt.Sprintf("%d system records or metadata mappings could not be checked", d.unknownMetadata)})
+	}
+	if cursor == 0 && (d.pageIssues > 0 || d.pageNames.limited || d.pageNames.skipped > 0) {
+		batch.Issues = append(batch.Issues, f.Finding{Check: "NTFS directory pages", Result: "incomplete", Reason: fmt.Sprintf("unverified or unsupported directories %d, hint limit %t, alias limits %d, affected hints withheld", d.pageIssues, d.pageNames.limited, d.pageNames.skipped)})
 	}
 	if cursor == 0 && d.index.limited {
 		batch.Issues = append(batch.Issues, f.Finding{Check: "NTFS directory index", Result: "incomplete", Reason: "resident name hint limit exceeded, hints withheld"})
@@ -359,7 +364,8 @@ func names(r record) []name {
 	}
 	return out
 }
-func (d *disk) directories(ctx context.Context) error {
+func (d *disk) directories(ctx context.Context, pages bool) error {
+	var claims pageClaims
 	if e := d.reserveSystem(ctx); e != nil {
 		return e
 	}
@@ -390,11 +396,17 @@ func (d *disk) directories(ctx context.Context) error {
 		r, e := d.read(ctx, i)
 		if e != nil {
 			if isolated(e) {
+				if pages && i >= 16 {
+					claims.unknown = true
+				}
 				continue
 			}
 			return e
 		}
 		if i >= 16 {
+			if pages {
+				claims.observe(d, r)
+			}
 			if e = d.reserveRecord(ctx, r); e != nil {
 				return e
 			}
@@ -418,6 +430,9 @@ func (d *disk) directories(ctx context.Context) error {
 
 	// A list can refer to metadata anywhere on the volume. Defer all
 	// lookups until both interval sets have been sorted and coalesced.
+	if pages {
+		claims.seal(d)
+	}
 	d.system.normalize()
 	d.lists.normalize()
 	for _, id := range listed {
@@ -441,6 +456,9 @@ func (d *disk) directories(ctx context.Context) error {
 		}
 		d.parents[id] = r
 		d.directoryHints(r)
+	}
+	if pages {
+		return d.collectPages(ctx, &claims)
 	}
 	return nil
 }
