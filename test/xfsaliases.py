@@ -37,7 +37,7 @@ def path_hint(link):
     return link["path"]
 
 
-def check_report(r,bodies,ids,keys,*,previous=False,padded=False):
+def check_report(r,bodies,ids,keys,*,previous=False,padded=False,leaf=False):
     labels={n:k for k,n in ids.items()}
     items,found={},{}
     events={}
@@ -53,7 +53,9 @@ def check_report(r,bodies,ids,keys,*,previous=False,padded=False):
         assert c["readable"]==obj["size"]==LENGTHS[key]
         if key in CURRENT:
             want={CURRENT[key]}
-            if padded and key=="active":
+            if leaf and key=="active":
+                want.update(f"{d}/filler-entry-{j:02}-"+"x"*77 for d in ("d","archive") for j in range(54))
+            elif padded and key=="active":
                 want.update(f"{d}/filler-entry-{j:02}" for d in ("d","archive") for j in range(12))
             assert obj["status"]=="live" and len(obj["links"])==len(want)
             assert {l["path"] for l in obj["links"]}==want
@@ -61,7 +63,7 @@ def check_report(r,bodies,ids,keys,*,previous=False,padded=False):
                 assert link["visibility"]=="visible" and link["proven"] and "name_change" not in link
             continue
         assert obj["status"]=="deleted" and obj["key"]["snapshot"].startswith("xlog-")
-        if padded and previous:
+        if (padded or leaf) and previous:
             assert not obj.get("links")
             continue
         aliases={}
@@ -70,7 +72,8 @@ def check_report(r,bodies,ids,keys,*,previous=False,padded=False):
             assert link["visibility"]=="deleted" and not link["proven"] and link["parent"]
             assert name not in aliases
             aliases[name]=link
-            if previous:
+            if previous or leaf:
+                if leaf:assert "XFS leaf1 index and data" in link["reason"]
                 assert "name_change" not in link
                 continue
             event=link["name_change"]
@@ -88,7 +91,7 @@ def check_report(r,bodies,ids,keys,*,previous=False,padded=False):
         assert b==PAYLOADS[key] and rec["verified"] and rec["sha256"]==sha256(b).hexdigest()
         assert rec["logical"]==dict(offset=0,length=len(b))
     assert not items
-    if not previous and FORMER.keys()<=set(keys):
+    if not previous and not leaf and FORMER.keys()<=set(keys):
         assert len(events)==8
         for group in (FORMER["old"],FORMER["raw"]):
             when=[int(events[name]["changed"]) for name in group]
@@ -107,16 +110,16 @@ def compare(root,tools,mode,tag="XF07c"):
         print(tag,"legacy",mode,name,len(result["confirmed"]),flush=True)
 
 
-def scope(exe,root,doc,ids,*,padded=False,tag="XF07c",block=4096):
+def scope(exe,root,doc,ids,*,padded=False,leaf=False,tag="XF07c",block=4096):
     for args,expected in (
             (("--method","journal"),FORMER),
             (("--directory","d","--include-live"),CURRENT),
-            (("--directory","archive","--include-live"),("active",) if padded else ()),
+            (("--directory","archive","--include-live"),("active",) if (padded or leaf) else ()),
             (("--directory","d","--object",str(ids["replace"])),()),
             (("--object",str(ids["old"])),("old",)),
             (("--method","current","--include-live"),CURRENT)):
         r,b=trial(exe,root,doc,*args)
-        check_report(r,b,ids,expected,padded=padded)
+        check_report(r,b,ids,expected,padded=padded,leaf=leaf)
     deny=spec(root,None)
     deny["members"][0]["gaps"]=[log_extent(root/"image",expected_block=block)]
     r=listing(exe,root,deny,"--method","journal")
@@ -124,7 +127,7 @@ def scope(exe,root,doc,ids,*,padded=False,tag="XF07c",block=4096):
     print(tag,"scope",6,1,flush=True)
 
 
-def saved(exe,root,doc,ids,*,padded=False,tag="XF07c"):
+def saved(exe,root,doc,ids,*,padded=False,leaf=False,tag="XF07c"):
     args=("--driver","xfs","--include-live")
     j=Job(exe,None,root/"job",doc,args)
     plan=j.plan("--list-only","--save-index")
@@ -135,7 +138,7 @@ def saved(exe,root,doc,ids,*,padded=False,tag="XF07c"):
     resume=j.plan("--from-index",idx)
     j.call("run",resume)
     r=j.report(resume)
-    found=check_report(r,j.files(resume,r),ids,PAYLOADS,padded=padded)
+    found=check_report(r,j.files(resume,r),ids,PAYLOADS,padded=padded,leaf=leaf)
     assert r["summary"]["reused_index"]==idx
     for key in found:
         links=found[key]["file"]["links"]
@@ -154,8 +157,8 @@ def saved(exe,root,doc,ids,*,padded=False,tag="XF07c"):
         for row in hints:
             k=labels[loose["targets"][row["target_index"]]["candidate_id"]]
             assert k in FORMER and row["hint"] in found[k]["file"]["links"]
-        live=page("--directory","d")
-        assert live["rows"]==(14 if padded else 2)
+        live=page("--directory","d","--limit",120)
+        assert live["rows"]==(56 if leaf else 14 if padded else 2)
         target,=[e for e in live["entries"] if e["name"]=="target"]
         assert live["targets"][target["target_index"]]["candidate_id"]==found["new"]["id"]
     finally:
@@ -173,7 +176,7 @@ def saved(exe,root,doc,ids,*,padded=False,tag="XF07c"):
             if opts:
                 assert result["candidates"]==before["candidates"]
             else:
-                check_report(result,job.files(p,result),ids,PAYLOADS,padded=padded)
+                check_report(result,job.files(p,result),ids,PAYLOADS,padded=padded,leaf=leaf)
                 assert result["candidates"]==r["candidates"]
             state=snapshot(job.out)
             job.call("resume",p)

@@ -414,3 +414,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [NT03c 单独选择 NTFS 文件时保留已观察到的区间重叠](verification/NT03-filtered-overlap.md) `test/ntselected.py` 使用删除后复用又释放的同一卷，比对对象号、候选 ID、摘要、预览、索引、回执与六处中断。查看 `ntfs_mapping_before_selection` 和 `ntfs_shared_mapping`，别把未标记解释为历史独占。`ntfs/10` 需重建计划和索引。
 
 [ET03p 核对删除后部分写入的 ext4 预留区](verification/ET03-partial-reservation.md) `test/opened_slices.py` 核对只写 73 字节、非对齐文件尾、稀疏区以及与邻段合并。保留的 27 个未写区段分别核对残留内容与读取缺口。需要重建 `ext4/29` 计划和索引。
+
+[XF07h 核实多页 XFS 目录中的旧名与最后一次解绑](verification/XF07-leaf-history.md) `test/xfsleafnames.py` 逐件对照改名、最后两个硬链接依次删除及同名接管，核对未记入日志的第二页、失配、目录筛选、离线索引与中断。历史名字不授予路径权限。升级到 `xfs/33` 后重建计划及索引。

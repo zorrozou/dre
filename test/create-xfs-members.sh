@@ -13,6 +13,23 @@ if [ "$1" = xdeferred ]; then
     set -- xreserve
 fi
 held_alias=0
+leaf_layout=0
+case "$1" in
+    xaliasleaflast|xaliasleaflast1k|xaliasleaflast4k)
+        leaf_layout=1
+        held_alias=5
+        set -- "${1/leaflast/block}"
+        ;;
+    xaliasleafheld|xaliasleafheld1k|xaliasleafheld4k)
+        leaf_layout=1
+        held_alias=1
+        set -- "${1/leafheld/block}"
+        ;;
+    xaliasleaf|xaliasleaf1k|xaliasleaf4k)
+        leaf_layout=1
+        set -- "${1/leaf/block}"
+        ;;
+esac
 case "$1" in
     xaliasrepeat|xaliasrepeat1k|xaliasrepeat4k|xaliasblockrepeat|xaliasblockrepeat1k|xaliasblockrepeat4k)
         held_alias=7
@@ -141,7 +158,7 @@ if [ "$mode" = rt ] || [ "$mode" = both ] || [ "$mode" = mixed ]; then
 else
     mkdir "$mp/d"
 fi
-python3 -I - "$mp" "$1" "$held_alias" >&2 <<'PY'
+python3 -I - "$mp" "$1" "$held_alias" "$leaf_layout" >&2 <<'PY'
 import hashlib
 from pathlib import Path
 import sys
@@ -165,7 +182,12 @@ if sys.argv[2].startswith("xalias"):
         with open(path,"rb") as f:
             assert f.read()==body
             print("DRE_ALIAS",key,os.fstat(f.fileno()).st_ino,length)
-    if sys.argv[2].startswith("xaliasblock"):
+    if sys.argv[4]=="1":
+        count=54
+        for base in ("d","archive"):
+            for j in range(count):
+                os.link(p/"d"/"current",p/base/(f"filler-entry-{j:02}-"+"x"*77))
+    elif sys.argv[2].startswith("xaliasblock"):
         for base in ("d","archive"):
             for j in range(12):
                 os.link(p/"d"/"current",p/base/f"filler-entry-{j:02}")

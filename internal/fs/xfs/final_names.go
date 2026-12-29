@@ -224,9 +224,15 @@ func emptyRetirementAttr(a *attributeFork) bool {
 
 func (s *scanner) liveReplacement(ctx context.Context, l f.Link, n, first uint64) (string, error) {
 	links := s.links[n]
+	if len(links) != 1 || links[0].Visibility != f.Visible || !links[0].Proven || links[0].Parent != l.Parent || links[0].Path != l.Path || links[0].Original != l.Original {
+		return "", nil
+	}
+	return s.replacementInode(ctx, n, first, l.Change.Changed)
+}
+
+func (s *scanner) replacementInode(ctx context.Context, n, first, changed uint64) (string, error) {
 	history, _ := linkedCreation(s.hist[n])
-	if len(links) != 1 || links[0].Visibility != f.Visible || !links[0].Proven || links[0].Parent != l.Parent || links[0].Path != l.Path || links[0].Original != l.Original ||
-		!s.d.allocated(n) || len(history) != 2 || history[0].lsn != l.Change.Changed || history[1].lsn != first {
+	if !s.d.allocated(n) || len(history) != 2 || history[0].lsn != changed || history[1].lsn != first {
 		return "", nil
 	}
 	live, e := s.d.inodeAt(ctx, n)
