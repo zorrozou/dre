@@ -65,7 +65,7 @@ def verify(exe,plan,inv,mode,levels,prior=None):
             continue
         if mode=="md":
             assert set(x).issubset({"array","level","events","clean","slots","present","status","issues",
-                                    "excluded","bytes","can_compose"})
+                                    "excluded","bytes","can_compose","missing_slots"})
             array,=[v for v in inv["arrays"] if v["array"]==own]
             for k in ("level","events","status","clean"):
                 assert x[k]==array.get(k,False),(k,x,array)

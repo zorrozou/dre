@@ -7,7 +7,7 @@ dre compose --plan inspection.json --array "$array_uuid" > storage.json
 dre plan --storage storage.json --inspect-lvm --work "$new_work" --output "$new_output" > pv-plan.json
 ```
 
-本文覆盖整盘分区检查。已指定各成员读取范围时也可用[直接成员检查](MP01-md-direct.md)，省去分区识别和二次切片。
+本文覆盖整盘分区检查和默认完整阵列选择。若有缺盘，参见[缺失槽位确认](MP01-md-missing.md)。已指定各成员读取范围时也可用[直接成员检查](MP01-md-direct.md)，省去分区识别和二次切片。
 
 `inspection.json` 是已运行完的 `--inspect-md --member-partitions` 计划。初次检查使用带各自读取范围的成员清单。第二个阵列可再加 `--array "$second_uuid"`。文件系统直接位于阵列上时，按需要选择相应文件系统驱动。以上输出文件均使用新路径，在专用目录保存。配置中含本地输入路径，避免贴入公共问题或模型上下文。
 

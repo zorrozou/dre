@@ -380,3 +380,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [NT04c 分别报告 NTFS 失去的文件名和数据流，复验删除后的混合流](verification/NT04-deleted-mixed.md) `internal/fs/ntfs/list.go` 分开统计未绑定的名称条目和数据流组。`test/ntmixed_delete.py` 以实际删除前后两份卷核对名称和 19 条流。原路径未经证实时不可凭正文摘要扩大目录权限。升级时重建计划和索引，继续补原生 Windows 样本。
 
 [MP01e 从直接指定的 MD 成员生成阵列配置](verification/MP01-md-direct.md) `pkg/dre/compose.go` 区分直接成员和母盘分区。前者保留已授权的物理起点，不再叠加切片。`test/compose_direct.py` 与 `test/compose_device.py` 检查成员顺序、拒绝条件、中断和设备重连。选定配置仍需创建计划。
+
+[MP01f 逐槽确认缺失的 MD 成员并验证重建范围](verification/MP01-md-missing.md) `--missing-slot N` 从 0 开始，可重复。`missing_slots` 仅对符合条件的降级阵列显示，`can_compose` 继续表示不加选项时能否生成配置。`test/compose_missing.py` 有独立布局和缺盘重建量，程序仍按实际读取区分缺失和重建。
