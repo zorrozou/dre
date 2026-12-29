@@ -58,16 +58,20 @@ def controls(exe,root,doc,r,data):
     print("XF06f partial grant, directory, digest, object, two absent members and seven method conflicts",flush=True)
 
 
-def restart(exe,root,doc,r,data,member="realtime",*,options=PART,physical=False,tag=None,verify_all=None):
+def restart(exe,root,doc,r,data,member="realtime",*,options=PART,physical=False,tag=None,verify_all=None,selected=None):
     worker=os.getenv("DRE_RESTART_TEST")
     if not worker:return
     c=r["candidates"][-1]
+    if selected is not None:
+        c,=[row for row in r["candidates"] if int(row["file"]["key"]["object"])==selected]
     args=("--driver","xfs",*options)
-    j=Job(exe,worker,root/"index",doc,args)
+    # Joining is an output option. List and seal the index first.
+    j=Job(exe,worker,root/"index",doc,tuple(a for a in args if a!="--join-fragments"))
     p=j.plan("--list-only","--save-index")
     j.call("run",p)
     idx=j.report(p)["summary"]["index_id"]
     assert not list(j.out.iterdir())
+    j.args=args
     q=j.plan("--from-index",idx,"--candidate",c["id"])
     j.call("run",q)
     assert j.files(q,j.report(q))==[data[c["id"]]]

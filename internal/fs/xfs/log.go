@@ -12,14 +12,15 @@ import (
 // Decode complete Linux little-endian transactions. A physical frame
 // alone cannot establish a committed inode, directory or allocation change.
 type logRecord struct {
-	lsn      uint64
-	previous uint32
-	count    uint32
-	length   uint32
-	sector   uint32
-	unmount  bool
-	inodes   []inode
-	buffers  [][][]byte
+	lsn       uint64
+	previous  uint32
+	count     uint32
+	length    uint32
+	sector    uint32
+	unmount   bool
+	inodes    []inode
+	buffers   [][][]byte
+	freeItems [][]byte
 }
 
 func logCRC(header, payload []byte) bool {
@@ -94,6 +95,9 @@ func (d *disk) logItems(r logRecord, tx uint32, regions [][]byte) (logRecord, er
 			return r, f.ErrCorrupt
 		}
 		if d.releases != nil {
+			if d.releases.data != nil && (le.Uint16(header) == extentFreeIntent || le.Uint16(header) == extentFreeDone) {
+				r.freeItems = append(r.freeItems, header)
+			}
 			if e := d.releaseItem(header, parts, r.lsn); e != nil {
 				return r, e
 			}

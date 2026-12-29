@@ -119,7 +119,7 @@ def legacy(root, path, truth, released, tag="XF06g"):
 
 
 def upgrade(exe, previous, root, doc, truth, surviving, old="12", tag="XF06g"):
-    current = "31"
+    current = "32"
     j = Job(exe, None, root / "upgrade", doc, ("--driver", "xfs", "--method", "standard", *PART))
     plans, indices = {}, {}
     versions = ((previous, old, surviving), (exe, current, set(truth)))

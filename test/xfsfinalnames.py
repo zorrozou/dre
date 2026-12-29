@@ -99,7 +99,7 @@ def conflicts(exe,root,doc,ids,full,padded,block,*,tag="XF07f"):
 
 def upgrade(exe,prior,root,doc,ids,*,old="29",tag="XF07f"):
     job=Job(exe,None,root/"upgrade",doc,("--driver","xfs","--include-live"))
-    new="31"
+    new="32"
     jobs,indices={},{}
     for binary,version in ((prior,old),(exe,new)):
         job.exe=binary
