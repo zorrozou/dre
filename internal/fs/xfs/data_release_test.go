@@ -54,6 +54,155 @@ func TestDataReleaseEvidence(t *testing.T) {
 		a.idx = build(home, data)
 		return &scanner{d: d, usage: build(), hist: map[uint64][]inode{rr.number: track}}, a
 	}
+	t.Run("later allocation", func(t *testing.T) {
+		// The chunk exists at 10. The first linked mapping appears at 14.
+		// Exercise both a populated inode with no earlier image and the
+		// same mapping following an explicitly linked empty file.
+		full := old
+		full.lsn, full.forkBlocks = 14, 2
+		init := old
+		init.size, init.count, init.body = 0, 0, nil
+		allocation := event(64, 2, u.Claimed, 14)
+		makeCase := func(h []inode, items ...u.Observation) (*scanner, *dataRelease) {
+			t.Helper()
+			s, a := reset()
+			s.hist[rr.number] = h
+			a.images[spaceImage{0, 14}] = true
+			a.idx = build(items...)
+			index, err := s.claims(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.usage = index
+			return s, a
+		}
+		withInit := []inode{end, empty, full, init}
+		for _, h := range [][]inode{withInit, withInit[:3]} {
+			for i, changes := range [][]u.Observation{
+				{home, data, allocation},
+				{home, data, event(63, 4, u.Claimed, 14)},
+			} {
+				s, _ := makeCase(h, changes...)
+				o, ok, err := s.releasedObject(ctx, rr)
+				if !ok || err != nil || o.Status != f.Historical || !o.RequirePartial || len(o.Runs) != 1 || o.Runs[0].Physical != 64*b || o.Runs[0].Length != b+79 || o.Evidence[len(o.Evidence)-1].Check != "XFS staged allocation" {
+					t.Fatal(i, o, ok, err)
+				}
+			}
+		}
+		for name, changes := range map[string][]u.Observation{
+			"no claim": {home, data}, "early": {home, data, event(64, 2, u.Claimed, 10)},
+			"wrong transaction":   {home, data, event(64, 2, u.Claimed, 15)},
+			"prefix":              {home, data, event(64, 1, u.Claimed, 14)},
+			"duplicate":           {home, data, allocation, allocation},
+			"two changes":         {home, data, allocation, event(65, 1, u.Claimed, 11)},
+			"intervening release": {home, data, allocation, event(65, 1, u.Released, 13)},
+			"last byte reserved":  {home, data, allocation, {Kind: u.Reserved, Span: f.Span{Offset: 66*b - 1, Length: 1}, Source: "log", Confirmed: true}},
+			"later reuse":         {home, data, allocation, event(65, 1, u.Claimed, 31)},
+			"no chunk retirement": {data, allocation},
+			"no data retirement":  {home, allocation},
+			"unknown":             {home, data, allocation, {Kind: u.HistoryGap, Span: data.Span, Source: "gap"}},
+		} {
+			s, _ := makeCase(withInit, changes...)
+			if _, ok, err := s.releasedObject(ctx, rr); ok || err != nil {
+				t.Fatal(name, ok, err)
+			}
+		}
+		for i, edit := range []func([]inode, *dataRelease){
+			func(h []inode, _ *dataRelease) { h[3].lsn = 9 },
+			func(h []inode, _ *dataRelease) { h[3].gen++ },
+			func(h []inode, _ *dataRelease) { h[3].birth++ },
+			func(h []inode, _ *dataRelease) { h[3].size++ },
+			func(h []inode, _ *dataRelease) { h[3].forkBlocks++ },
+			func(h []inode, _ *dataRelease) { h[3].body = []byte{1} },
+			func(h []inode, _ *dataRelease) { h[3].links = 0 },
+			func(h []inode, _ *dataRelease) { h[3].releaseMapped = false },
+			func(h []inode, _ *dataRelease) { h[2].forkBlocks-- },
+			func(h []inode, _ *dataRelease) { h[2].lsn = 9 },
+			func(h []inode, _ *dataRelease) { h[1].lsn = 14 },
+			func(h []inode, _ *dataRelease) { h[2].links = 2 },
+			func(_ []inode, a *dataRelease) { delete(a.images, spaceImage{0, 14}) },
+		} {
+			h := append([]inode(nil), withInit...)
+			s, a := makeCase(h, home, data, allocation)
+			edit(h, a)
+			if _, ok, err := s.releasedObject(ctx, rr); ok || err != nil {
+				t.Fatal(i, ok, err)
+			}
+		}
+		t.Run("preallocation conversion", func(t *testing.T) {
+			written := full
+			written.lsn = 16
+			reserve := full
+			reserve.body = bytes.Clone(full.body)
+			reserve.body[0] = 0x80
+			start := init
+			start.lsn = 12
+			h := []inode{end, empty, written, reserve, start}
+			key := preallocation(reserve, reserve.lsn, data.Span)
+			marker := u.Observation{Span: data.Span, Kind: u.Reserved, Source: "XFS unwritten extent", Confirmed: true, Owner: key}
+			try := func(row []inode, ok bool, changes ...u.Observation) {
+				t.Helper()
+				s, _ := makeCase(row, changes...)
+				obj, got, err := s.releasedObject(ctx, rr)
+				if err != nil || got != ok || got && (len(obj.Runs) != 1 || obj.Runs[0].State != f.Data || obj.Runs[0].Physical != 64*b || obj.Status != f.Historical || !obj.RequirePartial) {
+					t.Fatal(obj, got, ok, err)
+				}
+			}
+			try(h, true, home, data, allocation, marker)
+			try(h[:4], true, home, data, allocation, marker)
+			same := reserve
+			same.lsn = rr.created
+			sameRow := []inode{end, empty, written, same}
+			exact := marker
+			exact.Owner = preallocation(same, same.lsn, data.Span)
+			immediate := event(64, 2, u.Claimed, rr.created)
+			try(sameRow, true, home, data, immediate, exact)
+			try(sameRow, false, home, data, exact)
+			try(sameRow, false, home, data, allocation, exact)
+			try(sameRow, false, home, data, immediate, marker)
+			try(h, false, home, data, allocation)
+			try(h, false, home, data, marker)
+			try(h, false, home, data, allocation, marker, marker)
+			try(h, false, home, data, allocation, marker, event(65, 1, u.Released, 15))
+			try(h, false, home, data, allocation, marker, event(65, 1, u.Claimed, 16))
+			try(h, false, home, data, allocation, marker, u.Observation{Span: data.Span, Kind: u.Reserved, Source: "metadata", Confirmed: true})
+			try(withInit, false, home, data, allocation, marker)
+			for _, edit := range []func(*u.Observation){
+				func(m *u.Observation) { m.Owner += "x" },
+				func(m *u.Observation) { m.Source = "metadata" },
+				func(m *u.Observation) { m.Length-- },
+				func(m *u.Observation) { m.Confirmed = false },
+			} {
+				other := marker
+				edit(&other)
+				try(h, false, home, data, allocation, other)
+			}
+			for _, edit := range []func([]inode){
+				func(row []inode) { row[3].body[0] = 0 },
+				func(row []inode) { row[3].body[14] ^= 1 },
+				func(row []inode) { row[2].body[0] = 128 },
+				func(row []inode) { row[2].body = row[2].body[:15] },
+				func(row []inode) { row[2].lsn = 14 },
+				func(row []inode) { row[2].size-- },
+				func(row []inode) { row[3].links = 2 },
+				func(row []inode) { row[3].gen++ },
+				func(row []inode) { row[3].forkBlocks++ },
+				func(row []inode) { row[4].birth++ },
+			} {
+				row := append([]inode(nil), h...)
+				row[2].body = bytes.Clone(row[2].body)
+				row[3].body = bytes.Clone(row[3].body)
+				edit(row)
+				try(row, false, home, data, allocation, marker)
+			}
+		})
+		s, a := makeCase(withInit, home, data, allocation)
+		stopped, cancel := context.WithCancel(ctx)
+		cancel()
+		if e := a.assigned(stopped, s.d, data.Span, 10, 14); !errors.Is(e, context.Canceled) {
+			t.Fatal(e)
+		}
+	})
 	for _, test := range []struct {
 		name   string
 		want   uint64

@@ -7,7 +7,7 @@ test "$#" = 1 && test "$(id -u)" = 0
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 case "$1" in
     log|clean|rt|both|mixed|ordinary) mode=$1 ;;
-    interleaved|xphys|xphysmulti) mode=ordinary ;;
+    interleaved|xstaged|xstageedges|xstagedall|xphys|xphysmulti) mode=ordinary ;;
     refsmall|refdeep|ref1k|refremoved|rmap1k|rmap4k|rmapgone|rmapalias|xattr|xattr1k|xattrmany|xleaf|xleaf1k|xleaf4k|xlinks|xlinks1k|xlinks4k) mode=refcount ;;
     span|released) mode=mixed ;;
     *) exit 2 ;;
@@ -198,7 +198,7 @@ if sys.argv[2] in ("refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k","
             for i in range(count):
                 print("DRE_SHARED",name,number,*struct.unpack_from("=QQQ16xI",raw,32+56*i))
     sys.exit(0)
-if sys.argv[2] in ("interleaved","xphysmulti"):
+if sys.argv[2] in ("interleaved","xstaged","xstageedges","xstagedall","xphysmulti"):
     import os
     (p/"keep").write_bytes(b"active")
     patterns = {60: (8, 10), 130: (5, 7, 6), 200: (1, 3, 8, 6)}
@@ -207,6 +207,11 @@ if sys.argv[2] in ("interleaved","xphysmulti"):
         cuts = patterns.get(i)
         if cuts:
             group = [(p/"d"/f"data-{j}").open("xb") for j in range(i, i+8)]
+            if (i in {"xstaged": (60,), "xstageedges": (60, 200),
+                      "xstagedall": (60, 130, 200)}.get(sys.argv[2], ())):
+                # Force a newly opened group and its empty files
+                # into the log before allocating any of these data forks.
+                os.fsync(group[0].fileno())
             offset = 0
             for n in cuts:
                 for f in group:

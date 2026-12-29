@@ -54,6 +54,39 @@ func TestSplitUnlink(t *testing.T) {
 		}
 		return s, last, h
 	}
+	t.Run("empty inode before allocation", func(t *testing.T) {
+		s, n, h := setup()
+		h[3].forkBlocks = 2
+		init := h[3]
+		init.lsn, init.size, init.count, init.forkBlocks, init.body = 5, 0, 0, 0, nil
+		h = append(h, init)
+		s.hist[n.number] = h
+		claim := release
+		claim.Kind = u.Claimed
+		claim.At.Order = 10
+		s.d.releases.data.idx = ix(release, claim)
+		if _, finding, e := s.splitUnlink(ctx, n, h); e != nil || finding == nil || finding.Check != "XFS staged unlink" {
+			t.Fatal(finding, e)
+		}
+		for i, edit := range []func([]inode){
+			func(h []inode) { h[4].birth++ },
+			func(h []inode) { h[4].links = 0 },
+			func(h []inode) { h[4].forkBlocks = 1 },
+			func(h []inode) { h[4].size++ },
+			func(h []inode) { h[4].lsn = h[3].lsn },
+			func(h []inode) { h[3].forkBlocks = 1 },
+		} {
+			copy := append([]inode(nil), h...)
+			edit(copy)
+			if _, finding, e := s.splitUnlink(ctx, n, copy); e != nil || finding != nil {
+				t.Fatal(i, finding, e)
+			}
+		}
+		s.d.releases.data.idx = ix(release)
+		if _, finding, e := s.splitUnlink(ctx, n, h); e != nil || finding != nil {
+			t.Fatal(finding, e)
+		}
+	})
 	t.Run("checkpointed core only", func(t *testing.T) {
 		fixture := func() (*scanner, inode, []inode) {
 			t.Helper()

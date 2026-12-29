@@ -215,22 +215,30 @@ func (s *scanner) prepareReleased(ctx context.Context) error {
 }
 
 // Unlike the ordinary recovery path, this one has NO current inode.
-// Require exactly one linked image in the same committed transaction
-// as the ICREATE, followed only by checked release steps and a unique
-// pair of cluster cancellations. No earlier incarnation may be present.
+// The realtime profile requires the linked image at ICREATE. For the
+// ordinary member, a later linked image requires a separate positive
+// allocation proof in checkDataRelease. Both profiles require a unique
+// cancellation pair and exclude all other incarnations.
 func (d *disk) releasedVersion(ctx context.Context, r releaseRange, h []inode) (inode, bool, error) {
 	var none inode
 	if e := ctx.Err(); e != nil {
 		return none, false, e
 	}
+	h, empty, reservation := stagedFork(h)
+	if empty != 0 && empty < r.created || reservation != 0 && reservation < r.created {
+		return none, false, nil
+	}
 	if r.created == 0 || r.created >= r.cancelled || len(h) < 2 || len(h) > 10 {
 		return none, false, nil
 	}
 	retired, old := h[0], h[len(h)-1]
-	if retired.number != r.number || retired.gen == 0 || retired.birth == 0 || retired.size != 0 || retired.count != 0 || retired.lsn > r.cancelled || !retired.releaseMapped || old.lsn != r.created || old.links == 0 || old.size <= 0 || old.count == 0 || !old.releaseMapped {
+	if retired.number != r.number || retired.gen == 0 || retired.birth == 0 || retired.size != 0 || retired.count != 0 || retired.lsn > r.cancelled || !retired.releaseMapped || old.lsn < r.created || old.links == 0 || old.size <= 0 || old.count == 0 || !old.releaseMapped {
 		return none, false, nil
 	}
 	plain := d.releases != nil && d.releases.data != nil
+	if old.lsn != r.created && (!plain || old.gen == 0 || old.links != 1 || old.count > 21 || old.forkBlocks < old.count) {
+		return none, false, nil
+	}
 	if plain == old.realtime || plain && d.rtBlocks != 0 {
 		return none, false, nil
 	}
@@ -240,7 +248,7 @@ func (d *disk) releasedVersion(ctx context.Context, r releaseRange, h []inode) (
 	limit := retired.lsn
 	cleared := false
 	for i, v := range h[1 : len(h)-1] {
-		if !v.releaseMapped || v.number != r.number || v.birth != old.birth || v.gen != old.gen || v.lsn <= r.created || v.lsn >= limit || v.links != 0 || v.mode != regular || v.format != extents || v.realtime != old.realtime {
+		if !v.releaseMapped || v.number != r.number || v.birth != old.birth || v.gen != old.gen || v.lsn <= old.lsn || v.lsn >= limit || v.links != 0 || v.mode != regular || v.format != extents || v.realtime != old.realtime {
 			return none, false, nil
 		}
 		limit = v.lsn
@@ -322,9 +330,21 @@ func (s *scanner) releasedObject(ctx context.Context, r releaseRange) (f.Object,
 		return none, false, nil
 	}
 	key := f.Key{Volume: d.id, Object: strconv.FormatUint(r.number, 10), Generation: strconv.FormatUint(uint64(old.gen), 10), Snapshot: fmt.Sprintf("released-%016x", r.created)}
-	return f.Object{Key: key, Status: f.Historical, Size: old.size, Runs: runs, RequirePartial: true, Evidence: []f.Finding{
-		{Check: "XFS released chunks", Result: "corroborated", Reason: fmt.Sprintf("creation and linked fork %016x, generation %d, birth %016x, retirement %016x, two cancelled clusters %016x, entire former inode chunk absent and free", r.created, old.gen, old.birth, h[0].lsn, r.cancelled)},
+	out := f.Object{Key: key, Status: f.Historical, Size: old.size, Runs: runs, RequirePartial: true, Evidence: []f.Finding{
+		{Check: "XFS released chunks", Result: "corroborated", Reason: fmt.Sprintf("chunk creation %016x, linked fork %016x, generation %d, birth %016x, retirement %016x, two cancelled clusters %016x, entire former inode chunk absent and free", r.created, old.lsn, old.gen, old.birth, h[0].lsn, r.cancelled)},
 		support,
 		{Check: "historical ownership", Result: "unknown", Reason: "log-only historical extent hypothesis, no current inode or name proof, contents may have changed after deletion"},
-	}}, true, nil
+	}}
+	if old.lsn > r.created {
+		_, empty, reservation := stagedFork(h)
+		details := "first linked image"
+		if empty != 0 {
+			details = fmt.Sprintf("same-generation empty inode %016x", empty)
+		}
+		if reservation != 0 {
+			details += fmt.Sprintf(", reserved unwritten extents %016x converted in place", reservation)
+		}
+		out.Evidence = append(out.Evidence, f.Finding{Check: "XFS staged allocation", Result: "corroborated", Reason: fmt.Sprintf("inode group %016x, %s, allocation verified for written fork %016x before retirement", r.created, details, old.lsn)})
+	}
+	return out, true, nil
 }
