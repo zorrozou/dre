@@ -20,7 +20,13 @@ def check(exe, raw, truth, kind, size):
         print("ET08e", size, kind, "no historical names without checksums", flush=True)
         return
     extra = {("11", "2", b"lost+found")}
-    assert r["status"] == "completed", r.get("issues")
+    # The case is specifically about adjacent, recoverable parent versions.
+    # Include a minimal transaction trace if the kernel splits this write.
+    if r["status"] != "completed":
+        mapping, commits = records(raw, size)
+        roots = {p["offset"]//size for p in current["pages"] if p["kind"] == "root" and p["state"] == "active"}
+        versions = {b: sorted(seq for seq, block in mapping if block == b) for b in sorted(roots)}
+        raise AssertionError((size, kind, sorted(commits), versions, r.get("issues")))
     assert identity(r) == truth | extra
     assert not stats["generated"] and not stats["detached"]
     assert stats["distinct_names"] == len(truth)+1
@@ -71,10 +77,9 @@ def check(exe, raw, truth, kind, size):
     print("ET08e",size,kind,"prior names",len(added),"of",len(truth),"relations, all matched",flush=True)
     return current, r
 
-def records(raw):
+def records(raw, size=4096):
     mapping, commits = {}, {}
     pages = physical_pages(raw)
-    size = 4096
     for idx, block in enumerate(pages):
         desc = block*size
         magic, typ, seq = struct.unpack_from(">III", raw, desc)

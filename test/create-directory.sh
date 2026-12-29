@@ -29,9 +29,16 @@ case "$2" in
 esac
 if test "$2" = inline-large; then inode_args=(-I 512); fi
 mkfs.ext4 -F -q -b "$1" "${inode_args[@]}" -O "$features" -E lazy_itable_init=0,lazy_journal_init=0 "$img" >&2
-mount -t ext4 -o loop,noatime,nosuid,nodev,noexec,nodiscard "$img" "$lab/m"
+# This pair tests adjacent commits. A deferred data allocation can
+# otherwise add another transaction between the two parent pages.
+layout=loop,noatime,nosuid,nodev,noexec,nodiscard
+case "$2" in
+    small|indexed) layout=$layout,nodelalloc,commit=60 ;;
+esac
+mount -t ext4 -o "$layout" "$img" "$lab/m"
 mountpoint -q "$lab/m"
 python3 -I - "$lab/m" "$2" >&2 <<'PY'
+import ctypes
 import json
 import os
 import sys
@@ -54,6 +61,18 @@ def add(path, data=None):
         with open(path, "xb") as f:
             f.write(data)
     remember(path)
+
+
+fs = ctypes.CDLL(None, use_errno=True)
+
+
+def commit():
+    fd = os.open(".", os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        if fs.syncfs(fd):
+            raise OSError(ctypes.get_errno(), "syncfs")
+    finally:
+        os.close(fd)
 
 
 if sys.argv[2]=="slots":
@@ -89,11 +108,11 @@ if sys.argv[2]=="slots":
                 runs.append([start//unit,physical//unit,length//unit,bool(flags&0x800)])
             assert flags&1
             maps[path]=[st.st_ino,runs]
-    os.sync()
+    commit()
     print("DRE_ROOTS",json.dumps(maps),flush=True)
     os.truncate("cut",unit)
     os.unlink("gone")
-    os.sync()
+    commit()
     sys.exit(0)
 
 if sys.argv[2].startswith("inline"):
@@ -106,12 +125,12 @@ if sys.argv[2].startswith("inline"):
     add(b"box/sub/ok",b"linked")
     os.link(b"box/one",b"box/sub/also")
     remember(b"box/sub/also")
-    os.sync()
+    commit()
     print("DRE_TRUTH",json.dumps(rows),flush=True)
     assert not os.stat(b"box").st_blocks and not os.stat(b"box/sub").st_blocks
     os.unlink(b"box/gone")
     os.unlink(b"box/late")
-    os.sync()
+    commit()
     sys.exit(0)
 
 add(b"kept")
@@ -131,7 +150,7 @@ if sys.argv[2] == "indexed":
     add(b"big")
     for i in range(500):
         add(b"big/known-%04d-data.bin" % i, b"test")
-os.sync()
+commit()
 print("DRE_TRUTH", json.dumps(rows), flush=True)
 for folder in (b"kept/former", b"gone", b"big"):
     if os.path.isdir(folder):
@@ -139,7 +158,7 @@ for folder in (b"kept/former", b"gone", b"big"):
             for f in sorted(files):
                 os.unlink(os.path.join(base, f))
             os.rmdir(base)
-os.sync()
+commit()
 PY
 umount "$lab/m"
 cat "$img"
