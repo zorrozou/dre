@@ -62,7 +62,7 @@ func TestDiscoveryKeepsFingerprint(t *testing.T) {
 			if !slices.Equal(d.markers.Groups[0].Headers, hits) {
 				t.Fatal(chunk, gaps, d.markers, hits)
 			}
-			if e = d.read(t.Context(), "data", v, nil); !errors.Is(e, c.ErrCorrupt) {
+			if e = d.read(t.Context(), "data", v, nil, nil); !errors.Is(e, c.ErrCorrupt) {
 				t.Fatal(e)
 			}
 		}
@@ -92,7 +92,7 @@ func TestObservedInputBoundsAndErrors(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	d := &hashDiscovery{request: c.Request{ScanWithHash: true}, drivers: []driver.Driver{{Name: "example", Header: "a"}}}
-	if e := d.read(ctx, "data", v, reject); !errors.Is(e, context.Canceled) || d.complete || v.ReadBytes() != 2 {
+	if e := d.read(ctx, "data", v, nil, reject); !errors.Is(e, context.Canceled) || d.complete || v.ReadBytes() != 2 {
 		t.Fatal(e)
 	}
 }

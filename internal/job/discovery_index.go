@@ -86,12 +86,14 @@ func (st *State) validRefresh() bool {
 	p, s := &st.Plan, &st.Report.Summary
 	q := &p.Request
 	enabled := q.RefreshIndex != ""
-	if enabled != strings.Contains(p.Algorithm, c.RefreshVersion) {
+	stream := enabled && q.ScanWithHash
+	if enabled != strings.Contains(p.Algorithm, c.RefreshVersion) || stream != strings.Contains(p.Algorithm, c.StreamRefreshVersion) ||
+		stream && (q.Read.Length > c.MaxStreamRegion*c.MaxIndexedRegions || q.ScanShards != 0 || len(q.MemberSHA256) != 0) {
 		return false
 	}
 	if enabled {
 		id, key, ok := strings.Cut(q.RefreshIndex, ".")
-		if !ok || !ValidID(id) || !ValidID(key) || id == p.ID || !q.TrackBatches || q.ScanWithHash || p.Placement != "" {
+		if !ok || !ValidID(id) || !ValidID(key) || id == p.ID || !q.TrackBatches || p.Placement != "" {
 			return false
 		}
 	}

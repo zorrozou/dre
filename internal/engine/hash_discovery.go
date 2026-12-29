@@ -14,6 +14,7 @@ import (
 // fingerprint pass. No bytes or markers are committed until the normal
 // source, loss-map, layout and job admission checks have succeeded.
 type hashDiscovery struct {
+	refresh  *carve.Refresh
 	request  c.Request
 	drivers  []driver.Driver
 	markers  carve.Markers
@@ -57,13 +58,35 @@ func (v *observedInput) Read(ctx context.Context, w c.Span, search func(content.
 	return limit
 }
 
-func (d *hashDiscovery) read(ctx context.Context, id string, v content.View, observe func(content.Piece) error) error {
+func (d *hashDiscovery) read(ctx context.Context, id string, v content.View, regions *carve.RegionBuilder, observe func(content.Piece) error) error {
 	w := v.Descriptor().Read
-	if d == nil || id != "data" {
-		return v.Read(ctx, w, observe)
-	}
-	if d.complete {
+	active := d != nil && id == "data"
+	if active && d.complete {
 		return c.ErrCorrupt
+	}
+	if active && d.refresh != nil {
+		var err error
+		d.markers, err = d.refresh.Stream(ctx, v, regions, d.request, d.drivers, observe)
+		if err != nil {
+			if !carve.MarkerLimit(err) {
+				return err
+			}
+			d.limit = err
+		}
+		d.complete = true
+		return ctx.Err()
+	}
+	if regions != nil {
+		hash := observe
+		observe = func(p content.Piece) error {
+			if err := regions.Add(p); err != nil {
+				return err
+			}
+			return hash(p)
+		}
+	}
+	if !active {
+		return v.Read(ctx, w, observe)
 	}
 	fan := &observedInput{View: v, observe: observe}
 	q := d.request

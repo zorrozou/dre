@@ -260,7 +260,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		fs.Int64Var(&q.SectorSize, "sector-size", 0, "logical sector bytes for partitioning (512 or 4096, default GPT auto / MBR 512)")
 		fs.BoolVar(&q.TrackBatches, "track-batches", false, "bind region fingerprints to a full signature index (requires --save-index)")
 		fs.BoolVar(&q.SaveIndex, "save-index", false, "bind filesystem metadata or carving markers to this job and its source fingerprint")
-		fs.Func("refresh-index", "build a new full signature index, reusing only positions from unchanged regions in a tracked index", func(s string) error {
+		fs.Func("refresh-index", "build a new full signature index, reusing only positions from unchanged regions in a tracked index, optional scan-with-hash up to 2 TiB", func(s string) error {
 			if s == "" || q.RefreshIndex != "" {
 				return dre.ErrRange
 			}

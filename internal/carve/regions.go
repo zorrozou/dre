@@ -14,7 +14,7 @@ import (
 // binary table is one MiB, stored only when an index is completed.
 const (
 	BatchBytes = 4 << 20
-	maxRegions = 1 << 15
+	maxRegions = c.MaxIndexedRegions
 	maxLiteral = 256
 )
 

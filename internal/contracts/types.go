@@ -12,6 +12,12 @@ const MaxScanWorkers = 16
 const MaxScanShards = 8
 const BatchIndexVersion = "+batch-index/1"
 const RefreshVersion = "+refresh-index/1"
+const StreamRefreshVersion = "+stream-refresh/1"
+
+// A fused refresh retains one logical region plus the signature lookahead.
+// Other scans and ordinary refreshes do not use this window.
+const MaxStreamRegion = 64 << 20
+const MaxIndexedRegions = 1 << 15
 const Algorithm = "recovery/5"
 
 var (

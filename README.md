@@ -154,7 +154,7 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [并发签名匹配](docs/verification/FC09-parallel.md) 可在同时搜索多种格式时设置 `--scan-workers 4`。默认串行，单独设置这个选项只并行匹配。
 
-[连续两份镜像](docs/verification/JB02-index-refresh.md) 可先用 `--save-index --track-batches` 记录分段依据，换镜像后用 `--refresh-index KEY` 只重扫变化区域的签名。完整核验来源和候选文件仍然保留。
+[连续两份镜像](docs/verification/JB02-index-refresh.md) 可先用 `--save-index --track-batches` 记录分段依据，换镜像后用 `--refresh-index KEY` 只重扫变化区域的签名。可加 `--scan-with-hash` [同时完成签名搜索和来源指纹读取](docs/verification/JB02-stream-refresh.md)。完整核验来源和候选文件仍然保留。
 
 [分片读取](docs/verification/FC02-shards.md) 在独立签名雕刻中可用 `--scan-shards 4` 并行读取同一批次的四段。最多 8 路，按原位置归并。含块分类、累计读取预算或扫描时限的任务仍按序读。
 

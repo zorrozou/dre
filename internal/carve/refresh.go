@@ -10,18 +10,19 @@ import (
 	"github.com/zorrozou/dre/internal/driver"
 )
 
-// Refresh retains only a producer's marker positions and a decision per
-// fingerprinted region. It never holds an input handle or a delivery row.
+// Refresh retains the producer's marker positions and region fingerprints
+// with the current decision mask. It never holds an input handle or a delivery row.
 type Refresh struct {
 	bound c.Span
 	width int64
 	old   Markers
 	mask  []byte
+	prior []byte
 }
 
-func NewRefresh(w c.Span, old Markers, ds []driver.Driver, prior, current []byte) (*Refresh, error) {
+func PrepareRefresh(w c.Span, old Markers, ds []driver.Driver, prior []byte) (*Refresh, error) {
 	width, n := RegionLayout(w)
-	if n == 0 || len(prior) != sha256.Size*n || len(current) != len(prior) || len(ds) == 0 || len(ds) != len(old.Groups) {
+	if n == 0 || len(prior) != sha256.Size*n || len(ds) == 0 || len(ds) != len(old.Groups) {
 		return nil, c.ErrCorrupt
 	}
 	for i, d := range ds {
@@ -34,12 +35,36 @@ func NewRefresh(w c.Span, old Markers, ds []driver.Driver, prior, current []byte
 			return nil, c.ErrCorrupt
 		}
 	}
-	r := &Refresh{bound: w, width: width, old: old, mask: make([]byte, (n+7)/8)}
-	for i := range n {
-		start := i * sha256.Size
-		if bytes.Equal(current[start:start+sha256.Size], prior[start:start+sha256.Size]) {
-			r.mask[i/8] |= 1 << uint(i%8)
-		}
+	return &Refresh{bound: w, width: width, old: old, prior: prior, mask: make([]byte, (n+7)/8)}, nil
+}
+
+func (r *Refresh) match(i int, current []byte) bool {
+	start := i * sha256.Size
+	if bytes.Equal(current[start:start+sha256.Size], r.prior[start:start+sha256.Size]) {
+		r.mask[i/8] |= 1 << uint(i%8)
+		return true
+	}
+	return false
+}
+
+func (r *Refresh) Match(current []byte) error {
+	if len(current) != len(r.prior) {
+		return c.ErrCorrupt
+	}
+	clear(r.mask)
+	for i := range len(current) / sha256.Size {
+		r.match(i, current)
+	}
+	return nil
+}
+
+func NewRefresh(w c.Span, old Markers, ds []driver.Driver, prior, current []byte) (*Refresh, error) {
+	r, e := PrepareRefresh(w, old, ds, prior)
+	if e != nil {
+		return nil, e
+	}
+	if e = r.Match(current); e != nil {
+		return nil, e
 	}
 	return r, nil
 }

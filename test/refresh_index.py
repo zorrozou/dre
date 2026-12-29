@@ -122,7 +122,8 @@ def reads(exe, prior):
               *(sum(c[src].values()) for c in (normal, partial, fused_calls)), flush=True)
 
 
-def changes(exe):
+def changes(exe, *, stream=False):
+    tag = "JB02d" if stream else "JB02b"
     data, originals = material()
     with TemporaryDirectory() as td:
         root = Path(td)
@@ -168,7 +169,8 @@ def changes(exe):
             j.spec.write_text(json.dumps(spec))
             ref, source = run(j, j.plan(*opts))
             assert Counter(source) == Counter(wanted), (case, list(map(len, source)))
-            p = j.plan(*opts, REFRESH, key, "--scan-shards", 4, "--jobs", 3)
+            mode = ("--scan-with-hash", "--scan-workers", 4) if stream else ("--scan-shards", 4)
+            p = j.plan(*opts, REFRESH, key, *mode, "--jobs", 3)
             r, files = run(j, p)
             assert files == source
             compare(r, ref)
@@ -177,10 +179,10 @@ def changes(exe):
             totals[0] += len(files)
             totals[1] += sum(map(len, files))
             totals[2] += len(keep)
-            print("JB02b case", case, len(keep), len(files), r["summary"]["index_refresh"]["reused_bytes"],
+            print(tag, "case", case, len(keep), len(files), r["summary"]["index_refresh"]["reused_bytes"],
                   ref["summary"]["read_bytes"], r["summary"]["read_bytes"], flush=True)
         assert j.preserve(parent) == saved and path.read_bytes() == data
-        print("JB02b changes", len(cases), *totals, flush=True)
+        print(tag, "changes", len(cases), *totals, flush=True)
 
 
 def refusals(exe):
@@ -195,7 +197,7 @@ def refusals(exe):
         before = snapshot(j.work)
         for value in ("", key+"1", key.upper(), key.replace(".", "x"), "x"*64+key[64:]):
             j.plan(*args, REFRESH, value, fail=True)
-        for opts in ((REFRESH, key), ("--from-index", key), ("--scan-with-hash",),
+        for opts in ((REFRESH, key), ("--from-index", key), ("--scan-with-hash", "--scan-shards", 2),
                      ("--max-scan-seconds", 1), ("--candidate", "0"*64), ("--driver", "text"),
                      ("--driver", "xfs"), ("--partition", 1), ("--scan-block", 1)):
             j.plan(*args, REFRESH, key, *opts, fail=True)
@@ -249,7 +251,8 @@ def limits(exe):
         print("JB02b limits", 2, s["read_bytes"], s["unscanned"], flush=True)
 
 
-def damaged(exe):
+def damaged(exe, *, stream=False):
+    tag = "JB02d" if stream else "JB02b"
     raw, _ = material()
     with TemporaryDirectory() as td:
         root = Path(td)
@@ -258,7 +261,7 @@ def damaged(exe):
         donor = j.plan(*args, *TRACK, "--report-only")
         initial = j.run(donor)
         key = initial["summary"]["index_id"]
-        new = j.plan(*args, REFRESH, key)
+        new = j.plan(*args, REFRESH, key, *(("--scan-with-hash",) if stream else ()))
         full = j.run(new)
         output = snapshot(j.target)
         path = j.work/("job-"+new["id"])/"state.json"
@@ -301,10 +304,11 @@ def damaged(exe):
             assert path.read_bytes() == altered and snapshot(j.target) == output
             path.write_bytes(original)
         stable(full, j.run(new, "resume"), len(raw))
-        print("JB02b damage", len(cases), len(cases)*3, flush=True)
+        print(tag, "damage", len(cases), len(cases)*3, flush=True)
 
 
-def exits(exe):
+def exits(exe, *, stream=False):
+    tag = "JB02d" if stream else "JB02b"
     worker = os.getenv("DRE_RESTART_TEST")
     if not worker:
         return
@@ -327,13 +331,14 @@ def exits(exe):
             key = src["summary"]["index_id"]
             snapshot0 = j.preserve(d)
             j.spec.write_text(json.dumps(spec))
-            p = j.plan(REFRESH, key, "--scan-shards", 4)
+            mode = ("--scan-with-hash",) if stream else ("--scan-shards", 4)
+            p = j.plan(REFRESH, key, *mode)
             initial = j.stop(p, stage)
             saved = j.preserve(p)
             if stage != "done":
                 assert "index_refresh" not in initial["summary"] and "index_id" not in initial["summary"]
             if stage == "batch":
-                assert initial["summary"]["scanned"] == WIDTH
+                assert initial["summary"]["scanned"] == (len(raw) if stream else WIDTH)
                 # Move a copied position but leave it in bounds and ordered.
                 path = j.work/("job-"+p["id"])/"state.json"
                 original = path.read_bytes()
@@ -361,7 +366,7 @@ def exits(exe):
                 assert check_result(j, p, end, key, raw, oracle(data)) == [0, 2, 3]
             assert j.preserve(d) == snapshot0
         assert old.read_bytes() == data and now.read_bytes() == raw
-        print("JB02b exits", len(stages), 2*len(stages), len(expected), sum(map(len, expected)), flush=True)
+        print(tag, "exits", len(stages), 2*len(stages), len(expected), sum(map(len, expected)), flush=True)
 
 
 if __name__ == "__main__":
