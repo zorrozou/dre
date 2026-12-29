@@ -252,7 +252,7 @@ func (s *Store) LoadWithDigest(id string, digest *string) (*State, error) {
 			}
 		}
 	}
-	if !st.validInodes() || !st.validStop() || !st.ValidBatch() || !st.ValidCopyState() || !st.validRepeats() || !st.ValidTrimState() || !st.ValidPreviewState() || !st.validScanCheckpoint() || !st.validCarveThresholds() || !st.validPrefixRecords() || !st.validWindows() {
+	if !st.validMemberPartitions() || !st.validInodes() || !st.validStop() || !st.ValidBatch() || !st.ValidCopyState() || !st.validRepeats() || !st.ValidTrimState() || !st.ValidPreviewState() || !st.validScanCheckpoint() || !st.validCarveThresholds() || !st.validPrefixRecords() || !st.validWindows() {
 		return nil, c.ErrCorrupt
 	}
 	if digest != nil {

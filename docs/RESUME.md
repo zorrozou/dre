@@ -336,3 +336,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET03j 找回 ext4 删除名字后继续写入普通数据块的文件](verification/ET03-open-data.md) `internal/fs/ext4/open_data.go`、`test/opened_data.py`。核对每个提交的分配状态及同一地址起点，拒绝跨组和未写入等情况。本次不恢复中间值。下一项补传统指针型文件记录的只读诊断。
 
 [ET08k 按编号检查 ext4 传统块指针，区分地址、残留和冲突](verification/ET08-pointers.md) `internal/contracts/inode_pointer.go`、`test/inode_pointers.py`。只在明确选择映射和确认传统布局时解释 15 项。间接项为索引位置，禁止作为正文。独立记录和手工选址尚未验证。下一步处理阵列成员发现。
+
+[MP01a 从整盘分区表发现 Linux MD 成员并核对克隆和重叠身份](verification/MP01-md-partitions.md) `internal/layout/partition/members.go`、`internal/layout/md/partitions.go`、`test/member_disks.py`。仅探测完整分区的固定窗口。新作业显式使用获准切片。相同母盘或可能克隆不自动充当独立副本。下一步让 LVM2 物理卷复用同一分区发现与边界核对。

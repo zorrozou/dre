@@ -27,12 +27,29 @@ type (
 // InspectMD examines conventional Linux MD metadata windows on separately
 // authorized zero-based views. It never assembles an array in the kernel.
 func InspectMD(ctx context.Context, inputs map[string]f.View) (MDInventory, error) {
+	return inspectMD(ctx, inputs, 0, false)
+}
+
+// InspectMDPartitions probes complete partitions on each authorized
+// zero-based disk. Pass 0 for GPT detection and the MBR 512-byte default.
+// No raw disk fallback or implicit recovery authorization is provided.
+func InspectMDPartitions(ctx context.Context, inputs map[string]f.View, sector int64) (MDInventory, error) {
+	return inspectMD(ctx, inputs, sector, true)
+}
+
+func inspectMD(ctx context.Context, inputs map[string]f.View, sector int64, discover bool) (MDInventory, error) {
+	if len(inputs) == 0 || len(inputs) > 256 {
+		return MDInventory{}, f.ErrRange
+	}
 	var members []md.Input
 	for name, v := range inputs {
 		if v == nil || v.Descriptor().ID != name || !f.ValidText(name, 256) {
 			return MDInventory{}, f.ErrRange
 		}
 		members = append(members, md.Input{ID: name, View: v})
+	}
+	if discover {
+		return md.InspectPartitions(ctx, members, sector)
 	}
 	return md.Inspect(ctx, members)
 }

@@ -36,7 +36,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre plan --source IMAGE --work DIR --driver FS --stream-rule RULE.json [--report-only | --output DIR]
   dre plan --source IMAGE --work DIR --driver FS --list-only [--save-index] [--include-live]
   dre plan --source IMAGE --work DIR --output DIR --driver FS [--check-stream FORMAT] [--save-index | --from-index KEY] [--object ID | --candidate ID]
-  dre plan --storage MEMBERS.json --work DIR --output DIR --inspect-md
+  dre plan --storage MEMBERS.json --work DIR --output DIR --inspect-md [--member-partitions [--sector-size N]]
   dre plan --source IMAGE --work DIR --driver ext4 [--inspect-geometry] [--inspect-inode NUMBER ...] [--include-live] [--inode-details] [--inode-map]
   dre plan --storage MEMBERS.json --work DIR --output DIR --inspect-lvm [--lvm-history] [--lvm-backup INPUT_ID]
   dre plan --storage GRAPH.json --work DIR --output DIR [--read START:LENGTH] [--driver NAME] [--member-sha256 ID=HEX]
@@ -230,6 +230,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		fs.BoolVar(&q.InspectLVM, "inspect-lvm", false, "inspect LVM2 PV labels and referenced metadata only, no recovery")
 		fs.StringVar(&q.LVMBackup, "lvm-backup", "", "ID of a declared offline LVM2 backup input for --inspect-lvm")
 		fs.BoolVar(&q.LVMHistory, "lvm-history", false, "also search verified LVM2 metadata areas for unreferenced text (requires --inspect-lvm)")
+		fs.BoolVar(&q.MemberPartitions, "member-partitions", false, "inspect MD metadata in complete partitions of each granted disk")
 		fs.BoolVar(&q.InspectMD, "inspect-md", false, "inspect Linux MD member metadata only, no recovery")
 		storage := fs.String("storage", "", "JSON graph of images, explicit read-only devices and derived views")
 		fs.BoolVar(&q.FindVolumes, "find-volumes", false, "inspect tables and search for volume starts, no recovery (optionally select a filesystem driver)")

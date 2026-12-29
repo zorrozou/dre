@@ -15,6 +15,46 @@ type Input struct {
 	View content.View
 }
 
+// probeWindows is shared by on-disk inspection and offline checks.
+// A shortened partition must never be passed in place of its full size.
+func probeWindows(bound c.Span) []c.MDProbe {
+	locations := []c.MDProbe{{Version: "1.1", Offset: 0}, {Version: "1.2", Offset: 4096}, {Version: "1.0", Offset: bound.Length/4096*4096 - 8192}, {Version: "0.90", Offset: bound.Length/65536*65536 - 65536}}
+	var out []c.MDProbe
+	for _, p := range locations {
+		p.Length = 4096
+		if bound.Contains(c.Span{Offset: p.Offset, Length: p.Length}) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func inputStatus(probes []c.MDProbe) string {
+	valid, unreadable, bad := 0, false, false
+	for _, p := range probes {
+		switch p.Status {
+		case "valid":
+			valid++
+		case "unavailable":
+			unreadable = true
+		case "invalid":
+			bad = true
+		}
+	}
+	switch {
+	case valid > 1:
+		return "ambiguous"
+	case valid == 1:
+		return "identified"
+	case bad:
+		return "invalid"
+	case unreadable:
+		return "unavailable"
+	}
+
+	return "unrecognized"
+}
+
 // Inspect reads only the conventional superblock windows. It does not
 // search payload bytes for magic values, select a user-specified order, or
 // assume that a stale spare can replace an unobserved active member.
@@ -36,14 +76,8 @@ func Inspect(ctx context.Context, inputs []Input) (c.MDInventory, error) {
 		if !bound.Valid() || bound.Offset != 0 {
 			return c.MDInventory{}, c.ErrRange
 		}
-		disk := c.MDInput{ID: x.ID, Size: bound.Length, Status: "unrecognized"}
-		locations := []c.MDProbe{{Version: "1.1", Offset: 0}, {Version: "1.2", Offset: 4096}, {Version: "1.0", Offset: bound.Length/4096*4096 - 8192}, {Version: "0.90", Offset: bound.Length/65536*65536 - 65536}}
-		valid, unreadable, bad := 0, false, false
-		for _, p := range locations {
-			p.Length = 4096
-			if !bound.Contains(c.Span{Offset: p.Offset, Length: p.Length}) {
-				continue
-			}
+		disk := c.MDInput{ID: x.ID, Size: bound.Length}
+		for _, p := range probeWindows(bound) {
 			b, ok, err := content.Exact(ctx, x.View, p.Offset, p.Length)
 			if err != nil {
 				return c.MDInventory{}, err
@@ -51,7 +85,6 @@ func Inspect(ctx context.Context, inputs []Input) (c.MDInventory, error) {
 			switch {
 			case !ok:
 				p.Status = "unavailable"
-				unreadable = true
 			case u32(b, 0) != magic:
 				p.Status = "absent"
 			default:
@@ -64,24 +97,13 @@ func Inspect(ctx context.Context, inputs []Input) (c.MDInventory, error) {
 				if err != nil {
 					p.Status = "invalid"
 					p.Reason = err.Error()
-					bad = true
 				} else {
-					valid++
 					p.Status = "valid"
 				}
 			}
 			disk.Probes = append(disk.Probes, p)
 		}
-		switch {
-		case valid > 1:
-			disk.Status = "ambiguous"
-		case valid == 1:
-			disk.Status = "identified"
-		case bad:
-			disk.Status = "invalid"
-		case unreadable:
-			disk.Status = "unavailable"
-		}
+		disk.Status = inputStatus(disk.Probes)
 		inv.Inputs = append(inv.Inputs, disk)
 	}
 	group(&inv)

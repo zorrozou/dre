@@ -61,6 +61,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	} else if q.AllocationHistory || q.AllocationMember != "" {
 		return p, fmt.Errorf("%w: allocation options require an allocation query", c.ErrGrant)
 	}
+	if q.MemberPartitions && !q.InspectMD {
+		return p, fmt.Errorf("%w: member partitions require MD inspection", c.ErrGrant)
+	}
 	if q.InspectMD && q.InspectLVM || (q.LVMHistory || q.LVMBackup != "") && !q.InspectLVM {
 		return p, fmt.Errorf("%w: select one inspection, history requires LVM2", c.ErrGrant)
 	}
@@ -174,7 +177,10 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 			return p, fmt.Errorf("%w: no volume locators", c.ErrGrant)
 		}
 	}
-	if q.Device && (q.LayoutOnly || q.Partition != 0) {
+	if err = memberSectors(&q, p.Origins); err != nil {
+		return p, err
+	}
+	if q.Device && (q.LayoutOnly || q.Partition != 0 || q.MemberPartitions) {
 		sector := p.Origin.Block.Logical
 		if q.SectorSize != 0 && q.SectorSize != sector {
 			return p, fmt.Errorf("%w: logical sector differs from device", c.ErrGrant)
@@ -184,7 +190,7 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if q.Partition < 0 || q.Partition > 16384 || q.SectorSize != 0 && q.SectorSize != 512 && q.SectorSize != 4096 {
 		return p, c.ErrRange
 	}
-	if q.SectorSize != 0 && !q.LayoutOnly && q.Partition == 0 {
+	if q.SectorSize != 0 && !q.LayoutOnly && q.Partition == 0 && !q.MemberPartitions {
 		return p, fmt.Errorf("%w: sector size needs a layout request or partition", c.ErrGrant)
 	}
 	if q.LayoutOnly && (q.OuterOnly || q.Partition != 0 || !q.FindVolumes && len(q.Drivers) != 0 || q.Directory != "" || q.AllowPartial || q.IncludeLive) {
@@ -588,7 +594,10 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if q.InspectMD {
 		p.Algorithm += "+md-inspect/2"
 	}
-	if q.LayoutOnly || q.Partition > 0 {
+	if q.MemberPartitions {
+		p.Algorithm += "+member-partitions/1"
+	}
+	if q.LayoutOnly || q.Partition > 0 || q.MemberPartitions {
 		p.Algorithm += "+partitions/1"
 	}
 	if len(drivers) > 0 && len(filesystems) > 0 {

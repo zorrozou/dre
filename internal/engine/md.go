@@ -28,7 +28,12 @@ func inspectMD(ctx context.Context, st *job.State, v content.View, resume bool) 
 	for _, m := range graph.Companions(v) {
 		inputs = append(inputs, md.Input{ID: m.View, View: m.Input})
 	}
-	inv, err := md.Inspect(ctx, inputs)
+	var inv c.MDInventory
+	if st.Plan.Request.MemberPartitions {
+		inv, err = md.InspectPartitions(ctx, inputs, st.Plan.Request.SectorSize)
+	} else {
+		inv, err = md.Inspect(ctx, inputs)
+	}
 	if err != nil {
 		return "", err
 	}
