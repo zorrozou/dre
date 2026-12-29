@@ -496,3 +496,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [QA06b 逐驱动验收采集范围和交付依据](verification/QA06-captures.md) 在 FS05 的双副本区间用例中逐个启用采集核对，包含 Btrfs 和联合视图附件。先验证当前逻辑和物理摘要、来源位置、输出字节，再换错摘要、替换批次或去掉清单并请求复用索引。
 
 [MP01h 核对缺盘阵列到逻辑卷的采集依据](verification/MP01-capture-md.md) 执行 `test/capture_md.py`。检查阵列清单、卷组清单及最终交付三个作业各自的物理开销。按元数据中的盘位核对，不按输入路径排序推断。
+
+[MP01i 实测快照物理校验的额外读取范围](verification/MP01-capture-snapshots.md) 执行 `test/capture_snapshots.py`。每个作业对照逻辑摘要与整段物理核对。逐字节验证范围和读取次数，并以同路径、不同核对选项的计划测试授权隔离。
