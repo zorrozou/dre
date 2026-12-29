@@ -89,6 +89,19 @@ func (d *disk) reserveSystem(ctx context.Context) error {
 			return f.ErrCorrupt
 		}
 		parts = a.joined
+		// Include complete linked bitmap runs, also when no bitmap extent
+		// is in record zero and when the last cluster has unused space.
+		if d.chain.bitmapLinks > 0 {
+			bitmap, ok := d.chain.root.find(bitmapAttr)
+			if !ok || len(bitmap.joined) == 0 {
+				return f.ErrCorrupt
+			}
+			for _, p := range bitmap.joined {
+				if e := d.reserve(f.Span{Offset: p.Physical, Length: p.Length}, false); e != nil {
+					return e
+				}
+			}
+		}
 		// A user's external attribute list may be read from the list pool,
 		// but the bootstrap list is reserved for the system exclusively.
 		for _, run := range d.chain.listRuns {

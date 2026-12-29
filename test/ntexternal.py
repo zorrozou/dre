@@ -194,6 +194,6 @@ if __name__=="__main__":
         native(exe,previous,external,proof,"NT05e")
     conflicts(exe)
     crossing(exe)
-    if previous:versions(exe,previous,"7","8","NT05e")
+    if previous:versions(exe,previous,"7",tag="NT05e")
     if os.getenv("DRE_RESTART_TEST"):
         interrupt(exe,external,"NT05e")

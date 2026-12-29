@@ -179,10 +179,10 @@ def main(exe,prior):
     if worker:=os.getenv("DRE_RESTART_TEST"):
         interrupted(exe,raw,args[1],Path(worker).resolve())
         if prior:
-            from ntboot import versions as upgrade,new
+            from ntboot import CURRENT_NTFS,versions as upgrade,new
             source,truth=new(512,4096)
             upgrade(exe,prior,source,truth,worker,previous_version="9")
-            print("NT03c versions",9,10,flush=True)
+            print("NT03c versions",9,CURRENT_NTFS,flush=True)
     if prior:
         earlier=complete_copy(lambda:run(prior,*args,previous=True))
         assert len(current)==len(earlier)==27

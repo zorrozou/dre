@@ -292,7 +292,11 @@ func (d *disk) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, err
 				proof = append(proof, f.Finding{Check: "NTFS compression", Result: "LZNT1", Reason: "16-cluster units, allocated input checked against volume bitmap, no independent data checksum"})
 			}
 			if d.chain != nil {
-				proof = append(proof, f.Finding{Check: "MFT attribute list", Result: "corroborated", Reason: fmt.Sprintf("%d MFT data segments, %s list, linked records located within verified prefixes, record and allocation bitmaps checked", 1+len(d.chain.slots), d.chain.listKind())})
+				proof = append(proof, f.Finding{Check: "MFT attribute list", Result: "corroborated", Reason: fmt.Sprintf("%d MFT data segments, %s list, linked records located within verified prefixes, record and allocation bitmaps checked", 1+len(d.chain.slots)-d.chain.bitmapLinks, d.chain.listKind())})
+				if d.chain.bitmapLinks > 0 {
+					proof = append(proof, f.Finding{Check: "MFT record bitmap", Result: "corroborated",
+						Reason: fmt.Sprintf("bitmap segments %d, linked records %d, complete allocation checked", d.chain.bitmapSegments, d.chain.bitmapLinks)})
+				}
 			}
 			if d.alternate != "" {
 				proof = append(proof, f.Finding{Check: "NTFS backup boot", Result: "corroborated", Reason: d.alternate})
