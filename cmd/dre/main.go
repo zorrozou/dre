@@ -36,6 +36,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre plan --source IMAGE --work DIR --driver FS --stream-rule RULE.json [--report-only | --output DIR]
   dre plan --source IMAGE --work DIR --driver FORMAT (--report-only | --output DIR) [--save-index | --from-index KEY]
   dre plan --source IMAGE --work DIR --driver FS --driver FORMAT (--report-only | --output DIR) [--free-carves-only] [--save-index | --from-index KEY]
+  dre plan --source IMAGE --work DIR --driver FORMAT [--driver FS] --from-index KEY --candidate ID [--candidate ID ...] (--report-only | --output DIR)
   dre plan --source IMAGE --work DIR --driver FS --list-only [--save-index] [--include-live]
   dre plan --source IMAGE --work DIR --output DIR --driver FS [--check-stream FORMAT] [--save-index | --from-index KEY] [--object ID | --candidate ID]
   dre compose --plan INSPECTION.json --list [--limit N] [--offset N --snapshot HEX]
@@ -50,7 +51,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre resume --plan FILE --approve PLAN_ID
   dre query --work DIR --job PLAN_ID [--summary | --stats]
   dre query --work DIR --job PLAN_ID --receipt-sha256 HEX [--limit N] [--offset N --snapshot CHECKSUM]
-  dre query --work DIR --job PLAN_ID --jsonl [--driver NAME] [--grade NAME] [--offset N] [--limit N] [--snapshot CHECKSUM]
+  dre query --work DIR --job PLAN_ID --jsonl [--selected-only] [--driver NAME] [--grade NAME] [--offset N] [--limit N] [--snapshot CHECKSUM]
   dre query --work DIR --job CURRENT_ID --compare PRIOR_ID [--summary | --offset N --limit N]
   dre query --work DIR --job PLAN_ID --directory-tree [--summary | --offset N --limit N]
   dre query --work DIR --job PLAN_ID --tree [--directory PATH | --unplaced] [--driver NAME] [--object ID] [--offset N] [--limit N]
@@ -296,7 +297,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		})
 		fs.Func("match-sha256", "only deliver complete objects matching a known SHA-256 (repeatable)", func(s string) error { q.MatchSHA256 = append(q.MatchSHA256, s); return nil })
 		fs.Func("object", "filesystem object ID, all streams of one unambiguous version (repeatable)", func(id string) error { q.ObjectIDs = append(q.ObjectIDs, id); return nil })
-		fs.Func("candidate", "exact filesystem candidate ID including volume, version and stream (repeatable)", func(id string) error { q.CandidateIDs = append(q.CandidateIDs, id); return nil })
+		fs.Func("candidate", "exact candidate ID (repeatable, carving requires --from-index)", func(id string) error { q.CandidateIDs = append(q.CandidateIDs, id); return nil })
 		fs.Func("method", "filesystem method (repeatable, driver.method or just method with a single filesystem)", func(s string) error { q.Methods = append(q.Methods, s); return nil })
 		fs.Func("driver", "enable a recovery driver (repeatable, defaults to lucene and gzip)", func(s string) error { q.Drivers = append(q.Drivers, s); return nil })
 		fs.Int64Var(&q.MaxExpanded, "max-expanded", 0, "maximum expanded bytes per compressed stream, ZIP archive, PDF cross-reference chain or sum of compression units per file (default 256 MiB)")
@@ -640,6 +641,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			stats := fs.Bool("stats", false, "compact checkpoint statistics by driver, grade and disposition")
 			jsonl := fs.Bool("jsonl", false, "one summary, a page of compact candidates, then an end record")
 			grade := fs.String("grade", "", "filter --jsonl by exact evidence grade")
+			selected := fs.Bool("selected-only", false, "show only explicitly selected candidates in a finished --jsonl query, including withheld items")
 			var receipt string
 			fs.Func("receipt-sha256", "look up ordinary delivery receipts by exact SHA-256 without rereading the source or outputs", func(v string) error {
 				if v == "" || receipt != "" {
@@ -691,7 +693,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 						if *stats {
 							continue
 						}
-					case "jsonl", "driver", "grade", "offset", "limit", "snapshot":
+					case "jsonl", "selected-only", "driver", "grade", "offset", "limit", "snapshot":
 						if *jsonl && !*stats {
 							continue
 						}
@@ -708,10 +710,10 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 				if used["grade"] && *grade == "" || used["driver"] && q.Driver == "" || used["snapshot"] && *seal == "" {
 					return errors.New("empty query filter")
 				}
-				return dre.QueryJSONL(ctx, out, *work, *id, dre.JSONLQuery{Driver: q.Driver, Grade: *grade, Offset: q.Offset, Limit: q.Limit, Snapshot: *seal})
+				return dre.QueryJSONL(ctx, out, *work, *id, dre.JSONLQuery{SelectedOnly: *selected, Driver: q.Driver, Grade: *grade, Offset: q.Offset, Limit: q.Limit, Snapshot: *seal})
 			}
-			if used["grade"] || used["snapshot"] {
-				return errors.New("grade and snapshot require --jsonl")
+			if used["selected-only"] || used["grade"] || used["snapshot"] {
+				return errors.New("selected-only, grade and snapshot require --jsonl")
 			}
 			if *directoryTree {
 				if comparing || *tree || q.Unplaced || q.Directory != "" || q.Driver != "" || q.Object != "" {

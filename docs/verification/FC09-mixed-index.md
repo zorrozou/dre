@@ -34,7 +34,7 @@ dre run --plan next.json --approve "$NEXT_ID"
 
 ## 信任边界
 
-- [计划](../../internal/policy/selection.go)用 `+mixedindex/1` 区别混合索引。混合任务不支持只列文件记录的 `--list-only`。本轮不按对象或候选号筛选。纯雕刻索引转混合任务的反例改为生成计划后核实旧索引并拒绝，仍无交付。
+- [计划](../../internal/policy/selection.go)用 `+mixedindex/1` 区别混合索引。混合任务不支持只列文件记录的 `--list-only`。对象号选择仅适用于纯文件系统。下一步可[从混合索引按 ID 点选交付](FC09-index-selection.md)。纯雕刻索引转混合任务的反例改为生成计划后核实旧索引并拒绝，仍无交付。
 - [保存和复核](../../internal/job/discovery_index.go)绑定完整计划、来源摘要、工作记录、标记、覆盖范围和驱动顺序。检查文件系统驱动记录与雕刻标记的数量和顺序。已有进度只作为同一任务的断点。
 - [重新执行](../../internal/engine/discovery_index.go)先核对当前输入与布局，再复用标记。按当前计划重新解释标记、枚举文件系统、检查摘要及归属。旧回执、旧文件映射和旧交付决定不能授权。使用 `--free-carves-only` 时仍区分占用、文件已声明、空闲和未知。编号相同的其他快照不能提供正文。
 - 复用指标 `reused_discovery_bytes` 是覆盖的逻辑长度。精简池未映射的零区、阵列重建、未知段和跨窗口读取会改变底层实际读量。

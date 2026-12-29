@@ -338,7 +338,7 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if err = normalizeTarget(&q, len(drivers), filesystems); err != nil {
 		return p, err
 	}
-	if err = normalizeSelection(&q, len(drivers), filesystems); err != nil {
+	if err = normalizeSelection(&q, drivers, filesystems); err != nil {
 		return p, err
 	}
 	if len(q.StreamFormats) > 0 {
@@ -563,7 +563,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 			p.Algorithm += "+fileindex/1"
 		}
 	}
-	if q.Selecting() {
+	if p.IndexedSelection() {
+		p.Algorithm += c.IndexedSelectionVersion
+	} else if q.Selecting() {
 		p.Algorithm += "+selection/1"
 	}
 	if q.NoDedup {

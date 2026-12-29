@@ -128,7 +128,7 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [纯雕刻复用](docs/verification/FC09-index.md) 可在首次报告或交付时保存标记。同一份镜像之后根据原件摘要选图时，省去重复定位。仍须核验完整来源和候选文件。
 
-[混合索引](docs/verification/FC09-mixed-index.md) 支持文件系统和文件雕刻一起运行。可在正常交付或只出报告时加 `--save-index`，后续复用标记，重新确认文件及分配状态。
+[混合索引](docs/verification/FC09-mixed-index.md) 支持文件系统和文件雕刻一起运行。可在正常交付或只出报告时加 `--save-index`，后续复用标记，重新确认文件及分配状态。使用 `--from-index KEY --candidate ID` 从[纯雕刻或混合索引中点选交付](docs/verification/FC09-index-selection.md)。
 
 [复用索引](docs/INDEX.md) 可在常规文件系统恢复时加 `--save-index`。后续计划用 `--from-index KEY`，继续独立检查来源、正文和交付范围。单独建索引与顺便保存的读量见实测表。
 
@@ -165,6 +165,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 [重复任务实测](docs/verification/BM03-reuse.md) 对照已有专用脚本与 DRE，分别记录首次处理、追加摘要和中断续跑的交付质量、读取量、命令耗时及返回文本。
 
 [给出摘要后查历史交付](docs/verification/RU03-receipt.md) 用 `dre query --work DIR --job PLAN_ID --receipt-sha256 HEX`。可以断开源盘与输出盘，查当时交付的整件、片段和假设。回执只反映提交时的内容。
+
+[只看已选候选](docs/verification/RU03-selected.md) 用 `dre query --work DIR --job PLAN_ID --jsonl --selected-only` 查点选后各件是否交付。也会列出选中但未写出的对象。
 
 [只读统计和候选分页](docs/verification/FC09-query.md) 用 `dre query --work DIR --job PLAN_ID --stats` 区分候选、已交付对象、片段回执和原始块，再用 `--jsonl --grade partial --limit 5` 查看一页。末行 end 表示本页完整，作业是否结束看 finished。
 

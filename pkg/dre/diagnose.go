@@ -204,7 +204,7 @@ func describeJob(ctx context.Context, st *job.State, t JobStats) (JobDiagnosis, 
 		}
 		a := &r.Candidates[i]
 		if d.Finished && d.PreviewRemaining != nil && *d.PreviewRemaining > 0 && s.Preview != nil && s.Preview.Written-s.Preview.RawWritten-s.Preview.TrimWritten > 0 && a.Readable > 0 &&
-			(a.Disposition == "complete" || a.Disposition == "mapped" || a.Disposition == "fragments") && !a.NestedReportOnly && (a.Correlation == nil || a.Correlation.DeliverVia == "" || a.Correlation.DeliverVia == a.ID) {
+			(a.Disposition == "complete" || a.Disposition == "mapped" || a.Disposition == "fragments") && !a.SelectionExcluded && !a.NestedReportOnly && (a.Correlation == nil || a.Correlation.DeliverVia == "" || a.Correlation.DeliverVia == a.ID) {
 			d.SampleEligible = true
 		}
 		review := a.Disposition == "withheld"

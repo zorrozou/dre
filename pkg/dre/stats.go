@@ -42,22 +42,23 @@ type JobStats struct {
 	ReusedMarkers        int   `json:"reused_markers,omitempty"`
 
 	DeliveryTotals
-	Withheld       int                     `json:"withheld"`
-	RawFiles       int                     `json:"raw_files,omitempty"`
-	RawWritten     int64                   `json:"raw_written,omitempty"`
-	DigestChecks   int                     `json:"digest_checks,omitempty"`
-	DigestMatches  int                     `json:"digest_matches,omitempty"`
-	MissingDigests int                     `json:"missing_digests,omitempty"`
-	Ambiguous      int                     `json:"ambiguous_objects,omitempty"`
-	Unmatched      int                     `json:"unmatched,omitempty"`
-	Streams        int                     `json:"streams_checked,omitempty"`
-	StreamRecords  int                     `json:"stream_records,omitempty"`
-	Suppressed     int                     `json:"nested_report_only,omitempty"`
-	Coalesced      int                     `json:"coalesced_deliveries,omitempty"`
-	Conflicts      int                     `json:"format_conflicts,omitempty"`
-	Drivers        map[string]DriverCounts `json:"by_driver"`
-	Grades         map[string]int          `json:"by_grade"`
-	Decisions      map[string]int          `json:"by_disposition"`
+	SelectionExcluded int                     `json:"selection_excluded,omitempty"`
+	Withheld          int                     `json:"withheld"`
+	RawFiles          int                     `json:"raw_files,omitempty"`
+	RawWritten        int64                   `json:"raw_written,omitempty"`
+	DigestChecks      int                     `json:"digest_checks,omitempty"`
+	DigestMatches     int                     `json:"digest_matches,omitempty"`
+	MissingDigests    int                     `json:"missing_digests,omitempty"`
+	Ambiguous         int                     `json:"ambiguous_objects,omitempty"`
+	Unmatched         int                     `json:"unmatched,omitempty"`
+	Streams           int                     `json:"streams_checked,omitempty"`
+	StreamRecords     int                     `json:"stream_records,omitempty"`
+	Suppressed        int                     `json:"nested_report_only,omitempty"`
+	Coalesced         int                     `json:"coalesced_deliveries,omitempty"`
+	Conflicts         int                     `json:"format_conflicts,omitempty"`
+	Drivers           map[string]DriverCounts `json:"by_driver"`
+	Grades            map[string]int          `json:"by_grade"`
+	Decisions         map[string]int          `json:"by_disposition"`
 }
 
 // DriverCounts keeps filesystem progress visible even for a negative probe.
@@ -75,10 +76,12 @@ type DriverCounts struct {
 	Receipts          int    `json:"receipts"`
 	Written           int64  `json:"written"`
 	Whole             int    `json:"whole"`
+	SelectionExcluded int    `json:"selection_excluded,omitempty"`
 	Withheld          int    `json:"withheld,omitempty"`
 }
 
 type snapshot struct {
+	plan       *PlanSpec
 	deleted    deletedReview
 	stats      JobStats
 	report     Report
@@ -151,6 +154,10 @@ func summarize(ctx context.Context, st *job.State, seal string) (snapshot, error
 		d := rows[i]
 		c := a.Drivers[x.Driver]
 		c.Candidates++
+		if x.SelectionExcluded {
+			c.SelectionExcluded++
+			a.SelectionExcluded++
+		}
 		if d.Receipts > 0 {
 			c.Delivered++
 		}
@@ -172,7 +179,7 @@ func summarize(ctx context.Context, st *job.State, seal string) (snapshot, error
 		a.Grades[x.Grade]++
 		a.Decisions[x.Disposition]++
 	}
-	if a.Decisions["withheld"] != s.Withheld || streams != s.StreamsChecked || records != s.StreamRecords {
+	if a.SelectionExcluded != s.SelectionExcluded || a.Decisions["withheld"] != s.Withheld || streams != s.StreamsChecked || records != s.StreamRecords {
 		return snapshot{}, ErrCorrupt
 	}
 	review, e := reviewDeleted(ctx, r.Candidates, maxDeletedRanges)
@@ -180,5 +187,6 @@ func summarize(ctx context.Context, st *job.State, seal string) (snapshot, error
 		return snapshot{}, e
 	}
 	a.NTFSOverlapStats = review.NTFSOverlapStats
-	return snapshot{stats: a, report: r, deliveries: rows, deleted: review}, nil
+	plan := st.Plan
+	return snapshot{plan: &plan, stats: a, report: r, deliveries: rows, deleted: review}, nil
 }
