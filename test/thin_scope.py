@@ -76,7 +76,7 @@ def observed(root,limits):
     return total,calls,detached
 
 
-def review(job,p,active,blocked,body,limits):
+def review(job,p,active,blocked,body,limits,*,label="SN02c"):
     from samples import args,extract
     from trace_reads import trace_command
 
@@ -95,7 +95,7 @@ def review(job,p,active,blocked,body,limits):
         assert result.returncode==1 and not result.stdout,result.stderr[:145]
         total,calls,detached=observed(denial,limits)
         if not detached:assert total==calls==0
-        print("SN02c denied",i,total,calls,flush=True)
+        print(label,"denied",i,total,calls,flush=True)
         if detached:raise IncompleteTrace
         assert stats()==state and not list(job.out.iterdir())
     def take(n,fields):

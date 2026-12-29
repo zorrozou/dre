@@ -394,3 +394,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [BM01a 将五类对照输入和答案分开留存并演练逐件核对](verification/BM01-holdout.md) `test/blind_pack.py` 独立制样。用 `test/blind_roundtrip.py` 在临时副本演练。未启用的留样输入与答案分档保管，先核对 BM01a 公布的摘要和评测方案。三方参数、实际许可、操作记录、盲评及完整场景尚未验收。
 
 [SN02c 核对精简快照的硬链接、目录筛选和逐成员读取范围](verification/SN02-thin-scope.md) `test/thin_scope.py` 结合两个 PV 的系统调用与独立映射检查 S44。`--directory` 限制交付，完整报告仍按整份任务的权限保管。向目录级调用方提供经过筛选的 `versions` 结果。继续补传统快照、跨池和多层介质。
+
+[SN02d 核对传统快照的同号改写、独立同文文件和逐次来源读取](verification/SN02-classic-scope.md) `test/classic_scope.py` 根据独立的例外表、原始卷和预期正文，检查每份视图的物理来源、交付范围和预览。先核对原始版本专属块，再对照 `versions`。完整报告只供有权查看整项任务的人员使用。后续复核读错和大范围连续读取。
