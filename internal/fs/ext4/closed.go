@@ -18,6 +18,8 @@ const maxCloseReads = 1 << 14
 
 type closedOrphan struct {
 	reads                   int
+	revisions               []openRevision
+	edits                   int
 	last                    inode
 	latest, unlink, release int // transaction ranks, newest first
 }
@@ -163,7 +165,7 @@ func (p closeProof) chain(ctx context.Context, o *closedOrphan) error {
 		if e != nil {
 			return e
 		}
-		if in.kind != modeFile || in.links != 0 || n == o.last.num && (in.dtime != o.last.dtime || !sameUnlinkedFile(o.last, in)) {
+		if in.kind != modeFile || in.links != 0 || n == o.last.num && (in.dtime != o.last.dtime || !sameUnlinkedFile(o.atOrder(p.order), in)) {
 			return f.ErrCorrupt
 		}
 		n = in.dtime
@@ -262,7 +264,7 @@ func (o *closedOrphan) prove(ctx context.Context, d *disk, h *history, live inod
 	var proof f.Finding
 	if !d.metadata || d.journalInode == 0 || d.tablesBackup != nil || d.orphanPresent || d.lastOrphan != 0 ||
 		order-o.release > maxCloseWindow || o.release < 0 || o.release >= o.latest || o.latest > o.unlink || o.unlink >= order ||
-		!sameUnlinkedFile(o.last, live) {
+		!sameUnlinkedFile(o.atOrder(o.unlink), live) {
 		return proof, f.ErrCorrupt
 	}
 	if e := h.buildPages(ctx, d.id); e != nil {
@@ -303,5 +305,9 @@ func (o *closedOrphan) prove(ctx context.Context, d *disk, h *history, live inod
 		}
 	}
 	tx := h.index.Transactions
-	return f.Finding{Check: "orphan release", Result: "matched", Reason: fmt.Sprintf("%s, linked transaction %d, unlinked %d, last unlinked inode record %d, cleared and freed %d, stable size and mapping, allocation checked across %d commits", source, tx[order].Sequence, tx[o.unlink].Sequence, tx[o.latest].Sequence, tx[o.release].Sequence, order-o.release+1)}, nil
+	state := "stable size and mapping"
+	if o.edits > 0 {
+		state = fmt.Sprintf("%d verified edits of inline data", o.edits)
+	}
+	return f.Finding{Check: "orphan release", Result: "matched", Reason: fmt.Sprintf("%s, linked transaction %d, unlinked %d, last unlinked inode record %d, cleared and freed %d, %s, allocation checked across %d commits", source, tx[order].Sequence, tx[o.unlink].Sequence, tx[o.latest].Sequence, tx[o.release].Sequence, state, order-o.release+1)}, nil
 }
