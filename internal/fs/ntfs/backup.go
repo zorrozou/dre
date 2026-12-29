@@ -47,18 +47,8 @@ func validTail(b []byte, n int64) (geometry, bool) {
 			return geometry{}, false
 		}
 	}
-	// Validate both signed encodings before applying the index allocation size.
-	k := int64(int8(b[68]))
-	if k < -16 || k == 0 {
-		return geometry{}, false
-	}
-	if k < 0 {
-		k = 1 << uint(-k)
-	} else {
-		k *= g.cluster
-	}
 	span := max(g.cluster, 4*g.recordSize)
-	if k < 512 || k > 65536 || k&(k-1) != 0 || span > g.limit-g.mft || span > g.limit-g.mirror || min(g.mft, g.mirror)+span > max(g.mft, g.mirror) {
+	if g.indexSize == 0 || span > g.limit-g.mft || span > g.limit-g.mirror || min(g.mft, g.mirror)+span > max(g.mft, g.mirror) {
 		return geometry{}, false
 	}
 	return g, true

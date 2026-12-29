@@ -9,6 +9,7 @@ test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 test "$#" = 1
 case "$1" in
   ext4|ext4-payload|ext4-reuse|ext4-sparse1|ext4-sparse2|ext4-sparse4|ext4-all|ext4-ends|ext4-seed|ext4-narrow) size=48M ;;
+  ntfs-names-512|ntfs-names-1024|ntfs-names-2048|ntfs-names-4096) size=64M ;;
   ntfs-mixed-512|ntfs-mixed-1024|ntfs-mixed-2048|ntfs-mixed-4096) size=48M ;;
   ntfs|ntfs-history|ntfs-lz|ntfs-list|ntfs-list-deleted) size=64M ;;
   xfs-timeline|xfs|xfs-payload|xfs-payload-gone|xfs-tree|xfs-join|xfs-reuse|xfs-groups|xfs-groups-v4) size=384M ;;
@@ -156,6 +157,39 @@ PY
         -n "ftype=$type" -i "size=$inode" -d "agcount=$groups" "$lab/disk.img" >&2
     mount -t xfs -o loop,nosuid,nodev,noexec,noatime,nodiscard "$lab/disk.img" "$lab/m"
     verify_fixture_mount ;;
+  ntfs-names-*)
+    cluster=${1#ntfs-names-}
+    mkntfs -Q -F -s 512 -c "$cluster" -p 0 -H 255 -S 63 -L DRE "$lab/disk.img" >&2
+    mount -t ntfs3 -o loop,nosuid,nodev,noexec,noatime "$lab/disk.img" "$lab/m"
+    verify_fixture_mount
+    python3 -I - "$lab/m" >&2 <<'PY'
+from hashlib import shake_256
+import json
+import os
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+def mark(key, path):
+    print("DRE-MAP", key, json.dumps(path.stat().st_ino))
+
+for group, count in (("small", 3), ("wide", 144)):
+    p = root/group
+    p.mkdir()
+    mark(group, p)
+    for i in range(count):
+        label = ("analysis", "r\u00e9sum\u00e9", "\u6587\u4ef6")[i] if i < 3 else f"entry-{i:03}-"+"z"*13
+        item = p/label
+        key = f"{group}-{i}"
+        item.write_bytes(shake_256(key.encode()).digest(12447 if i == 0 else 97+i))
+        mark(key, item)
+        if i == 0:
+            os.link(item, p/"copy")
+            assert item.stat().st_nlink == 2
+PY
+    umount "$lab/m"
+    cat "$lab/disk.img"
+    exit 0 ;;
   ntfs-mixed-*)
     cluster=${1#ntfs-mixed-}
     mkntfs -Q -C -F -s 512 -c "$cluster" -p 0 -H 255 -S 63 -L DRE "$lab/disk.img" >&2
