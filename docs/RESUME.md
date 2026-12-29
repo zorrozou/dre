@@ -372,3 +372,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [PF01h 在核对来源时同步查找文件标记，减少一次全范围读取](verification/PF01-scan-with-hash.md) 新计划可用 `Request.ScanWithHash` 或 `--scan-with-hash`，保持默认分批模式。先看 `hash_discovery.go` 与 `test/scan_hash.py`。需限定扫描起止块、预先匹配成员摘要、设置扫描计时或从索引重开时采用对应的独立入口。
 
 [ET03l 区分 ext4 最后一次关闭前写入的稀疏区和数据缺口](verification/ET03-open-sparse.md) `internal/fs/ext4/open_fragmented.go` 与 `test/opened_sparse.py`。分别检查逻辑末尾、分配计数和物理前缀。只认最多四段已写入数据之间、有连续证据的完整稀疏块。部分恢复时不要把不可读块或新占用块补零。ET03k 的单段撤销差异仍待解决。
+
+[IT04a 让各平台复用同一批文件系统镜像、缺口与结果基准](verification/IT04-replay.md) 用 `test/platform_pack.py` 生成带全包摘要的合成样本。用 `test/platformcheck` 在各个已获准的原生环境重跑。要求相同样本包、同次代码构建和相同策略。独立核对 JFFS2 与本次读取视图有关的标识。仍需原生三平台实测、原始设备和多层存储矩阵。

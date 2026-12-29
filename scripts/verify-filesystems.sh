@@ -112,6 +112,8 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     DRE_RESTART_TEST="$temp/restart" python3 test/ntboot.py "$temp/dre"
     python3 test/driverfixtures.py
     python3 test/fsquality.py "$temp/dre" "$temp/restart"
+    CGO_ENABLED=0 go build -trimpath -o "$temp/platformcheck" ./test/platformcheck
+    python3 test/platform_roundtrip.py "$temp/dre" "$temp/platformcheck"
     python3 test/indexed.py "$temp/dre"
     python3 test/selectfiles.py "$temp/dre"
     python3 test/tree.py "$temp/dre"
