@@ -12,9 +12,9 @@ import (
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
 
-type Driver struct{}
+type Driver struct{ directoryPages bool }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "ntfs", Version: "12"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "ntfs", Version: "13"} }
 
 var le = binary.LittleEndian
 

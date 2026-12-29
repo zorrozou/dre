@@ -11,21 +11,32 @@ import (
 
 // Keep the alternate bootstrap opt-in. In particular, never give an
 // allocation consumer evidence from a possible remnant of an older volume.
-type tailDriver struct{}
+type tailDriver struct{ directoryPages bool }
 
 var _ f.MethodSelector = Driver{}
 
-func (Driver) Methods() []string { return []string{"backup-boot", "standard"} }
+func (Driver) Methods() []string { return []string{"backup-boot", "directory-index", "standard"} }
 func (Driver) SelectMethods(names []string) (f.Driver, error) {
-	if len(names) == 1 {
-		switch names[0] {
-		case "standard":
-			return Driver{}, nil
-		case "backup-boot":
-			return tailDriver{}, nil
+	if len(names) == 0 {
+		return nil, f.ErrRange
+	}
+	var primary, tail, pages bool
+	for _, s := range names {
+		switch {
+		case s == "standard" && !primary && !tail:
+			primary = true
+		case s == "backup-boot" && !primary && !tail:
+			tail = true
+		case s == "directory-index" && !pages:
+			pages = true
+		default:
+			return nil, f.ErrRange
 		}
 	}
-	return nil, f.ErrRange
+	if tail {
+		return tailDriver{directoryPages: pages}, nil
+	}
+	return Driver{directoryPages: pages}, nil
 }
 
 func (tailDriver) Spec() f.Spec         { return Driver{}.Spec() }
@@ -166,7 +177,7 @@ func (tailDriver) Probe(ctx context.Context, v f.Volume) (f.Probe, error) {
 	_, p, e := tailBoot(ctx, m)
 	return p, e
 }
-func (tailDriver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error) {
+func (op tailDriver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error) {
 	m, e := v.Single()
 	if e != nil {
 		return nil, e
@@ -192,7 +203,7 @@ func (tailDriver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, e
 		}
 	}
 	d.alternate = p.Reason + ", " + detail
-	if e = d.directories(ctx); e != nil {
+	if e = d.directories(ctx, op.directoryPages); e != nil {
 		return nil, e
 	}
 	return d, nil

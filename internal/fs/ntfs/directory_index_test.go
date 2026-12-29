@@ -24,7 +24,7 @@ func nameLeaf() (geometry, record, []byte) {
 
 func TestIndexNameHints(t *testing.T) {
 	g, r, b := nameLeaf()
-	expected := directoryKey{ref{61, 4}, name{ref{28, 7}, "x\x00"}, 160}
+	expected := directoryKey{ref{61, 4}, name{ref{28, 7}, "x\x00"}, 160, nil}
 	keys, ok := g.smallIndex(r)
 	if !ok || len(keys) != 1 || keys[0] != expected {
 		t.Fatal(keys, ok)

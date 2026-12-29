@@ -115,22 +115,30 @@ def observations(exe, raw, ids, positions, before):
         return total, calls, Counter(CALL.fullmatch(line).groups() for line in lines)
 
 
-def indexed(exe, raw, ids, positions, worker):
-    key = str(ids["small-0"])
-    target = payload("small", 0)
+def indexed(exe, raw, ids, worker, group, options, verify, total, label):
+    key = str(ids[group+"-0"])
+    target = payload(group, 0)
     with TemporaryDirectory() as td:
         root = Path(td)
         path = root/"image"
         path.write_bytes(raw)
         path.chmod(0o400)
         spec = dict(members=[dict(id="disk", path=str(path))], target="disk")
-        j = Job(exe, worker, root/"lookup", spec, LIVE)
+        j = Job(exe, worker, root/"lookup", spec, (*LIVE, *options))
         src = j.plan("--list-only", "--save-index")
         data = j.call("run", src)
         saved = j.preserve(src)
-        assert validate(saved[0], ids, positions) == 4
+        assert verify(saved[0]) == total
         args = ("--from-index", data["index_id"])
-        for filt in (("--directory", "small"), ("--object", key, "--directory", "small"),
+        extra = ("--object", key, "--directory", "small") if options else ("--directory", "small")
+        if options:
+            j.args = LIVE
+            refused = j.plan(*args, "--object", key)
+            j.call("run", refused, fail=True)
+            assert not j.output(refused).exists() and j.preserve(src) == saved
+            j.args = (*LIVE, *options)
+        for filt in (extra, ("--object", key, "--directory", group),
+                     ("--object", key, "--directory", group, "--match-sha256", sha256(target).hexdigest()),
                      ("--object", key), ("--object", key, "--match-sha256", sha256(target).hexdigest())):
             plan = j.plan(*args, *filt)
             assert j.call("run", plan)["reused_index"] == data["index_id"]
@@ -145,7 +153,7 @@ def indexed(exe, raw, ids, positions, worker):
             stages = ("created", "index-loaded", "validated", "published", "receipt", "done")
             control = None
             for stage in ("run", *stages):
-                run = Job(exe, worker, root/stage, spec, LIVE)
+                run = Job(exe, worker, root/stage, spec, (*LIVE, *options))
                 source = run.plan("--list-only", "--save-index")
                 index = run.call("run", source)["index_id"]
                 earlier = run.preserve(source)
@@ -161,7 +169,7 @@ def indexed(exe, raw, ids, positions, worker):
                     compare(current, control)
                     assert run.files(plan, current) == [target]
                     assert run.preserve(source) == earlier
-            print("NT03d exits", len(stages), len(target), flush=True)
+            print(label, "exits", len(stages), len(target), flush=True)
         assert path.read_bytes() == raw
 
 
@@ -219,7 +227,7 @@ def boundaries(exe, raw, ids):
     print("NT03d controls", len(mutants)+4, len(parts), sum(map(len, parts)), flush=True)
 
 
-def detached(exe, source, ids, cluster):
+def detached(exe, source, ids, cluster, group="small", options=(), label="NT03d"):
     # A separate, synthetic interrupted update. Only the record bitmap
     # and flags for two in-record payloads change. Keep the live index
     # as evidence of the inconsistency, never as an authorization.
@@ -229,7 +237,7 @@ def detached(exe, source, ids, cluster):
     start *= cluster
     changed = bytearray(source)
     for i in (1, 2):
-        no = ids[f"small-{i}"]
+        no = ids[f"{group}-{i}"]
         pos, rec, attrs = raw_attrs(source, no)
         data, = [a for _, a in attrs if field(a, 0, 4) == 0x80]
         assert data[8] == 0 and field(rec, 22) == 1 and active(source, start, no)
@@ -238,30 +246,30 @@ def detached(exe, source, ids, cluster):
         rewrite(changed, pos, rec)
         bit(changed, start, no, 0)
     lost = bytes(changed)
-    result, values = job(exe, lost, live=False)
-    assert sorted(values) == sorted(payload("small", i) for i in (1, 2))
+    result, values = job(exe, lost, *options, live=False)
+    assert sorted(values) == sorted(payload(group, i) for i in (1, 2))
     assert len(result["candidates"]) == 2
     for hit in result["candidates"]:
         f = hit["file"]
         assert f["status"] == "deleted" and hit["provenance"] == "unknown"
-        i, = [n for n in (1, 2) if ids[f"small-{n}"] == int(f["key"]["object"])]
+        i, = [n for n in (1, 2) if ids[f"{group}-{n}"] == int(f["key"]["object"])]
         hint, = f["links"]
         assert not hint["proven"] and hint["visibility"] == "unknown"
-        assert hint["path"] == "small/"+next(iter(NAMES[i]))
-    assert not job(exe, lost, "--directory", "small", live=False)[1]
+        assert hint["path"] == group+"/"+next(iter(NAMES[i]))
+    assert not job(exe, lost, *options, "--directory", group, live=False)[1]
     # Sequence mismatch on either side of the association hides that
     # hint. The content itself still has a complete resident mapping.
     for i in (1, 2):
-        no = ids[f"small-{i}"]
+        no = ids[f"{group}-{i}"]
         pos, rec, _ = raw_attrs(lost, no)
         rec[16] ^= 0x40
         one = bytearray(lost)
         rewrite(one, pos, rec)
-        other, got = job(exe, bytes(one), "--object", str(no), live=False)
-        assert got == [payload("small", i)]
+        other, got = job(exe, bytes(one), *options, "--object", str(no), live=False)
+        assert got == [payload(group, i)]
         hit, = other["candidates"]
         assert not hit["file"].get("links")
-    print("NT03d detached", cluster, len(values), sum(map(len, values)), flush=True)
+    print(label, "detached", cluster, len(values), sum(map(len, values)), flush=True)
 
 
 def exercise(exe, cluster, prior):
@@ -297,7 +305,7 @@ def exercise(exe, cluster, prior):
         assert observe(prior, True) == actual
     print("NT03d read", cluster, actual[0], actual[1], int(bool(prior)), flush=True)
     worker = os.getenv("DRE_RESTART_TEST") if cluster == 4096 else None
-    indexed(exe, altered, ids, positions, worker)
+    indexed(exe, altered, ids, worker, "small", (), lambda r: validate(r, ids, positions), 4, "NT03d")
     boundaries(exe, altered, ids)
     detached(exe, altered, ids, cluster)
     if prior and cluster == 4096:

@@ -196,7 +196,7 @@ XFS 整组释放后，`--method released --allow-partial` 可显式提取有日�
 
 [相邻片段合并](docs/verification/CP02-join.md) 用 `--allow-partial --join-fragments` 减少分散的输出文件，保留每一处缺口。
 
-[分段主文件表](docs/verification/NT05-linked.md) 在主副记录和两份位图支持的布局下接续 NTFS 系统表。ntfs/8 起另支持[跨簇外置属性列表](docs/verification/NT05-external.md)。`ntfs/11` 可处理[记录位图位于扩展记录或跨两条记录](docs/verification/NT05-record-bitmap.md)的布局。文件名受损时，可查看[目录记录中的名称线索](docs/verification/NT03-resident-index.md)。这些线索不用于目录授权。升级到 `ntfs/12` 后重建计划与索引。
+[分段主文件表](docs/verification/NT05-linked.md) 在主副记录和两份位图支持的布局下接续 NTFS 系统表。ntfs/8 起另支持[跨簇外置属性列表](docs/verification/NT05-external.md)。`ntfs/11` 可处理[记录位图位于扩展记录或跨两条记录](docs/verification/NT05-record-bitmap.md)的布局。文件名受损时，可查看[目录记录中的名称线索](docs/verification/NT03-resident-index.md)。大目录可另加 `--method directory-index` 核对[外置索引页](docs/verification/NT03-directory-pages.md)。这些线索不用于目录授权。升级到 `ntfs/13` 后重建计划与索引。
 
 [错位与双缺盘](docs/verification/NT05-array.md) 核对 19 条 NTFS 流和 3 类追加缺口。
 
