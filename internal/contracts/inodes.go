@@ -15,19 +15,20 @@ type InodeReport struct {
 }
 
 type InodeGeometry struct {
-	CreatorOS      *uint32 `json:"creator_os,omitempty"`
-	Superblock     Span    `json:"superblock"`
-	SuperCheck     string  `json:"superblock_check"`
-	Blocks         int64   `json:"blocks"`
-	BlockSize      int64   `json:"block_size"`
-	Inodes         int64   `json:"inodes"`
-	InodeSize      int64   `json:"inode_size"`
-	FirstOrdinary  int64   `json:"first_ordinary"`
-	Groups         int64   `json:"groups"`
-	BlocksPerGroup int64   `json:"blocks_per_group"`
-	InodesPerGroup int64   `json:"inodes_per_group"`
-	DescriptorSize int64   `json:"descriptor_size"`
-	TableCheck     string  `json:"table_layout"`
+	ClassicPointers bool    `json:"classic_pointers,omitempty"`
+	CreatorOS       *uint32 `json:"creator_os,omitempty"`
+	Superblock      Span    `json:"superblock"`
+	SuperCheck      string  `json:"superblock_check"`
+	Blocks          int64   `json:"blocks"`
+	BlockSize       int64   `json:"block_size"`
+	Inodes          int64   `json:"inodes"`
+	InodeSize       int64   `json:"inode_size"`
+	FirstOrdinary   int64   `json:"first_ordinary"`
+	Groups          int64   `json:"groups"`
+	BlocksPerGroup  int64   `json:"blocks_per_group"`
+	InodesPerGroup  int64   `json:"inodes_per_group"`
+	DescriptorSize  int64   `json:"descriptor_size"`
+	TableCheck      string  `json:"table_layout"`
 }
 
 type InodeObservation struct {

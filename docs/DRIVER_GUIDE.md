@@ -164,7 +164,7 @@ func recoverTiny(ctx context.Context, q dre.Request,
 
 需要展示所有者和精确时间时，仅由支持 [Linux 记录详情](verification/ET08-inode-details.md) 的驱动声明 `InodeDetailInspector`。检查 `InodeOptions.Details`，只给本次可观察记录填入 `Fields.Details`。核对卷特性、系统布局、记录有效长度和计量单位。普通编号请求不能附带这些字段。测试须保留未授权报告，按同样编号双向检查授权不可换用。
 
-支持 ext4 格式区间根的驱动可选择 `InodeMapInspector`。只有 `InodeOptions.Map` 为真时返回 [声明和残留](verification/ET08-extent-slots.md)。检查器不跟随地址，不返回原始记录或内联内容，不把残留项作为授权读区间。测试须另用内核观察记录截短前的位置。
+支持 ext4 格式区间根或[传统指针](verification/ET08-pointers.md)的驱动可选择 `InodeMapInspector`。只有核实卷布局和记录标志后才可解释相应字段。两类布局不能混用。间接根只表示索引位置。只有 `InodeOptions.Map` 为真时返回 [声明和残留](verification/ET08-extent-slots.md)。检查器不跟随地址，不返回原始记录或内联内容，不把残留项作为授权读区间。测试须另用内核观察记录截短前的位置。
 
 ## 7. 提交前清单
 

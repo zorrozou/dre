@@ -107,6 +107,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 test/inodes.py "$temp/dre"
     python3 test/inode_details.py "$temp/dre"
     python3 test/inode_map.py "$temp/dre"
+    python3 test/inode_pointers.py "$temp/dre"
     python3 test/directoryhistory.py "$temp/dre"
     python3 test/dirsequence.py "$temp/dre"
     python3 test/dirintervals.py "$temp/dre"

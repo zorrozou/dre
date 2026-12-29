@@ -5,10 +5,20 @@ import (
 	"slices"
 )
 
-func validInodeMap(m *c.InodeMap, flags uint32, g *c.InodeGeometry) bool {
+func validInodeMap(m *c.InodeMap, row *c.InodeObservation, g *c.InodeGeometry) bool {
 	if g.CreatorOS == nil || *g.CreatorOS != 0 || g.InodeSize < 128 {
 		return false
 	}
+	fields := row.Fields
+	if g.CanInspectPointers(fields) {
+		check := *m
+		check.Pointers = slices.Clone(m.Pointers)
+		return check.ClassifyPointers(g, row) && check.State == m.State && slices.Equal(check.Pointers, m.Pointers)
+	}
+	if m.Pointers != nil || g.ClassicPointers && m.State != "unsupported" {
+		return false
+	}
+	flags := fields.Flags
 	const inline, extent = 0x10000000, 0x80000
 	if m.Header == nil {
 		if len(m.Slots) != 0 {

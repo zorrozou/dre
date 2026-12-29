@@ -334,3 +334,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [PF01f 在空间和配额真实耗尽时保留恢复进度与失败原因](verification/PF01-limits.md) `test/storagelimits.py` 复测 24 组边界。需要 4 KiB 页和支持 tmpfs 用户配额的隔离 Linux 环境。确认工作区能否读取已有状态，再决定重开还是续跑。下一轮复核 ext4 已失去名字文件的普通数据块写入。
 
 [ET03j 找回 ext4 删除名字后继续写入普通数据块的文件](verification/ET03-open-data.md) `internal/fs/ext4/open_data.go`、`test/opened_data.py`。核对每个提交的分配状态及同一地址起点，拒绝跨组和未写入等情况。本次不恢复中间值。下一项补传统指针型文件记录的只读诊断。
+
+[ET08k 按编号检查 ext4 传统块指针，区分地址、残留和冲突](verification/ET08-pointers.md) `internal/contracts/inode_pointer.go`、`test/inode_pointers.py`。只在明确选择映射和确认传统布局时解释 15 项。间接项为索引位置，禁止作为正文。独立记录和手工选址尚未验证。下一步处理阵列成员发现。

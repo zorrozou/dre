@@ -13,6 +13,7 @@ type (
 	InodeMap         = c.InodeMap
 	InodeMapHeader   = c.InodeMapHeader
 	InodeSlot        = c.InodeSlot
+	InodePointer     = c.InodePointer
 	InodeDetails     = c.InodeDetails
 	LinuxInode       = c.LinuxInode
 	InodeTime        = c.InodeTime
@@ -28,7 +29,7 @@ type InodeDetailInspector interface {
 	SupportsInodeDetails() bool
 }
 
-// InodeMapInspector reads an extent root from an authorized record
+// InodeMapInspector reads an extent root or traditional block pointers from an authorized record
 // without dereferencing any of its entries.
 type InodeMapInspector interface {
 	InodeInspector

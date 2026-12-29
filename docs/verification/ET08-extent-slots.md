@@ -29,6 +29,6 @@ dre query --work work --job "$MAP_ID"
 | 独立人工样本 | 写回 4 个已知旧地址并重算测试记录校验，全部为残留。另验 1 个下级节点缺口、4 个长度边界、5 种坏表头和 10 种范围或顺序冲突 |
 | 授权与重读 | 5 个错误计划、16 个重算摘要的错误状态均被拒绝。4 个内联对象与 4 个标志不明的对象均不展示槽字段 |
 
-自然变化与人工对照分开计数。读盘正常的根中仍可能有失效条目，未覆盖所有旧式间接指针、独立 inode 文件或手工定位。E07 仍为部分验证。
+自然变化与人工对照分开计数。读盘正常的根中仍可能有失效条目，[传统块指针](ET08-pointers.md)另有对照，独立 inode 文件和手工定位仍待覆盖。E07 仍为部分验证。
 
 参见 Linux 文档的 [inode 数据区](https://docs.kernel.org/filesystems/ext4/ifork.html) 和 [FIEMAP](https://docs.kernel.org/filesystems/fiemap.html)。

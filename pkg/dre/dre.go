@@ -42,6 +42,7 @@ type (
 	InodeMap              = c.InodeMap
 	InodeMapHeader        = c.InodeMapHeader
 	InodeSlot             = c.InodeSlot
+	InodePointer          = c.InodePointer
 	InodeDetails          = c.InodeDetails
 	LinuxInode            = c.LinuxInode
 	InodeTime             = c.InodeTime
