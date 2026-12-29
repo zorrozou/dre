@@ -12,12 +12,15 @@ formatter=mkfs.ext4
 extra=()
 pair=0
 case "$1" in
-  edited1k-pair|edited2k-pair|edited4k-pair|file-pair|chain-pair|inline-pair|indirect-pair|indirect1k-pair|indirect2k-pair|double1k-pair|double2k-pair|double4k-pair|deep1k-pair|sparse2k-pair|held1k-pair|held2k-pair|held4k-pair)
+  data[124]k-pair|grow[124]k-pair|append[124]k-pair|reduce[124]k-pair|shrink[124]k-pair|edited1k-pair|edited2k-pair|edited4k-pair|file-pair|chain-pair|inline-pair|indirect-pair|indirect1k-pair|indirect2k-pair|double1k-pair|double2k-pair|double4k-pair|deep1k-pair|sparse2k-pair|held1k-pair|held2k-pair|held4k-pair)
     pair=1
     set -- "${1%-pair}" ;;
 esac
 case "$1" in
   file) flags=orphan_file ;;
+  data1k|grow1k|append1k|reduce1k|shrink1k) block=1024; flags=orphan_file ;;
+  data2k|grow2k|append2k|reduce2k|shrink2k) block=2048; flags=^orphan_file ;;
+  data4k|grow4k|append4k|reduce4k|shrink4k) block=4096; flags=orphan_file ;;
   edited1k) block=1024; flags=orphan_file,inline_data ;;
   edited2k) block=2048; flags=^orphan_file,inline_data ;;
   edited4k) flags=orphan_file,inline_data ;;
@@ -78,6 +81,7 @@ def commit():
     if lib.syncfs(fd):
         raise OSError(ctypes.get_errno(), "syncfs")
 held = []
+block_change = sys.argv[2][:-2] in ("data","grow","append","reduce","shrink")
 for name, n in [("stable", 5237), ("large", 161201), ("short", 65), ("empty", 0), ("closed", 3431)]:
     p = root/name
     if sys.argv[2].startswith("held") and name=="stable":
@@ -113,7 +117,8 @@ for name, n in [("stable", 5237), ("large", 161201), ("short", 65), ("empty", 0)
     else:
         p.write_bytes(hashlib.shake_256(name.encode()).digest(n))
     if name not in {"stable", "closed"}:
-        held.append(p.open("r+b" if sys.argv[2].startswith("edited") and name=="short" else "rb"))
+        writable = (sys.argv[2].startswith("edited") and name=="short") or (block_change and name=="large")
+        held.append(p.open("r+b" if writable else "rb"))
     print(name, p.stat().st_ino)
 commit()
 (root/"closed").unlink()
@@ -132,6 +137,23 @@ if sys.argv[2].startswith("edited"):
         assert os.pwrite(out.fileno(), content, 0) == length
         os.fsync(out.fileno())
         commit()
+if block_change:
+    out, = [s for s in held if Path(s.name).name == "large"]
+    unit = os.statvfs(root).f_bsize
+    step = {"data": 0, "grow":111, "append":unit+111, "reduce":-unit-111, "shrink":-unit-111}[sys.argv[2][:-2]]
+    for seq in (1,2):
+        time.sleep(0.02)
+        length=161201+step*seq
+        data=hashlib.shake_256(b"write"+bytes([seq])).digest(length)
+        if sys.argv[2].startswith("shrink"):
+            data=hashlib.shake_256(b"large").digest(length)
+        else:
+            assert os.pwrite(out.fileno(),data,0)==length
+        if step<0:
+            os.ftruncate(out.fileno(),length)
+        os.fsync(out.fileno())
+        commit()
+        assert os.pread(out.fileno(),length+1,0)==data
 subprocess.run(["fsfreeze", "--freeze", root], check=True)
 try:
     shutil.copyfile(root.parent/"disk.img", root.parent/"copy")

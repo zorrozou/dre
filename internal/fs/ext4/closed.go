@@ -306,7 +306,12 @@ func (o *closedOrphan) prove(ctx context.Context, d *disk, h *history, live inod
 	}
 	tx := h.index.Transactions
 	state := "stable size and mapping"
-	if o.edits > 0 {
+	if o.edits > 0 && o.last.flags == extentFlag {
+		if e := o.verifyOpenBlocks(ctx, d, h, live, order); e != nil {
+			return proof, e
+		}
+		state = fmt.Sprintf("%d observed extent file updates with allocation and release checked", o.edits)
+	} else if o.edits > 0 {
 		state = fmt.Sprintf("%d verified edits of inline data", o.edits)
 	}
 	return f.Finding{Check: "orphan release", Result: "matched", Reason: fmt.Sprintf("%s, linked transaction %d, unlinked %d, last unlinked inode record %d, cleared and freed %d, %s, allocation checked across %d commits", source, tx[order].Sequence, tx[o.unlink].Sequence, tx[o.latest].Sequence, tx[o.release].Sequence, state, order-o.release+1)}, nil

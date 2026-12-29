@@ -16,6 +16,9 @@ func (o *closedOrphan) observe(now, older inode, order int) bool {
 	if older.dtime != o.last.dtime || order <= o.release || order-o.release >= maxCloseWindow {
 		return false
 	}
+	if older.flags == extentFlag && o.last.flags == extentFlag {
+		return o.observeData(now, older, order)
+	}
 	if older.flags&inlineFlag == 0 || o.last.flags&inlineFlag == 0 {
 		return (now.size == 0 || now.size == older.size) && sameUnlinkedFile(o.last, older)
 	}
@@ -86,7 +89,7 @@ func newerModTime(old, new []byte) bool {
 	return right > left || right == left && b>>2 > a>>2
 }
 
-func sameInlineIdentity(a, b inode) bool {
+func sameEditIdentity(a, b inode) bool {
 	return a.num == b.num && a.gen == b.gen && a.flags == b.flags && len(a.bytes) == len(b.bytes) &&
 		u16(a.bytes, 128) == u16(b.bytes, 128) && bytes.Equal(a.bytes[:4], b.bytes[:4]) &&
 		u16(a.bytes, 24) == u16(b.bytes, 24) && u32(a.bytes, 120) == u32(b.bytes, 120) &&
@@ -94,7 +97,7 @@ func sameInlineIdentity(a, b inode) bool {
 }
 
 func inlineProgress(a, b inode) bool {
-	if !journalInline(a) || !journalInline(b) || !sameInlineIdentity(a, b) || a.links != 0 || b.links != 0 || a.dtime != b.dtime {
+	if !journalInline(a) || !journalInline(b) || !sameEditIdentity(a, b) || a.links != 0 || b.links != 0 || a.dtime != b.dtime {
 		return false
 	}
 	prev, next := changeCounter(a.bytes), changeCounter(b.bytes)
@@ -108,18 +111,21 @@ func (o *closedOrphan) confirmEdits(live, now inode) bool {
 	if o.edits == 0 {
 		return true
 	}
+	if o.last.flags == extentFlag {
+		return o.confirmData(live, now)
+	}
 	if len(o.revisions) < 2 || !journalInline(live) || !journalInline(now) || live.links == 0 || now.links != 0 {
 		return false
 	}
 	first := o.revisions[len(o.revisions)-1].in
 	if !sameUnlinkedFile(first, live) || !sameUnlinkedFile(o.last, now) ||
-		changeCounter(o.last.bytes) != changeCounter(now.bytes) || !sameInlineIdentity(live, now) {
+		changeCounter(o.last.bytes) != changeCounter(now.bytes) || !sameEditIdentity(live, now) {
 		return false
 	}
 	prior := live
 	for i := len(o.revisions) - 1; i >= 0; i-- {
 		v := o.revisions[i].in
-		if !journalInline(v) || !sameInlineIdentity(live, v) {
+		if !journalInline(v) || !sameEditIdentity(live, v) {
 			return false
 		}
 		if sameUnlinkedFile(prior, v) {

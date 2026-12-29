@@ -274,6 +274,13 @@ func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, 
 				return false, nil
 			}
 			obj.Evidence = append(obj.Evidence, proof)
+			if held.edits > 0 && held.last.flags == extentFlag {
+				obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-unlink extent version", Result: "matched", Reason: fmt.Sprintf("%d version changes after unlink, revision %d at transaction %d, final size and allocation checked, bytes read from the data device, no former name inferred", held.edits, changeCounter(held.last.bytes), h.index.Transactions[held.latest].Sequence)})
+				if held.groupedDecrease() {
+					obj.Evidence = append(obj.Evidence, f.Finding{Check: "intermediate extent versions", Result: "unknown", Reason: "two version increments in a committed length decrease with a matching release bitmap, intermediate bytes are not established"})
+				}
+				return s.restoreVersion(ctx, h, now, held.last, lastOpen, held.latest, obj, "last committed mapping before close")
+			}
 			if held.edits > 0 {
 				// The closing bytes were committed after unlink. Never attach
 				// the earlier linked name to that later, unnamed value.

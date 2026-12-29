@@ -121,6 +121,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 test/closed_indirect.py "$temp/dre"
     python3 test/multilevel.py "$temp/dre"
     python3 test/opened_inline.py "$temp/dre"
+    python3 test/opened_data.py "$temp/dre"
     python3 test/historical.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/extjournal.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/extbackup.py "$temp/dre"
