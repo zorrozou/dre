@@ -23,7 +23,10 @@ def make(size, kind):
     assert len(run.stdout) == 64*MIB
     rows = json.loads(run.stderr.split(b"DRE_TRUTH ")[1].splitlines()[0])
     truth = {(str(n), str(parent), bytes.fromhex(raw)) for n, parent, raw, _ in rows}
-    assert len(truth) == (513 if kind == "indexed" else 12)
+    count = 513 if kind == "indexed" else 12
+    if kind in ("sequence", "tandem", "later", "rename-again", "sequence-gap", "window"):
+        count = 8
+    assert len(truth) == count
     return run.stdout, truth
 
 
@@ -78,7 +81,8 @@ def tree(exe, ref, report):
     return stats, entries
 
 
-def exercise(exe, raw, *extra, live=True, browse=False, members=False, retry=False, fail=False):
+def exercise(exe, raw, *extra, live=True, browse=False, members=False, retry=False, fail=False,
+             history_version=None):
     with TemporaryDirectory() as t:
         base = Path(t)
         root, work, out, plan = (base/p for p in ("src", "work", "out", "plan"))
@@ -97,6 +101,8 @@ def exercise(exe, raw, *extra, live=True, browse=False, members=False, retry=Fal
             args.append("--include-live")
         p = cli(exe, "plan", *args, *extra)
         assert "+directory/" in p["algorithm"] and p["request"]["inspect_directories"]
+        if history_version:
+            assert f"+directory-history/{history_version}" in p["algorithm"]
         assert ("+directory-history/" in p["algorithm"]) == ("--directory-history" in extra)
         assert p["request"].get("directory_history", False) == ("--directory-history" in extra)
         assert not list(work.iterdir()) and not list(out.iterdir())

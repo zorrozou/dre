@@ -292,3 +292,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET03f ext4 最后一次关闭后的日志恢复](verification/ET03-closed.md) test/releasedmodes.py。同一卷分别冻结与卸载取样，旧计划和索引要重新生成。下一步核对传统间接页与较早提交中的同一记录。
 
 [ET03g 传统单重间接页的早期提交](verification/ET03-indirect.md) test/closed_indirect.py 与 internal/fs/ext4/earlier_indirect.go。下一步验证多笔目录变化后仍可核实的历史名字。
+
+[ET08k 连续删除和改名后的目录证据](verification/ET08-sequence.md) `test/dirsequence.py` 与 `internal/fs/ext4/inspect_history.go`。带目录历史的计划需按版本 2 重建。下一步验证中间有其他已提交操作时，父页、两个编号和分配状态是否仍连续。
