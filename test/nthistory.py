@@ -73,6 +73,11 @@ def check_shared(exe,work,jobs,old,recent,checked):
         assert not page.get("ntfs_overlap_incomplete")
         assert set(shared)=={v["candidate_id"] for v in page.get("targets",[]) if v.get("ntfs_shared_mapping")}
         if index!=5:continue
+        found=cli(exe,"query",*ref,"--receipt-sha256",sha256(body(4)).hexdigest(),"--snapshot",stats["snapshot"])
+        assert not found["checked_now"] and not found.get("ntfs_overlap_incomplete")
+        assert {v["candidate_id"] for v in found["rows"] if v.get("ntfs_shared_mapping")}==set(shared)
+        assert sum(v["whole"] for v in found["rows"] if v.get("ntfs_shared_mapping"))==2
+        print("RU03g shared",len(shared),flush=True)
         for key in (old,recent):
             result=versions(exe,work,[pin],[],"--object",key)
             assert result["rows"]==result["whole"]==result["ntfs_overlap_candidates"]==1

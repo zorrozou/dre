@@ -160,6 +160,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [仅报告模式](docs/verification/FC09-preview.md) 用 `dre plan --source IMAGE --work DIR --driver NAME --report-only` 验证内容、记录证据并估算可交付量，省略输出目录。正常直接恢复仍可一次批准。
 
+[给出摘要后查历史交付](docs/verification/RU03-receipt.md) 用 `dre query --work DIR --job PLAN_ID --receipt-sha256 HEX`。可以断开源盘与输出盘，查当时交付的整件、片段和假设。回执只反映提交时的内容。
+
 [只读统计和候选分页](docs/verification/FC09-query.md) 用 `dre query --work DIR --job PLAN_ID --stats` 区分候选、已交付对象、片段回执和原始块，再用 `--jsonl --grade partial --limit 5` 查看一页。末行 end 表示本页完整，作业是否结束看 finished。
 
 [交付对比](docs/COMPARE.md) 用 `dre query --work DIR --job NEW_ID --compare OLD_ID` 核对补盘后新增的文件范围、整件和仍无法判断的重叠内容。只读取已保存记录。

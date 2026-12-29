@@ -47,6 +47,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre run --plan FILE --approve PLAN_ID
   dre resume --plan FILE --approve PLAN_ID
   dre query --work DIR --job PLAN_ID [--summary | --stats]
+  dre query --work DIR --job PLAN_ID --receipt-sha256 HEX [--limit N] [--offset N --snapshot CHECKSUM]
   dre query --work DIR --job PLAN_ID --jsonl [--driver NAME] [--grade NAME] [--offset N] [--limit N] [--snapshot CHECKSUM]
   dre query --work DIR --job CURRENT_ID --compare PRIOR_ID [--summary | --offset N --limit N]
   dre query --work DIR --job PLAN_ID --directory-tree [--summary | --offset N --limit N]
@@ -625,7 +626,15 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			stats := fs.Bool("stats", false, "compact checkpoint statistics by driver, grade and disposition")
 			jsonl := fs.Bool("jsonl", false, "one summary, a page of compact candidates, then an end record")
 			grade := fs.String("grade", "", "filter --jsonl by exact evidence grade")
-			seal := fs.String("snapshot", "", "pin --jsonl to a saved checkpoint checksum")
+			var receipt string
+			fs.Func("receipt-sha256", "look up ordinary delivery receipts by exact SHA-256 without rereading the source or outputs", func(v string) error {
+				if v == "" || receipt != "" {
+					return dre.ErrRange
+				}
+				receipt = v
+				return nil
+			})
+			seal := fs.String("snapshot", "", "pin a JSONL or receipt page to a saved checkpoint checksum")
 			prior := fs.String("compare", "", "compare committed deliveries against an earlier job")
 			directoryTree := fs.Bool("directory-tree", false, "show directory inspection hints only, never confirmed export paths")
 			tree := fs.Bool("tree", false, "browse a page of confirmed paths in the saved report")
@@ -641,6 +650,23 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			}
 			used := map[string]bool{}
 			fs.Visit(func(f *flag.Flag) { used[f.Name] = true })
+			if used["receipt-sha256"] {
+				for name := range used {
+					switch name {
+					case "work", "job", "receipt-sha256", "limit", "offset", "snapshot":
+					default:
+						return errors.New("receipt lookup accepts only a digest and pagination options")
+					}
+				}
+				if used["limit"] && q.Limit <= 0 || used["snapshot"] && *seal == "" {
+					return dre.ErrRange
+				}
+				page, e := dre.QueryReceipts(ctx, *work, *id, dre.ReceiptQuery{SHA256: receipt, Snapshot: *seal, Offset: q.Offset, Limit: q.Limit})
+				if e != nil {
+					return e
+				}
+				return json.NewEncoder(out).Encode(page)
+			}
 			comparing := used["compare"]
 			if *stats || *jsonl {
 				for name := range used {
