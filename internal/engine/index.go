@@ -275,3 +275,14 @@ func (x *run) fromIndex() (c.Report, error) {
 	}
 	return c.Report{Filesystems: r.Filesystems, Candidates: r.Candidates}, nil
 }
+
+// A mismatch is terminal only if the complete previous index and its
+// exact identifier agree. A match here never authorizes reusing an index.
+func conflictingVolume(p c.PlanSpec) bool {
+	old := job.ConflictingIndex(p)
+	if old == nil {
+		return false
+	}
+	seal, e := sealIndex(old)
+	return e == nil && seal == p.Request.FromIndex
+}
