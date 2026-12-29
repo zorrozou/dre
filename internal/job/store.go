@@ -55,6 +55,8 @@ type State struct {
 	// ReusedMarkerDigest binds the copied marker set to its source index.
 	ReusedMarkerDigest string `json:"reused_marker_digest,omitempty"`
 	DiscoveryScope     string `json:"discovery_scope,omitempty"`
+	RegionHashes       []byte `json:"region_hashes,omitempty"`
+	RefreshMask        []byte `json:"refresh_mask,omitempty"`
 }
 type Store struct {
 	root *os.Root

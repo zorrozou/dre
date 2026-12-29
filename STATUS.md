@@ -585,3 +585,13 @@
 - [RU02a 按物理来源限制读取速率](docs/verification/RU02-source-rate.md) `--source-read-bps` 逐来源执行速率上限，`--member-read-bps ID=N` 单独收紧。已核对双盘 262 次读取、缺盘 RAID5/6 精简快照、并发取消及 7 处中断。
 
 - [FC02a 分片并行读取与跨界签名归并](docs/verification/FC02-shards.md) 新增 `--scan-shards`。80 个跨边界文件、113 个含文本的结果、7 处中断及两种缺盘快照对照通过。默认单路，读取字节预算、扫描时限或块分类启用时仍按序读取。
+
+- [JB02a 建立可跨视图复核的分段指纹](docs/verification/JB02-batch-index.md) 新增 `--save-index --track-batches`，把逻辑区间、正文与缺口绑定到索引，检查跨段签名依赖。8 组独立重算与原有读取量对照。
+
+- [JB02b 切换镜像时只重扫变化的签名区域](docs/verification/JB02-index-refresh.md) `--refresh-index KEY` 为新镜像独立建档，重扫变化范围，全部重新校验。9 组变更共核对 52 个结果，并对照双遍、单遍和同源复用的逐笔读取。
+
+- [JB02c 在缺盘阵列上连续切换精简快照并更新索引](docs/verification/JB02-thin-refresh.md) 五次选择分别在缺盘 RAID5/6 上核对，73 字节缺口出现和补回时都只重扫一段。另将相同逻辑内容改用另一种阵列，逐项核实新的物理映射。
+
+- [JB02d 在来源指纹读取中增量匹配签名](docs/verification/JB02-stream-refresh.md) `--refresh-index KEY --scan-with-hash` 在当前来源的完整指纹读取中匹配变化段，未变段只取标记。样本从 47 次、21,060,638 字节降至 42 次、16,866,329 字节，与同次完整搜索持平。
+
+- [JB02e 量化索引更新的计算与读取成本](docs/verification/JB02-refresh-profile.md) 32 MiB、16 条规则、八段变一段，边读边更新与重建同类索引相比，进程 CPU 中位数低 21.1%。全部变化时高 26.1%。只有一条规则且无需后续更新时直接完整搜索更省 CPU。

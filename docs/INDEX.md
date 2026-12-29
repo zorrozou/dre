@@ -2,6 +2,16 @@
 
 只按格式寻找内容时，也可以在第一次加 `--save-index`，下一次用 `--from-index KEY` 复用文件头、文件尾等位置。引擎仍完整核验来源，按当前计划重新检查每处内容。各类索引不可混用。参见[纯雕刻的命令、读量和续跑限制](verification/FC09-index.md)。
 
+## 记录分段指纹
+
+独立签名雕刻可用 `--save-index --track-batches` 把[每段内容和缺口的指纹](verification/JB02-batch-index.md)写入完成的索引。`--from-index` 仍要求来源相同。索引内没有原文副本。
+
+## 切换镜像
+
+`--refresh-index KEY` 将已批准的新镜像和同一工作目录内带分段表的旧索引逐段比较。仅沿用确切相同区域的签名位置。已变化的内容重新扫描，所有对象重新判定。可用新索引键继续更新。参见[条件、示例和读量对照](verification/JB02-index-refresh.md)及[缺盘精简快照与阵列切换](verification/JB02-thin-refresh.md)。
+
+希望同一逻辑来源只做一次发现读取时，使用 [`--refresh-index KEY --scan-with-hash`](verification/JB02-stream-refresh.md)。只支持不超过 2 TiB 的独立签名范围。每个任务另需一个签名窗口，最多 64 MiB 加 255 字节，另有缺口与匹配记录。一次完成发现阶段，候选核验和导出继续单独读取。需要逐批保存发现进度或使用并行分片时，保留普通更新方式。按后续是否继续更新、规则数和变化比例选择，参见[四种方式的 CPU 与读取对照](verification/JB02-refresh-profile.md)。
+
 ## 混合任务
 
 同时指定文件系统和一种或多种格式时，用 [混合索引](verification/FC09-mixed-index.md)保存雕刻位置。复用后重新查验文件内容、文件系统映射和空闲区。只看报告用 `--report-only`。每次运行都要单独确认，不能用快速文件清单替代混合扫描。

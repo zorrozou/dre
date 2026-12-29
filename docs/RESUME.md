@@ -452,3 +452,13 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [RU02a 按物理来源限制读取速率](verification/RU02-source-rate.md) `test/source_rate.py` 按成员逐次核对系统调用大小、位置及时间。`internal/content/read_rate_test.go` 用虚拟时钟检查同成员共享、取消退款、失败重读和独立推进。按申请字节节流，累计预算计实际返回。
 
 [FC02a 分片并行读取与跨界签名归并](verification/FC02-shards.md) 先用 `test/search_shards.py` 核对 80 个跨界文件的顺序、原件和读取量，再核对双盘条带、缺盘精简快照及七处中断。运行 `TestShardedSearchCoverage` 要求各读取器同时进入视图，直接检查无重复和遗漏。
+
+[JB02a 建立可跨视图复核的分段指纹](verification/JB02-batch-index.md) 先看 `internal/carve/regions.go` 的区间计算和 `test/batch_index.py` 独立重算。分段记录只在索引完成时提交，表内仅保存摘要，旧任务续跑和 `--from-index` 的同一来源要求保留。
+
+[JB02b 切换镜像时只重扫变化的签名区域](verification/JB02-index-refresh.md) 从 `test/refresh_index.py` 的 `reads` 复核 4 种路径及每次读取，再查 `changes`、缺失旧索引和 7 处退出。沿用工作根和逻辑授权区间，旧索引必须带分段表。新任务不能继承交付资格。
+
+[JB02c 在缺盘阵列上连续切换精简快照并更新索引](verification/JB02-thin-refresh.md) `test/refresh_thin.py` 核查跨三份逻辑视图的连续更新、额外缺口与复原、旧报告不变及不同阵列间迁移。区分签名位置、当前逻辑内容和实际参与重建的物理成员。
+
+[JB02d 在来源指纹读取中增量匹配签名](verification/JB02-stream-refresh.md) `test/stream_refresh.py` 比对五条读取路径、缺口、重组快照、预算、跨版本和恢复进度。组合模式上限 2 TiB，签名窗口最多 64 MiB 加 255 字节。需要按批次续跑时只用 `--refresh-index`。
+
+[JB02e 量化索引更新的计算与读取成本](verification/JB02-refresh-profile.md) `test/stream_profile.py` 在普通合成文件上比较四条路径。按开启规则数、变化段比例分别记录 CPU 和读量。审查对照时保留单次全量搜索及生成同类索引两种基线，不能将这一轮实验解释为实际设备耗时。

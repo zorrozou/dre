@@ -36,6 +36,12 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	var err error
 	var root content.View
 	var length int64
+	if q.RefreshIndex != "" {
+		if q.FromIndex != "" {
+			return p, fmt.Errorf("%w: refresh-index and from-index are mutually exclusive", c.ErrGrant)
+		}
+		q.SaveIndex, q.TrackBatches = true, true
+	}
 	if q.PriorFile != nil {
 		prior, span, e := usage.NormalizePrior(*q.PriorFile)
 		if e != nil {
@@ -211,6 +217,18 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		return c.PlanSpec{}, err
 	}
 	q.Rules = rules
+	if q.TrackBatches {
+		if q.ScanWithHash && q.RefreshIndex != "" && q.Read.Length > c.MaxStreamRegion*c.MaxIndexedRegions {
+			return p, fmt.Errorf("%w: above 2 TiB use refresh-index without scan-with-hash", c.ErrRange)
+		}
+		if !q.SaveIndex || q.FromIndex != "" || q.Partition != 0 || len(filesystems) != 0 || q.CarveFilter != nil || q.Budget.ScanSeconds != 0 {
+			return p, fmt.Errorf("%w: track-batches requires a full standalone signature index without a scan timer", c.ErrGrant)
+		}
+		p.BatchRules, err = driver.BatchRules(drivers, rules)
+		if err != nil {
+			return p, err
+		}
+	}
 	var streamDrivers []driver.Driver
 	if len(q.StreamFormats) > 0 || len(q.StreamRules) > 0 {
 		streamDrivers, q.StreamRules, err = reg.StreamDrivers(q.StreamFormats, q.StreamRules)
@@ -317,7 +335,7 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		f := q.CarveFilter
 		restricted := f != nil && (f.From != 0 || f.To != 0 || f.Limit != 0)
 		if q.Budget.ScanSeconds != 0 || restricted || q.FromIndex != "" || len(q.MemberSHA256) > 0 {
-			return p, fmt.Errorf("%w: scan-with-hash requires whole-view discovery without a scan timer, incoming index or expected member digest", c.ErrGrant)
+			return p, fmt.Errorf("%w: scan-with-hash requires whole-view discovery without a scan timer, from-index or expected member digest", c.ErrGrant)
 		}
 
 	}
@@ -579,6 +597,15 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 			p.Algorithm += "+fileindex/1"
 		}
 	}
+	if q.TrackBatches {
+		p.Algorithm += c.BatchIndexVersion
+	}
+	if q.RefreshIndex != "" {
+		p.Algorithm += c.RefreshVersion
+		if q.ScanWithHash {
+			p.Algorithm += c.StreamRefreshVersion
+		}
+	}
 	if p.IndexedSelection() {
 		p.Algorithm += c.IndexedSelectionVersion
 	} else if q.Selecting() {
@@ -652,6 +679,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		return c.PlanSpec{}, err
 	}
 	if p.Placement != "" {
+		if q.RefreshIndex != "" {
+			return p, fmt.Errorf("%w: refresh currently requires file-backed inputs", c.ErrGrant)
+		}
 		p.Algorithm += "+linux-block/1"
 	}
 	if root != nil {

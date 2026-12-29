@@ -32,6 +32,8 @@ import (
 // without source bytes. Production entry points leave it unset.
 type Hook func(event string) error
 type run struct {
+	regionHashes   []byte
+	refresh        *carve.Refresh
 	discovery      *hashDiscovery
 	pages          *job.PageWriter
 	inspect        *inspection
@@ -53,6 +55,14 @@ type run struct {
 // separate loss map. Chunk boundaries do not enter either digest.
 func (checks *memberChecks) fingerprint(ctx context.Context, id string, v content.View, losses *[]c.Span, obs *observation) (string, error) {
 	var observed int64
+	var regions *carve.RegionBuilder
+	if checks.trackBatches && id == "data" {
+		var e error
+		regions, e = carve.NewRegionBuilder(v.Descriptor().Read)
+		if e != nil || len(checks.regionHashes) != 0 {
+			return "", c.ErrCorrupt
+		}
+	}
 	var blocks *raw.Builder
 	if id == "data" && checks.block != 0 {
 		if checks.raw != nil {
@@ -80,7 +90,7 @@ func (checks *memberChecks) fingerprint(ctx context.Context, id string, v conten
 			current = c.Span{}
 		}
 	}
-	e := checks.discovery.read(ctx, id, v, func(p content.Piece) error {
+	e := checks.discovery.read(ctx, id, v, regions, func(p content.Piece) error {
 		if blocks != nil {
 			if e := blocks.Add(p); e != nil {
 				return e
@@ -109,6 +119,12 @@ func (checks *memberChecks) fingerprint(ctx context.Context, id string, v conten
 		return "", e
 	}
 	flush()
+	if regions != nil {
+		checks.regionHashes, e = regions.Finish()
+		if e != nil {
+			return "", e
+		}
+	}
 	if blocks != nil {
 		checks.raw, e = blocks.Finish()
 		if e != nil {
@@ -146,6 +162,25 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 	}
 	if p.ID != g.PlanID {
 		return empty, c.ErrIdentity
+	}
+	checks := newMemberChecks(p.Request)
+	if p.Request.ScanWithHash {
+		drivers, systems, _, e := reg.ResolveWithRules(p.Request.Drivers, p.Request.Rules)
+		if e != nil {
+			return empty, e
+		}
+		if len(drivers) == 0 || len(systems) != 0 {
+			return empty, c.ErrGrant
+		}
+		checks.discovery = &hashDiscovery{request: p.Request, drivers: drivers}
+		// For a streaming refresh the approved marker table must be available
+		// before the first source read. Never open paths from the old plan.
+		if p.Request.RefreshIndex != "" {
+			checks.discovery.refresh, e = loadRefresh(&p, drivers)
+			if e != nil {
+				return empty, e
+			}
+		}
 	}
 	origins := p.Origins
 	if p.Request.Storage == nil {
@@ -271,17 +306,6 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 	if resolver.NAND || len(resolver.UBI) > 0 || len(resolver.Assemblies) > 0 || len(resolver.LVM) > 0 || len(resolver.Images) > 0 {
 		obs = &observation{}
 	}
-	checks := newMemberChecks(p.Request)
-	if p.Request.ScanWithHash {
-		drivers, systems, _, e := reg.ResolveWithRules(p.Request.Drivers, p.Request.Rules)
-		if e != nil {
-			return empty, e
-		}
-		if len(drivers) == 0 || len(systems) != 0 {
-			return empty, c.ErrGrant
-		}
-		checks.discovery = &hashDiscovery{request: p.Request, drivers: drivers}
-	}
 	scoped, layout, digest, err := checks.resolveView(ctx, v, p.Request, &losses, obs)
 	if err != nil {
 		return empty, err
@@ -343,7 +367,7 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 		return empty, err
 	}
 	st.Digest = digest
-	x := run{discovery: checks.discovery, inspect: inspect, raw: checks.raw, storageVersion: storageVersion(p.Request, resolver.LVM), registry: reg, ctx: ctx, hook: h, store: s, state: st, file: f, view: scoped, meter: meter, prior: prior, losses: losses}
+	x := run{regionHashes: checks.regionHashes, discovery: checks.discovery, inspect: inspect, raw: checks.raw, storageVersion: storageVersion(p.Request, resolver.LVM), registry: reg, ctx: ctx, hook: h, store: s, state: st, file: f, view: scoped, meter: meter, prior: prior, losses: losses}
 	if err = x.bindCarveSelection(resume); err != nil {
 		return empty, err
 	}
@@ -365,6 +389,11 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 				s.StopSaveFailed = true
 			}
 			return st.Report, err
+		}
+	}
+	if resume && p.Request.RefreshIndex != "" {
+		if err = x.bindRefresh(); err != nil {
+			return empty, err
 		}
 	}
 	if resume && p.HasCarvers() && st.Report.Summary.ReusedIndex != "" {
@@ -484,7 +513,7 @@ func (x *run) scanPass(ctx context.Context, q c.Request, drivers []driver.Driver
 	}
 	if st.Phase == "scan" {
 		s.Status = "scanning"
-		batch := 4 << 20
+		batch := carve.BatchBytes
 		// Keep restarts practical for very small reads. Both sizes obey every block grid.
 		if q.Budget.ScanSeconds > 0 && q.Window < 1024 {
 			batch = 256 << 10
@@ -499,7 +528,13 @@ func (x *run) scanPass(ctx context.Context, q c.Request, drivers []driver.Driver
 				return e
 			}
 			allowance := q.Budget.Candidates*4 - st.Markers.Count()
-			e := st.Markers.Extend(ctx, x.view, c.Span{Offset: st.Cursor, Length: n}, allowance, q, drivers...)
+			w := c.Span{Offset: st.Cursor, Length: n}
+			var e error
+			if x.refresh.Reuse(w) {
+				e = x.refresh.Copy(&st.Markers, w, x.losses, allowance, drivers)
+			} else {
+				e = st.Markers.Extend(ctx, x.view, w, allowance, q, drivers...)
+			}
 			if e != nil {
 				return e
 			}
@@ -512,6 +547,9 @@ func (x *run) scanPass(ctx context.Context, q c.Request, drivers []driver.Driver
 			}
 		}
 		st.Phase = "validate"
+	}
+	if q.TrackBatches && !st.Markers.MatchGaps(x.losses, q.Read, q.Read) {
+		return c.ErrIdentity
 	}
 	if st.Phase == "validate" {
 		s.Status = "validating"
@@ -702,6 +740,11 @@ func (x *run) process() error {
 	}
 	if q.ListOnly {
 		return x.selectObjects(filesystems)
+	}
+	if q.RefreshIndex != "" && x.refresh == nil {
+		if err = x.bindRefresh(); err != nil {
+			return err
+		}
 	}
 	if q.FromIndex != "" && len(drivers) != 0 && s.ReusedIndex == "" {
 		if err = x.loadDiscovery(q, drivers); err != nil {

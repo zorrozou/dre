@@ -10,6 +10,14 @@ import (
 const Schema = 2
 const MaxScanWorkers = 16
 const MaxScanShards = 8
+const BatchIndexVersion = "+batch-index/1"
+const RefreshVersion = "+refresh-index/1"
+const StreamRefreshVersion = "+stream-refresh/1"
+
+// A fused refresh retains one logical region plus the signature lookahead.
+// Other scans and ordinary refreshes do not use this window.
+const MaxStreamRegion = 64 << 20
+const MaxIndexedRegions = 1 << 15
 const Algorithm = "recovery/5"
 
 var (
@@ -141,6 +149,8 @@ type Request struct {
 	MemberSHA256       []MemberDigest     `json:"member_sha256,omitempty"`
 	MatchSHA256        []string           `json:"match_sha256,omitempty"`
 	SaveIndex          bool               `json:"save_index,omitempty"`
+	TrackBatches       bool               `json:"track_batches,omitempty"`
+	RefreshIndex       string             `json:"refresh_index,omitempty"`
 	FromIndex          string             `json:"from_index,omitempty"`
 	ReportOnly         bool               `json:"report_only,omitempty"`
 	ListOnly           bool               `json:"list_only,omitempty"`
@@ -179,6 +189,7 @@ type Request struct {
 	Budget             Budget             `json:"budget"`
 }
 type PlanSpec struct {
+	BatchRules        string           `json:"batch_rules,omitempty"`
 	CurrentFilesystem *DriverSpec      `json:"current_filesystem,omitempty"`
 	Anchors           []Anchor         `json:"anchors,omitempty"`
 	Filesystems       []DriverSpec     `json:"filesystems,omitempty"`
@@ -315,7 +326,18 @@ type ScanProgress struct {
 	TimedOut   bool   `json:"timed_out"`
 }
 
+// IndexRefresh counts logical discovery coverage. Every byte of the
+// current view was fingerprinted, and all validation runs again.
+type IndexRefresh struct {
+	SourceIndex      string `json:"source_index"`
+	ReusedRegions    int    `json:"reused_regions"`
+	RescannedRegions int    `json:"rescanned_regions"`
+	ReusedBytes      int64  `json:"reused_bytes"`
+	RescannedBytes   int64  `json:"rescanned_bytes"`
+}
+
 type Summary struct {
+	IndexRefresh *IndexRefresh `json:"index_refresh,omitempty"`
 	// StopSaveFailed is only returned to a live caller when recording the stop failed.
 	StopSaveFailed    bool            `json:"stop_save_failed,omitempty"`
 	StopPhase         string          `json:"stop_phase,omitempty"`
@@ -341,6 +363,8 @@ type Summary struct {
 	DigestMatches     int             `json:"digest_matches,omitempty"`
 	UnmatchedSHA256   []string        `json:"unmatched_sha256,omitempty"`
 	IndexID           string          `json:"index_id,omitempty"`
+	IndexRegions      int             `json:"index_regions,omitempty"`
+	IndexRegionBytes  int64           `json:"index_region_bytes,omitempty"`
 	ReusedIndex       string          `json:"reused_index,omitempty"`
 	ListOnly          bool            `json:"list_only,omitempty"`
 	AmbiguousObjects  []string        `json:"ambiguous_objects,omitempty"`
