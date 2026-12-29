@@ -16,17 +16,38 @@ import (
 // history preceding the start of recovery. Only the first Pending records
 // of the newest-first index contribute writes.
 type Active struct {
-	Index                Index
-	Start, FirstSequence uint32
-	Pending              int
-	Incomplete, Epoch    bool
+	Index                            Index
+	FirstBlock, Start, FirstSequence uint32
+	Pending                          int
+	Incomplete, Epoch                bool
 }
 
 // ActiveLog checks a recovery-required internal log without clearing either
 // on-disk header. Only checksum-v3, one registered filesystem and a bounded
 // ring are accepted. A failed scan never returns a usable partial prefix.
 func ActiveLog(ctx context.Context, v f.View, uuid []byte, bs int64, blocks uint64) (Active, error) {
-	return activeLog(ctx, v, uuid, bs, blocks, nil)
+	return activeLog(ctx, v, uuid, nil, bs, blocks, nil)
+}
+
+// ActiveExternal validates an active journal on a separate member. The
+// caller verifies the external ext device header and must corroborate
+// matching filesystem metadata before applying any of the transactions.
+func ActiveExternal(ctx context.Context, v f.View, uuid, owner []byte, bs int64, blocks uint64) (Active, error) {
+	if !ownerOK(owner, uuid) {
+		return Active{}, ErrOwner
+	}
+	a, e := activeLog(ctx, v, uuid, owner, bs, blocks, nil)
+	if e != nil {
+		return Active{}, e
+	}
+	// Do not infer a shared history across an earlier mount or make an
+	// incomplete active suffix selectable on an independent member.
+	if a.Pending == 0 || a.Incomplete {
+		return Active{}, f.ErrCorrupt
+	}
+	a.Index.Transactions = a.Index.Transactions[:a.Pending:a.Pending]
+	a.Epoch = false
+	return a, nil
 }
 
 // FastWindow is a half-open interval in journal blocks. Sequence comes
@@ -39,7 +60,7 @@ type FastWindow struct {
 // ext4-specific records. The separate entry point leaves ActiveLog strict.
 func FastLog(ctx context.Context, v f.View, uuid []byte, bs int64, blocks uint64) (Active, FastWindow, error) {
 	var window FastWindow
-	a, err := activeLog(ctx, v, uuid, bs, blocks, &window)
+	a, err := activeLog(ctx, v, uuid, nil, bs, blocks, &window)
 	if err != nil {
 		return Active{}, FastWindow{}, err
 	}
@@ -50,7 +71,7 @@ func FastLog(ctx context.Context, v f.View, uuid []byte, bs int64, blocks uint64
 	return a, window, nil
 }
 
-func activeLog(ctx context.Context, v f.View, uuid []byte, bs int64, blocks uint64, window *FastWindow) (Active, error) {
+func activeLog(ctx context.Context, v f.View, uuid, owner []byte, bs int64, blocks uint64, window *FastWindow) (Active, error) {
 	if ctx == nil || v == nil || len(uuid) != 16 || bs < 1024 || bs > 65536 || blocks == 0 {
 		return Active{}, f.ErrRange
 	}
@@ -58,16 +79,23 @@ func activeLog(ctx context.Context, v f.View, uuid []byte, bs int64, blocks uint
 		return Active{}, e
 	}
 	l := log{ctx: ctx, view: v, block: bs, size: blocks, uuid: uuid}
-	s, e := l.read(0)
+	header := logHeader(owner, bs)
+	s, e := l.read(header)
 	if e != nil {
 		return Active{}, e
 	}
-	if get(s, 0) != magic || get(s, 4) != 4 || int64(get(s, 12)) != bs || !bytes.Equal(s[48:64], uuid) || bytes.Equal(uuid, make([]byte, 16)) || get(s, 64) != 1 {
+	if get(s, 0) != magic || get(s, 4) != 4 || int64(get(s, 12)) != bs || !bytes.Equal(s[48:64], uuid) || bytes.Equal(uuid, make([]byte, 16)) {
+		return Active{}, f.ErrCorrupt
+	}
+	if owner != nil && (get(s, 64) != 1 || !bytes.Equal(owner, s[256:272])) {
+		return Active{}, ErrOwner
+	}
+	if get(s, 64) != 1 {
 		return Active{}, f.ErrCorrupt
 	}
 	l.last, l.first, l.sequence = get(s, 16), get(s, 20), get(s, 24)
 	flags, start, head := get(s, 40), get(s, 28), get(s, 88)
-	if l.first != 1 || l.last < 4 || l.last > 131072 || l.last > uint32((1<<30)/bs) || int64(l.last)*bs != v.Descriptor().Read.Length || start >= l.last || head >= l.last {
+	if l.first != header+1 || l.last < header+4 || l.last > 131072 || l.last > uint32((1<<30)/bs) || int64(l.last)*bs != v.Descriptor().Read.Length || start >= l.last || head >= l.last || start != 0 && start < l.first || head != 0 && head < l.first {
 		return Active{}, f.ErrCorrupt
 	}
 	if window != nil {
@@ -155,7 +183,7 @@ func (l *log) active(start, head uint32) (Active, error) {
 		}
 		g.records = append(g.records, rec)
 	}
-	a := Active{Start: start, FirstSequence: l.sequence}
+	a := Active{FirstBlock: l.first, Start: start, FirstSequence: l.sequence}
 	if start != 0 && head != 0 && head != start {
 		return none, f.ErrCorrupt
 	}

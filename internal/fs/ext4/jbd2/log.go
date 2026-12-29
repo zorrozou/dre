@@ -1,5 +1,5 @@
-// Package jbd2 indexes checksum-v3 transactions retained in a clean internal or external
-// journal. It is a historical reader only. It never replays into a filesystem.
+// Package jbd2 indexes checksum-v3 transactions in internal and external
+// journals. It is read-only and never replays into an on-disk filesystem.
 package jbd2
 
 import (
@@ -216,11 +216,27 @@ func Scan(ctx context.Context, v f.View, uuid []byte, blockSize int64, deviceBlo
 	return scan(ctx, v, uuid, nil, blockSize, deviceBlocks, nil)
 }
 
+func ownerOK(owner, uuid []byte) bool {
+	return len(owner) == 16 && !bytes.Equal(owner, make([]byte, 16)) && !bytes.Equal(owner, uuid)
+}
+
+// The external ext superblock occupies 1024 bytes starting at byte
+// 1024. The journal header begins in the next filesystem block.
+func logHeader(owner []byte, bs int64) uint32 {
+	if owner == nil {
+		return 0
+	}
+	if bs == 1024 {
+		return 2
+	}
+	return 1
+}
+
 // ScanExternal validates a single registered filesystem on a journal device.
 // Addresses in s_first and descriptor locations are relative to the entire
 // companion device, including the ext header before the JBD2 header.
 func ScanExternal(ctx context.Context, v f.View, uuid, owner []byte, blockSize int64, deviceBlocks uint64) (Index, error) {
-	if len(owner) != 16 || bytes.Equal(owner, make([]byte, 16)) || bytes.Equal(owner, uuid) {
+	if !ownerOK(owner, uuid) {
 		return Index{}, ErrOwner
 	}
 	return scan(ctx, v, uuid, owner, blockSize, deviceBlocks, nil)
@@ -232,13 +248,7 @@ func scan(ctx context.Context, v f.View, uuid, owner []byte, blockSize int64, de
 		return idx, f.ErrRange
 	}
 	l := log{ctx: ctx, view: v, block: blockSize, size: deviceBlocks, uuid: uuid}
-	var header uint32
-	if owner != nil {
-		header = 1
-		if blockSize == 1024 {
-			header = 2
-		}
-	}
+	header := logHeader(owner, blockSize)
 	s, e := l.read(header)
 	if e != nil {
 		return idx, e

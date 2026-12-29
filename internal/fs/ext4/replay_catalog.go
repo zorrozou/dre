@@ -18,15 +18,15 @@ func (cfg replayCatalog) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Sca
 	if e := ctx.Err(); e != nil {
 		return nil, e
 	}
-	if !cfg.replay || cfg.fastCommit || cfg.replayAt != nil || cfg.target != nil || len(v.Members()) != 1 {
+	if !cfg.replay || cfg.fastCommit || cfg.replayAt != nil || cfg.target != nil {
 		return nil, f.ErrRange
 	}
-	src, e := v.Single()
+	src, e := dataMember(v)
 	if e != nil {
 		return nil, e
 	}
 	stop := func(why string, e error) (f.Scanner, error) {
-		if e != nil && !isolated(e) && !errors.Is(e, jbd2.ErrUnsupported) {
+		if e != nil && !isolated(e) && !errors.Is(e, jbd2.ErrUnsupported) && !errors.Is(e, jbd2.ErrOwner) {
 			return nil, e
 		}
 		if e != nil {
@@ -67,7 +67,7 @@ func replaySummary(a jbd2.Active, end uint32) f.ReplayWindow {
 		return f.ReplayWindow{}
 	}
 	records := a.Index.Transactions[:a.Pending]
-	w := f.ReplayWindow{Bits: 32, First: uint64(a.FirstSequence), Last: uint64(records[0].Sequence), Count: uint32(a.Pending), RingStart: 1, RingEnd: end, Head: a.Index.Head}
+	w := f.ReplayWindow{Bits: 32, First: uint64(a.FirstSequence), Last: uint64(records[0].Sequence), Count: uint32(a.Pending), RingStart: a.FirstBlock, RingEnd: end, Head: a.Index.Head}
 	for _, tx := range records[:min(a.Pending, f.MaxReplayDetails)] {
 		w.Recent = append(w.Recent, f.ReplayCommit{Sequence: uint64(tx.Sequence), Start: tx.Start, Commit: tx.Commit, Blocks: tx.LogBlocks, Writes: uint32(len(tx.Blocks)), Revocations: uint32(len(tx.Revoked))})
 	}
