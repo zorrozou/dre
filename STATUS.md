@@ -567,3 +567,7 @@
 - [IT03c 在两个精简快照和原卷中区分 XFS 同名文件与共享块](docs/verification/IT03-xfs-thin.md) 三个时间点、两种缺盘阵列共 31 组。与 12 个直接镜像对照，逐段核实 133 份输出共 17,882,887 字节。再查 18 次索引筛选和 6 处强制中断。
 
 - [ET03q 恢复 ext4 删除后分两次写入的预留区](docs/verification/ET03-staged-reservation.md) `ext4/30` 按事务顺序核对同一预留区的两次转写。18 个新卷同图确认 54 → 72 件。36 段写入分别保留证据，702 处冲突和 9 个不满足条件的内核样本都未交付目标文件。
+
+- [NT03d 从 NTFS 小目录独立取回名称线索](docs/verification/NT03-resident-index.md) `ntfs/12` 仅在文件自身没有可用名称时参考目录记录中的 `$I30`。12 件受损对象得到 16 条线索，目录仍无交付权限。588 件正文和回执不变，4 份列表未新增来源读取。
+
+- [NT03e 从 NTFS 大目录的有效索引页取回名称线索](docs/verification/NT03-directory-pages.md) `ntfs/13` 新增 `--method directory-index`，只补未确认的名称线索。4 个大目录中 16 件无名对象获得 20 条线索。每卷额外读取 40 KiB，默认扫描不增加读取量。

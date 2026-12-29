@@ -12,9 +12,9 @@ import (
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
 
-type Driver struct{}
+type Driver struct{ directoryPages bool }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "ntfs", Version: "11"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "ntfs", Version: "13"} }
 
 var le = binary.LittleEndian
 
@@ -23,8 +23,8 @@ func u32(b []byte, i int) uint32 { return le.Uint32(b[i:]) }
 func u64(b []byte, i int) uint64 { return le.Uint64(b[i:]) }
 
 type geometry struct {
-	sector, cluster, recordSize, limit, mft, mirror int64
-	id                                              string
+	sector, cluster, recordSize, indexSize, limit, mft, mirror int64
+	id                                                         string
 }
 
 func boot(ctx context.Context, m f.Member) (geometry, f.Probe, error) {
@@ -63,6 +63,7 @@ func decodeBoot(b []byte, length int64) (geometry, f.Probe, error) {
 		return bad("invalid cluster unit")
 	}
 	g.cluster = g.sector * spc
+	g.indexSize = indexUnit(b[68], g.cluster)
 	n := u64(b, 40)
 	if n == 0 || n > uint64(length/g.sector) {
 		return bad("declared sector count outside volume")
