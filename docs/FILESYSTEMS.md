@@ -85,7 +85,7 @@
 | `hfsplus` | `1` | filesystem | allocation live | [HFS+ 与 HFSX 目录、双叉及溢出树](verification/HF-hfsplus.md)，仅正常卸载的无日志样本 |
 | `iso9660` | `1` | filesystem | locate live primary joliet rock-ridge | [单卷、三种目录与多段文件](verification/FS-iso9660.md) |
 | `jffs2` | `2` | filesystem | live deleted lzo1x rtime zlib | [大小端主数据区、分段覆盖与末次删除](verification/FS-jffs2.md)，不接原始 NAND 带外区 |
-| `ntfs` | `10` | filesystem | allocation allocation_history live deleted locate backup-boot standard lznt1 | [单记录](verification/M2-ntfs.md)、[多记录数据流和属性列表](verification/M3-ntlist.md)、[系统区间与备用引导](verification/M3-ntboot.md)、[分段主文件表](verification/NT05-linked.md)、[外置列表](verification/NT05-external.md)、[删除后的混合流](verification/NT04-deleted-mixed.md) |
+| `ntfs` | `11` | filesystem | allocation allocation_history live deleted locate backup-boot standard lznt1 | [单记录](verification/M2-ntfs.md)、[多记录数据流和属性列表](verification/M3-ntlist.md)、[系统区间与备用引导](verification/M3-ntboot.md)、[分段主文件表](verification/NT05-linked.md)、[外置列表](verification/NT05-external.md)、[记录位图扩展](verification/NT05-record-bitmap.md)、[删除后的混合流](verification/NT04-deleted-mixed.md) |
 | `overlay` | `5` | filesystem | live multi_device merged_namespace | [授权目录层](OVERLAY.md)，不单独恢复下层被删除的文件 |
 | `romfs` | `1` | filesystem | live locate | [Linux ROMFS 卷定位、目录链和硬链接](verification/RO-romfs.md) |
 | `squashfs` | `5` | filesystem | live lz4 lzo1x xz zlib zstd | [4.0 的目录、块表与共享尾片](verification/SQ-squashfs.md)，支持 gzip、LZ4、LZO、[XZ](verification/SQ-xz.md)、Zstandard 和明文块 |
