@@ -360,3 +360,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC09i 复用文件雕刻标记并重新检查内容和交付范围](verification/FC09-index.md) `internal/engine/discovery_index.go`、`test/discovery_index.py` 及 `test/discovery_device.py`。在指定测试机设置 `DRE_PRIVATE_MOUNT=1` 验证块设备。保留原索引目录供续跑。继续评估更大标记集的检查点成本。
 
 [RU03g 按原件摘要离线查找交付回执，区分整件、片段和假设](verification/RU03-receipt.md) `pkg/dre/receipts.go`、`test/receipt_lookup.py`、`test/receipt_tokens.py`。回执始终反映当时状态，分页沿用首次观察摘要。对照实验需另计模型输入输出、缓存、重试及人工步骤。
+
+[BM03a 用同一份独立答案对照专用脚本与 DRE 的首次恢复、追问和续跑](verification/BM03-reuse.md) `test/reuse_drill.py`、`test/reuse_case.py` 和 `test/gzip_control.py` 先核对位置、重复件、内容与已提交实物，再计执行成本。`test/reuse_tokens.py` 仅离线分词。后续补同模型同档位的真实调用计数及独立大样本。
