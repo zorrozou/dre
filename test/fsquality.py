@@ -98,6 +98,12 @@ def proof(job, plan, key, state, *, delivered, level):
     print("NT03a FS05",x["driver"],state,level,int(delivered),flush=True)
     if delivered:
         assert t["single"]["verified"] and t["single"]["logical"] == x["region"]
+        d=t["single"]["sha256"]
+        receipt=cli(job.exe,"query",*ref,"--receipt-sha256",d,"--snapshot",a["snapshot"],"--limit",256)
+        found,=[v for v in receipt["rows"] if v["candidate_id"]==x["id"]]
+        assert found["file"]==t["single"]["file"] and found["logical"]==x["region"] and found["whole"]
+        assert found["original"]==state and not receipt["checked_now"] and not found.get("ntfs_shared_mapping")
+        print("RU03g FS05",x["driver"],state,flush=True)
     return x
 
 
