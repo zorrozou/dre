@@ -92,52 +92,52 @@ func (m editLayout) conversion(final editLayout) (editRun, bool) {
 	return m.fills(written)
 }
 
-// Require an unlinked image before conversion, the conversion commit,
-// and a second independently changed file version with exactly the same
-// written map. One flipped state bit in the newest inode is insufficient.
-// confirmData has already verified identity, timestamps and edit counters.
-func (o *closedOrphan) reservationFill(live inode, block int64, m editLayout) (editRun, int, bool) {
-	if o.edits < 2 || len(o.revisions) < 3 || o.last.size != live.size {
-		return editRun{}, 0, false
+type reservationChange struct {
+	run   editRun
+	order int
+}
+
+// Walk forward from the unlinked, still unmodified inode. Each conversion
+// must have its own later edit confirming the entire map BEFORE the next
+// conversion or close. Another copy of the same inode does not count.
+// confirmData already checked identity, counters and times at every edit.
+// No result is returned if only part of the history can be established.
+func (o *closedOrphan) reservationFills(live inode, block int64, m editLayout) []reservationChange {
+	if o.edits < 2 || len(o.revisions) < 3 || len(o.revisions) >= maxCloseWindow || o.last.size != live.size {
+		return nil
 	}
 	oldest := o.revisions[len(o.revisions)-1]
-	if oldest.order != o.unlink || o.revisions[0].order != o.latest || o.release >= o.latest || !m.fixedRevision(live, oldest.in, block) {
-		return editRun{}, 0, false
+	if oldest.order != o.unlink || o.revisions[0].order != o.latest || o.release < 0 || o.release >= o.latest || o.unlink-o.release >= maxCloseWindow ||
+		!m.fixedRevision(live, oldest.in, block) {
+		return nil
 	}
-	final, ok := committedEditRoot(o.last, block)
-	if !ok {
-		return editRun{}, 0, false
-	}
-	filled, ok := m.conversion(final)
-	if !ok {
-		return editRun{}, 0, false
-	}
-	converted := -1
-	for i := len(o.revisions) - 1; i >= 0; i-- {
-		v := o.revisions[i].in
-		layout, ok := committedEditRoot(v, block)
-		if !ok || v.size != live.size {
-			return editRun{}, 0, false
+	var changes []reservationChange
+	var pending *openRevision
+	previous := oldest
+	for i := len(o.revisions) - 2; i >= 0; i-- {
+		v := &o.revisions[i]
+		layout, ok := committedEditRoot(v.in, block)
+		if !ok || v.in.size != live.size || v.order >= previous.order {
+			return nil
 		}
-		if converted < 0 && layout == m {
-			continue
-		}
-		if layout != final {
-			return editRun{}, 0, false
-		}
-		if converted < 0 {
-			if i == len(o.revisions)-1 {
-				return editRun{}, 0, false
+		if layout != m {
+			if pending != nil || len(changes) >= 2 || !o.blockProgress(previous.in, v.in) {
+				return nil
 			}
-			converted = i
+			run, ok := m.conversion(layout)
+			if !ok {
+				return nil
+			}
+			changes = append(changes, reservationChange{run, v.order})
+			pending = v
+			m = layout
+		} else if pending != nil && changeCounter(v.in.bytes) > changeCounter(pending.in.bytes) && newerModTime(pending.in.bytes, v.in.bytes) {
+			pending = nil
 		}
+		previous = *v
 	}
-	if converted <= 0 {
-		return editRun{}, 0, false
+	if pending != nil || o.edits < 2*len(changes) || !m.fixedRevision(live, o.last, block) || !sameUnlinkedFile(previous.in, o.last) {
+		return nil
 	}
-	first := o.revisions[converted]
-	if first.order <= o.latest || first.order >= o.unlink || changeCounter(first.in.bytes) >= changeCounter(o.last.bytes) || !newerModTime(first.in.bytes, o.last.bytes) {
-		return editRun{}, 0, false
-	}
-	return filled, first.order, true
+	return changes
 }

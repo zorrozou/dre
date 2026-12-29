@@ -430,3 +430,7 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [NT05f 恢复记录位图分散在扩展记录中的 NTFS 文件](verification/NT05-record-bitmap.md) `test/nttable_bitmap.py` 先确认主文件表，再定位记录位图的首段和续段。用 4,160 条记录核对高位命名流及故障隔离。延伸段的分配尾部属于系统区。旧计划及索引需重建，留存旧结果。
 
 [PF01j 逐线程核对读取记录不完整时的判定](verification/PF01-thread-observation.md) `test/trace_completeness.py` 单独核对重测边界。不能把观测作废计作通过，不能丢掉某行后沿用其余计数。无独立读量时不适用。
+
+[IT03c 在两个精简快照和原卷中区分 XFS 同名文件与共享块](verification/IT03-xfs-thin.md) `test/xfsthin_stack.py` 覆盖三硬链接、改名后删除、重建同名对象和仍被克隆文件持有的数据。缺口跟随所选快照的映射，目录查询只采纳有证据的现存链接。
+
+[ET03q 恢复 ext4 删除后分两次写入的预留区](verification/ET03-staged-reservation.md) `test/opened_staged.py` 核对转换后还有独立版本、相邻合并、反序、短写、稀疏和完全填满。缺任一确认或根转为外部树均不推断。升至 `ext4/30` 后重新生成计划及索引。

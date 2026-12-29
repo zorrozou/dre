@@ -19,7 +19,7 @@ from parity import encode
 from restart import Job, compare as same_report
 from stack import signature
 from stack_support import inputs, placement
-from thin_stack import DATA, address, check_part, restrict, write_pool
+from thin_stack import address, check_part, coverage, restrict, write_pool
 from thin_scope import observed
 from trace_reads import complete_copy, trace, IncompleteTrace
 from xfsdevices import require_lab
@@ -94,33 +94,6 @@ def issue(mode, first, table, other, level, layout, chunk):
     missing = {} if mode == "whole" else {f"leaf{parity}": [(off, n)]}
     return absent, missing, n
 
-
-
-def coverage(start, length, table, level, layout, chunk, absent, faults):
-    # Count just the read window, not the padding in the first/last PE.
-    assert PE % (2*chunk) == 0
-    losses = []
-    rebuilt = zero = 0
-    pos = start
-    while pos < start+length:
-        block, inner = divmod(pos, PE)
-        n = min(start+length-pos, chunk-pos%chunk)
-        if block not in table:
-            zero += n
-        else:
-            physical = DATA + table[block]*PE + inner
-            _, slot, _, _, at, _ = placement(level, layout, chunk, physical)
-            if slot in absent:
-                rebuilt += n
-                for ranges in faults.values():
-                    for off, size in ranges:
-                        lo, hi = max(at, off), min(at+n, off+size)
-                        if lo < hi:
-                            a = pos-start+lo-at
-                            losses.append((a, a+hi-lo))
-                            rebuilt -= hi-lo
-        pos += n
-    return losses, rebuilt, zero
 
 
 def expected(known, refs, named, mode, cluster):
