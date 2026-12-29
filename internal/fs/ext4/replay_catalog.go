@@ -38,7 +38,7 @@ func (cfg replayCatalog) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Sca
 	if e != nil {
 		return stop("original geometry", e)
 	}
-	r := &replayState{before: before}
+	r := &replayState{before: before, survey: true}
 	// Reuse the committed-ring and protected-target checks. No directory
 	// walk, file extraction or interpretation of a selected branch occurs.
 	if e = r.build(ctx, v); e != nil {

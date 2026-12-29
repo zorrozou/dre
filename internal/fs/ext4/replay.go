@@ -22,6 +22,7 @@ func replayGeometry(ctx context.Context, m f.Member, fast, replayed bool) (geome
 }
 
 type replayState struct {
+	survey  bool
 	point   *uint32
 	journal []f.Span
 	window  *jbd2.FastWindow
@@ -120,6 +121,13 @@ func (r *replayState) build(ctx context.Context, v f.Volume) error {
 		if e != nil {
 			return e
 		}
+	}
+	// Even a latest-state request against an independent device may
+	// only deliver committed payloads. Never substitute home data when
+	// the companion contains metadata only.
+	if h.external != "" && !r.survey && r.point == nil {
+		latest := log.Index.Transactions[0].Sequence
+		r.point = &latest
 	}
 	runs := h.mapping
 	head := log.Index.Head
@@ -267,12 +275,19 @@ func (r *replayState) check(ctx context.Context, d *disk) error {
 			}
 		}
 	}
-	again, e := d.replayMapping(ctx)
-	if e != nil {
-		return e
-	}
-	if !slices.Equal(again, r.h.mapping) {
-		return fmt.Errorf("journal mapping changed: %w", f.ErrCorrupt)
+	if r.h.external != "" {
+		if r.log.Epoch || r.point == nil || d.journalInode != 0 || d.journalUUID != old.journalUUID || d.member.ID == r.h.external {
+			return f.ErrCorrupt
+		}
+	} else {
+		again, e := d.replayMapping(ctx)
+		if e != nil {
+			return e
+		}
+		if !slices.Equal(again, r.h.mapping) {
+			return fmt.Errorf("journal mapping changed: %w", f.ErrCorrupt)
+		}
+
 	}
 	if r.log.Epoch {
 		// Before using history across a mount boundary, every latest retained
@@ -313,15 +328,15 @@ func (r *replayState) check(ctx context.Context, d *disk) error {
 }
 
 func (cfg Driver) openReplay(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error) {
-	if cfg.backup || len(v.Members()) != 1 || cfg.methods == 0 {
+	if cfg.backup || len(v.Members()) != 1 && !cfg.deviceReplay() || cfg.methods == 0 {
 		return nil, f.ErrRange
 	}
-	src, e := v.Single()
+	src, e := dataMember(v)
 	if e != nil {
 		return nil, e
 	}
 	stop := func(stage string, e error) (f.Scanner, error) {
-		if e != nil && !isolated(e) && !errors.Is(e, jbd2.ErrUnsupported) {
+		if e != nil && !isolated(e) && !errors.Is(e, jbd2.ErrUnsupported) && !errors.Is(e, jbd2.ErrOwner) {
 			return nil, e
 		}
 		if e != nil {
@@ -357,7 +372,14 @@ func (cfg Driver) openReplay(ctx context.Context, v f.Volume, p f.Probe) (f.Scan
 	if _, e = s.indexJournal(ctx, r.h); e != nil {
 		return stop("allocation history", e)
 	}
-	why, e := s.secondaryReady(ctx)
+	var why string
+	if r.h.external == "" {
+		why, e = s.secondaryReady(ctx)
+	} else {
+		// No journal inode exists on this volume. The companion header
+		// and its single user were checked before constructing the overlay.
+		why, e = s.checkRoot(ctx, 2)
+	}
 	if e != nil || why != "" {
 		return stop("replayed root: "+why, e)
 	}
@@ -376,6 +398,9 @@ func (cfg Driver) openReplay(ctx context.Context, v f.Volume, p f.Probe) (f.Scan
 	// request, may claim journal storage. Historical tag references
 	// already have their own verified mappings to those bytes.
 	for _, run := range r.h.mapping {
+		if run.Member != d.member.ID {
+			continue
+		}
 		for i := int64(0); i < run.Length; i += d.block {
 			d.reservedBlocks[(run.Physical+i)/d.block] = true
 		}
@@ -423,9 +448,12 @@ func (r *replayState) project(source f.Scanner) f.Scanner {
 		}
 		for i := range batch.Objects {
 			o := &batch.Objects[i]
-			o.Runs, e = r.overlay.Translate(ctx, o.Runs)
+			o.Runs, e = r.translate(ctx, o)
 			if e != nil {
 				return f.Batch{}, e
+			}
+			if r.h.external != "" && !slices.ContainsFunc(o.Evidence, func(a f.Finding) bool { return a.Check == "external journal" && a.Result == "bound" }) {
+				o.Evidence = append(o.Evidence, f.Finding{Check: "external journal", Result: "bound", Reason: r.h.source})
 			}
 			o.Evidence = append(o.Evidence, r.proof)
 			if r.point != nil {

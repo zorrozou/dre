@@ -5,7 +5,8 @@
 ```sh
 dre plan --source "$IMAGE" --work "$WORK" --output "$OUT" \
   --driver ext4 --method replay-points --list-only > points.json
-dre run --plan points.json --approve "$POINTS_ID" > window.json
+dre run --plan points.json --approve "$POINTS_ID"
+dre query --work "$WORK" --job "$POINTS_ID" > window.json
 ```
 
 `POINTS_ID` 为审核过的查询计划 ID。工作区和交付位置仍受正常的隔离约束。读取结果 `filesystems[0].replay_window`，再将选中的十进制序号用于[指定提交恢复](JB02-ext4-point.md)。恢复请求需要对应计划的授权。作为只读查询，第一步不产生文件候选、回执、交付目录或可复用的文件索引。不能与选择文件、输出正文、检索摘要、指定提交、保存和复用索引等选项混用。
@@ -26,7 +27,7 @@ dre run --plan points.json --approve "$POINTS_ID" > window.json
 
 ## 实现与复验
 
-驱动用 `fsdriver.ReplayCatalogDriver` 声明查询方式，在完成的批次返回只含窗口的摘要。引擎和任务读回路径校验范围、位置、次序及数量。查询计划标记 `+replay-catalog/1`。原有 `ext4/31` 文件恢复算法与旧索引标识不变。
+驱动用 `fsdriver.ReplayCatalogDriver` 声明查询方式，在完成的批次返回只含窗口的摘要。引擎和任务读回路径校验范围、位置、次序及数量。查询计划标记 `+replay-catalog/1`。单独加入查询功能时，原有 `ext4/31` 文件恢复算法与旧索引标识不变。后续[外部回放](ET05-external-replay.md)升级至 32 后需重建。
 
 指定 Linux 实验服务器使用[独立检查](../../test/replay_catalog.py)和合成卷。逐项比较原始日志帧、查询结果和最终复原字节。
 

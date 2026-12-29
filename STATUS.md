@@ -607,3 +607,5 @@
 - [JB02i 先查询已提交的恢复点](docs/verification/JB02-replay-catalog.md) `--method replay-points --list-only` 只列可选范围和最近 64 次提交的环位置与写入、撤销计数。三种块大小各从查询结果选择一次提交，分别交付两件，跨版本旧索引仍可用。
 
 - [ET05c 核对两盘共同状态并列出外部日志提交](docs/verification/ET05-external-window.md) 外置活动日志按两盘标识、环校验和原始元数据的共同提交核验。1、2、4 KiB 各核对四份目录。23 组异常均不提供窗口，包括同一文件系统不同提交的两组元数据混用。
+
+- [ET05d 按外部日志提交恢复 ext4 文件](docs/verification/ET05-external-replay.md) `ext4/32` 支持外部活动日志的已提交正文和内联文件。三种块大小各验证四个时点，最新时点交付三件共 47,966 字节。去掉一个块的日志依据后只允许明确的片段交付。
