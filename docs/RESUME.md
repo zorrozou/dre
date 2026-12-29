@@ -354,3 +354,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [MP02a 按计划复核保存的阵列与逻辑卷组装记录](verification/MP02-assembly-records.md) `internal/job/assemblies.go`、`internal/layout/md/validate_partitions.go`、`test/assembly_records.py`。按观察重算阵列，逐一核对主视图和附属分支。新生成的卷组配置带 `mapping_digest`。下一步精简交给调用方的选择信息并计量文本成本。
 
 [RU03f 从已保存的检查中分页选择阵列和逻辑卷](verification/RU03-storage-choices.md) `pkg/dre/choices.go`、`test/storage_choices.py`、`test/storage_choice_tokens.py`。页间绑定计划与观察摘要。仅选择步骤计量，检查名称也需要授权。补充分组定位和调用端分页实测。
+
+[FC03b.1 按 MPF 索引和每帧结束位置恢复连续 JPEG 多图文件](verification/FC03-multi-picture.md) `internal/validate/binary/mpf.go`、`test/picture_index.py`。三标签、连续的 2 至 64 帧索引，逐帧验证。后续补有独立属性表的多帧、含间隔布局及其他生成器实测。

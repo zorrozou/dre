@@ -16,3 +16,29 @@ func TestOnlyConsecutiveSupportedVersions(t *testing.T) {
 		}
 	}
 }
+
+// An envelope and its indexed primary are distinct evidence, without
+// pretending they are historical revisions or weakening ordinary ties.
+func TestIndexedEnvelope(t *testing.T) {
+	a := Match{End: 37, Result: "structured"}
+	b := Match{End: 73, MemberEnd: 37, Result: "structured"}
+	if Alternatives([]Match{a, b}) {
+		t.Fatal("linked primary hidden")
+	}
+	for _, edit := range []func(*Match, *Match){
+		func(x, y *Match) { y.MemberEnd++ }, func(x, y *Match) { y.End = x.End },
+		func(x, y *Match) { x.Revision = 1; y.Revision = 2 },
+		func(x, y *Match) { x.MemberEnd = 1 }, func(x, y *Match) { x.Anchor = 2 },
+		func(x, y *Match) { y.Back = 1 }, func(x, y *Match) { x.Result = "failed" },
+		func(x, y *Match) { y.Result = "prefix" }, func(x, y *Match) { y.MemberEnd = 0 },
+	} {
+		x, y := a, b
+		edit(&x, &y)
+		if !Alternatives([]Match{x, y}) {
+			t.Fatal(x, y)
+		}
+	}
+	if !Alternatives([]Match{a, b, b}) {
+		t.Fatal("unrelated third result")
+	}
+}

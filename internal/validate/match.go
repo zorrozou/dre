@@ -19,22 +19,30 @@ type Match struct {
 	// Revision is nonzero only for explicitly linked, complete prefixes in
 	// a single chronological chain, starting at one. Ambiguous matches use zero.
 	Revision int
-	Back     int64
-	Anchor   int64
-	End      int64
-	Codec    string
-	Result   string
-	Reason   string
+	// MemberEnd is the exclusive end of a separately validated first
+	// member of an explicitly indexed file with the same start.
+	MemberEnd int64
+	Back      int64
+	Anchor    int64
+	End       int64
+	Codec     string
+	Result    string
+	Reason    string
 }
 
 // Alternatives preserves the conservative multi-ending rule unless the
-// format has established an ordered revision chain with a common start.
+// format establishes a revision chain or a separate indexed envelope.
 func Alternatives(hits []Match) bool {
 	if len(hits) < 2 {
 		return false
 	}
+	if len(hits) == 2 && hits[1].MemberEnd != 0 {
+		a, b := hits[0], hits[1]
+		return a.Revision != 0 || b.Revision != 0 || a.Back != 0 || b.Back != 0 || a.Anchor != 0 || b.Anchor != 0 ||
+			a.MemberEnd != 0 || a.End <= 0 || a.End != b.MemberEnd || a.End >= b.End || !a.Bounded() || !b.Bounded()
+	}
 	for i, h := range hits {
-		if h.Revision != i+1 || h.Back != hits[0].Back || h.End <= 0 || i > 0 && h.End <= hits[i-1].End || h.Result != "structured" && h.Result != "passed" {
+		if h.MemberEnd != 0 || h.Revision != i+1 || h.Back != hits[0].Back || h.End <= 0 || i > 0 && h.End <= hits[i-1].End || h.Result != "structured" && h.Result != "passed" {
 			return true
 		}
 	}

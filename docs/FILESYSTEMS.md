@@ -65,7 +65,7 @@
 | `wav` | `wav/1` | carver | — | [RIFF 与 PCM 帧](verification/M3-lengths.md) |
 | `sqlite` | `sqlite/1` | carver | — | [主库页数与第一页](verification/M3-lengths.md) |
 | `iso` | `iso/1` | carver | — | [按主卷描述符确定镜像边界](verification/M3-lengths.md) |
-| `jpeg` | `jpeg/1` | carver | — | [多扫描、重启标记和内嵌图片](verification/M3-images.md) |
+| `jpeg` | `jpeg/2` | carver | — | [多扫描、重启标记和内嵌图片](verification/M3-images.md)、[连续 MPF 多图](verification/FC03-multi-picture.md) |
 | `png` | `png/1` | carver | — | [逐块 CRC 和连续 IDAT](verification/M3-images.md) |
 | `gif` | `gif/1` | carver | — | [多帧与扩展数据块](verification/M3-images.md) |
 | `zip` | `zip/1` | carver | — | [单卷 ZIP、ZIP64、成员大小和 CRC](verification/M3-zip.md) |
