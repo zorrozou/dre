@@ -17,7 +17,7 @@ def numbers(r):
     return {int(c["file"]["key"]["object"]) for c in r.get("candidates") or []}
 
 
-def historical(r,data,member="realtime"):
+def historical(r,data,member="realtime",*,physical=False):
     assert len(data)==len(r["candidates"])==len(numbers(r))
     by_id={c["id"]:c for c in r["candidates"]}
     assert len(by_id)==len(data)
@@ -27,12 +27,12 @@ def historical(r,data,member="realtime"):
         obj=c["file"]
         key=obj["key"]
         assert obj["status"]=="historical" and obj.get("require_partial")
-        assert not obj.get("links") and key.get("generation") and key["snapshot"].startswith("released-")
+        assert not obj.get("links") and key.get("generation") and key["snapshot"].startswith("physical-" if physical else "released-")
         assert c["grade"]=="partial" and c["disposition"]=="fragments"
         assert rec["file"].endswith(".part") and rec["logical"]==dict(offset=0,length=71047)
         assert rec["verified"] and rec["sha256"]==sha256(body).hexdigest()
         evidence={a["check"]:a["result"] for a in c["evidence"]}
-        assert evidence["XFS released chunks"]=="corroborated" and "metadata CRC32C" not in evidence
+        assert evidence["XFS physical inode" if physical else "XFS released chunks"]=="corroborated" and "metadata CRC32C" not in evidence
         assert evidence["historical ownership"]=="unknown" and evidence["mapping"]=="unknown"
         assert c["readable"]==obj["size"]==len(body)
         assert all(k["source_id"]==member and k["state"]=="data" for k in c["content"])
@@ -58,11 +58,11 @@ def controls(exe,root,doc,r,data):
     print("XF06f partial grant, directory, digest, object, two absent members and seven method conflicts",flush=True)
 
 
-def restart(exe,root,doc,r,data,member="realtime"):
+def restart(exe,root,doc,r,data,member="realtime",*,options=PART,physical=False):
     worker=os.getenv("DRE_RESTART_TEST")
     if not worker:return
     c=r["candidates"][-1]
-    args=("--driver","xfs",*PART)
+    args=("--driver","xfs",*options)
     j=Job(exe,worker,root/"index",doc,args)
     p=j.plan("--list-only","--save-index")
     j.call("run",p)
@@ -87,13 +87,13 @@ def restart(exe,root,doc,r,data,member="realtime"):
         report=job.report(p)
         got=job.files(p,report)
         if all_files:
-            assert historical(report,got,member)==data and report["candidates"]==r["candidates"]
+            assert historical(report,got,member,physical=physical)==data and report["candidates"]==r["candidates"]
         else:
             assert got==[data[c["id"]]] and report["candidates"]==[c]
         state=snapshot(job.output(p))
         job.call("resume",p)
         assert state==snapshot(job.output(p))
-    print("XF06f" if member=="realtime" else "XF06g", "cross-stage index refused, same stage reuse and five restarts including second cursor batch",flush=True)
+    print("XF04b" if physical else "XF06f" if member=="realtime" else "XF06g", "cross-stage index refused, same stage reuse and five restarts including second cursor batch",flush=True)
 
 def faults(exe,root,doc,objects,ordinary=False):
     path=root/"image"

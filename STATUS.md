@@ -4,7 +4,7 @@
 
 [文件系统扩展评审](docs/FILESYSTEMS.md) 已按盘面、版本、成员、目录层和证据来源梳理通用基础方法。[驱动开发指南](docs/DRIVER_GUIDE.md) 和 [教学模块](examples/tinyfs/tinyfs.go) 已可用。[外部模块验收](docs/verification/M2-drivers.md) 覆盖仓库外编译与恢复、重放、多成员只读映射、[复合键与多版本索引](examples/trees/trees_test.go)、目录层和[压缩切片](docs/UNITS.md)反例。
 
-[2026-12-29 第 247 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8169229080)约 75%，参考范围 70%～80%。[2026-12-28 第二次估算](docs/verification/2026-12-28-progress-2.md)按原始 87 项任务加权，约 68%。[前次估算](docs/verification/2026-12-28-progress.md)约 65%。交付、对照与实机结论以单项验证记录为准。
+[2026-12-29 第 260 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8172113452)约 76%，参考范围 71%～81%。[2026-12-29 第 247 号合并时的估算](https://github.com/zorrozou/dre/issues/3#issuecomment-8169229080)约 75%，参考范围 70%～80%。[2026-12-28 第二次估算](docs/verification/2026-12-28-progress-2.md)按原始 87 项任务加权，约 68%。[前次估算](docs/verification/2026-12-28-progress.md)约 65%。交付、对照与实机结论以单项验证记录为准。
 
 ## 接手入口
 
@@ -451,3 +451,5 @@
 - [XF03f 核对 XFS 属性页和跨块用户属性](docs/verification/XF03-attrleaf.md) 驱动 20。三种卷各找回 6 个值共 14,070 字节。中间一页失效后，8,903 字节的属性可分别保留 7,935 或 4,863 字节，平时只交付其余完整值。
 
 - [XF03g 将 XFS 符号链接目标单独恢复为普通文件](docs/verification/XF03-links.md) 驱动 21。需单独授权当前链接目标，保留原始字节，不跟随或创建链接。三种卷分别取回 12 个目标、13 个别名共 3,697 字节。
+
+- [XF04b 按已提交的地址核对 XFS 旧 inode 物理副本](docs/verification/XF04-physical.md) 驱动 22。两张首轮样本的标准扫描各匹配 59 件，物理旧槽各补 181 件，合并后各 240 件共 17,051,280 字节。需单独选择物理扫描并授权历史片段。

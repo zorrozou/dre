@@ -21,6 +21,8 @@ const (
 type inode struct {
 	attr               *attributeFork
 	releaseMapped      bool
+	coreOnly           bool
+	forkBlocks         uint64
 	frames             uint16
 	realtime           bool
 	number, lsn, birth uint64
@@ -67,6 +69,13 @@ func (d *disk) inodeAt(ctx context.Context, n uint64) (inode, error) {
 	b, e := d.read(ctx, pos, d.inodeSize)
 	if e != nil {
 		return inode{}, e
+	}
+	return d.diskInode(n, pos, b)
+}
+
+func (d *disk) diskInode(n uint64, pos int64, b []byte) (inode, error) {
+	if int64(len(b)) != d.inodeSize || len(b) < 100 {
+		return inode{}, f.ErrCorrupt
 	}
 	base := 176
 	if d.v4 {

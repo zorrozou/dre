@@ -25,7 +25,7 @@ type Driver struct {
 	v4          bool
 }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "21"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "22"} }
 
 var be = binary.BigEndian
 var le = binary.LittleEndian
@@ -62,6 +62,7 @@ type geometry struct {
 	id                                                               string
 }
 type disk struct {
+	physMeta   *physicalReservations
 	streamMode methodSet
 	releases   *releaseIndex
 	geometry

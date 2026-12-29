@@ -145,7 +145,8 @@ func (d *disk) logItems(r logRecord, tx uint32, regions [][]byte) (logRecord, er
 				core.body = bytes.Clone(regions[i+2][:bodySize])
 			}
 			if d.releases != nil || d.plainRelease {
-				core.releaseMapped = releasedItemOK(header, parts, off, core)
+				core.forkBlocks = le.Uint64(regions[i+1][64:])
+				core.releaseMapped, core.coreOnly = releasedItem(header, parts, off, core)
 			}
 			r.inodes = append(r.inodes, core)
 		}
@@ -307,6 +308,11 @@ func (d *disk) walkLog(ctx context.Context, visit func(logRecord) error) (map[ui
 				}
 			}
 			if visit == nil {
+				if d.physMeta != nil {
+					if err := d.rememberTargets(ctx, committed); err != nil {
+						return history, err
+					}
+				}
 				if err := d.rememberDirectories(ctx, committed); err != nil {
 					return nil, err
 				}

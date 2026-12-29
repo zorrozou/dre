@@ -54,6 +54,46 @@ func TestSplitUnlink(t *testing.T) {
 		}
 		return s, last, h
 	}
+	t.Run("checkpointed core only", func(t *testing.T) {
+		fixture := func() (*scanner, inode, []inode) {
+			t.Helper()
+			s, now, h := setup()
+			h[3].forkBlocks = 2
+			h[2].forkBlocks = 2
+			h[2].releaseMapped = false
+			h[2].coreOnly = true
+			h[2].body = nil
+			now.body = make([]byte, 336)
+			copy(now.body, h[3].body)
+			var err error
+			s.usage, err = s.claims(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return s, now, h
+		}
+		s, n, row := fixture()
+		if _, finding, e := s.splitUnlink(ctx, n, row); e != nil || finding == nil || finding.Check != "XFS checkpointed unlink" {
+			t.Fatal(finding, e)
+		}
+		for i, edit := range []func(*scanner, *inode, []inode){
+			func(_ *scanner, n *inode, _ []inode) { n.body = nil },
+			func(_ *scanner, n *inode, _ []inode) { n.body[13] ^= 1 },
+			func(_ *scanner, n *inode, _ []inode) { n.body[31] = 1 },
+			func(_ *scanner, _ *inode, h []inode) { h[2].coreOnly = false },
+			func(_ *scanner, _ *inode, h []inode) { h[2].forkBlocks++ },
+			func(_ *scanner, _ *inode, h []inode) { h[3].releaseMapped = false },
+			func(_ *scanner, _ *inode, h []inode) { h[2].body = []byte{1} },
+			func(s *scanner, _ *inode, _ []inode) { s.d.releases.data.idx = ix() },
+			func(s *scanner, _ *inode, _ []inode) { s.usage = ix() },
+		} {
+			s, n, row := fixture()
+			edit(s, &n, row)
+			if _, finding, e := s.splitUnlink(ctx, n, row); e != nil || finding != nil {
+				t.Fatal(i, finding, e)
+			}
+		}
+	})
 	s, now, h := setup()
 	if _, ok := previous(now, h); ok {
 		t.Fatal("accepted truncated intermediate as linked")

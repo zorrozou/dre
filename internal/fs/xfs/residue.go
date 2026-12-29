@@ -22,12 +22,13 @@ const (
 	released
 	userAttributes
 	linkTargets
+	physicalInodes
 )
 
 var _ f.MethodSelector = Driver{}
 
 func (Driver) Methods() []string {
-	return []string{"backup", "current", "journal", "link-target", "no-log", "released", "residue", "residue-trim", "standard", "surviving-groups", "truncated", "user-xattr", "v4"}
+	return []string{"backup", "current", "journal", "link-target", "no-log", "physical-inodes", "released", "residue", "residue-trim", "standard", "surviving-groups", "truncated", "user-xattr", "v4"}
 }
 func (Driver) SelectMethods(names []string) (f.Driver, error) {
 	if len(names) == 1 && names[0] == "v4" {
@@ -58,6 +59,8 @@ func (Driver) SelectMethods(names []string) (f.Driver, error) {
 	for _, name := range names {
 		var add methodSet
 		switch name {
+		case "physical-inodes":
+			add = physicalInodes
 		case "released":
 			add = released
 		case "journal":
