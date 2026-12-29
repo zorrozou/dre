@@ -1,0 +1,127 @@
+package xfs
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"testing"
+
+	f "github.com/zorrozou/dre/pkg/fsdriver"
+	u "github.com/zorrozou/dre/pkg/usage"
+)
+
+// Exercise the evidence threshold directly. A coalesced free-space change
+// can cover several objects, but each object needs one full transition.
+func TestDataReleaseEvidence(t *testing.T) {
+	const b = 4096
+	ctx := t.Context()
+	v, e := f.ReaderView("data", "snapshot", bytes.NewReader(nil), 128*b, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	desc := v.Descriptor()
+	build := func(items ...u.Observation) *u.Index {
+		t.Helper()
+		ix, e := u.New(desc, items)
+		if e != nil {
+			t.Fatal(e)
+		}
+		return ix
+	}
+	rr := releaseRange{number: 192, created: 10, cancelled: 40}
+	old := inode{number: rr.number, gen: 8, birth: 33, lsn: 10, mode: regular, format: extents, links: 1, size: b + 79, count: 1, body: make([]byte, 16), releaseMapped: true}
+	be.PutUint64(old.body[8:], 64<<21|2)
+	empty := old
+	empty.links, empty.size, empty.count, empty.body, empty.lsn = 0, 0, 0, nil, 20
+	end := empty
+	end.mode, end.gen, end.lsn = 0, 9, 30
+	track := []inode{end, empty, old}
+
+	event := func(block, n int64, k u.Kind, at uint64) u.Observation {
+		return u.Observation{Span: f.Span{Offset: block * b, Length: n * b}, Kind: k, Source: "log", At: u.Stamp{Timeline: "xlog/test", Order: at}, Confirmed: true}
+	}
+	home := event(24, 8, u.Released, 40)
+	data := event(64, 2, u.Released, 30)
+	first := event(64, 2, u.Released, 20)
+	reset := func() (*scanner, *dataRelease) {
+		d := &disk{geometry: geometry{id: "test", agblocks: 128, blocks: 128, ags: 1, agbits: 7, inobits: 3, block: b, inodeSize: 512, inopb: 8}, m: f.Member{ID: "data", Size: 128 * b, View: v},
+			groups: []ag{{filesOK: true, spaceOK: true, extents: []region{{24, 32}, {64, 66}}}}, cleanEndpoint: true, releases: newReleaseIndex()}
+		a := newDataRelease(d)
+		d.releases.data = a
+		for _, seq := range []uint64{10, 20, 30, 40} {
+			a.images[spaceImage{0, seq}] = true
+		}
+		a.idx = build(home, data)
+		return &scanner{d: d, usage: build(), hist: map[uint64][]inode{rr.number: track}}, a
+	}
+	for _, test := range []struct {
+		name   string
+		want   uint64
+		events []u.Observation
+	}{
+		{"retirement", 30, []u.Observation{home, data}},
+		{"clear", 20, []u.Observation{home, first}},
+		{"joint", 30, []u.Observation{home, event(63, 4, u.Released, 30)}},
+		{"earlier", 30, []u.Observation{home, event(64, 2, u.Released, 4), event(64, 2, u.Claimed, 10), data}},
+		{"no home", 0, []u.Observation{data}},
+		{"home wrong time", 0, []u.Observation{event(24, 8, u.Released, 30), data}},
+		{"no data", 0, []u.Observation{home}},
+		{"short", 0, []u.Observation{home, event(64, 1, u.Released, 30)}},
+		{"split", 0, []u.Observation{home, event(64, 1, u.Released, 30), event(65, 1, u.Released, 30)}},
+		{"wrong commit", 0, []u.Observation{home, event(64, 2, u.Released, 29)}},
+		{"duplicate", 0, []u.Observation{home, first, data}},
+		{"reuse", 0, []u.Observation{home, data, event(65, 1, u.Claimed, 31)}},
+		{"home reuse", 0, []u.Observation{home, data, event(25, 1, u.Claimed, 41)}},
+		{"metadata", 0, []u.Observation{home, data, {Kind: u.Reserved, Span: f.Span{Offset: 66*b - 1, Length: 1}, Source: "buffer", Confirmed: true}}},
+		{"unknown", 0, []u.Observation{home, data, {Kind: u.HistoryGap, Span: data.Span, Source: "missing"}}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s, a := reset()
+			a.idx = build(test.events...)
+			stamp, e := s.checkDataRelease(ctx, rr, old, track)
+			if test.want == 0 {
+				if !errors.Is(e, f.ErrGap) {
+					t.Fatal(stamp, e)
+				}
+			} else if e != nil || stamp != test.want {
+				t.Fatal(stamp, e)
+			}
+		})
+	}
+	for name, mutate := range map[string]func(*scanner, *dataRelease){
+		"missing origin":    func(_ *scanner, a *dataRelease) { delete(a.images, spaceImage{0, 10}) },
+		"missing end":       func(_ *scanner, a *dataRelease) { delete(a.images, spaceImage{0, 30}) },
+		"occupied end":      func(s *scanner, _ *dataRelease) { s.d.groups[0].extents[1].end = 65 },
+		"metadata boundary": func(s *scanner, _ *dataRelease) { s.d.groups[0].system = []region{{65, 66}} },
+		"unavailable":       func(s *scanner, _ *dataRelease) { s.d.groups[0].filesOK = false },
+		"invalid history":   func(_ *scanner, a *dataRelease) { a.invalid = true },
+		"other owner after EOF": func(s *scanner, _ *dataRelease) {
+			v := event(65, 1, u.Claimed, 10)
+			v.At.Timeline = "xlog"
+			v.Owner = "other"
+			v.Span = f.Span{Offset: 66*b - 1, Length: 1}
+			s.usage = build(v)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, a := reset()
+			mutate(s, a)
+			if _, ok, e := s.releasedObject(ctx, rr); ok || e != nil {
+				t.Fatal("unexpected delivery", e)
+			}
+			if _, e := s.checkDataRelease(ctx, rr, old, track); !errors.Is(e, f.ErrGap) {
+				t.Fatal(e)
+			}
+		})
+	}
+	s, a := reset()
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, e = s.checkDataRelease(cancelled, rr, old, track); !errors.Is(e, context.Canceled) {
+		t.Fatal(e)
+	}
+	a.idx = build(home, first)
+	if _, e = s.checkDataRelease(ctx, rr, old, []inode{end, old}); !errors.Is(e, f.ErrGap) {
+		t.Fatal("unwitnessed clear", e)
+	}
+}

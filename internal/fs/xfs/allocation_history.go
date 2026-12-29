@@ -106,6 +106,7 @@ func (d *disk) freeImage(id int64, p loggedPair, lsn uint64) (freeImage, bool) {
 }
 
 type logSpace struct {
+	seen       func(int64, uint64) error
 	d          *disk
 	q          u.Query
 	later      map[int64]freeImage
@@ -174,6 +175,11 @@ func (s *logSpace) observe(ctx context.Context, r logRecord, emit func(u.Observa
 			delete(s.later, id)
 			s.incomplete = true
 			continue
+		}
+		if s.seen != nil {
+			if e := s.seen(id, im.lsn); e != nil {
+				return e
+			}
 		}
 		s.count += len(im.spans) + 1
 		if s.count > 1<<20 {

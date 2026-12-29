@@ -16,6 +16,7 @@ import (
 // The initial ICREATE seed is not a per-file identity. Link each file
 // using its own generation, creation stamp and adjacent retirement.
 type releaseIndex struct {
+	data               *dataRelease
 	complete, invalid  bool
 	created, cancelled map[uint64]uint64
 }
@@ -171,8 +172,16 @@ func (s *scanner) prepareReleased(ctx context.Context) error {
 		s.chunks = nil
 	}
 	x := d.releases
-	if x == nil || x.invalid || !x.complete || s.rtUsage == nil || !d.rtSpace.spaceOK {
-		s.issues = append(s.issues, f.Finding{Check: "XFS released chunks", Result: "incomplete", Reason: "requires primary V5, 4096/512 layout, a complete clean first-cycle internal log with supported allocations and a checked realtime member"})
+	if x != nil && x.data != nil && x.complete && !x.invalid {
+		if e := x.data.finish(ctx, d); e != nil {
+			if !isolated(e) {
+				return e
+			}
+			x.invalid = true
+		}
+	}
+	if x == nil || x.invalid || !x.complete || x.data == nil && (s.rtUsage == nil || !d.rtSpace.spaceOK) {
+		s.issues = append(s.issues, f.Finding{Check: "XFS released chunks", Result: "incomplete", Reason: "requires primary V5, 4096/512 layout, a complete clean first-cycle internal log with supported allocations and a checked realtime member or complete data-section allocation evidence"})
 		return nil
 	}
 	for n, h := range s.hist {
@@ -211,7 +220,11 @@ func (d *disk) releasedVersion(ctx context.Context, r releaseRange, h []inode) (
 		return none, false, nil
 	}
 	retired, old := h[0], h[len(h)-1]
-	if retired.number != r.number || retired.gen == 0 || retired.birth == 0 || retired.size != 0 || retired.count != 0 || retired.lsn > r.cancelled || !retired.releaseMapped || old.lsn != r.created || old.links == 0 || old.size <= 0 || !old.realtime || old.count == 0 || !old.releaseMapped {
+	if retired.number != r.number || retired.gen == 0 || retired.birth == 0 || retired.size != 0 || retired.count != 0 || retired.lsn > r.cancelled || !retired.releaseMapped || old.lsn != r.created || old.links == 0 || old.size <= 0 || old.count == 0 || !old.releaseMapped {
+		return none, false, nil
+	}
+	plain := d.releases != nil && d.releases.data != nil
+	if plain == old.realtime || plain && d.rtBlocks != 0 {
 		return none, false, nil
 	}
 	if _, ok := previous(retired, []inode{retired, old}); !ok {
@@ -219,18 +232,24 @@ func (d *disk) releasedVersion(ctx context.Context, r releaseRange, h []inode) (
 	}
 	limit := retired.lsn
 	cleared := false
-	for _, v := range h[1 : len(h)-1] {
-		if !v.releaseMapped || v.number != r.number || v.birth != old.birth || v.gen != old.gen || v.lsn <= r.created || v.lsn >= limit || v.links != 0 || v.mode != regular || v.format != extents || !v.realtime {
+	for i, v := range h[1 : len(h)-1] {
+		if !v.releaseMapped || v.number != r.number || v.birth != old.birth || v.gen != old.gen || v.lsn <= r.created || v.lsn >= limit || v.links != 0 || v.mode != regular || v.format != extents || v.realtime != old.realtime {
 			return none, false, nil
 		}
 		limit = v.lsn
 		if v.size == 0 {
+			if !old.realtime && (i != 0 || v.count != 0 || len(v.body) != 0) {
+				return none, false, nil
+			}
 			cleared = true
 			continue
 		}
 		if v.size != old.size || v.count != old.count || !bytes.Equal(v.body, old.body) {
 			return none, false, nil
 		}
+	}
+	if !old.realtime {
+		return old, true, nil
 	}
 	spans, e := d.fork(ctx, old)
 	if e != nil || !d.completeRealtimeFork(old, spans) {
@@ -253,6 +272,19 @@ func (s *scanner) releasedObject(ctx context.Context, r releaseRange) (f.Object,
 	if !ok || e != nil {
 		return none, false, e
 	}
+	member, usage := d.rt, s.rtUsage
+	support := f.Finding{Check: "XFS realtime", Result: "supplied", Reason: fmt.Sprintf("member %s, bitmap and summary agree, no other owner observed at creation or later, member identity and original bytes unconfirmed", d.rt.ID)}
+	if !old.realtime {
+		freed, err := s.checkDataRelease(ctx, r, old, h)
+		if err != nil {
+			if isolated(err) {
+				return none, false, nil
+			}
+			return none, false, err
+		}
+		member, usage = d.m, s.usage
+		support = f.Finding{Check: "XFS data allocation history", Result: "corroborated", Reason: fmt.Sprintf("data released at %016x, matched data and inode chunk allocation changes, currently free, no retained metadata target or competing file claim", freed)}
+	}
 	runs, e := d.mapping(ctx, old, true)
 	if e != nil {
 		return none, false, e
@@ -260,13 +292,13 @@ func (s *scanner) releasedObject(ctx context.Context, r releaseRange) (f.Object,
 	// Include contradictory claims inside the creation transaction.
 	after := logged(old)
 	after.Order--
-	runs, discarded, e := s.rtUsage.RestrictDeleted(ctx, d.rt, after, owner(old), runs)
+	runs, discarded, e := usage.RestrictDeleted(ctx, member, after, owner(old), runs)
 	if e != nil || discarded != 0 {
 		return none, false, e
 	}
 	var end int64
 	for _, run := range runs {
-		if run.State != f.Data || run.Member != d.rt.ID || run.Offset != end || run.Length <= 0 || run.Length > old.size-end {
+		if run.State != f.Data || run.Member != member.ID || run.Offset != end || run.Length <= 0 || run.Length > old.size-end {
 			return none, false, nil
 		}
 		end += run.Length
@@ -277,7 +309,7 @@ func (s *scanner) releasedObject(ctx context.Context, r releaseRange) (f.Object,
 	key := f.Key{Volume: d.id, Object: strconv.FormatUint(r.number, 10), Generation: strconv.FormatUint(uint64(old.gen), 10), Snapshot: fmt.Sprintf("released-%016x", r.created)}
 	return f.Object{Key: key, Status: f.Historical, Size: old.size, Runs: runs, RequirePartial: true, Evidence: []f.Finding{
 		{Check: "XFS released chunks", Result: "corroborated", Reason: fmt.Sprintf("creation and linked fork %016x, generation %d, birth %016x, retirement %016x, two cancelled clusters %016x, entire former inode chunk absent and free", r.created, old.gen, old.birth, h[0].lsn, r.cancelled)},
-		{Check: "XFS realtime", Result: "supplied", Reason: fmt.Sprintf("member %s, bitmap and summary agree, no other owner observed at creation or later, member identity and original bytes unconfirmed", d.rt.ID)},
+		support,
 		{Check: "historical ownership", Result: "unknown", Reason: "log-only historical extent hypothesis, no current inode or name proof, contents may have changed after deletion"},
 	}}, true, nil
 }

@@ -180,7 +180,7 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [ext4 已删除但仍被打开的文件](docs/verification/M3-orphan.md)可用 `--driver ext4 --method orphan`，也可重复指定 `--method` 与 `journal`、`normal` 合用。仅处理不需要回放的离线来源。
 
-[XFS 整组释放](docs/verification/XF06-released.md) 用 `--method released --allow-partial` 显式提取有日志证据的实时区历史片段。
+XFS 整组释放后，`--method released --allow-partial` 可显式提取有日志证据的[实时区](docs/verification/XF06-released.md)或[普通数据区](docs/verification/XF06-data-release.md)历史片段。需要同时保留普通路径时再加 `--method standard`。升级到 `xfs/13` 后重建计划和索引。
 
 [跨记录日志](docs/verification/XF06-spanning.md) `xfs/12` 在 v5 主卷头和内置日志下支持完整连续的跨记录提交。旧 XFS 计划和索引需重建。
 

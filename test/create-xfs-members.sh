@@ -6,7 +6,7 @@ umask 077
 test "$#" = 1 && test "$(id -u)" = 0
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 case "$1" in
-    log|clean|rt|both|mixed) mode=$1 ;;
+    log|clean|rt|both|mixed|ordinary) mode=$1 ;;
     span|released) mode=mixed ;;
     *) exit 2 ;;
 esac
@@ -61,7 +61,9 @@ make_image() {
 }
 make_image data 1G
 options=(nosuid nodev noexec nodiscard noatime)
-if [ "$mode" != rt ] && [ "$mode" != mixed ]; then
+if [ "$mode" = ordinary ]; then
+    flags+=(-m rmapbt=0,reflink=0)
+elif [ "$mode" != rt ] && [ "$mode" != mixed ]; then
     make_image log 128M
     flags+=(-l "logdev=${devices[1]}")
     options+=("logdev=${devices[1]}")
@@ -88,6 +90,11 @@ import hashlib
 from pathlib import Path
 import sys
 p=Path(sys.argv[1])
+if sys.argv[2]=="ordinary":
+    (p/"keep").write_bytes(b"active")
+    for i in range(240):
+        (p/"d"/f"data-{i}").write_bytes(hashlib.shake_256(f"data-{i}".encode()).digest(71047))
+    sys.exit(0)
 if sys.argv[2] in ("mixed","span","released"):
     (p/"plain-keep").write_bytes(hashlib.shake_256(b"main").digest(9137))
     (p/"rt"/"live").write_bytes(hashlib.shake_256(b"live").digest(115387))
@@ -124,6 +131,31 @@ if [ "$mode" = log ] || [ "$mode" = clean ]; then
     frozen=0
     rm -- "$mp"/d/f{1..50}
     rmdir "$mp/d"
+elif [ "$mode" = ordinary ]; then
+    # Read back every live original after sync. Record Linux FIEMAP
+    # offsets before deletion; do not infer positions from recovery output.
+    python3 -I - "$mp/d" >&2 <<'PY'
+import fcntl
+import hashlib
+import os
+from pathlib import Path
+import struct
+import sys
+for i in range(240):
+    with (Path(sys.argv[1])/f"data-{i}").open("rb") as src:
+        expected = hashlib.shake_256(f"data-{i}".encode()).digest(71047)
+        assert src.read() == expected
+        raw = bytearray(32 + 56*8)
+        struct.pack_into("=QQIIII", raw, 0, 0, 0xffffffffffffffff, 1, 0, 8, 0)
+        fcntl.ioctl(src.fileno(), 0xc020660b, raw, True)
+        count = struct.unpack_from("=I", raw, 20)[0]
+        ranges = [struct.unpack_from("=QQQ16xI", raw, 32+56*n) for n in range(count)]
+        print("DRE_RANGE", i, os.fstat(src.fileno()).st_ino, count, *[field for r in ranges for field in r])
+PY
+    for i in {0..239}; do
+        rm -- "$mp/d/data-$i"
+        sync -f "$mp"
+    done
 elif [ "$1" = span ] || [ "$1" = released ]; then
     for i in {0..239}; do
         rm -- "$mp/rt/stage-$i"

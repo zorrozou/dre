@@ -25,7 +25,7 @@ type Driver struct {
 	v4          bool
 }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "12"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "13"} }
 
 var be = binary.BigEndian
 var le = binary.LittleEndian
@@ -45,9 +45,10 @@ func checked(b []byte, pos int) bool {
 func pow2(n int64) bool { return n > 0 && n&(n-1) == 0 }
 
 type geometry struct {
-	inoalign  int64
-	v4        bool   // V4 is opt-in. Never fall back on a failed V5 CRC.
-	remaining []bool // only the allocation groups verified after root loss
+	plainRelease bool
+	inoalign     int64
+	v4           bool   // V4 is opt-in. Never fall back on a failed V5 CRC.
+	remaining    []bool // only the allocation groups verified after root loss
 	rtGeometry
 	block, sector, blocks, agblocks, ags, inodeSize, inopb, dirBlock int64
 	agbits, inobits                                                  uint
@@ -166,6 +167,9 @@ func (cfg Driver) decodeSB(b []byte, limit int64, secondary bool) (geometry, f.P
 	if feature&^uint32(0x3f) != 0 || u32(b, 220) != 0 || b[126] != 0 && (!secondary || b[126] != 1) {
 		return bad("unknown incompatible features or incomplete format")
 	}
+	// This release proof understands FINOBT and INOBTCNT, not
+	// reverse mappings, shared extents or unknown read-only features.
+	g.plainRelease = !g.v4 && g.sector == 512 && u32(b, 212)&^uint32(9) == 0
 	g.ftype = feature&1 != 0
 	if g.v4 {
 		g.ftype = u32(b, 200)&0x200 != 0
