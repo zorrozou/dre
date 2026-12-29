@@ -310,3 +310,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF03b 从 XFS 反向映射核实物理区间的文件编号和位置](verification/XF03-reverse.md) `test/xfsreverse.py` 和 `internal/fs/xfs/reverse.go`。前版索引和计划需重建。下一步让恢复路径逐段核对所有权，防止当前共享、元数据或未证实的块被作为原文件交付。
 
 [XF03c 导出 XFS 文件前逐段核对当前归属](verification/XF03-owners.md) `internal/fs/xfs/owners.go`、`test/xfsowners.py`。不复用旧计划或索引。下一步对照引用计数树和反向树给出的同区间映射数量，区分相同文件不同偏移。
+
+[XF03d 交叉核对 XFS 引用次数与反向映射](verification/XF03-sharing.md) `test/xfssharing.py`、`internal/fs/xfs/sharing.go`。更换版本后重建计划及索引。下一步单独核对已授权用户属性的名字节、归属、长度与内容，隔离系统属性。

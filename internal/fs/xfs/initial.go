@@ -62,7 +62,7 @@ func (d *disk) initialGroup(ctx context.Context, id int64) (int64, error) {
 		if err := d.protectReverse(ctx, id); err != nil {
 			return 0, err
 		}
-		if d.groups[id].mapUnknown || d.groups[id].mapConflict {
+		if d.groups[id].mapUnknown || d.groups[id].mapConflict || len(d.groups[id].mismatches) != 0 {
 			return 0, f.ErrCorrupt
 		}
 	}

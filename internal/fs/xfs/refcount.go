@@ -171,6 +171,9 @@ func (d *disk) refcounts(ctx context.Context, id int64) ([]refExtent, []region, 
 			return nil, tree.pages, f.ErrCorrupt
 		}
 	}
+	if d.rmap {
+		g.pendingRefs = &entries
+	}
 	return entries, tree.pages, nil
 }
 

@@ -16,6 +16,8 @@ type chunk struct {
 	free  uint64
 }
 type ag struct {
+	pendingRefs              *[]refExtent
+	mismatches               []shareMismatch
 	refRoot                  agIndexRoot
 	mapRoot                  agIndexRoot
 	owners                   *ownerTable
@@ -35,6 +37,9 @@ func (g *ag) unused(block int64) (bool, error) {
 	}
 	i := sort.Search(len(g.extents), func(i int) bool { return g.extents[i].end > block })
 	free := i < len(g.extents) && g.extents[i].first <= block
+	if _, ok := g.agreement(block, block+1); !ok {
+		return false, f.ErrGap
+	}
 	if free && (g.refUnknown || g.mapUnknown) {
 		return false, f.ErrGap
 	}
