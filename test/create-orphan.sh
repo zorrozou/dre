@@ -12,12 +12,15 @@ formatter=mkfs.ext4
 extra=()
 pair=0
 case "$1" in
-  file-pair|chain-pair|inline-pair|indirect-pair|indirect1k-pair|indirect2k-pair|double1k-pair|double2k-pair|double4k-pair|deep1k-pair|sparse2k-pair|held1k-pair|held2k-pair|held4k-pair)
+  edited1k-pair|edited2k-pair|edited4k-pair|file-pair|chain-pair|inline-pair|indirect-pair|indirect1k-pair|indirect2k-pair|double1k-pair|double2k-pair|double4k-pair|deep1k-pair|sparse2k-pair|held1k-pair|held2k-pair|held4k-pair)
     pair=1
     set -- "${1%-pair}" ;;
 esac
 case "$1" in
   file) flags=orphan_file ;;
+  edited1k) block=1024; flags=orphan_file,inline_data ;;
+  edited2k) block=2048; flags=^orphan_file,inline_data ;;
+  edited4k) flags=orphan_file,inline_data ;;
   held1k) block=1024; flags=orphan_file,inline_data ;;
   held2k) block=2048; flags=^orphan_file ;;
   held4k) flags=orphan_file ;;
@@ -61,6 +64,7 @@ case "$leased" in /dev/loop[0-9]*) ;; *) exit 3 ;; esac
 test "$(losetup -j "$lab/disk.img" | cut -d: -f1)" = "$leased"
 python3 -I - "$lab/m" "$1" >&2 <<'PY'
 import ctypes
+import time
 import hashlib
 import os
 from pathlib import Path
@@ -109,7 +113,7 @@ for name, n in [("stable", 5237), ("large", 161201), ("short", 65), ("empty", 0)
     else:
         p.write_bytes(hashlib.shake_256(name.encode()).digest(n))
     if name not in {"stable", "closed"}:
-        held.append(p.open("rb"))
+        held.append(p.open("r+b" if sys.argv[2].startswith("edited") and name=="short" else "rb"))
     print(name, p.stat().st_ino)
 commit()
 (root/"closed").unlink()
@@ -118,6 +122,16 @@ for stream in held:
     Path(stream.name).unlink()
     commit()
     assert os.fstat(stream.fileno()).st_nlink == 0
+if sys.argv[2].startswith("edited"):
+    # Two sync points with different bytes. Keep the same open file
+    # descriptor, even after its last directory entry is removed.
+    out, = [s for s in held if Path(s.name).name == "short"]
+    for revision, length in enumerate((65, 81), 1):
+        time.sleep(0.02)
+        content = bytes([0x30+revision])*length
+        assert os.pwrite(out.fileno(), content, 0) == length
+        os.fsync(out.fileno())
+        commit()
 subprocess.run(["fsfreeze", "--freeze", root], check=True)
 try:
     shutil.copyfile(root.parent/"disk.img", root.parent/"copy")

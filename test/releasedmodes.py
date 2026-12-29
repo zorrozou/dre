@@ -134,12 +134,12 @@ def update(buf,b,record):
     put(buf,desc+b-4,crc(buf[desc:desc+b],uuid))
 
 
-def adjust_inode(buf,ids,b,record,offset):
+def adjust_inode(buf,ids,b,record,offset,name="large"):
     start=record[2]+offset
     size=u16(buf,1024+88)
     put16(buf,start+124,0)
     put16(buf,start+130,0)
-    initial=crc(struct.pack("<II",ids["large"],u32(buf,start+100)),seed(buf))
+    initial=crc(struct.pack("<II",ids[name],u32(buf,start+100)),seed(buf))
     check=crc(buf[start:start+size],initial)
     put16(buf,start+124,check&65535)
     put16(buf,start+130,check>>16)

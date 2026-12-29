@@ -202,6 +202,7 @@ func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, 
 	deleted := false
 	deletedOrder := -1
 	var held *closedOrphan
+	var lastOpen change
 	var terminal bool
 	for pos, ch := range h.byBlock[block] {
 		if h.blocked(block, ch.order) {
@@ -244,13 +245,14 @@ func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, 
 			return false, nil
 		}
 		if old.links == 0 {
-			if !terminal || !now.deleted || now.dtime == 0 || now.size != 0 && now.size != old.size || ch.order-deletedOrder >= maxCloseWindow || h.external != "" || h.usage == nil {
+			if !terminal || !now.deleted || now.dtime == 0 || ch.order-deletedOrder >= maxCloseWindow || h.external != "" || h.usage == nil {
 				return false, nil
 			}
 			if held == nil {
+				lastOpen = ch
 				held = &closedOrphan{last: old, latest: ch.order, release: deletedOrder}
 			}
-			if !sameUnlinkedFile(held.last, old) || old.dtime != held.last.dtime {
+			if !held.observe(now, old, ch.order) {
 				return false, nil
 			}
 			held.unlink = ch.order
@@ -260,6 +262,9 @@ func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, 
 			return false, nil
 		}
 		if held != nil {
+			if !held.confirmEdits(old, now) {
+				return false, nil
+			}
 			proof, e := held.prove(ctx, s.d, h, old, ch.order)
 			if e != nil {
 				if !isolated(e) {
@@ -269,6 +274,12 @@ func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, 
 				return false, nil
 			}
 			obj.Evidence = append(obj.Evidence, proof)
+			if held.edits > 0 {
+				// The closing bytes were committed after unlink. Never attach
+				// the earlier linked name to that later, unnamed value.
+				obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-unlink inline version", Result: "matched", Reason: fmt.Sprintf("%d inline edits after unlink, revision %d at transaction %d matches released value, name not inferred", held.edits, changeCounter(held.last.bytes), h.index.Transactions[held.latest].Sequence)})
+				return s.restoreVersion(ctx, h, now, held.last, lastOpen, held.latest, obj, "last committed inline value before close")
+			}
 			// Use the last linked mapping and its original directory evidence.
 			// Check allocation changes from that version, including the open interval.
 			if earlier, record, why, err := held.earlierIndirect(ctx, d, h, old, ch); err == nil {
@@ -322,15 +333,19 @@ func (s *scanner) restoreVersion(ctx context.Context, h *history, now, old inode
 			obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-deletion reuse", Result: "conflict", Reason: fmt.Sprintf("%d bytes withheld due to later journal targets or allocation changes after transaction %d", blocked, h.index.Transactions[deletedOrder].Sequence)})
 		}
 	}
-	links, e := s.oldLinks(ctx, h, now, ch.order)
-	if e != nil {
-		return false, e
-	}
-	if h.nameLimit {
-		obj.Evidence = append(obj.Evidence, f.Finding{Check: "inline directory history", Result: "unknown", Reason: "retained name table exceeds index limit"})
-	}
-	if len(links) > 0 {
-		obj.Links = links
+	if old.links == 0 {
+		obj.Links = nil
+	} else {
+		links, e := s.oldLinks(ctx, h, now, ch.order)
+		if e != nil {
+			return false, e
+		}
+		if h.nameLimit {
+			obj.Evidence = append(obj.Evidence, f.Finding{Check: "inline directory history", Result: "unknown", Reason: "retained name table exceeds index limit"})
+		}
+		if len(links) > 0 {
+			obj.Links = links
+		}
 	}
 	tx := h.index.Transactions[ch.order]
 	if h.source != "" {
