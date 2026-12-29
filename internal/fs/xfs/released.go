@@ -106,17 +106,24 @@ func (d *disk) releaseItem(b []byte, parts int, lsn uint64) error {
 }
 
 // The log item's home cluster must agree independently of its core.
-// Only inline extent records and the final empty fork are supported.
-func releasedItemOK(header []byte, parts int, offset int64, in inode) bool {
-	if len(header) != 56 || le.Uint16(header[8:]) != 0 || int(le.Uint16(header[10:])) != len(in.body) {
-		return false
+// A two-region core update records no data mapping. It can constrain
+// the allocation timeline, but it cannot prove an extent by itself.
+func releasedItem(header []byte, parts int, offset int64, in inode) (mapped, coreOnly bool) {
+	if len(header) != 56 || le.Uint16(header[8:]) != 0 || int(le.Uint16(header[10:])) != len(in.body) ||
+		le.Uint32(header[48:]) != 32 || offset < 0 || le.Uint64(header[40:]) != uint64(offset/512)&^31 ||
+		uint64(le.Uint32(header[52:])) != uint64(offset)%(32*512) {
+		return false, false
 	}
 	fields := le.Uint32(header[4:])
 	size := len(in.body)
-	if le.Uint32(header[48:]) != 32 || le.Uint32(header[52:]) >= 32*512 || offset < 0 || le.Uint64(header[40:]) != uint64(offset/512)&^31 || uint64(le.Uint32(header[52:])) != uint64(offset)%(32*512) {
-		return false
+	if parts == 2 && fields == 1 && size == 0 {
+		if in.count == 0 {
+			return true, false
+		}
+		eligible := in.format == extents && in.size > 0 && !in.realtime && in.count <= 21 && in.gen != 0 && in.birth != 0 && in.forkBlocks >= in.count
+		return false, eligible && (in.mode == regular && in.links == 0 || in.mode == directory && in.links >= 2)
 	}
-	return (parts == 2 && fields == 1 && size == 0 && in.count == 0) || (parts == 3 && fields == 5 && size > 0 && size%16 == 0 && in.count == uint64(size/16))
+	return parts == 3 && fields == 5 && size > 0 && size%16 == 0 && in.count == uint64(size/16), false
 }
 
 type releaseRange struct{ number, created, cancelled uint64 }
@@ -173,7 +180,7 @@ func (s *scanner) prepareReleased(ctx context.Context) error {
 	}
 	x := d.releases
 	if x != nil && x.data != nil && x.complete && !x.invalid {
-		if e := x.data.finish(ctx, d); e != nil {
+		if e := x.data.finish(ctx, d, s.hist); e != nil {
 			if !isolated(e) {
 				return e
 			}

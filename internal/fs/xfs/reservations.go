@@ -16,16 +16,20 @@ func (a *ag) noteTree(block int64) {
 }
 
 func (a *ag) normalize() {
-	items := a.system
+	a.system = normalizeRegions(a.system)
+}
+
+func normalizeRegions(items []region) []region {
 	sort.Slice(items, func(i, j int) bool { return items[i].first < items[j].first })
-	a.system = items[:0]
+	out := items[:0]
 	for _, r := range items {
-		if n := len(a.system); n > 0 && a.system[n-1].end >= r.first {
-			a.system[n-1].end = max(a.system[n-1].end, r.end)
+		if n := len(out); n > 0 && out[n-1].end >= r.first {
+			out[n-1].end = max(out[n-1].end, r.end)
 		} else {
-			a.system = append(a.system, r)
+			out = append(out, r)
 		}
 	}
+	return out
 }
 
 // Reserve only physically present parts of sparse 64-inode chunks.
@@ -109,11 +113,14 @@ func (d *disk) protect(ctx context.Context, index int64) error {
 
 // Return the next point where metadata ownership may change.
 func (a *ag) boundary(at, end int64) (int64, bool) {
-	i := sort.Search(len(a.system), func(k int) bool { return a.system[k].end > at })
-	if i == len(a.system) {
+	return regionBoundary(a.system, at, end)
+}
+func regionBoundary(items []region, at, end int64) (int64, bool) {
+	i := sort.Search(len(items), func(k int) bool { return items[k].end > at })
+	if i == len(items) {
 		return end, false
 	}
-	r := a.system[i]
+	r := items[i]
 	if r.first <= at {
 		return min(end, r.end), true
 	}

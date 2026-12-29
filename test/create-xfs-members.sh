@@ -7,7 +7,7 @@ test "$#" = 1 && test "$(id -u)" = 0
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 case "$1" in
     log|clean|rt|both|mixed|ordinary) mode=$1 ;;
-    interleaved) mode=ordinary ;;
+    interleaved|xphys|xphysmulti) mode=ordinary ;;
     refsmall|refdeep|ref1k|refremoved|rmap1k|rmap4k|rmapgone|rmapalias|xattr|xattr1k|xattrmany|xleaf|xleaf1k|xleaf4k|xlinks|xlinks1k|xlinks4k) mode=refcount ;;
     span|released) mode=mixed ;;
     *) exit 2 ;;
@@ -198,7 +198,7 @@ if sys.argv[2] in ("refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k","
             for i in range(count):
                 print("DRE_SHARED",name,number,*struct.unpack_from("=QQQ16xI",raw,32+56*i))
     sys.exit(0)
-if sys.argv[2]=="interleaved":
+if sys.argv[2] in ("interleaved","xphysmulti"):
     import os
     (p/"keep").write_bytes(b"active")
     patterns = {60: (8, 10), 130: (5, 7, 6), 200: (1, 3, 8, 6)}
@@ -220,7 +220,7 @@ if sys.argv[2]=="interleaved":
             (p/"d"/f"data-{i}").write_bytes(hashlib.shake_256(f"data-{i}".encode()).digest(71047))
             i += 1
     sys.exit(0)
-if sys.argv[2]=="ordinary":
+if sys.argv[2] in ("ordinary","xphys"):
     (p/"keep").write_bytes(b"active")
     for i in range(240):
         (p/"d"/f"data-{i}").write_bytes(hashlib.shake_256(f"data-{i}".encode()).digest(71047))
@@ -266,6 +266,14 @@ elif [ "$mode" = refcount ]; then
     if [ "$1" = xattr ] || [ "$1" = xattr1k ]; then rm -- "$mp/d/retire"; fi
     if [ "$1" = refremoved ] || [ "$1" = rmapgone ]; then rm -- "$mp/d/source"; fi
 elif [ "$mode" = ordinary ]; then
+    if [ "$1" = xphys ] || [ "$1" = xphysmulti ]; then
+        # Force the pre-deletion inode images to their physical homes.
+        private_mount
+        xfs_freeze -f "$mp"
+        frozen=1
+        xfs_freeze -u "$mp"
+        frozen=0
+    fi
     # Read back every live original after sync. Record Linux FIEMAP
     # offsets before deletion; do not infer positions from recovery output.
     python3 -I - "$mp/d" >&2 <<'PY'

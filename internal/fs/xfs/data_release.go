@@ -15,11 +15,13 @@ import (
 // The allocation timeline additionally has to show exactly one release
 // of each extent and of the former cluster, at the observed retirements.
 type dataRelease struct {
-	space   logSpace
-	images  map[spaceImage]bool
-	entries []u.Observation
-	idx     *u.Index
-	invalid bool
+	unlinked []inode
+	dirs     map[uint64]inode
+	space    logSpace
+	images   map[spaceImage]bool
+	entries  []u.Observation
+	idx      *u.Index
+	invalid  bool
 }
 type spaceImage struct {
 	ag  int64
@@ -57,16 +59,11 @@ func (a *dataRelease) reserve(start, length int64) error {
 func (a *dataRelease) observe(ctx context.Context, r logRecord) error {
 	d := a.space.d
 	for _, parts := range r.buffers {
-		if len(parts) == 0 || len(parts[0]) < 20 {
-			return f.ErrCorrupt
+		w, e := d.bufferTarget(parts)
+		if e != nil {
+			return e
 		}
-		h := parts[0]
-		n, start := uint64(le.Uint16(h[6:])), le.Uint64(h[8:])
-		limit := uint64(d.blocks) * 8
-		if n == 0 || n > limit || start > limit-n {
-			return f.ErrCorrupt
-		}
-		if err := a.reserve(int64(start)*512, int64(n)*512); err != nil {
+		if err := a.reserve(w.Offset, w.Length); err != nil {
 			return err
 		}
 	}
@@ -84,7 +81,17 @@ func (a *dataRelease) observe(ctx context.Context, r logRecord) error {
 		if in.realtime {
 			return f.ErrGap
 		}
-		if in.mode == directory && in.format == local && in.count == 0 {
+		if err := a.checkDirectory(in); err != nil {
+			return err
+		}
+		if in.mode == directory && (in.format == local && in.count == 0 || in.coreOnly) {
+			continue
+		}
+		if in.mode == regular && in.coreOnly {
+			if len(a.unlinked) >= maxReleaseEntries {
+				return f.ErrBudget
+			}
+			a.unlinked = append(a.unlinked, in)
 			continue
 		}
 		if !in.releaseMapped || in.format != extents || in.mode != 0 && in.mode != regular && in.mode != directory {
@@ -100,7 +107,14 @@ func (a *dataRelease) observe(ctx context.Context, r logRecord) error {
 		if e != nil {
 			return e
 		}
+		var covered uint64
 		for _, span := range ranges {
+			if in.mode == directory {
+				if span.unwritten {
+					return f.ErrGap
+				}
+				covered += uint64(span.length)
+			}
 			start, n := span.physical*d.block, span.length*d.block
 			// Normal file and directory claims are also checked by
 			// the scanner. A historical unwritten fork still reserves
@@ -110,6 +124,9 @@ func (a *dataRelease) observe(ctx context.Context, r logRecord) error {
 					return e
 				}
 			}
+		}
+		if in.mode == directory && covered != in.forkBlocks {
+			return f.ErrGap
 		}
 	}
 	if e := a.space.observe(ctx, r, a.add); e != nil {
@@ -121,8 +138,17 @@ func (a *dataRelease) observe(ctx context.Context, r logRecord) error {
 	return nil
 }
 
-func (a *dataRelease) finish(ctx context.Context, d *disk) error {
-	if a.invalid || len(a.images) == 0 || !d.cleanEndpoint || d.activeTail != 0 {
+func (a *dataRelease) finish(ctx context.Context, d *disk, hist map[uint64][]inode) error {
+	for _, v := range a.unlinked {
+		if e := ctx.Err(); e != nil {
+			return e
+		}
+		if !checkedUnlinkSource(v, hist[v.number], d.logHead) {
+			return f.ErrGap
+		}
+	}
+	a.unlinked = nil
+	if len(a.dirs) != 0 || a.invalid || len(a.images) == 0 || !d.cleanEndpoint || d.activeTail != 0 {
 		return f.ErrGap
 	}
 	for sector := range d.releases.created {

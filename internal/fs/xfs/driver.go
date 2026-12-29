@@ -15,6 +15,8 @@ import (
 var _ f.Driver = Driver{}
 
 type scanner struct {
+	physical     []uint64
+	oldHomes     []int64
 	splitChecked bool
 	splitSpace   *dataRelease
 	released     []releaseRange
@@ -120,9 +122,12 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 		e = nil
 		s.issues = append(s.issues, noLogFinding())
 	} else {
+		if cfg.methods&physicalInodes != 0 {
+			d.physMeta = &physicalReservations{}
+		}
 		s.hist, e = d.history(ctx)
 		// An explicit log-dependent scan cannot silently finish when its log read exceeds the allowance.
-		if cfg.methods&(currentOnly|journalOnly|userAttributes|linkTargets) != 0 && errors.Is(e, f.ErrBudget) {
+		if cfg.methods&(currentOnly|journalOnly|userAttributes|linkTargets|physicalInodes) != 0 && errors.Is(e, f.ErrBudget) {
 			return nil, e
 		}
 	}
@@ -178,7 +183,13 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 	if e = s.prepareReleased(ctx); e != nil {
 		return nil, e
 	}
-	if s.methods == released {
+	if s.methods&physicalInodes != 0 {
+		if e = s.preparePhysical(ctx); e != nil {
+			return nil, e
+		}
+	}
+	if s.methods&^(released|physicalInodes) == 0 {
+		s.chunks = nil
 		return s, nil
 	}
 	if e = s.names(ctx); e != nil {
@@ -312,7 +323,8 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 	}
 	var b f.Batch
 	ordinary := uint64(len(s.chunks)) * 64
-	total := ordinary + uint64(len(s.released))
+	physicalStart := ordinary + uint64(len(s.released))
+	total := physicalStart + uint64(len(s.physical))
 	if cursor > total || limit < 1 {
 		return b, f.ErrRange
 	}
@@ -329,6 +341,20 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 	for cursor < stop && len(b.Objects) < limit {
 		if e := ctx.Err(); e != nil {
 			return b, e
+		}
+		if cursor >= physicalStart {
+			n := s.physical[cursor-physicalStart]
+			cursor++
+			o, ok, e := s.physicalObject(ctx, n)
+			if e != nil {
+				if !isolated(e) {
+					return b, e
+				}
+				note(n, "unavailable or inconsistent historical inode at its former physical address")
+			} else if ok {
+				b.Objects = append(b.Objects, o)
+			}
+			continue
 		}
 		if cursor >= ordinary {
 			entry := s.released[cursor-ordinary]

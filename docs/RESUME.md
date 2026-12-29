@@ -318,3 +318,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF03f 核对 XFS 属性页和跨块用户属性](verification/XF03-attrleaf.md) `internal/fs/xfs/attrleaf.go`、`test/xfsattrleaf.py`。当前限直接映射的单个属性叶，保留分块缺口。暂不处理多层属性树和已删除属性。下一步核验当前符号链接的短目标和外置目标，输出普通文件。
 
 [XF03g 将 XFS 符号链接目标单独恢复为普通文件](verification/XF03-links.md) `internal/fs/xfs/linktarget.go`、`test/xfslinks.py`。当前 V5 短目标与直接映射的外置目标已验证。下一步对照旧程序的物理 inode 扫描，区分完整释放的旧块和已重用的区域。
+
+[XF04b 按已提交的地址核对 XFS 旧 inode 物理副本](verification/XF04-physical.md) `test/xfsphysical.py`、`internal/fs/xfs/physical.go`。补充 14 组元数据变化、11 组多段缺口、5 个中断点与同卷旧工具对照。下步核对 XFS 分次建立空文件与分配正文，保留整组释放的 181 件标准。

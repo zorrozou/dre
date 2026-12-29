@@ -30,8 +30,8 @@ def compare(root, tools, truth, multi, complete):
     print("XF06h comparison", len(union), len(complete-union), len(union-complete), flush=True)
 
 
-def pieces(exe, root, doc, truth, extra):
-    report, got = trial(exe, root, doc, *PART)
+def pieces(exe, root, doc, truth, extra, *, args=PART, tag="XF06h"):
+    report, got = trial(exe, root, doc, *args)
     assert numbers(report) == extra and len(got) == 229
     keyed = {c["id"]: int(c["file"]["key"]["object"]) for c in report["candidates"]}
     todo = {(obj, pos): truth[obj][1][pos:pos+size]
@@ -42,10 +42,10 @@ def pieces(exe, root, doc, truth, extra):
         assert len(data) == rec["logical"]["length"] and rec["file"].endswith(".part")
         assert rec["verified"] and rec["sha256"] == sha256(data).hexdigest()
     assert not todo
-    print("XF06h segments", len(got), sum(map(len, got)), flush=True)
+    print(tag, "segments", len(got), sum(map(len, got)), flush=True)
 
 
-def gaps(exe, root, truth, multi):
+def gaps(exe, root, truth, multi, *, args=JOIN, tag="XF06h"):
     # One affected file per layout. Remove bytes at both sides of
     # physical jumps, a middle extent and all but two edge bytes.
     count = 0
@@ -66,7 +66,7 @@ def gaps(exe, root, truth, multi):
                     gaps.append(dict(offset=physical+a-logical, length=b-a))
             assert sum(row["length"] for row in gaps) == stop-start
             doc["members"][0]["gaps"] = sorted(gaps, key=lambda x: x["offset"])
-            report, got = trial(exe, root, doc, *JOIN, "--object", str(target))
+            report, got = trial(exe, root, doc, *args, "--object", str(target))
             expected = [(off, p) for off, p in ((0, body[:start]), (stop, body[stop:])) if p]
             assert got == [p for off, p in expected]
             candidate, = report["candidates"]
@@ -76,10 +76,10 @@ def gaps(exe, root, truth, multi):
                 assert rec["logical"] == dict(offset=off, length=len(p))
                 assert rec["verified"] and rec["sha256"] == sha256(p).hexdigest()
                 assert rec["file"].endswith(".part")
-            report, other_content = trial(exe, root, doc, *JOIN, "--object", str(other))
+            report, other_content = trial(exe, root, doc, *args, "--object", str(other))
             check_content(report, other_content, {other}, truth)
             count += 1
-    print("XF06h gaps", count, "neighbours", count, flush=True)
+    print(tag, "gaps", count, "neighbours", count, flush=True)
 
 
 def check(exe, root, previous, tools):
