@@ -1,6 +1,9 @@
 package contracts
 
-import "slices"
+import (
+	"fmt"
+	"slices"
+)
 
 // ExpectedFile restricts a targeted method to one complete incarnation.
 // Object and Generation use the driver's canonical, case-sensitive spelling.
@@ -30,15 +33,50 @@ func (q Request) Selects(x Candidate) bool {
 	if !q.Selecting() {
 		return true
 	}
-	if x.File == nil {
-		return false
-	}
 	if len(q.ObjectIDs) > 0 {
+		if x.File == nil {
+			return false
+		}
 		_, ok := slices.BinarySearch(q.ObjectIDs, x.File.Key.Object)
 		return ok && len(q.CandidateIDs) == 0
 	}
 	_, ok := slices.BinarySearch(q.CandidateIDs, x.ID)
-	return ok
+	return ok && (x.File != nil || q.FromIndex != "" && x.ValidCarveID())
+}
+
+// HasExclusions also detects inconsistent counters in ordinary jobs.
+func (r *Report) HasExclusions() bool {
+	if r.Summary.SelectionExcluded != 0 {
+		return true
+	}
+	for i := range r.Candidates {
+		if r.Candidates[i].SelectionExcluded {
+			return true
+		}
+	}
+	return false
+}
+
+// IndexedSelection keeps the entire inventory for ownership, conflicts,
+// nesting and duplicate mappings. Only an exact reviewed ID can be delivered.
+func (p PlanSpec) IndexedSelection() bool {
+	q := &p.Request
+	return p.HasCarvers() && q.FromIndex != "" && !q.SaveIndex && !q.ListOnly && len(q.ObjectIDs) == 0 && len(q.CandidateIDs) != 0
+}
+
+const IndexedSelectionVersion = "+index-selection/1"
+
+// CarveID uses absolute, half-open offsets in the approved logical view.
+func CarveID(driver string, region Span, version string) string {
+	id := fmt.Sprintf("%s-%016x-%016x", driver, region.Offset, region.End())
+	if version != "" {
+		id += "-" + version
+	}
+	return id
+}
+
+func (x *Candidate) ValidCarveID() bool {
+	return x.File == nil && x.Region.Valid() && x.Driver != "" && x.ID == CarveID(x.Driver, x.Region, x.StorageVersion)
 }
 
 // Warnings are evidence only. They never grant delivery or verify bytes.

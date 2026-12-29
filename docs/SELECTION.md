@@ -22,7 +22,8 @@ dre run --plan selected.json --approve "$RECOVERY_ID"
 | 只列删除记录和历史线索 | `--driver xfs --list-only` | 对象仅标 `listed`。没有逐文件的正文可读量或验证回执 |
 | 列有确定祖先的活文件 | `--driver ext4 --include-live --list-only --directory project` | 目录条件限定对象。对象本身可能保留其他硬链接和旧名 |
 | 交付同一代对象的所有流 | `--driver ntfs --include-live --object 64` | 若出现多个身份，先用候选 ID 区分。这里的 64 是示例 |
-| 明确指定多个流或版本 | `--candidate "$A" --candidate "$B"` | 必须同一文件系统驱动。每个 ID 对应唯一的文件系统候选 |
+| 在纯文件系统任务中明确指定多个流或版本 | `--candidate "$A" --candidate "$B"` | 必须同一文件系统驱动。每个 ID 对应唯一的文件系统候选 |
+| 从雕刻或混合报告点选交付 | `--from-index "$KEY" --candidate "$ITEM"` | [两份计划](verification/FC09-index-selection.md)的来源与检索范围须一致，保留完整证据清单和去重限制 |
 | 只选目录内的确定版本 | `--object 257 --directory home` | 有效的目录链接先缩小歧义集合，交付时再作目录复核 |
 
 ## 为什么不能只靠 inode 号

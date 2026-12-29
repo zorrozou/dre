@@ -35,7 +35,7 @@ func Parts(p c.PlanSpec, x c.Candidate, v content.View) ([]Part, error) {
 	if !catalog.ValidPrefix(p.Request.CarveFilter, &x) {
 		return nil, c.ErrGrant
 	}
-	if p.Request.ListOnly || !p.Request.Selects(x) {
+	if p.Request.ListOnly || x.SelectionExcluded || !p.Request.Selects(x) {
 		return nil, c.ErrGrant
 	}
 	if !catalog.Eligible(p.Request.CarveFilter, &x) {

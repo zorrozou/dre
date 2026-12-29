@@ -1,19 +1,26 @@
 package engine
 
 import (
+	"github.com/zorrozou/dre/internal/catalog"
 	c "github.com/zorrozou/dre/internal/contracts"
 	"github.com/zorrozou/dre/internal/driver"
 )
 
 // loadDiscovery can skip a marker search, never fingerprinting, format
 // validation or the current job's digest, containment and delivery checks.
-// This code consumes no candidate, path or byte range from an old receipt.
+// Exact selection requires membership in the reviewed set. No path, content
+// decision or byte range is inherited from a previous recovery.
 func (x *run) loadDiscovery(q c.Request, drivers []driver.Driver) error {
 	st := x.state
 	s := &st.Report.Summary
 	old, e := x.checkedIndex(true)
 	if e != nil {
 		return e
+	}
+	if st.Plan.IndexedSelection() {
+		if e := catalog.CheckIndexedIDs(q, old.Report.Candidates); e != nil {
+			return e
+		}
 	}
 	m := old.Markers
 	w := q.Read
