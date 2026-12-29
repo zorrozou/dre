@@ -137,11 +137,11 @@ func batch(ctx context.Context, v content.View, w c.Span, remaining int, q c.Req
 			readers = append(readers, reader)
 			continue
 		}
-		if len(d.Header) == 0 || len(d.Header) > 256 || len(d.Footer) > 256 {
+		if len(d.Header) == 0 || len(d.Header) > maxLiteral || len(d.Footer) > maxLiteral {
 			return m, c.ErrCorrupt
 		}
 		width := len(d.Header)
-		if d.Offset < 0 || d.Offset > 16<<20 || (d.ProbeSize != 0 || d.Accept != nil) && (d.Accept == nil || d.ProbeSize < width || d.ProbeSize > 256) {
+		if d.Offset < 0 || d.Offset > 16<<20 || (d.ProbeSize != 0 || d.Accept != nil) && (d.Accept == nil || d.ProbeSize < width || d.ProbeSize > maxLiteral) {
 			return m, c.ErrCorrupt
 		}
 		if d.ProbeSize != 0 {

@@ -2,6 +2,10 @@
 
 只按格式寻找内容时，也可以在第一次加 `--save-index`，下一次用 `--from-index KEY` 复用文件头、文件尾等位置。引擎仍完整核验来源，按当前计划重新检查每处内容。各类索引不可混用。参见[纯雕刻的命令、读量和续跑限制](verification/FC09-index.md)。
 
+## 记录分段指纹
+
+独立签名雕刻可用 `--save-index --track-batches` 把[每段内容和缺口的指纹](verification/JB02-batch-index.md)写入完成的索引。`--from-index` 仍要求来源相同。索引内没有原文副本。
+
 ## 混合任务
 
 同时指定文件系统和一种或多种格式时，用 [混合索引](verification/FC09-mixed-index.md)保存雕刻位置。复用后重新查验文件内容、文件系统映射和空闲区。只看报告用 `--report-only`。每次运行都要单独确认，不能用快速文件清单替代混合扫描。
