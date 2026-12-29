@@ -13,6 +13,7 @@ import (
 type entry struct {
 	number uint64
 	kind   byte
+	slot   uint32 // checked live directory offset in eight-byte units
 	name   string
 }
 
@@ -121,7 +122,7 @@ func (d *disk) dirData(b []byte, pos int64, owner uint64) ([]entry, error) {
 			if n > end-at {
 				return nil, f.ErrCorrupt
 			}
-			r := entry{number: u64(b, at), name: string(b[at+9 : at+9+sz])}
+			r := entry{number: u64(b, at), slot: uint32(at / 8), name: string(b[at+9 : at+9+sz])}
 			if d.ftype {
 				r.kind = b[at+9+sz]
 			}
@@ -195,6 +196,7 @@ func (d *disk) dirEntries(ctx context.Context, in inode, parent uint64) ([]entry
 					if len(list) >= 1<<18 {
 						return nil, f.ErrBudget
 					}
+					r.slot += uint32((start + j) / 8)
 					list = append(list, r)
 				}
 			}
@@ -378,6 +380,11 @@ func (s *scanner) names(ctx context.Context) error {
 		if s.methods == linkTargets {
 			continue
 		}
+		if in.count > 1 && at.parent == d.root && in.number != d.root {
+			if err := s.recordLeafRetirement(ctx, in, rows); err != nil && !isolated(err) {
+				return err
+			}
+		}
 		// Hints from the same directory incarnation are not access grants.
 		var newer []entry
 		for i, old := range s.hist[in.number] {
@@ -387,6 +394,11 @@ func (s *scanner) names(ctx context.Context) error {
 			entries, err := s.pastEntries(ctx, old, at.parent)
 			if err != nil {
 				return err
+			}
+			if entries == nil && old.format == extents && old.count > 1 {
+				if err := s.collectLeafHints(ctx, old, at.parent, at.prefix); err != nil {
+					return err
+				}
 			}
 			afterRows := newer
 			newer = entries
