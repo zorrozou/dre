@@ -30,10 +30,10 @@ def require_lab():
 
 def create(root, mode):
     require_lab()
-    assert mode in ("log","clean","rt","both","mixed","span","released","ordinary","interleaved","refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k")
+    assert mode in ("log","clean","rt","both","mixed","span","released","ordinary","interleaved","refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k","rmapgone")
     script = Path(__file__).with_name("create-xfs-members.sh")
     parts = [("image",SIZE)]
-    if mode not in ("rt","mixed","span","released","ordinary","interleaved","refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k"):
+    if mode not in ("rt","mixed","span","released","ordinary","interleaved","refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k","rmapgone"):
         parts.append(("log",LOG))
     if mode in ("rt","both","mixed","span","released"):
         parts.append(("rt",SIZE))
@@ -42,7 +42,7 @@ def create(root, mode):
                             "/bin/bash","-s","--",mode],input=script.read_bytes(),
                            stdout=f,stderr=subprocess.PIPE,timeout=120)
         assert p.returncode==0,p.stderr[-500:]
-        if mode in ("refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k"):
+        if mode in ("refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k","rmapgone"):
             rows=[line for line in p.stderr.splitlines() if line.startswith(b"DRE_SHARED ")]
             assert 3<=len(rows)<=6144
             (root/"shares").write_bytes(b"\n".join(rows)+b"\n")

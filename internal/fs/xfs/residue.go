@@ -104,10 +104,13 @@ func (d *disk) staleExtents(in inode) ([]f.Run, bool) {
 		next += e.length
 		claims = append(claims, f.Span{Offset: e.physical, Length: e.length})
 		col := d.groups[e.physical/d.agblocks]
-		if !col.spaceOK || col.refUnknown {
+		if !col.spaceOK || col.refUnknown || col.mapUnknown {
 			return nil, false
 		}
 		start := e.physical % d.agblocks
+		if end, ok := col.owners.free(start, start+e.length); !ok || end != start+e.length {
+			return nil, false
+		}
 		if end, reserved := col.boundary(start, start+e.length); reserved || end != start+e.length {
 			return nil, false
 		}

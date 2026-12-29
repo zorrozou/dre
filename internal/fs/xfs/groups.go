@@ -18,6 +18,8 @@ type chunk struct {
 type ag struct {
 	refRoot                  agIndexRoot
 	mapRoot                  agIndexRoot
+	owners                   *ownerTable
+	mapUnknown, mapConflict  bool
 	refUnknown, refConflict  bool
 	system                   []region
 	flFirst, flLast, flCount int64
@@ -33,7 +35,7 @@ func (g *ag) unused(block int64) (bool, error) {
 	}
 	i := sort.Search(len(g.extents), func(i int) bool { return g.extents[i].end > block })
 	free := i < len(g.extents) && g.extents[i].first <= block
-	if free && g.refUnknown {
+	if free && (g.refUnknown || g.mapUnknown) {
 		return false, f.ErrGap
 	}
 	return free, nil

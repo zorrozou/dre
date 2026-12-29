@@ -287,6 +287,9 @@ func (s *scanner) file(ctx context.Context, in inode, free, pending bool) (f.Obj
 			o.Evidence = append(o.Evidence, f.Finding{Check: "post-deletion reuse", Result: "conflict", Reason: fmt.Sprintf("%d bytes withheld due to a later claim by a different XFS object", discarded)})
 		}
 	}
+	if note, ok := s.d.ownerFinding(in, free, runs); ok {
+		o.Evidence = append(o.Evidence, note)
+	}
 	o.Runs = runs
 	return o, nil
 }
@@ -466,12 +469,19 @@ func (s *scanner) loadGroups(ctx context.Context, chunks bool) error {
 			}
 			s.issues = append(s.issues, f.Finding{Check: "XFS reference counts", Result: "incomplete", Reason: fmt.Sprintf("group %d: %s", i, why)})
 		}
+		if (d.groups[i].mapUnknown || d.groups[i].mapConflict) && len(s.issues) < 96 {
+			reason := "reverse mapping tree unavailable, no free blocks confirmed, live files rely on inode and allocation checks"
+			if d.groups[i].mapConflict {
+				reason = "reverse mappings overlap free space, conflicting ranges withheld"
+			}
+			s.issues = append(s.issues, f.Finding{Check: "XFS reverse mapping", Result: "incomplete", Reason: fmt.Sprintf("group %d: %s", i, reason)})
+		}
 		if d.remaining != nil && (!d.groups[i].spaceOK || !d.groups[i].filesOK) {
 			d.groups[i] = ag{}
 			continue
 		}
 		a := d.groups[i]
-		total += len(a.extents) + len(a.inodes) + len(a.system)
+		total += len(a.extents) + len(a.inodes) + len(a.system) + a.owners.cost()
 		if total > 1<<22 {
 			return f.ErrBudget
 		}

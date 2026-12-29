@@ -50,7 +50,7 @@
 | 格式和实现 | 独立依据 | 对照和故障结果 |
 | --- | --- | --- |
 | [ext4](../internal/fs/ext4/allocation.go) | [内核块位图](https://docs.kernel.org/filesystems/ext4/bitmaps.html)、[组描述符](https://docs.kernel.org/filesystems/ext4/group_descr.html)、dumpe2fs | 8192 块逐项一致。坏校验或缺一字节时相应位图不可用。正文缺口不会把已占位置改成空闲 |
-| [XFS 反向映射](verification/XF03-reverse.md) | 按每个物理区间分别保留 inode 和逻辑起点，区分属性、树页、未写入区间及系统元数据 | 必须核完该分配组整棵树。只说明当前声明，不能据此确定历史代次 |
+| [XFS 反向映射](verification/XF03-reverse.md) | 按每个物理区间分别保留 inode 和逻辑起点，区分属性、树页、未写入区间及系统元数据 | 必须核完该分配组整棵树。[实际交付](verification/XF03-owners.md)逐段核对。只说明当前声明，不能据此确定历史代次 |
 | [XFS 共享空间](verification/XF03-refcount.md) | 同时核对按块号组织的空闲树与引用计数树。共享区间保留计数，写时复制暂存区只说明占用 | 完整记录互相矛盾时标为冲突。引用树缺页时不把该组未排除的空间认作空闲。计数本身无法指明具体文件 |
 | [XFS 传统实时区](verification/M3-xfs-devices.md) | 在三成员示例中加 `--allocation-member fast`。文件系统主盘上保存的位图和独立汇总，按实时区分配单元返回字节范围 | 16 KiB 分配单位完整核查。相同偏移可在主区已占、实时区空闲。历史只取明确标为实时区的日志映射，位图变化保留 `history_unknown` |
 | [XFS](../internal/fs/xfs/allocation.go) | [分配组](https://kernel.googlesource.com/pub/scm/fs/xfs/xfs-documentation/%2B/refs/heads/master/design/XFS_Filesystem_Structure/allocation_groups.asciidoc)、xfs_db 按组读 BNO 叶 | 98304 块逐项一致。AGF 遗失限制到第 1 组。未列入该空闲树的元数据和备用块一并受保护，不推断文件归属 |

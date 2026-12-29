@@ -57,6 +57,15 @@ func (d *disk) initialGroup(ctx context.Context, id int64) (int64, error) {
 			return 0, f.ErrCorrupt
 		}
 	}
+	if d.rmap {
+		d.groups[id].normalize()
+		if err := d.protectReverse(ctx, id); err != nil {
+			return 0, err
+		}
+		if d.groups[id].mapUnknown || d.groups[id].mapConflict {
+			return 0, f.ErrCorrupt
+		}
+	}
 	rows := d.groups[id].extents
 	origin := id * d.agblocks
 	var longest int64
