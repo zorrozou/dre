@@ -329,6 +329,11 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 			return st.Report, err
 		}
 	}
+	if resume && len(p.Filesystems) == 0 && st.Report.Summary.ReusedIndex != "" {
+		if err = x.recheckDiscovery(); err != nil {
+			return empty, err
+		}
+	}
 	if err = x.process(); err != nil {
 		if inspect != nil {
 			return empty, err
@@ -605,6 +610,9 @@ func (x *run) process() error {
 		return x.finishAllocation()
 	}
 	if layoutReportOnly(st) {
+		if q.FromIndex != "" && len(st.Plan.Filesystems) == 0 {
+			return c.ErrIdentity
+		}
 		if len(st.Report.Candidates) != 0 || len(st.Report.Receipts) != 0 || st.Pending != nil || st.Staging != nil || st.Cleanup != "" {
 			return c.ErrCorrupt
 		}
@@ -657,6 +665,16 @@ func (x *run) process() error {
 	if q.ListOnly {
 		return x.selectObjects(filesystems)
 	}
+	if q.FromIndex != "" && len(drivers) != 0 {
+		if len(filesystems) != 0 {
+			return c.ErrGrant
+		}
+		if s.ReusedIndex == "" {
+			if err = x.loadDiscovery(q, drivers); err != nil {
+				return err
+			}
+		}
+	}
 	if err = x.scanWithBudget(q, drivers); err != nil {
 		return err
 	}
@@ -666,7 +684,7 @@ func (x *run) process() error {
 		}
 	}
 	if st.Phase == "filesystem" {
-		if q.Selecting() || q.FromIndex != "" {
+		if q.Selecting() || q.FromIndex != "" && len(drivers) == 0 {
 			err = x.selectObjects(filesystems)
 		} else {
 			err = x.filesystems(filesystems)

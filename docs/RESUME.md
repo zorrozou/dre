@@ -356,3 +356,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [RU03f 从已保存的检查中分页选择阵列和逻辑卷](verification/RU03-storage-choices.md) `pkg/dre/choices.go`、`test/storage_choices.py`、`test/storage_choice_tokens.py`。页间绑定计划与观察摘要。仅选择步骤计量，检查名称也需要授权。补充分组定位和调用端分页实测。
 
 [FC03b.1 按 MPF 索引和每帧结束位置恢复连续 JPEG 多图文件](verification/FC03-multi-picture.md) `internal/validate/binary/mpf.go`、`test/picture_index.py`。三标签、连续的 2 至 64 帧索引，逐帧验证。后续补有独立属性表的多帧、含间隔布局及其他生成器实测。
+
+[FC09i 复用文件雕刻标记并重新检查内容和交付范围](verification/FC09-index.md) `internal/engine/discovery_index.go`、`test/discovery_index.py` 及 `test/discovery_device.py`。在指定测试机设置 `DRE_PRIVATE_MOUNT=1` 验证块设备。保留原索引目录供续跑。继续评估更大标记集的检查点成本。

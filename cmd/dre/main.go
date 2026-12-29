@@ -34,6 +34,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre plan --source IMAGE --work DIR --driver NAME --allow-partial [--max-write N] [--max-payload N] --copy-to-limit [--output DIR | --report-only]
   dre plan --source IMAGE --work DIR --rule RULE.json [--report-only | --output DIR --allow-partial]
   dre plan --source IMAGE --work DIR --driver FS --stream-rule RULE.json [--report-only | --output DIR]
+  dre plan --source IMAGE --work DIR --driver FORMAT (--report-only | --output DIR) [--save-index | --from-index KEY]
   dre plan --source IMAGE --work DIR --driver FS --list-only [--save-index] [--include-live]
   dre plan --source IMAGE --work DIR --output DIR --driver FS [--check-stream FORMAT] [--save-index | --from-index KEY] [--object ID | --candidate ID]
   dre compose --plan INSPECTION.json --list [--limit N] [--offset N --snapshot HEX]
@@ -253,8 +254,8 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		fs.StringVar(&q.CurrentDriver, "current-driver", "", "filesystem that now owns the same view, for allocation history")
 		fs.Int64Var(&q.PriorBlockSize, "prior-block-size", 0, "historical block size in bytes, requires a prior-layout method")
 		fs.Int64Var(&q.SectorSize, "sector-size", 0, "logical sector bytes for partitioning (512 or 4096, default GPT auto / MBR 512)")
-		fs.BoolVar(&q.SaveIndex, "save-index", false, "bind a reusable filesystem index to this job and the full authorized image fingerprint")
-		fs.Func("from-index", "reuse a verified metadata index in the same work root, checking sources before recovery", func(s string) error {
+		fs.BoolVar(&q.SaveIndex, "save-index", false, "bind filesystem metadata or carving markers to this job and its source fingerprint")
+		fs.Func("from-index", "reuse filesystem metadata or carving markers from this work root after checking sources", func(s string) error {
 			if s == "" || q.FromIndex != "" {
 				return dre.ErrRange
 			}
