@@ -220,6 +220,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 test/versionmatrix.py "$temp/dre"
     python3 test/versionobjects.py "$temp/dre"
     python3 test/nthistory.py "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/ntselected.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsbackup.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsgroups.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfstruncated.py "$temp/dre"

@@ -202,7 +202,7 @@ XFS 整组释放后，`--method released --allow-partial` 可显式提取有日�
 
 [NTFS 混合流](docs/verification/NT04-mixed.md) 验证压缩、稀疏、命名流、属性列表和局部缺失。ntfs/9 在[删除后](docs/verification/NT04-deleted-mixed.md)分别报告未确认的文件名和数据流。
 
-[重叠提示](docs/verification/NT03-overlap.md) 已删除 NTFS 候选引用同一段存储时单列风险。
+[重叠提示](docs/verification/NT03-overlap.md) 已删除 NTFS 候选引用同一段存储时单列风险。`ntfs/10` [单独选择一件也能保留已发现的重叠](docs/verification/NT03-filtered-overlap.md)。升级后重建计划和索引。
 
 [原件核对与簇复用](docs/verification/NT03-history.md) 版本页单列每件原件核对结果及汇总。
 

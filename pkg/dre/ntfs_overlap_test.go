@@ -124,6 +124,60 @@ func TestDenseDeletedMappings(t *testing.T) {
 	}
 }
 
+func TestSelectedDeletedWarnings(t *testing.T) {
+	ctx := t.Context()
+	a, b := deletedSample("a", 10, 5), deletedSample("b", 12, 9)
+	live := deletedSample("c", 10, 5)
+	live.File.Status = f.Live
+	other := deletedSample("d", 10, 5)
+	other.Driver = "ext4"
+	raw := []Candidate{a, b, live, other}
+	full, err := reviewDeleted(ctx, raw, 2)
+	if err != nil || full.NTFSOverlap != 2 || full.NTFSOverlapIncomplete {
+		t.Fatal(full, err)
+	}
+	a.NTFSMappingBeforeSelection = full.comparison.BeforeSelection(0, a)
+	if a.NTFSMappingBeforeSelection != "shared" {
+		t.Fatal(a.NTFSMappingBeforeSelection)
+	}
+	for _, set := range [][]Candidate{{a}, {a, live, other}, {a, b}} {
+		v, e := reviewDeleted(ctx, set, 2)
+		want := 1
+		if len(set) == 2 {
+			want = 2
+		}
+		if e != nil || !v.overlaps(0) || v.NTFSOverlapIncomplete || v.NTFSOverlap != want {
+			t.Fatal(v, e)
+		}
+	}
+	limited, e := reviewDeleted(ctx, raw, 1)
+	if e != nil || !limited.NTFSOverlapIncomplete || limited.NTFSOverlap != 0 {
+		t.Fatal(limited, e)
+	}
+	for i, x := range raw {
+		hint := limited.comparison.BeforeSelection(i, x)
+		if (i < 2 && hint != "incomplete") || (i >= 2 && hint != "") {
+			t.Fatal(i, hint)
+		}
+	}
+	for _, hint := range []string{"incomplete", "unknown"} {
+		b.NTFSMappingBeforeSelection = hint
+		v, e := reviewDeleted(ctx, []Candidate{a, b}, 2)
+		if e != nil || !v.NTFSOverlapIncomplete || v.NTFSOverlap != 0 || v.overlaps(0) {
+			t.Fatal(v, e)
+		}
+	}
+	a.File.Runs[0].State = f.Zero
+	if v, e := reviewDeleted(ctx, []Candidate{a}, 2); e != nil || !v.NTFSOverlapIncomplete || v.overlaps(0) {
+		t.Fatal(v, e)
+	}
+	live.NTFSMappingBeforeSelection = "shared"
+	other.NTFSMappingBeforeSelection = "shared"
+	if v, e := reviewDeleted(ctx, []Candidate{live, other}, 2); e != nil || v.NTFSOverlapIncomplete || v.NTFSOverlap != 0 {
+		t.Fatal(v, e)
+	}
+}
+
 func FuzzDeletedMappings(fz *testing.F) {
 	fz.Add([]byte{1, 0, 3, 0, 2, 2, 2, 0, 3, 1, 7, 0})
 	fz.Add([]byte{1, 99, 29, 0, 2, 98, 1, 0, 3, 112, 1, 0, 1, 111, 10, 0})
@@ -148,6 +202,8 @@ func FuzzDeletedMappings(fz *testing.F) {
 			t.Fatal(e, v)
 		}
 		want := 0
+		var filtered []Candidate
+		var expected []bool
 		for i, x := range xs {
 			a := x.File.Runs[0]
 			hit := false
@@ -162,9 +218,30 @@ func FuzzDeletedMappings(fz *testing.F) {
 			if hit {
 				want++
 			}
+			if data[4*i]&2 != 0 {
+				x.NTFSMappingBeforeSelection = v.comparison.BeforeSelection(i, x)
+				filtered = append(filtered, x)
+				expected = append(expected, hit)
+			}
 			if hit != v.overlaps(i) {
 				t.Fatal(i, want, v)
 			}
+		}
+		selected, err := reviewDeleted(t.Context(), filtered, 2*n)
+		if err != nil || selected.NTFSOverlapIncomplete {
+			t.Fatal(selected, err)
+		}
+		kept := 0
+		for i, hit := range expected {
+			if selected.overlaps(i) != hit {
+				t.Fatal(i, hit, selected)
+			}
+			if hit {
+				kept++
+			}
+		}
+		if selected.NTFSOverlap != kept {
+			t.Fatal(selected, kept)
 		}
 		if v.NTFSOverlap != want {
 			t.Fatal(v.NTFSOverlap, want)
