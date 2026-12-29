@@ -40,6 +40,58 @@ func (m editLayout) fills(final editLayout) (editRun, bool) {
 	return filled, true
 }
 
+// conversion accepts a single contiguous initialized interval. A short
+// write may leave an unwritten prefix, suffix, or both. Remove only
+// independently matched unwritten edges from the two layouts, then run
+// the same written mapping proof as for a complete conversion.
+func (m editLayout) conversion(final editLayout) (editRun, bool) {
+	if final.n < 1 || final.n > len(final.runs) || m.n < 2 || m.n > len(m.runs) || m.blocks != final.blocks || m.blocks <= 0 || m.blocks > maxOrphanBlocks || m.written() != m.n-1 {
+		return editRun{}, false
+	}
+	if final.written() == final.n {
+		return m.fills(final)
+	}
+	index := 0
+	for !m.reserved[index] {
+		index++
+	}
+	old := m.runs[index]
+	if old.count <= 1 || old.count > m.blocks || old.logical < 0 || old.logical > maxOrphanBlocks-old.count || old.start <= 0 || old.start >= 1<<48 {
+		return editRun{}, false
+	}
+	var head, tail int64
+	var written editLayout
+	for i, r := range final.runs[:final.n] {
+		if !final.reserved[i] {
+			written.runs[written.n] = r
+			written.n++
+			continue
+		}
+		if r.count <= 0 || r.count >= old.count || r.logical < old.logical || r.logical > old.logical+old.count-r.count {
+			return editRun{}, false
+		}
+		offset := r.logical - old.logical
+		if r.start != old.start+offset {
+			return editRun{}, false
+		}
+		switch {
+		case offset == 0 && head == 0:
+			head = r.count
+		case offset+r.count == old.count && tail == 0:
+			tail = r.count
+		default:
+			return editRun{}, false
+		}
+	}
+	if head+tail >= old.count {
+		return editRun{}, false
+	}
+	m.runs[index] = editRun{old.logical + head, old.start + head, old.count - head - tail}
+	m.blocks -= head + tail
+	written.blocks = m.blocks
+	return m.fills(written)
+}
+
 // Require an unlinked image before conversion, the conversion commit,
 // and a second independently changed file version with exactly the same
 // written map. One flipped state bit in the newest inode is insufficient.
@@ -52,11 +104,11 @@ func (o *closedOrphan) reservationFill(live inode, block int64, m editLayout) (e
 	if oldest.order != o.unlink || o.revisions[0].order != o.latest || o.release >= o.latest || !m.fixedRevision(live, oldest.in, block) {
 		return editRun{}, 0, false
 	}
-	final, ok := writtenEditRoot(o.last, block)
+	final, ok := committedEditRoot(o.last, block)
 	if !ok {
 		return editRun{}, 0, false
 	}
-	filled, ok := m.fills(final)
+	filled, ok := m.conversion(final)
 	if !ok {
 		return editRun{}, 0, false
 	}
