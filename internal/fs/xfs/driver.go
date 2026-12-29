@@ -440,6 +440,9 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 			if !ok {
 				old, transition, e = s.splitUnlink(ctx, in, s.hist[n])
 				if e == nil && transition == nil {
+					old, transition, e = s.aliasUnlink(ctx, in, s.hist[n])
+				}
+				if e == nil && transition == nil {
 					old, transition, e = d.beforeRelease(ctx, in, s.hist[n])
 				}
 				if e != nil {

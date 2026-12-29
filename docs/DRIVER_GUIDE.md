@@ -143,6 +143,8 @@ func recoverTiny(ctx context.Context, q dre.Request,
 4. `mapped` 表示映射完整，内容仍可能已陈旧。`partial` 表示有缺失、推断区间或需要独立核对的历史字节。`Object.RequirePartial` 可将已知长度但历史证据不足的匿名对象限制为片段，即使全部字节可读也必须经 `--allow-partial` 才能分段交付。禁止与 `Fragment`、命名路径、假设填零和独立摘要交付混用。只有允许片段才按逻辑偏移分开输出。回执的 Verified 表示复读实物与本次写入摘要相同。格式校验和版本正确性另计。
 5. 在 Probe、Issues 和 Evidence 中只保留结构化的定位和判定理由。禁止把原始正文、密钥或完整原始缓冲放进报告。
 
+可选的 `Link.Change` 用于解释[历史名称变化](verification/XF07-aliases.md)。使用 `fsdriver.NameChange` 记录同一时间线的两次观察。没有依据时保留零值。名称、父目录、目标身份、两个提交和先后关系必须能一起核对。任何变化记录都只能附着在有父目录、附解释且未经证明的旧名上。不能让这个字段影响目录授权。索引会保留可逆的名称原始字节。
+
 ## 6. 三个容易踩坑的扩展
 
 **多设备写时复制。** 以 Btrfs 为例，卷内的逻辑地址须先通过该文件系统的映射树转换成成员位置。成员身份、树根和事务代次均需验证。同一数据区间可供当前树和历史快照引用。使用 [多成员测试](../pkg/fsdriver/driver_test.go) 检查盘序与缺失，用 [快照测试](../examples/tinyfs/tinyfs_test.go) 检查同号异版。[真实 Btrfs 接入实验](verification/BT-btrfs.md) 展示了系统块组引导、成员绑定与分代目录映射。见 [Btrfs 磁盘格式](https://btrfs.readthedocs.io/en/latest/dev/On-disk-format.html)。

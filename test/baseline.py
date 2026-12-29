@@ -25,7 +25,9 @@ SHARED = {"first": b"S"*MIB, "last": b"E"*MIB}
 
 def save(path, obj):
     with path.open("x") as stream:
-        json.dump(obj, stream, indent=2, ensure_ascii=False)
+        # POSIX output names returned through surrogateescape need JSON
+        # escapes. Never drop an occurrence or replace its original byte.
+        json.dump(obj, stream, indent=2, ensure_ascii=True)
         stream.write("\n")
 
 

@@ -144,7 +144,7 @@ func (d *disk) logItems(r logRecord, tx uint32, regions [][]byte) (logRecord, er
 				}
 				core.body = bytes.Clone(regions[i+2][:bodySize])
 			}
-			if d.releases != nil || d.plainRelease {
+			if d.releases != nil || d.plainRelease || d.wideRelease {
 				core.forkBlocks = le.Uint64(regions[i+1][64:])
 				core.releaseMapped, core.coreOnly = releasedItem(header, parts, off, core)
 			}
@@ -249,9 +249,10 @@ func (d *disk) walkLog(ctx context.Context, visit func(logRecord) error) (map[ui
 					return nil, e
 				}
 			} else {
-				anchored = u32(h, 4) == 1 && u32(h, 8) == 2 && u32(h, 12) == 512 && u32(h, 40) == 1 && childSector == 2
+				payload := d.releasePayload()
+				anchored = u32(h, 4) == 1 && u32(h, 8) == 2 && int64(u32(h, 12)) == payload && u32(h, 40) == 1 && int64(childSector)*512 == payload+512
 				if d.releases != nil && anchored {
-					b, err := read(ctx, base+512, 512)
+					b, err := read(ctx, base+512, payload)
 					if err != nil {
 						return nil, err
 					}
@@ -275,7 +276,10 @@ func (d *disk) walkLog(ctx context.Context, visit func(logRecord) error) (map[ui
 		if e != nil {
 			return history, fmt.Errorf("%w: unsupported or corrupt transaction at sector %d", e, current)
 		}
-		if d.releases != nil && record.unmount && (childLSN != 0 || len(b) != 512 || u32(b, 4) != 0 || u32(b, 8) != 0xaa200000 || le.Uint16(b[12:]) != 0x556e) {
+		if d.releases != nil && d.wideRelease && (current%8 != 0 || (len(b)+512)%4096 != 0) {
+			d.releases.invalid = true
+		}
+		if d.releases != nil && record.unmount && (childLSN != 0 || int64(len(b)) != d.releasePayload() || u32(b, 4) != 0 || u32(b, 8) != 0xaa200000 || le.Uint16(b[12:]) != 0x556e) {
 			d.releases.invalid = true
 		}
 		if childLSN == 0 {

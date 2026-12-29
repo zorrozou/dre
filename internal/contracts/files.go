@@ -44,7 +44,18 @@ type FileKey struct {
 	Stream         string `json:"stream,omitempty"`
 }
 
+// NameChange records the end of an observed directory entry. Orders
+// belong to one volume-local commit sequence, never wall-clock time.
+// Observed is a sighting, not necessarily the first use of the name.
+type NameChange struct {
+	Kind     string `json:"kind"`
+	Timeline string `json:"timeline"`
+	Observed uint64 `json:"observed,string"`
+	Changed  uint64 `json:"changed,string"`
+}
+
 type Link struct {
+	Change     NameChange     `json:"name_change,omitzero"`
 	Original   names.Original `json:"original,omitzero"`
 	Path       string         `json:"path"`
 	Parent     string         `json:"parent,omitempty"`
