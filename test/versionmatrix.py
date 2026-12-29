@@ -61,6 +61,29 @@ def simple(exe,root,driver,ids,paths,expected,aliases):
     for opts in (("--status",""),("--status","gone"),("--status","live","--status","historical"),
                  ("--stream=","--stream","notes"),("--stream","n"*1025)):
         versions(*args,*opts,fail=True)
+    # Only the confirmed aliases that match the name may leave the search.
+    for alias in aliases:
+        directory, name = alias.rsplit("/",1)
+        same = versions(exe,work,ids,[alias],"--status","live")
+        exact = versions(exe,work,ids,[],"--directory",directory,"--name",name,"--status","live")
+        assert same == exact and exact["rows"] == all_rows["rows"]
+        assert all(row["paths"] == [alias] for row in exact["items"])
+        for stream in streams:
+            body = expected[0][stream]
+            size = len(body)
+            hit = versions(exe,work,ids,[],"--name",name.upper(),"--ignore-case","--stream="+stream,
+                           "--status","live","--directory",directory,"--min-size",size,"--max-size",size)
+            hashes = [sha256(x[stream]).hexdigest() for x in expected if len(x[stream]) == size]
+            assert [v["sha256"] for v in hit["items"]] == hashes
+    if driver == "xfs":
+        assert not versions(exe,work,ids,[],"--directory","wide","--min-size",0)["rows"]
+        broad = versions(exe,work,ids,[],"--suffix","n"*47)
+        assert all(row["paths_truncated"] and len(row["paths"]) == 16 for row in broad["items"])
+        assert all(x.startswith("medium/") for row in broad["items"] for x in row["paths"])
+    if driver == "ntfs":
+        absent = versions(exe,work,ids,[],"--name","ALIVE","--ignore-case","--stream","NOTES")
+        assert absent["rows"] == 0
+    print("RU03i matrix",driver,len(ids),len(aliases),len(streams),all_rows["contents"],flush=True)
     assert snapshot(work)==saved
 
 
