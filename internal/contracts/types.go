@@ -9,6 +9,7 @@ import (
 
 const Schema = 2
 const MaxScanWorkers = 16
+const MaxScanShards = 8
 const Algorithm = "recovery/5"
 
 var (
@@ -117,6 +118,7 @@ type Request struct {
 	NoDedup            bool               `json:"no_dedup,omitempty"`
 	Trim               bool               `json:"trim,omitempty"`
 	ScanWorkers        int                `json:"scan_workers,omitempty"`
+	ScanShards         int                `json:"scan_shards,omitempty"`
 	ScanWithHash       bool               `json:"scan_with_hash,omitempty"`
 	CarveFilter        *CarveFilter       `json:"carve_filter,omitempty"`
 	Rules              []FileRule         `json:"rules,omitempty"`
