@@ -286,3 +286,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET08e.1 隔离 ext4 目录的两次提交](verification/ET08-commits.md) `test/create-directory.sh` 和 `test/directoryhistory.py`。仅在需要相邻提交的两组控制分配方式。若再出现拆分，查提交序号及父目录对应的变化记录，保留原有验收要求。
 
 [CP02g 分开限制写出数据与逻辑长度](verification/CP02-sparse.md) test/payload.py 和 internal/job/payload_test.go。旧 C 限额样本保留原长且末段全零，DRE 明示截止位置。下一步按四种模式逐项对照 ext4 的不同删除状态。
+
+[ET03e ext4 四种方法对照仍打开的文件](verification/ET03-held.md) test/heldmodes.py。最后一次关闭是不同时间点，已复现三份镜像日志模式 3/12 的差距。下一步要求闭合中间态和释放证据。

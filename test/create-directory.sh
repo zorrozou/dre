@@ -134,6 +134,15 @@ if sys.argv[2].startswith("inline"):
     sys.exit(0)
 
 add(b"kept")
+if sys.argv[2] == "indexed":
+    # Populate the index before the transaction containing the three
+    # measured relationships. Cross-parent rename also commits "..".
+    os.mkdir(b"kept/staging")
+    for i in range(500):
+        add(b"kept/staging/known-%04d-data.bin" % i, b"test")
+    commit()
+    os.rename(b"kept/staging", b"big")
+    remember(b"big")
 add(b"kept/visible.dat", b"live")
 add(b"kept/former")
 add(b"kept/former/a.txt", b"first")
@@ -146,10 +155,6 @@ add(b"gone")
 add(b"gone/once", b"gone")
 os.link(b"kept/visible.dat", b"gone/old-link")
 remember(b"gone/old-link")
-if sys.argv[2] == "indexed":
-    add(b"big")
-    for i in range(500):
-        add(b"big/known-%04d-data.bin" % i, b"test")
 commit()
 print("DRE_TRUTH", json.dumps(rows), flush=True)
 for folder in (b"kept/former", b"gone", b"big"):
