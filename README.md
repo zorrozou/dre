@@ -126,6 +126,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [跨文件系统占用查询](docs/ALLOCATION.md) 使用 `--driver ext4 --inspect-allocation 4096:8192` 查卷内一段空间。可选 ext4、XFS、NTFS、FAT、exFAT 和 HFS+ 系列，返回当前占用、空闲、未知、冲突及依据，不交付文件。加 `--allocation-history` 可查询 ext4 与 XFS 的保留事务，以及 FAT32、exFAT 和 NTFS 已删除记录指向的位置。
 
+[纯雕刻复用](docs/verification/FC09-index.md) 可在首次报告或交付时保存标记。同一份镜像之后根据原件摘要选图时，省去重复定位。仍须核验完整来源和候选文件。
+
 [复用索引](docs/INDEX.md) 可在常规文件系统恢复时加 `--save-index`。后续计划用 `--from-index KEY`，继续独立检查来源、正文和交付范围。单独建索引与顺便保存的读量见实测表。
 
 [核对输入成员](docs/MEMBER_CHECKS.md) 可以在计划里加 `--member-sha256 ID=HEX`，先核实主卷或独立附件与采集摘要一致。没有外部清单时可以省略。

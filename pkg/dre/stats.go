@@ -37,6 +37,10 @@ type JobStats struct {
 	Gaps           int             `json:"gaps"`
 	GapBytes       int64           `json:"gap_bytes"`
 	ReadBytes      int64           `json:"read_bytes"`
+
+	ReusedDiscoveryBytes int64 `json:"reused_discovery_bytes,omitempty"`
+	ReusedMarkers        int   `json:"reused_markers,omitempty"`
+
 	DeliveryTotals
 	Withheld       int                     `json:"withheld"`
 	RawFiles       int                     `json:"raw_files,omitempty"`
@@ -114,7 +118,7 @@ func summarize(ctx context.Context, st *job.State, seal string) (snapshot, error
 	}
 	t.Written = s.Written
 	a := JobStats{StopPhase: s.StopPhase, StopCode: s.StopCode, PreviewUsage: s.PreviewUsage, ExportWorkers: s.ExportWorkers, CopyLimit: s.CopyLimit, ScanProgress: s.ScanProgress, CarveSelection: s.CarveSelection, ReportOnly: s.ReportOnly, Preview: s.Preview, JobID: s.JobID, Snapshot: seal, Status: s.Status, Finished: done, Publishing: st.Staging != nil || st.Pending != nil || st.Batch != nil, ListOnly: s.ListOnly,
-		Scanned: s.Scanned, Unscanned: s.Unscanned, ReadBytes: s.ReadBytes, Gaps: len(s.Gaps),
+		Scanned: s.Scanned, Unscanned: s.Unscanned, ReadBytes: s.ReadBytes, ReusedDiscoveryBytes: s.ReusedDiscoveryBytes, ReusedMarkers: s.ReusedMarkers, Gaps: len(s.Gaps),
 		DeliveryTotals: t, Withheld: s.Withheld, RawFiles: s.RawFiles, RawWritten: s.RawWritten, TrimFiles: s.TrimFiles, TrimWritten: s.TrimWritten,
 		DigestChecks: s.DigestChecks, DigestMatches: s.DigestMatches, MissingDigests: len(s.UnmatchedSHA256),
 		Ambiguous: len(s.AmbiguousObjects), Unmatched: len(s.Unmatched), Streams: s.StreamsChecked, StreamRecords: s.StreamRecords,

@@ -87,6 +87,13 @@ func normalizeSelection(q *c.Request, carvers int, filesystems []driver.Filesyst
 	if !q.ListOnly && !q.SaveIndex && !q.Selecting() && q.FromIndex == "" {
 		return nil
 	}
+	// A standalone carver can reuse stored marker positions only. It has
+	// neither filesystem objects nor a cheap metadata-only listing.
+	if carvers > 0 && len(filesystems) == 0 && !q.ListOnly && !q.Selecting() && q.Directory == "" &&
+		q.RawBlockSize == 0 && !q.LayoutOnly && !q.FindVolumes && !q.InspectMD && !q.InspectLVM && !q.InspectAllocation.Valid() &&
+		!q.InspectDirectories && !q.InodeInspection() && !q.ProbeBackups && len(q.ProbeBlockSizes) == 0 {
+		return nil
+	}
 	if carvers != 0 || len(filesystems) == 0 || q.LayoutOnly || q.InspectMD || q.InspectLVM || q.InspectAllocation.Valid() || q.FindVolumes || q.OuterOnly {
 		return fmt.Errorf("%w: listing and object selection require filesystem drivers only", c.ErrGrant)
 	}

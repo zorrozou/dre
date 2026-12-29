@@ -19,6 +19,9 @@ import (
 // diagnostics and aliases are part of the index, too. Budget counters change
 // on resume, so they do not participate in the stable key.
 func sealIndex(st *job.State) (string, error) {
+	if len(st.Plan.Filesystems) == 0 {
+		return st.DiscoverySeal()
+	}
 	snapshot := st.Report
 	snapshot.Summary = c.Summary{}
 	b, e := json.Marshal(struct {
@@ -38,10 +41,10 @@ func sealIndex(st *job.State) (string, error) {
 // check. An index must additionally bind the input graph and work root
 // independently. Derive that evidence only from the CURRENT approved
 // plan. Never inspect a pathname supplied by a stored index.
-func (x *run) deviceIndexID(base string) (string, error) {
+func (x *run) deviceIndexScope() (string, error) {
 	p := x.state.Plan
 	if p.Placement == "" {
-		return base, nil
+		return "", nil
 	}
 	inputs := p.Origins
 	if p.Request.Storage == nil {
@@ -54,16 +57,7 @@ func (x *run) deviceIndexID(base string) (string, error) {
 	if !job.ValidID(scope) {
 		return "", c.ErrIdentity
 	}
-	return scopedIndexID(base, scope), nil
-}
-
-// base already covers the full producer plan (including its original
-// placement), inventory and authorized source bytes. Preserve the job
-// prefix used to open the index under the current work root.
-func scopedIndexID(base, scope string) string {
-	id, _, _ := strings.Cut(base, ".")
-	hash := sha256.Sum256([]byte("dre/block-index/2\x00" + base + "\x00" + scope))
-	return id + "." + hex.EncodeToString(hash[:])
+	return scope, nil
 }
 
 func (x *run) finishIndex() error {
@@ -73,10 +67,14 @@ func (x *run) finishIndex() error {
 		return e
 	}
 	// A previously completed producer keeps its legacy ID on resume.
-	if st.Report.Summary.IndexID != seal {
-		seal, e = x.deviceIndexID(seal)
-		if e != nil {
-			return e
+	if st.Plan.Placement != "" && st.Report.Summary.IndexID != seal {
+		scope, err := x.deviceIndexScope()
+		if err != nil {
+			return err
+		}
+		seal = job.ScopedIndexID(seal, scope)
+		if len(st.Plan.Filesystems) == 0 {
+			st.DiscoveryScope = scope
 		}
 	}
 	if st.Report.Summary.IndexID != "" && st.Report.Summary.IndexID != seal {
@@ -91,6 +89,14 @@ func (x *run) finishIndex() error {
 // needs the approved work root, not the old destination.
 func (x *run) compatibleIndex(old c.PlanSpec, scoped bool) error {
 	q := x.state.Plan.Request
+	if len(old.Filesystems) == 0 {
+		// A different record or expansion ceiling can change the result of a
+		// block classifier. Only reconsider delivery under the same scan rules.
+		if q.MaxRecord != old.Request.MaxRecord || q.MaxExpanded != old.Request.MaxExpanded {
+			return c.ErrIdentity
+		}
+		q.OuterOnly = old.Request.OuterOnly
+	}
 	// For historical discovery the record limit affects the set of viable
 	// endings. A cached prefix cannot establish uniqueness outside that limit.
 	if q.PriorBlockSize != 0 && q.MaxRecord != old.Request.MaxRecord {
@@ -149,77 +155,97 @@ func (x *run) compatibleIndex(old c.PlanSpec, scoped bool) error {
 	}
 	old.Request.AllowPartial = old.Request.CopyToLimit || old.Request.JoinFragments
 	if !sameListing(want, old) {
+		if len(old.Filesystems) == 0 {
+			return fmt.Errorf("%w: incompatible carving index scope", c.ErrIdentity)
+		}
 		return fmt.Errorf("%w: incompatible filesystem index scope", c.ErrIdentity)
 	}
 	return nil
 }
 
-func (x *run) fromIndex() (c.Report, error) {
+// checkedIndex matches the requested seal and verifies the underlying
+// view and approved scope before either index consumer uses its evidence.
+func (x *run) checkedIndex(carving bool) (*job.State, error) {
 	st := x.state
 	q := st.Plan.Request
 	id, _, ok := strings.Cut(q.FromIndex, ".")
 	if !ok || !job.ValidID(id) || id == st.Plan.ID {
-		return c.Report{}, c.ErrGrant
+		return nil, c.ErrGrant
 	}
 	store, e := job.Open(q.Work, st.Plan.WorkObject, id, false, false)
 	if e != nil {
-		return c.Report{}, e
+		return nil, e
 	}
 	defer store.Close()
 	before, e := store.Load(id)
 	if e != nil {
-		return c.Report{}, e
+		return nil, e
 	}
 	r := before.Report
 	if !before.ValidPreviewState() || !before.Plan.Request.SaveIndex || before.Phase != "done" || r.Summary.ListOnly != before.Plan.Request.ListOnly ||
 		(r.Summary.Status != "completed" && r.Summary.Status != "partial") || r.Summary.IndexID != q.FromIndex ||
-		r.Summary.ListOnly && (len(r.Receipts) != 0 || r.Summary.Written != 0) || before.Pending != nil || before.Staging != nil || before.Cleanup != "" || len(r.Filesystems) == 0 {
-		return c.Report{}, c.ErrCorrupt
+		r.Summary.ListOnly && (len(r.Receipts) != 0 || r.Summary.Written != 0) || before.Pending != nil || before.Staging != nil || before.Cleanup != "" || (len(r.Filesystems) == 0) != carving || (len(before.Plan.Filesystems) == 0) != carving ||
+		carving && !policy.BoundPlan(before.Plan, c.Grant{PlanID: id}) {
+		return nil, c.ErrCorrupt
 	}
 	if e = verifyHypotheses(before.Plan.Request, &r); e != nil {
-		return c.Report{}, e
+		return nil, e
 	}
 	// Preserve file-image admission order. A changed member window is
 	// a scope mismatch even if it also changes the byte fingerprint.
 	device := st.Plan.Placement != ""
 	if !device {
 		if e = x.compatibleIndex(before.Plan, false); e != nil {
-			return c.Report{}, e
+			return nil, e
 		}
 	}
 	if before.Digest != st.Digest || !sameListing(r.Layout, st.Report.Layout) || !sameListing(r.Attachments, st.Report.Attachments) || !sameListing(r.Assemblies, st.Report.Assemblies) || !sameListing(r.LVMAssemblies, st.Report.LVMAssemblies) || !sameListing(r.UBI, st.Report.UBI) || !sameListing(r.Images, st.Report.Images) {
-		return c.Report{}, fmt.Errorf("%w: source image, missing ranges or selected layout changed", c.ErrIdentity)
+		return nil, fmt.Errorf("%w: source image, missing ranges or selected layout changed", c.ErrIdentity)
 	}
-	seal, e := sealIndex(before)
-	if e != nil {
-		return c.Report{}, e
+	// For a file-backed carving job, Load already verified the complete
+	// marker seal. Do not serialize its inventory a second time.
+	seal := q.FromIndex
+	if !carving || device {
+		seal, e = sealIndex(before)
+		if e != nil {
+			return nil, e
+		}
 	}
 	// A matching legacy ID still requires the old placement. A new
 	// device ID allows output changes only after a source/work match.
 	scoped := seal != q.FromIndex
 	if scoped {
 		if !device {
-			return c.Report{}, fmt.Errorf("%w: index contents changed", c.ErrIdentity)
+			return nil, fmt.Errorf("%w: index contents changed", c.ErrIdentity)
 		}
-		current, e := x.deviceIndexID(seal)
+		scope, e := x.deviceIndexScope()
 		if e != nil {
-			return c.Report{}, e
+			return nil, e
 		}
-		if current != q.FromIndex {
-			return c.Report{}, fmt.Errorf("%w: index contents or device scope changed", c.ErrIdentity)
+		if job.ScopedIndexID(seal, scope) != q.FromIndex {
+			return nil, fmt.Errorf("%w: index contents or device scope changed", c.ErrIdentity)
 		}
 	}
 	if device {
 		if e = x.compatibleIndex(before.Plan, scoped); e != nil {
-			return c.Report{}, e
+			return nil, e
 		}
 	}
 	if len(r.Candidates) > q.Budget.Candidates {
-		return c.Report{}, limitMatches
+		return nil, limitMatches
 	}
 	if e = x.ctx.Err(); e != nil {
+		return nil, e
+	}
+	return before, nil
+}
+
+func (x *run) fromIndex() (c.Report, error) {
+	before, e := x.checkedIndex(false)
+	if e != nil {
 		return c.Report{}, e
 	}
+	r, q := before.Report, x.state.Plan.Request
 	// Use only the driver's metadata. Even a previously delivered file must
 	// pass the new plan's content checks and independent delivery restrictions.
 	vol, e := catalog.Volume(x.view)

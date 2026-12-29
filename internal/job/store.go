@@ -50,6 +50,10 @@ type State struct {
 	Checked      int           `json:"checked"`
 	Pending      *Pending      `json:"pending,omitempty"`
 	Report       c.Report      `json:"report"`
+
+	// ReusedMarkerDigest binds the copied marker set to its source index.
+	ReusedMarkerDigest string `json:"reused_marker_digest,omitempty"`
+	DiscoveryScope     string `json:"discovery_scope,omitempty"`
 }
 type Store struct {
 	root *os.Root
@@ -252,7 +256,7 @@ func (s *Store) LoadWithDigest(id string, digest *string) (*State, error) {
 			}
 		}
 	}
-	if !st.validAssemblies() || !st.validMemberPartitions() || !st.validInodes() || !st.validStop() || !st.ValidBatch() || !st.ValidCopyState() || !st.validRepeats() || !st.ValidTrimState() || !st.ValidPreviewState() || !st.validScanCheckpoint() || !st.validCarveThresholds() || !st.validPrefixRecords() || !st.validWindows() {
+	if !st.validDiscovery() || !st.validAssemblies() || !st.validMemberPartitions() || !st.validInodes() || !st.validStop() || !st.ValidBatch() || !st.ValidCopyState() || !st.validRepeats() || !st.ValidTrimState() || !st.ValidPreviewState() || !st.validScanCheckpoint() || !st.validCarveThresholds() || !st.validPrefixRecords() || !st.validWindows() {
 		return nil, c.ErrCorrupt
 	}
 	if digest != nil {

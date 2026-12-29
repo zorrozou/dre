@@ -547,7 +547,11 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		p.Algorithm += "+listing/1"
 	}
 	if q.SaveIndex || q.FromIndex != "" {
-		p.Algorithm += "+fileindex/1"
+		if len(filesystems) == 0 {
+			p.Algorithm += "+carveindex/1"
+		} else {
+			p.Algorithm += "+fileindex/1"
+		}
 	}
 	if q.Selecting() {
 		p.Algorithm += "+selection/1"

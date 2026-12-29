@@ -241,3 +241,27 @@ func AddGap(dst []c.Span, s c.Span) []c.Span {
 	}
 	return append(dst, s)
 }
+
+// MatchGaps compares the authorized loss map with the part observed
+// during discovery. Reads limited to a block range may cut a gap in two.
+func (m Markers) MatchGaps(gaps []c.Span, full, covered c.Span) bool {
+	if !full.Contains(covered) {
+		return false
+	}
+	at, last := 0, full.Offset
+	for i, g := range gaps {
+		if !full.Contains(g) || g.Offset < last || i > 0 && g.Offset == last {
+			return false
+		}
+		last = g.End()
+		lo, hi := max(g.Offset, covered.Offset), min(g.End(), covered.End())
+		if lo >= hi {
+			continue
+		}
+		if at >= len(m.Gaps) || m.Gaps[at] != (c.Span{Offset: lo, Length: hi - lo}) {
+			return false
+		}
+		at++
+	}
+	return at == len(m.Gaps)
+}

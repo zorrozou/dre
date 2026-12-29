@@ -347,6 +347,11 @@ type Summary struct {
 	Delivered        int             `json:"delivered"`
 	Written          int64           `json:"written"`
 	Withheld         int             `json:"withheld"`
+
+	// ReusedDiscoveryBytes reports logical coverage including holes.
+	// ReadBytes measures actual source I/O charged to this job.
+	ReusedDiscoveryBytes int64 `json:"reused_discovery_bytes,omitempty"`
+	ReusedMarkers        int   `json:"reused_markers,omitempty"`
 }
 type Report struct {
 	Inodes          *InodeReport       `json:"inode_inspection,omitempty"`
