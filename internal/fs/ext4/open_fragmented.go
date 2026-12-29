@@ -7,16 +7,17 @@ import (
 )
 
 // Files edited after unlink may have separately allocated physical
-// runs. Only inline roots with four or fewer written extents can enter
+// runs. Only inline roots with four or fewer allocated extents can enter
 // this path. Keep every previously owned logical block at its address.
 type editRun struct{ logical, start, count int64 }
 type editLayout struct {
-	runs   [4]editRun
-	n      int
-	blocks int64 // allocated blocks, excluding sparse ranges
+	runs     [4]editRun
+	reserved [4]bool
+	n        int
+	blocks   int64 // allocated blocks, excluding sparse ranges
 }
 
-// End of the last written run in logical blocks. It includes leading and
+// End of the last allocated run in logical blocks. It includes leading and
 // interior holes but excludes any trailing sparse bytes. The count of
 // allocated blocks alone would drop data following a hole.
 func (m editLayout) end() int64 {
@@ -27,8 +28,8 @@ func (m editLayout) end() int64 {
 	return last.logical + last.count
 }
 
-// The variable-length path requires data at both ends. Edge holes
-// have their own stricter, fixed-layout proof.
+// The variable-length path requires written data at both ends and no
+// reservations. Edge holes and reservations require a fixed layout.
 func readEditLayout(v inode, block int64) (editLayout, bool) {
 	m, ok := writtenEditRoot(v, block)
 	if !ok || m.runs[0].logical != 0 || m.end() != (v.size-1)/block+1 {
@@ -38,6 +39,37 @@ func readEditLayout(v inode, block int64) (editLayout, bool) {
 }
 
 func writtenEditRoot(v inode, block int64) (editLayout, bool) {
+	m, ok := committedEditRoot(v, block)
+	if !ok || m.written() != m.n {
+		return editLayout{}, false
+	}
+	return m, true
+}
+
+func (m editLayout) written() int {
+	count := 0
+	for i := 0; i < m.n && i < len(m.reserved); i++ {
+		if !m.reserved[i] {
+			count++
+		}
+	}
+	return count
+}
+
+// Count only logical bytes below EOF, never the tail of the last block.
+func (m editLayout) reservedBytes(size, block int64) int64 {
+	var n int64
+	for i, r := range m.runs {
+		if m.reserved[i] {
+			n += min(r.count*block, size-r.logical*block)
+		}
+	}
+	return n
+}
+
+// Allocation includes unwritten reservations. Retain the state of each
+// slot: a later conversion to written data is not a fixed layout.
+func committedEditRoot(v inode, block int64) (editLayout, bool) {
 	var m editLayout
 	if !editCore(v) || v.size <= 0 || block < 1024 || block > 65536 || block&(block-1) != 0 {
 		return m, false
@@ -50,7 +82,11 @@ func writtenEditRoot(v inode, block int64) (editLayout, bool) {
 	for i := 0; i < m.n; i++ {
 		b := v.bytes[52+12*i:]
 		r := editRun{int64(u32(b, 0)), int64(u32(b, 8)) | int64(u16(b, 6))<<32, int64(u16(b, 4))}
-		if r.logical < end || r.start == 0 || r.count <= 0 || r.count > 32768 {
+		if r.count > 32768 {
+			m.reserved[i] = true
+			r.count -= 32768
+		}
+		if r.logical < end || r.start == 0 || r.count <= 0 {
 			return editLayout{}, false
 		}
 		for _, earlier := range m.runs[:i] {
@@ -63,7 +99,7 @@ func writtenEditRoot(v inode, block int64) (editLayout, bool) {
 		end = r.logical + r.count
 	}
 	limit := (v.size-1)/block + 1
-	if end > limit || (limit != m.blocks && limit > maxOrphanBlocks) || m.blocks*(block/512) != int64(u32(v.bytes, 28)) {
+	if m.written() == 0 || end > limit || ((limit != m.blocks || m.written() != m.n) && limit > maxOrphanBlocks) || m.blocks*(block/512) != int64(u32(v.bytes, 28)) {
 		return editLayout{}, false
 	}
 	return m, true
@@ -72,7 +108,7 @@ func writtenEditRoot(v inode, block int64) (editLayout, bool) {
 // Prefix means the same run boundaries and physical starts, with at
 // most the final run shortened. Do not infer relocation or regrouping.
 func (m editLayout) prefixOf(full editLayout) bool {
-	if m.n < 1 || m.n > full.n || full.n > len(m.runs) || m.blocks > full.blocks {
+	if m.n < 1 || m.n > full.n || full.n > len(m.runs) || m.blocks > full.blocks || m.written() != m.n || full.written() != full.n {
 		return false
 	}
 	for i, r := range m.runs[:m.n] {
@@ -84,8 +120,8 @@ func (m editLayout) prefixOf(full editLayout) bool {
 	return true
 }
 
-// A leading or trailing hole has no written extent on one side. Require
-// the same committed size, written runs and physical placement in every
+// Edge holes and reservations always require the same committed
+// size, logical runs, states and physical placement in every
 // observed revision. This branch never infers holes from missing sectors.
 func (m editLayout) boundaries(v inode, block int64) (int64, int64) {
 	return m.runs[0].logical * block, max(int64(0), v.size-m.end()*block)
@@ -95,7 +131,7 @@ func (m editLayout) fixedRevision(live, v inode, block int64) bool {
 	if v.size != live.size {
 		return false
 	}
-	x, ok := writtenEditRoot(v, block)
+	x, ok := committedEditRoot(v, block)
 	return ok && m == x
 }
 
@@ -214,11 +250,11 @@ func (g editGroup) verify(ctx context.Context, p closeProof, previous, length in
 }
 
 func (o *closedOrphan) verifyFragmented(ctx context.Context, d *disk, h *history, live inode, order int) error {
-	first, ok := writtenEditRoot(live, d.block)
+	first, ok := committedEditRoot(live, d.block)
 	if !ok {
 		return f.ErrCorrupt
 	}
-	if head, tail := first.boundaries(live, d.block); head > 0 || tail > 0 {
+	if head, tail := first.boundaries(live, d.block); head > 0 || tail > 0 || first.written() != first.n {
 		return o.verifyFixedEdges(ctx, d, h, live, order, first)
 	}
 	largest := first
