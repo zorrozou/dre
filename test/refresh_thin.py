@@ -63,7 +63,7 @@ def check_evidence(report, pieces, expected, losses, context):
     return methods
 
 
-def chain(exe, root, pool, views, originals, blocks, level, layout, chunk):
+def chain(exe, root, pool, views, originals, blocks, level, layout, chunk, *, stream=False):
     tables, roots, positions, disk = pool
     pos = 27*M+PE+101
     runs = [("prior", "intact"), ("later", "intact"), ("later", "gap"),
@@ -93,7 +93,8 @@ def chain(exe, root, pool, views, originals, blocks, level, layout, chunk):
         direct = j.plan(*OUTPUT)
         full, files = traced(j, direct, limits)
         methods = check_evidence(full, files, originals[name], losses, ctx)
-        args = (*TRACK, "--scan-with-hash") if key is None else (REFRESH, key, "--scan-shards", 4)
+        mode_args = ("--scan-with-hash",) if stream else ("--scan-shards", 4)
+        args = (*TRACK, "--scan-with-hash") if key is None else (REFRESH, key, *mode_args)
         plan = j.plan(*OUTPUT, *args)
         result, parts = traced(j, plan, limits)
         assert parts == files
@@ -111,6 +112,10 @@ def chain(exe, root, pool, views, originals, blocks, level, layout, chunk):
             assert 0 < len(reused) < LENGTH//(4*M)
             if mode in ("gap", "repair"):
                 assert reused == [0, 1, 2, 3, 4, 5, 7]
+            if stream:
+                fused, same = traced(j, j.plan(*OUTPUT, "--scan-with-hash"), limits)
+                compare(fused, result)
+                assert same == parts and fused["summary"]["read_bytes"] == result["summary"]["read_bytes"]
             stale = j.plan(*OUTPUT, "--from-index", key)
             j.call("run", stale, fail=True)
             blocked = j.report(stale)
@@ -122,7 +127,7 @@ def chain(exe, root, pool, views, originals, blocks, level, layout, chunk):
             assert j.preserve(prior) == saved
         preserved.append((plan, j.preserve(plan)))
         assert fingerprint(spec) == before
-        print("JB02c chain", level, name, mode, len(reused), len(parts), sum(map(len, parts)),
+        print("JB02d chain" if stream else "JB02c chain", level, name, mode, len(reused), len(parts), sum(map(len, parts)),
               full["summary"]["read_bytes"], result["summary"]["read_bytes"], flush=True)
     # The newly sealed child stands on its own for exact delivery.
     # Resuming that refresh job itself still requires its named donor.
@@ -135,11 +140,11 @@ def chain(exe, root, pool, views, originals, blocks, level, layout, chunk):
     reused, outputs = traced(j, j.plan(*OUTPUT, "--from-index", key), limits)
     compare(full, reused)
     assert outputs == files and reused["summary"]["reused_discovery_bytes"] == LENGTH
-    print("JB02c detached", level, len(outputs), sum(map(len, outputs)), flush=True)
+    print("JB02d detached" if stream else "JB02c detached", level, len(outputs), sum(map(len, outputs)), flush=True)
 
 
 
-def relocate(exe, root, pool, views, originals):
+def relocate(exe, root, pool, views, originals, *, stream=False):
     # Same logical bytes, different chunk, layout, reconstruction members
     # and physical offsets. Validation cannot carry the old derivation.
     tables, roots, positions, disk = pool
@@ -171,7 +176,7 @@ def relocate(exe, root, pool, views, originals):
             continue
         j.spec.write_text(json.dumps(spec))
         fresh, files = traced(j, j.plan(*OUTPUT), limits)
-        plan = j.plan(*OUTPUT, REFRESH, key)
+        plan = j.plan(*OUTPUT, REFRESH, key, *(("--scan-with-hash",) if stream else ()))
         later, parts = traced(j, plan, limits)
         once, again = traced(j, j.plan(*OUTPUT, "--scan-with-hash"), limits)
         compare(later, fresh)
@@ -186,12 +191,12 @@ def relocate(exe, root, pool, views, originals):
         check_evidence(later, parts, originals[name], losses, context)
         assert later["summary"]["read_bytes"] == once["summary"]["read_bytes"] < fresh["summary"]["read_bytes"]
         assert first == j.preserve(donor)
-        print("JB02c relocate", len(files), sum(map(len, files)), fresh["summary"]["read_bytes"],
+        print("JB02d relocate" if stream else "JB02c relocate", len(files), sum(map(len, files)), fresh["summary"]["read_bytes"],
               later["summary"]["read_bytes"], once["summary"]["read_bytes"], flush=True)
     assert all(fingerprint(s) == stamp for s, stamp in saved)
 
 
-def cases(exe):
+def cases(exe, *, stream=False):
     with TemporaryDirectory() as td:
         root = Path(td)
         views, expected, _, _ = fixture(root)
@@ -201,13 +206,13 @@ def cases(exe):
 
             def attempt():
                 with TemporaryDirectory(dir=root) as td:
-                    chain(exe, Path(td), pool, views, expected, blocks, level, layout, chunk)
+                    chain(exe, Path(td), pool, views, expected, blocks, level, layout, chunk, stream=stream)
 
             complete_copy(attempt)
 
         def migration():
             with TemporaryDirectory(dir=root) as folder:
-                relocate(exe, Path(folder), pool, views, expected)
+                relocate(exe, Path(folder), pool, views, expected, stream=stream)
 
         complete_copy(migration)
 

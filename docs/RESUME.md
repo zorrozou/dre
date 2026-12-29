@@ -458,3 +458,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [JB02b 切换镜像时只重扫变化的签名区域](verification/JB02-index-refresh.md) 从 `test/refresh_index.py` 的 `reads` 复核 4 种路径及每次读取，再查 `changes`、缺失旧索引和 7 处退出。沿用工作根和逻辑授权区间，旧索引必须带分段表。新任务不能继承交付资格。
 
 [JB02c 在缺盘阵列上连续切换精简快照并更新索引](verification/JB02-thin-refresh.md) `test/refresh_thin.py` 核查跨三份逻辑视图的连续更新、额外缺口与复原、旧报告不变及不同阵列间迁移。区分签名位置、当前逻辑内容和实际参与重建的物理成员。
+
+[JB02d 在来源指纹读取中增量匹配签名](verification/JB02-stream-refresh.md) `test/stream_refresh.py` 比对五条读取路径、缺口、重组快照、预算、跨版本和恢复进度。组合模式上限 2 TiB，签名窗口最多 64 MiB 加 255 字节。需要按批次续跑时只用 `--refresh-index`。

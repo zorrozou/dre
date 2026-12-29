@@ -591,3 +591,5 @@
 - [JB02b 切换镜像时只重扫变化的签名区域](docs/verification/JB02-index-refresh.md) `--refresh-index KEY` 为新镜像独立建档，重扫变化范围，全部重新校验。9 组变更共核对 52 个结果，并对照双遍、单遍和同源复用的逐笔读取。
 
 - [JB02c 在缺盘阵列上连续切换精简快照并更新索引](docs/verification/JB02-thin-refresh.md) 五次选择分别在缺盘 RAID5/6 上核对，73 字节缺口出现和补回时都只重扫一段。另将相同逻辑内容改用另一种阵列，逐项核实新的物理映射。
+
+- [JB02d 在来源指纹读取中增量匹配签名](docs/verification/JB02-stream-refresh.md) `--refresh-index KEY --scan-with-hash` 在当前来源的完整指纹读取中匹配变化段，未变段只取标记。样本从 47 次、21,060,638 字节降至 42 次、16,866,329 字节，与同次完整搜索持平。

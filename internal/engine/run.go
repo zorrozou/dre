@@ -90,12 +90,7 @@ func (checks *memberChecks) fingerprint(ctx context.Context, id string, v conten
 			current = c.Span{}
 		}
 	}
-	e := checks.discovery.read(ctx, id, v, func(p content.Piece) error {
-		if regions != nil {
-			if err := regions.Add(p); err != nil {
-				return err
-			}
-		}
+	e := checks.discovery.read(ctx, id, v, regions, func(p content.Piece) error {
 		if blocks != nil {
 			if e := blocks.Add(p); e != nil {
 				return e
@@ -167,6 +162,25 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 	}
 	if p.ID != g.PlanID {
 		return empty, c.ErrIdentity
+	}
+	checks := newMemberChecks(p.Request)
+	if p.Request.ScanWithHash {
+		drivers, systems, _, e := reg.ResolveWithRules(p.Request.Drivers, p.Request.Rules)
+		if e != nil {
+			return empty, e
+		}
+		if len(drivers) == 0 || len(systems) != 0 {
+			return empty, c.ErrGrant
+		}
+		checks.discovery = &hashDiscovery{request: p.Request, drivers: drivers}
+		// For a streaming refresh the approved marker table must be available
+		// before the first source read. Never open paths from the old plan.
+		if p.Request.RefreshIndex != "" {
+			checks.discovery.refresh, e = loadRefresh(&p, drivers)
+			if e != nil {
+				return empty, e
+			}
+		}
 	}
 	origins := p.Origins
 	if p.Request.Storage == nil {
@@ -291,17 +305,6 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 	var obs *observation
 	if resolver.NAND || len(resolver.UBI) > 0 || len(resolver.Assemblies) > 0 || len(resolver.LVM) > 0 || len(resolver.Images) > 0 {
 		obs = &observation{}
-	}
-	checks := newMemberChecks(p.Request)
-	if p.Request.ScanWithHash {
-		drivers, systems, _, e := reg.ResolveWithRules(p.Request.Drivers, p.Request.Rules)
-		if e != nil {
-			return empty, e
-		}
-		if len(drivers) == 0 || len(systems) != 0 {
-			return empty, c.ErrGrant
-		}
-		checks.discovery = &hashDiscovery{request: p.Request, drivers: drivers}
 	}
 	scoped, layout, digest, err := checks.resolveView(ctx, v, p.Request, &losses, obs)
 	if err != nil {
