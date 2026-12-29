@@ -36,6 +36,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre plan --source IMAGE --work DIR --driver FS --stream-rule RULE.json [--report-only | --output DIR]
   dre plan --source IMAGE --work DIR --driver FS --list-only [--save-index] [--include-live]
   dre plan --source IMAGE --work DIR --output DIR --driver FS [--check-stream FORMAT] [--save-index | --from-index KEY] [--object ID | --candidate ID]
+  dre compose --plan MD_INSPECTION.json --array UUID [--array UUID ...]
   dre plan --storage MEMBERS.json --work DIR --output DIR --inspect-md [--member-partitions [--sector-size N]]
   dre plan --source IMAGE --work DIR --driver ext4 [--inspect-geometry] [--inspect-inode NUMBER ...] [--include-live] [--inode-details] [--inode-map]
   dre plan --storage MEMBERS.json --work DIR --output DIR --inspect-lvm [--member-partitions [--sector-size N]] [--lvm-history] [--lvm-backup INPUT_ID]
@@ -498,6 +499,22 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			return err
 		}
 		return enc.Encode(result)
+	case "compose":
+		plan := fs.String("plan", "", "completed partition inspection plan")
+		var arrays []string
+		fs.Func("array", "selected lowercase MD UUID (repeatable)", func(s string) error { arrays = append(arrays, s); return nil })
+		if err := parse(); err != nil {
+			return err
+		}
+		p, err := readSpec[dre.PlanSpec](*plan)
+		if err != nil {
+			return err
+		}
+		g, err := dre.ComposeMD(ctx, p, arrays...)
+		if err != nil {
+			return err
+		}
+		return enc.Encode(g)
 	case "run", "resume":
 		plan := fs.String("plan", "", "JSON plan file")
 		approval := fs.String("approve", "", "original reviewed plan ID")

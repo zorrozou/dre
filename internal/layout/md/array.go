@@ -3,6 +3,7 @@ package md
 import (
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"math"
 	"slices"
@@ -56,7 +57,29 @@ func (a *array) Read(ctx context.Context, w c.Span, emit func(content.Piece) err
 	return c.ErrGrant
 }
 
+// inputDigest binds the sorted MD probe observations, including every
+// selected input ID, window, status and actual superblock digest. This
+// does not assert anything about user data outside those observations.
+func inputDigest(inputs []c.MDInput) (string, error) {
+	if len(inputs) < 1 || len(inputs) > maxSlots {
+		return "", c.ErrRange
+	}
+	for i, m := range inputs {
+		if m.ID == "" || i > 0 && inputs[i-1].ID >= m.ID {
+			return "", c.ErrRange
+		}
+	}
+	b, err := json.Marshal(inputs)
+	if err != nil {
+		return "", err
+	}
+	return hash(b), nil
+}
+
 func ValidateOptions(o c.MDOptions) error {
+	if x := o.InputsSHA256; x != "" && (!hexText(x, 64) || strings.ToLower(x) != x || o.Array == "") {
+		return c.ErrRange
+	}
 	if o.Array != "" {
 		b, e := hex.DecodeString(o.Array)
 		if e != nil || len(b) != 16 || strings.ToLower(o.Array) != o.Array {
@@ -90,6 +113,12 @@ func Open(ctx context.Context, d c.ViewDescriptor, inputs []Input, opt c.MDOptio
 		return nil, proof, e
 	}
 	proof.Inventory = inv
+	if opt.InputsSHA256 != "" {
+		seal, err := inputDigest(inv.Inputs)
+		if err != nil || seal != opt.InputsSHA256 {
+			return nil, proof, c.ErrIdentity
+		}
+	}
 	var set *c.MDArray
 	for i := range inv.Arrays {
 		x := &inv.Arrays[i]
@@ -139,6 +168,59 @@ func Open(ctx context.Context, d c.ViewDescriptor, inputs []Input, opt c.MDOptio
 		own := *rec
 		a.slots[i] = slot{input: readers[name], disk: &own, size: rec.Data.Length}
 	}
+	return a.configure(opt, requiredLength, proof)
+}
+
+// Proposal computes a size with the runtime mapper without supplying
+// readers or exposing a usable view. The caller provides only the selected
+// partition inputs in ID order, from a checked job snapshot.
+func Proposal(set c.MDArray, inputs []c.MDInput) (c.MDOptions, int64, error) {
+	var zero c.MDOptions
+	if set.Status != "consistent" || !set.Clean || len(set.Members) != len(inputs) || len(set.Issues) != 0 || len(set.Excluded) != 0 {
+		return zero, 0, c.ErrGrant
+	}
+	seal, err := inputDigest(inputs)
+	if err != nil {
+		return zero, 0, err
+	}
+	opt := c.MDOptions{Array: set.Array, Events: set.Events, InputsSHA256: seal}
+	if err := ValidateOptions(opt); err != nil {
+		return zero, 0, err
+	}
+	a := &array{layout: set, slots: make([]slot, len(inputs))}
+	for _, m := range inputs {
+		if m.Status != "identified" {
+			return zero, 0, c.ErrGrant
+		}
+		found := false
+		for _, p := range m.Probes {
+			if p.Status == "absent" {
+				continue
+			}
+			r := p.Record
+			if found || p.Status != "valid" || r == nil || r.Array != set.Array || r.Change != nil || !r.Clean || r.Events != set.Events ||
+				r.Slot < 0 || r.Slot >= len(a.slots) || set.Members[r.Slot] != m.ID || r.Role != "active" || len(r.Issues) != 0 ||
+				r.Count != len(a.slots) || r.Created != set.Created || r.Level != set.Level || r.Layout != set.Layout || r.Chunk != set.Chunk ||
+				r.Component != set.Component || p.Version != set.Version || !validPartitionRecord(r, c.Span{Length: m.Size}) {
+				return zero, 0, c.ErrGrant
+			}
+			a.slots[r.Slot] = slot{disk: r, size: r.Data.Length}
+			found = true
+		}
+		if !found {
+			return zero, 0, c.ErrGrant
+		}
+	}
+	_, proof, err := a.configure(opt, 0, c.Assembly{})
+	if err != nil {
+		return zero, 0, err
+	}
+	return opt, proof.Length, nil
+}
+
+func (a *array) configure(opt c.MDOptions, requiredLength int64, proof c.Assembly) (content.View, c.Assembly, error) {
+	var e error
+	set := &a.layout
 	if set.Level != 0 && len(opt.MemberBytes) > 0 {
 		return nil, proof, c.ErrGrant
 	}
