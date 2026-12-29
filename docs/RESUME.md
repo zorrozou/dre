@@ -512,3 +512,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF03i 从分散的 XFS 属性映射树恢复交错属性值](verification/XF03-attrbmap.md) `test/xfsattrbmap.py` 用系统读回结果和卸载后的独立物理映射核对。命名树和属性映射树按不同页身份检查。升级后重建 XFS 计划与索引。
 
 [XF03j 跨批次保留已核实的属性位置并在重开时重读](verification/XF03-attrreads.md) `test/xfsattrreads.py` 可传上一步 XFS 36 程序对照。核对实际读取、授权、索引取回和重开另读。读取减少量只计同一进程顺序遍历。
+
+[FC03e 中央目录丢失时逐条保留可核验的 ZIP 本地记录](verification/FC03-zip-entry.md) `test/zip_entry.py` 可传旧版对照。成果是本地头和原有编码字节，按原始记录摘要选取。需要完整 ZIP 时仍选 `--driver zip`。
