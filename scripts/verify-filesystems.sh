@@ -112,6 +112,7 @@ DRE_RESTART_TEST="$temp/restart" python3 test/nttable.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/ntexternal.py "$temp/dre"
 if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     DRE_RESTART_TEST="$temp/restart" python3 test/ntboot.py "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/ntmixed_delete.py "$temp/dre"
     python3 test/driverfixtures.py
     python3 test/fsquality.py "$temp/dre" "$temp/restart"
     CGO_ENABLED=0 go build -trimpath -o "$temp/platformcheck" ./test/platformcheck
