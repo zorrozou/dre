@@ -48,4 +48,4 @@ go test -race ./internal/fs/xfs
 go test -run '^$' -fuzz '^FuzzDeferredChunkPair$' -fuzztime=250000x ./internal/fs/xfs
 ```
 
-当前不据此接受跨多个后续提交的释放、实时区意图、其他位宽或多范围配对。不要将单卷的正确并集解释为全部旧工具行为已迁移。
+驱动 32 不据此接受跨多个后续提交的释放、实时区意图、其他位宽或多范围配对。驱动 34 另验[完成一项又发起另一项的相邻提交](XF06-shared-completion.md)，每对记录仍要求相邻。不要将单卷的正确并集解释为全部旧工具行为已迁移。

@@ -21,6 +21,7 @@ class Frame:
         self.valid = (len(self.ops) >= 3 and self.ops[0][1] == 1
                       and self.ops[-1][1] == 2 and not any(o[1] for o in self.ops[1:-1])
                       and self.data[24:28] == b"NART")
+        self.added = 0
         self.cancel = set()
         self.free = []
         self.buffers = {}
@@ -93,6 +94,7 @@ class Frame:
         struct.pack_into(">IIBBH", self.data, at, self.ops[0][0], 32, 0x69, 0, 0)
         self.data[at+12:at+44] = item
         struct.pack_into("<I", self.data, 36, len(self.ops)-2)
+        self.added += 1
         self.free = [(at+12, item)]
 
     def packed(self, edit=None):
@@ -101,7 +103,7 @@ class Frame:
         if edit is not None:
             off, _ = self.free[0]
             body[off+edit] ^= 1
-        struct.pack_into(">I", out, 40, len(self.ops)+1)
+        struct.pack_into(">I", out, 40, len(self.ops)+self.added)
         for i in range(0, len(body), 512):
             out[44+i//128:48+i//128] = body[i:i+4]
             body[i:i+4] = self.raw[512+i:516+i]
