@@ -26,6 +26,8 @@ dre versions --work "$work" --job "$first@$first_seal" \
 
 Go 使用 [`dre.VersionQuery`](../../pkg/dre/versions.go) 的 [`Match *dre.FileMatch`](../../pkg/dre/file_match.go)。最小和最大值用指针区分未设置与零。不与 `Paths`、`Object`、`Volume` 或 `Generation` 组合。只查询已完成的文件系统任务，含可查询的部分完成记录。找不到名字时，使用单独的对象号或未定位候选查询。
 
+只需挑选候选时可用[精简输出与计量](RU03-brief.md)。
+
 ## 怎么看结果
 
 - 名字要有原驱动确认的路径依据。不会把缺失祖先、隐藏层、提示名称或雕刻结果补成已确认路径。原计划未包含存活文件、明确排除候选或只选择其他目录时，不会通过搜索扩大范围。

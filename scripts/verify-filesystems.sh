@@ -257,6 +257,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
         echo "PF01f real tmpfs limits skipped. Use DRE_TMPFS_QUOTA=1 on a capable isolated Linux host."
     fi
     python3 test/versions.py "$temp/dre"
+    python3 test/find_cost.py "$temp/dre"
     python3 test/versionlvm.py "$temp/dre"
     python3 test/versionmatrix.py "$temp/dre"
     python3 test/versionobjects.py "$temp/dre"

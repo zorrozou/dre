@@ -73,6 +73,7 @@ func versions(ctx context.Context, fs *flag.FlagSet, parse func() error, enc *js
 		q.Status = s
 		return nil
 	})
+	fs.BoolVar(&q.Brief, "brief", false, "return compact hits referencing sources by index, without full keys, filenames or digests")
 	fs.BoolVar(&q.Summary, "summary", false, "return counts only")
 	fs.IntVar(&q.Limit, "limit", 0, "page size (default 16, maximum 64)")
 	fs.IntVar(&q.Offset, "offset", 0, "first row")

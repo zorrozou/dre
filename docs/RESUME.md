@@ -504,3 +504,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [RU03i 跨作业按文件名、后缀和大小找版本](verification/RU03-find.md) 执行 `test/versions.py`、`test/versionmatrix.py` 和 `test/versionlvm.py`。同一候选的匹配别名合并显示，字节范围按逻辑大小。按顺序保存所有作业及快照摘要，分页时固定。
 
 [RU03j 核对全部文件系统的离线名字查找](verification/RU03-find-matrix.md) `test/fsquality.py` 在原有版本验收上检查每个名字、流、目录、长度和摘要，包含 26 个 FAT 短名。`test/selected_page.py` 检查未选行的隔离。
+
+[RU03k 精简版本查询并计量按名字找回文件的回复](verification/RU03-brief.md) `test/find_cost.py` 分五组核对原件，传 `--tokens` 在已有离线词表时跑三轮。`hits[].source` 指向本页完整 `sources`，核对摘要时按相同检查点去掉 `--brief`。

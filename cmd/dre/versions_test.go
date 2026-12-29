@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"testing"
 
 	"github.com/zorrozou/dre/internal/selfcheck"
@@ -112,6 +113,37 @@ func TestVersionsParity(t *testing.T) {
 	if e = json.Unmarshal(b.Bytes(), &v); e != nil || !reflect.DeepEqual(result, v) {
 		t.Fatal(v, e, result)
 	}
+	q.Brief = true
+	q.Limit = 1
+	for i, full := range result.Items {
+		q.Offset = i
+		one, err := dre.QueryVersions(ctx, work, q)
+		if err != nil || len(one.Items) != 0 || len(one.Hits) != 1 || one.Whole != result.Whole || one.Contents != result.Contents || !reflect.DeepEqual(one.Sources, result.Sources) {
+			t.Fatal(i, one, err)
+		}
+		hit := one.Hits[0]
+		if hit.Source != i/2 || one.Sources[hit.Source].JobID != full.JobID || hit.CandidateID != full.CandidateID || hit.ContentGroup != full.ContentGroup || hit.Delivery != full.Delivery || hit.Stream != full.Key.Stream || !reflect.DeepEqual(hit.Paths, full.Paths) {
+			t.Fatal(i, hit, full)
+		}
+		if i == 3 && one.Next != 0 || i < 3 && one.Next != i+1 {
+			t.Fatal(one.Next)
+		}
+		b.Reset()
+		cmd := append(append([]string(nil), args...), "--brief", "--offset", strconv.Itoa(i), "--limit", "1")
+		if e = execute(ctx, cmd, &b, io.Discard); e != nil {
+			t.Fatal(e)
+		}
+		var page dre.VersionPage
+		if e = json.Unmarshal(b.Bytes(), &page); e != nil || !reflect.DeepEqual(page, one) {
+			t.Fatal(e, page)
+		}
+	}
+	b.Reset()
+	if e = execute(ctx, append(append([]string(nil), args...), "--brief", "--summary"), &b, io.Discard); !errors.Is(e, dre.ErrRange) || b.Len() != 0 {
+		t.Fatal(e, b.String())
+	}
+	q.Brief = false
+	q.Limit, q.Offset = 0, 0
 	cancel, stop := context.WithCancel(ctx)
 	stop()
 	b.Reset()

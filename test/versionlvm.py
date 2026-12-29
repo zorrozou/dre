@@ -150,7 +150,8 @@ def main(exe,root):
     pins=[v["job_id"]+"@"+v["snapshot"] for v in a["sources"]]
     assert versions(exe,work,pins,[PATH],"--summary")=={k:v for k,v in a.items() if k!="items"}
     assert versions(exe,work,pins,[],"--name","REPORT","--ignore-case","--directory","docs") == a
-    chosen = versions(exe,work,pins,[],"--suffix","port","--contains","epo")
+    from versions import compare_brief
+    chosen = compare_brief(exe,work,pins,[],"--suffix","port","--contains","epo")
     assert chosen == a and not chosen.get("unplaced")
     assert not versions(exe,work,pins,[],"--directory","docs2","--name","report")["rows"]
     print("RU03i snapshots",len(pins),a["whole"],a["snapshot_live"],flush=True)
