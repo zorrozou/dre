@@ -31,17 +31,20 @@ type StorageChoices struct {
 	Groups   []GroupChoice `json:"groups,omitempty"`
 }
 type ArrayChoice struct {
-	Array      string `json:"array"`
-	Level      int    `json:"level"`
-	Events     uint64 `json:"events"`
-	Status     string `json:"status"`
-	Clean      bool   `json:"clean"`
-	Present    int    `json:"present"`
-	Slots      int    `json:"slots"`
-	Excluded   int    `json:"excluded,omitempty"`
-	Issues     int    `json:"issues,omitempty"`
-	Bytes      int64  `json:"bytes,omitempty"`
-	CanCompose bool   `json:"can_compose"`
+	Array   string `json:"array"`
+	Level   int    `json:"level"`
+	Events  uint64 `json:"events"`
+	Status  string `json:"status"`
+	Clean   bool   `json:"clean"`
+	Present int    `json:"present"`
+	Slots   int    `json:"slots"`
+	// MissingSlots is present only when an explicit ComposeMDMissing
+	// request is eligible. CanCompose always describes default selection.
+	MissingSlots []int `json:"missing_slots,omitempty"`
+	Excluded     int   `json:"excluded,omitempty"`
+	Issues       int   `json:"issues,omitempty"`
+	Bytes        int64 `json:"bytes,omitempty"`
+	CanCompose   bool  `json:"can_compose"`
 }
 type GroupChoice struct {
 	ID       string         `json:"id"`
@@ -113,14 +116,21 @@ func ListStorageChoices(ctx context.Context, p PlanSpec, q ChoiceQuery) (Storage
 			}
 			a := inv.Arrays[i]
 			x := ArrayChoice{Array: a.Array, Level: a.Level, Events: a.Events, Status: a.Status, Clean: a.Clean, Slots: len(a.Members), Excluded: len(a.Excluded), Issues: len(a.Issues)}
-			for _, id := range a.Members {
+			var missing []int
+			for slot, id := range a.Members {
 				if id != "" {
 					x.Present++
+				} else {
+					missing = append(missing, slot)
 				}
 			}
-			if spec, e := composeMD(p.Request, *inv, a.Array); e == nil {
-				x.CanCompose = true
-				x.Bytes = spec.Views[len(spec.Views)-1].Length
+			if spec, e := composeMD(p.Request, *inv, a.Array, missing); e == nil {
+				if len(missing) > 0 {
+					x.MissingSlots = missing
+				} else {
+					x.CanCompose = true
+					x.Bytes = spec.Views[len(spec.Views)-1].Length
+				}
 			}
 			result.Arrays = append(result.Arrays, x)
 		}

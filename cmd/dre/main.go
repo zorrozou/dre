@@ -39,6 +39,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre plan --source IMAGE --work DIR --output DIR --driver FS [--check-stream FORMAT] [--save-index | --from-index KEY] [--object ID | --candidate ID]
   dre compose --plan INSPECTION.json --list [--limit N] [--offset N --snapshot HEX]
   dre compose --plan MD_INSPECTION.json --array UUID [--array UUID ...]
+  dre compose --plan MD_INSPECTION.json --array UUID --missing-slot N [--missing-slot N ...]
   dre compose --plan LVM_INSPECTION.json --vg-digest HEX --lv NAME
   dre plan --storage MEMBERS.json --work DIR --output DIR --inspect-md [--member-partitions [--sector-size N]]
   dre plan --source IMAGE --work DIR --driver ext4 [--inspect-geometry] [--inspect-inode NUMBER ...] [--include-live] [--inode-details] [--inode-map]
@@ -543,6 +544,15 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		fs.Func("vg-digest", "committed LVM volume group text digest", once(&vg))
 		fs.Func("lv", "logical volume name", once(&lv))
 		var arrays []string
+		var missing []int
+		fs.Func("missing-slot", "confirm each absent zero-based slot of one MD array (repeatable)", func(s string) error {
+			n, e := strconv.Atoi(s)
+			if e != nil || n < 0 || n >= 256 || len(missing) >= 255 || s != strconv.Itoa(n) {
+				return dre.ErrRange
+			}
+			missing = append(missing, n)
+			return nil
+		})
 		fs.Func("array", "selected lowercase MD UUID (repeatable)", func(s string) error {
 			if len(arrays) >= 256 || s == "" {
 				return dre.ErrRange
@@ -561,7 +571,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			}
 		})
 		hasLV := vg != "" || lv != ""
-		if plan == "" || !list && paging || hasLV && (vg == "" || lv == "") {
+		if plan == "" || len(missing) > 0 && (list || hasLV || len(arrays) != 1) || !list && paging || hasLV && (vg == "" || lv == "") {
 			return dre.ErrGrant
 		}
 		if list {
@@ -585,6 +595,8 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		var g dre.Storage
 		if lv != "" {
 			g, err = dre.ComposeLVM(ctx, p, vg, lv)
+		} else if len(missing) > 0 {
+			g, err = dre.ComposeMDMissing(ctx, p, arrays[0], missing...)
 		} else {
 			g, err = dre.ComposeMD(ctx, p, arrays...)
 		}
