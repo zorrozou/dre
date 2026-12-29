@@ -388,3 +388,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF07f 核对 XFS 最后两个硬链接和同名替换后的完整映射](verification/XF07-final-names.md) `internal/fs/xfs/final_names.go` 从相邻目录记录核对最后两个硬链接、接管目标名的现用文件和独立分配证据。运行 `test/xfsfinalnames.py`，可用 `--previous` 对照 29 版并核实旧索引不能复用。多块目录、父指针和非单段映射仍需独立验证。
 
 [ET03m 恢复删除后仍在写入且首尾存在稀疏区的 ext4 文件](verification/ET03-open-boundaries.md) `internal/fs/ext4/open_fragmented.go` 的 `verifyFixedEdges` 要求首部或尾部有空洞时记录的大小和已写区段映射完全不变。`test/opened_edges.py` 独立比较原件和空洞。升级重建计划与索引。ET03k 的单块撤销差异仍保留。 仅首尾空洞的固定多段布局还允许有上限的多次计数增长，须保留中间内容未知。
+
+[ET03n 区分 ext4 删除后仍在写入文件中的预留区、空洞和正文缺口](verification/ET03-open-unwritten.md) `committedEditRoot` 将预留状态纳入删除前后各版本的固定映射。保留块参与分配和释放核对，仅已写区段可用作内容来源。见 `test/opened_reservations.py`。升级后重建计划和索引。未覆盖预留状态变化和外部树。
