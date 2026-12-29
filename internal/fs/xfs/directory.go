@@ -356,6 +356,8 @@ func (s *scanner) names(ctx context.Context) error {
 					kind = 2
 				case regular:
 					kind = 1
+				case symbolicLink:
+					kind = 7
 				}
 			}
 			switch kind {
@@ -364,11 +366,17 @@ func (s *scanner) names(ctx context.Context) error {
 					return f.ErrBudget
 				}
 				queue = append(queue, subdir{r.number, in.number, name, at.depth + 1})
-			case 1:
+			case 1, 7:
+				if (s.methods == linkTargets) != (kind == 7) {
+					continue
+				}
 				if e = s.link(r, name, in.number, 0); e != nil {
 					return e
 				}
 			}
+		}
+		if s.methods == linkTargets {
+			continue
 		}
 		// Hints from the same directory incarnation are not access grants.
 		for i, old := range s.hist[in.number] {

@@ -266,7 +266,7 @@ func (d *disk) protectRefs(ctx context.Context, id int64) error {
 		}
 		if x.refs == 1 {
 			g.system = append(g.system, x.region)
-		} else if d.attributes && !d.rmap {
+		} else if d.streamMode == linkTargets || d.streamMode == userAttributes && !d.rmap {
 			g.shared = append(g.shared, x.region)
 		}
 		i := sort.Search(len(g.extents), func(i int) bool { return g.extents[i].end > x.first })

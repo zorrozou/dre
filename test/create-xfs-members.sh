@@ -8,7 +8,7 @@ test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 case "$1" in
     log|clean|rt|both|mixed|ordinary) mode=$1 ;;
     interleaved) mode=ordinary ;;
-    refsmall|refdeep|ref1k|refremoved|rmap1k|rmap4k|rmapgone|rmapalias|xattr|xattr1k|xattrmany|xleaf|xleaf1k|xleaf4k) mode=refcount ;;
+    refsmall|refdeep|ref1k|refremoved|rmap1k|rmap4k|rmapgone|rmapalias|xattr|xattr1k|xattrmany|xleaf|xleaf1k|xleaf4k|xlinks|xlinks1k|xlinks4k) mode=refcount ;;
     span|released) mode=mixed ;;
     *) exit 2 ;;
 esac
@@ -66,11 +66,11 @@ options=(nosuid nodev noexec nodiscard noatime)
 if [ "$mode" = refcount ]; then
     if [ "$1" = rmap1k ]; then
         flags+=(-m rmapbt=1,reflink=1 -b size=1024 -s size=512 -i size=512,sparse=0)
-    elif [ "$1" = rmap4k ] || [ "$1" = rmapgone ] || [ "$1" = rmapalias ] || [ "$1" = xattr ] || [ "$1" = xattrmany ] || [ "$1" = xleaf ]; then
+    elif [ "$1" = rmap4k ] || [ "$1" = rmapgone ] || [ "$1" = rmapalias ] || [ "$1" = xattr ] || [ "$1" = xattrmany ] || [ "$1" = xleaf ] || [ "$1" = xlinks ]; then
         flags+=(-m rmapbt=1,reflink=1 -b size=4096 -s size=512)
-    elif [ "$1" = ref1k ] || [ "$1" = xattr1k ] || [ "$1" = xleaf1k ]; then
+    elif [ "$1" = ref1k ] || [ "$1" = xattr1k ] || [ "$1" = xleaf1k ] || [ "$1" = xlinks1k ]; then
         flags+=(-m rmapbt=0,reflink=1 -b size=1024 -s size=512 -i size=512,sparse=0)
-    elif [ "$1" = refdeep ] || [ "$1" = xleaf4k ]; then
+    elif [ "$1" = refdeep ] || [ "$1" = xleaf4k ] || [ "$1" = xlinks4k ]; then
         flags+=(-m rmapbt=1,reflink=1 -b size=4096 -s size=4096)
     else
         flags+=(-m rmapbt=0,reflink=1 -b size=4096 -s size=512)
@@ -104,6 +104,21 @@ import hashlib
 from pathlib import Path
 import sys
 p=Path(sys.argv[1])
+if sys.argv[2] in ("xlinks","xlinks1k","xlinks4k"):
+    import os
+    values={ "relative":b"body","up":b"../outside","absolute":b"/dre-sample-no-target/item",
+            "raw":b"item-\xff","self":b"self","cycle-a":b"cycle-b","cycle-b":b"cycle-a",
+            **{f"long-{length}":(b"item/segment-"*90)[:length] for length in (336,337,968,969,1023)},
+            "retired":b"prior"}
+    (p/"d"/"body").write_bytes(b"unrelated regular data")
+    for name,value in values.items():
+        out=os.fsencode(p/"d"/name)
+        os.symlink(value,out)
+        assert os.readlink(out)==value
+        print("DRE_LINK",name,os.lstat(out).st_ino,len(value),hashlib.sha256(value).hexdigest())
+    os.link(p/"d"/"relative",p/"d"/"alias",follow_symlinks=False)
+    assert os.lstat(p/"d"/"relative").st_ino==os.lstat(p/"d"/"alias").st_ino
+    sys.exit(0)
 if sys.argv[2] in ("xattr","xattr1k","xattrmany","xleaf","xleaf1k","xleaf4k"):
     import os
     def add(name,body,items):
@@ -247,6 +262,7 @@ if [ "$mode" = log ] || [ "$mode" = clean ]; then
     rm -- "$mp"/d/f{1..50}
     rmdir "$mp/d"
 elif [ "$mode" = refcount ]; then
+    if [[ "$1" = xlinks* ]]; then rm -- "$mp/d/retired"; fi
     if [ "$1" = xattr ] || [ "$1" = xattr1k ]; then rm -- "$mp/d/retire"; fi
     if [ "$1" = refremoved ] || [ "$1" = rmapgone ]; then rm -- "$mp/d/source"; fi
 elif [ "$mode" = ordinary ]; then

@@ -80,9 +80,9 @@ func (d *disk) shortUser(a attributeFork) ([]userValue, error) {
 	return out, nil
 }
 
-// An attribute belongs to the allocated inode, not to its file data
-// extents. Check that the inode's physical home is still metadata.
-func (d *disk) attrHome(n uint64) bool {
+// Check the allocated inode's physical home before reading separate
+// streams for attributes or symbolic link targets.
+func (d *disk) streamHome(n uint64) bool {
 	pos, e := d.inodeOffset(n)
 	if e != nil {
 		return false
@@ -125,7 +125,7 @@ func (s *scanner) attributeValues(ctx context.Context, n uint64) ([]f.Object, er
 	if in.mode != regular || in.links == 0 || in.attr == nil {
 		return nil, nil
 	}
-	if !d.attrHome(n) {
+	if !d.streamHome(n) {
 		return nil, f.ErrGap
 	}
 	a := *in.attr
@@ -179,7 +179,7 @@ func (s *scanner) attributeValues(ctx context.Context, n uint64) ([]f.Object, er
 
 // A fresh Open can resume inside a list without keeping a pending
 // object in memory. Reserve 16 bits for the next stream ordinal.
-func (s *scanner) nextAttributes(ctx context.Context, cursor uint64, limit int) (f.Batch, error) {
+func (s *scanner) nextStreams(ctx context.Context, cursor uint64, limit int) (f.Batch, error) {
 	var b f.Batch
 	slots := uint64(len(s.chunks)) * 64
 	slot, next := cursor>>16, int(cursor&0xffff)
@@ -195,7 +195,13 @@ func (s *scanner) nextAttributes(ctx context.Context, cursor uint64, limit int) 
 			return b, e
 		}
 		n := s.chunks[slot/64] + slot%64
-		list, e := s.attributeValues(ctx, n)
+		var list []f.Object
+		var e error
+		if s.methods == linkTargets {
+			list, e = s.targetValues(ctx, n)
+		} else {
+			list, e = s.attributeValues(ctx, n)
+		}
 		if e != nil {
 			if !isolated(e) {
 				return b, e
@@ -204,6 +210,9 @@ func (s *scanner) nextAttributes(ctx context.Context, cursor uint64, limit int) 
 				reason := "invalid or unavailable attribute fork"
 				if e == f.ErrGap {
 					reason = "attribute namespace or mapping not fully supported or unavailable"
+				}
+				if s.methods == linkTargets {
+					reason = "invalid or unavailable symlink target"
 				}
 				b.Issues = append(b.Issues, issue(n, reason))
 			}

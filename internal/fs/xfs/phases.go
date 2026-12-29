@@ -5,7 +5,7 @@ import f "github.com/zorrozou/dre/pkg/fsdriver"
 // RequiresLiveGrant distinguishes an explicit live-only stage from a
 // mixed scan. It does not change the engine's independent delivery grant.
 func (cfg Driver) RequiresLiveGrant() bool {
-	return cfg.methods == userAttributes || cfg.methods == currentOnly || cfg.methods == withoutLog
+	return cfg.methods == linkTargets || cfg.methods == userAttributes || cfg.methods == currentOnly || cfg.methods == withoutLog
 }
 
 func noLogFinding() f.Finding {

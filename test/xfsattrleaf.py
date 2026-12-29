@@ -61,11 +61,11 @@ def layout(root,num,unit):
 
 
 @contextmanager
-def edit(image,at,page,offset,mask=1,seal=True):
+def edit(image,at,page,offset,mask=1,seal=True,*,checksum=12):
     mod=bytearray(page)
     mod[offset]^=mask
     if seal:
-        reseal(mod,12)
+        reseal(mod,checksum)
     try:
         write_at(image,at,mod)
         yield
