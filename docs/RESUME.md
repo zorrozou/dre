@@ -514,3 +514,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF03j 跨批次保留已核实的属性位置并在重开时重读](verification/XF03-attrreads.md) `test/xfsattrreads.py` 可传上一步 XFS 36 程序对照。核对实际读取、授权、索引取回和重开另读。读取减少量只计同一进程顺序遍历。
 
 [FC03e 中央目录丢失时逐条保留可核验的 ZIP 本地记录](verification/FC03-zip-entry.md) `test/zip_entry.py` 可传旧版对照。成果是本地头和原有编码字节，按原始记录摘要选取。需要完整 ZIP 时仍选 `--driver zip`。
+
+[FC03f 按实际解码终点和尾部描述符找回流式 ZIP 成员](verification/FC03-zip-stream.md) `test/zip_stream.py` 可传 `zip-entry/1` 程序。按解码位置检查 12、16、20、24 字节描述符。无确定边界的流式 STORE 暂不交付。

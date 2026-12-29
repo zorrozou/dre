@@ -50,7 +50,7 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [ZIP 与 ZIP64](docs/verification/M3-zip.md) 用 `--driver zip`，按目录反推整个包的范围。STORE 和 DEFLATE 在预算内复核每个成员的 CRC。只交付原始归档。
 
-如果 ZIP 末尾丢失，单独选择 `--driver zip-entry` 查找[有可核验长度和校验值的成员](docs/verification/FC03-zip-entry.md)。输出是原始本地头和内容，可能仍是压缩数据。原名和目录未知。两种驱动并用时可加 `--outer-only` 优先保留完整归档。
+如果 ZIP 末尾丢失，单独选择 `--driver zip-entry` 查找[有可核验长度和校验值的成员](docs/verification/FC03-zip-entry.md)。[流式 DEFLATE](docs/verification/FC03-zip-stream.md) 也可在尾部复核长度。输出保留本地头、原有内容和存在的描述符，可能仍是压缩数据。原名和目录未知。两种驱动并用时可加 `--outer-only` 优先保留完整归档。
 
 [RPM 软件包](docs/verification/FC07-rpm.md) 用 `--driver rpm`，只核包头与存储正文摘要，不安装或执行内容。
 

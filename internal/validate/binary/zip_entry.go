@@ -19,13 +19,14 @@ func ZIPEntryHeader(b []byte) bool {
 	}
 	flags, method := le.Uint16(b[6:]), le.Uint16(b[8:])
 	version := le.Uint16(b[4:])
-	if version < 10 || version > 63 || flags & ^uint16(0x806) != 0 {
+	if version < 10 || version > 63 || flags & ^uint16(0x80e) != 0 {
 		return false
 	}
-	return method == 0 && flags&6 == 0 || method == 8 && version >= 20
+	return method == 0 && flags&14 == 0 || method == 8 && version >= 20
 }
 
-// ZIPEntry recovers the exact original local header and packed bytes.
+// ZIPEntry recovers the exact original local header and packed bytes,
+// including the verified data descriptor where present.
 // Reject an unverified size even when fragments have been requested.
 // Names stay inside the source bytes and never select output paths.
 func ZIPEntry(ctx context.Context, v content.View, off int64, _ []int64, q c.Request) ([]validate.Match, error) {
@@ -52,6 +53,9 @@ func ZIPEntry(ctx context.Context, v content.View, off int64, _ []int64, q c.Req
 	}
 	z.method, z.flags, z.crc = le.Uint16(h[8:]), le.Uint16(h[6:]), le.Uint32(h[14:])
 	z.data = 30 + n
+	if z.flags&8 != 0 {
+		return s.zipStreaming(z, h, q.MaxExpanded)
+	}
 	if z.packed == 0 || z.plain == 0 || z.packed > uint64(s.limit-z.data) || q.MaxExpanded <= 0 || z.plain > uint64(q.MaxExpanded) {
 		return s.result(30, "unbounded", "ZIP local nonempty payload unavailable or exceeds the declared limit")
 	}

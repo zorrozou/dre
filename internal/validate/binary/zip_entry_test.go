@@ -114,6 +114,81 @@ func TestZIPEntry(t *testing.T) {
 	}
 }
 
+func streamed(raw []byte, wide, signed bool) []byte {
+	b := localRecord(raw, 8, wide)
+	le := binary.LittleEndian
+	le.PutUint16(b[6:], 8)
+	data := 30 + int(le.Uint16(b[26:])) + int(le.Uint16(b[28:]))
+	compressed := len(b) - data
+	clear(b[14:18])
+	if wide {
+		clear(b[data-16 : data])
+	} else {
+		clear(b[18:26])
+	}
+	if signed {
+		b = append(b, "PK\x07\x08"...)
+	}
+	b = le.AppendUint32(b, crc32.ChecksumIEEE(raw))
+	if wide {
+		return le.AppendUint64(le.AppendUint64(b, uint64(compressed)), uint64(len(raw)))
+	}
+	return le.AppendUint32(le.AppendUint32(b, uint32(compressed)), uint32(len(raw)))
+}
+
+func TestZIPStreaming(t *testing.T) {
+	raw := bytes.Repeat([]byte("streamed payload\x00"), 2500)
+	for _, wide := range []bool{false, true} {
+		for _, signed := range []bool{false, true} {
+			b := streamed(raw, wide, signed)
+			const start = 13
+			image := append(append(make([]byte, start), b...), b...)
+			q := c.Request{MaxRecord: int64(len(b)), MaxExpanded: int64(len(raw))}
+			check := func(view content.View, want bool) {
+				t.Helper()
+				m, e := bin.ZIPEntry(t.Context(), view, start, nil, q)
+				if e != nil || len(m) > 1 {
+					t.Fatal(e, m)
+				}
+				got := len(m) == 1 && m[0].Bounded()
+				if got != want || got && (m[0].Result != "passed" || m[0].End != start+int64(len(b))) {
+					t.Fatal(wide, signed, want, m)
+				}
+			}
+			check(testView(image, start, 0), true)
+			for n := len(b) - 1; n > len(b)-27; n-- {
+				q.MaxRecord = int64(n)
+				check(testView(image, start, 0), false)
+			}
+			q.MaxRecord = int64(len(image) - start)
+			check(testView(image, start, 0), true)
+			q.MaxExpanded--
+			check(testView(image, start, 0), false)
+			q.MaxExpanded++
+			for _, pos := range []int{start + 53, start + len(b) - 1, start + len(b), start + len(b) + 1} {
+				view, err := content.NewSource(bytes.NewReader(image), "disk", c.ViewDescriptor{ID: "disk", Read: c.Span{Offset: start, Length: q.MaxRecord}}, []c.Span{{Offset: int64(pos), Length: 1}}, 17, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				check(view, pos >= start+len(b))
+			}
+			q.MaxRecord = int64(len(b))
+			if _, e := bin.ZIPEntry(t.Context(), testView(image, start, 57), start, nil, q); !errors.Is(e, c.ErrBudget) {
+				t.Fatal(e)
+			}
+		}
+	}
+	// archive/zip's sequential writer uses signed descriptors. The second
+	// entry is DEFLATE, the third entry starts at the expected exact end.
+	a := stdZIP(3)
+	hit := bytes.Index(a[1:], []byte(bin.ZIPLocal)) + 1
+	next := hit + 1 + bytes.Index(a[hit+1:], []byte(bin.ZIPLocal))
+	m, e := bin.ZIPEntry(t.Context(), testView(a, 0, 0), int64(hit), nil, c.Request{MaxRecord: int64(len(a)), MaxExpanded: 8})
+	if e != nil || len(m) != 1 || m[0].End != int64(next) || m[0].Result != "passed" {
+		t.Fatal(e, m)
+	}
+}
+
 func FuzzZIPEntry(t *testing.F) {
 	for _, method := range []uint16{0, 8} {
 		for _, wide := range []bool{false, true} {
@@ -121,6 +196,11 @@ func FuzzZIPEntry(t *testing.F) {
 		}
 	}
 	t.Add(stdZIP(3))
+	for _, wide := range []bool{false, true} {
+		for _, signed := range []bool{false, true} {
+			t.Add(streamed([]byte("test"), wide, signed))
+		}
+	}
 	t.Fuzz(func(t *testing.T, b []byte) {
 		if len(b) < 4 || len(b) > 1<<16 {
 			return
