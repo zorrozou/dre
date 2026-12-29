@@ -70,7 +70,7 @@ func TestDeferredChunkCommit(t *testing.T) {
 			if name == "exact" || name == "unrelated id reuse" {
 				want = 49
 			}
-			if at := a.homeRelease(d, r); at != want {
+			if at := a.homeTiming(d, r).done; at != want {
 				t.Fatal(at, want)
 			}
 		})
@@ -91,7 +91,7 @@ func TestDeferredChunkCommit(t *testing.T) {
 		a.deferred.observe(d, last)
 		a.deferred.observe(d, start)
 		alter(d, a)
-		if at := a.homeRelease(d, r); at != r.cancelled {
+		if at := a.homeTiming(d, r).done; at != r.cancelled {
 			t.Fatal(i, at)
 		}
 	}
@@ -152,6 +152,105 @@ func FuzzDeferredChunkPair(f *testing.F) {
 			if key == 0 || !slices.Equal(intent, testFreeItem(extentFreeIntent, key, uint64(block), 8)) || !slices.Equal(done, testFreeItem(extentFreeDone, key, uint64(block), 8)) {
 				t.Fatal(block, p)
 			}
+		}
+	})
+}
+
+func TestChunkSharedCompletion(t *testing.T) {
+	// The second AG starts at 112. Encoded block 152 maps to block 136.
+	d := &disk{geometry: geometry{agbits: 7, inobits: 3, inopb: 8, agblocks: 112, ags: 2, blocks: 210, block: 4096, inodeSize: 512},
+		cleanEndpoint: true, logHead: 80, releases: newReleaseIndex()}
+	d.releases.complete = true
+	r := releaseRange{number: 152*8 + 7, created: 10, cancelled: 40}
+	seq := func(a uint64, b uint64, n uint32) []logRecord {
+		return []logRecord{
+			{lsn: 58, freeItems: [][]byte{testFreeItem(extentFreeDone, a, b, n)}},
+			{lsn: 49, freeItems: [][]byte{testFreeItem(extentFreeDone, 7, 152, 8), testFreeItem(extentFreeIntent, a, b, n)}},
+			{lsn: 40, freeItems: [][]byte{testFreeItem(extentFreeIntent, 7, 152, 8)}},
+		}
+	}
+	check := func(rows []logRecord, start, length int64) {
+		t.Helper()
+		a := newDataRelease(d)
+		d.releases.data = a
+		a.images[spaceImage{1, 40}] = true
+		for _, row := range rows {
+			a.deferred.observe(d, row)
+		}
+		want := chunkFree{done: 40}
+		if length > 0 {
+			want = chunkFree{intent: 40, done: 49, follow: 58, otherStart: start, otherLength: length}
+		}
+		if got := a.homeTiming(d, r); got != want {
+			t.Fatalf("got %+v want %+v", got, want)
+		}
+	}
+	for _, row := range []struct {
+		block  uint64
+		length uint32
+		start  int64
+	}{
+		{160, 18, 144}, {147, 5, 131}, {24, 8, 24},
+	} {
+		check(seq(14, row.block, row.length), row.start, int64(row.length))
+	}
+	check(seq(7, 160, 18), 0, 0)
+	check(seq(0, 160, 18), 0, 0)
+	check(seq(14, 151, 2), 0, 0)
+	check(seq(14, 159, 3), 0, 0)
+	check(seq(14, 224, 10), 0, 0)
+	for name, alter := range map[string]func([]logRecord) []logRecord{
+		"unconfirmed": func(v []logRecord) []logRecord { return v[1:] },
+		"intervening": func(v []logRecord) []logRecord { return slices.Insert(v, 1, logRecord{lsn: 57}) },
+		"wrong order": func(v []logRecord) []logRecord { v[0].lsn = 48; return v },
+		"end of log":  func(v []logRecord) []logRecord { v[0].lsn = 80; return v },
+		"multi item": func(v []logRecord) []logRecord {
+			v[1].freeItems = append(v[1].freeItems, testFreeItem(extentFreeIntent, 8, 32, 3))
+			return v
+		},
+		"swapped":   func(v []logRecord) []logRecord { slices.Reverse(v[1].freeItems); return v },
+		"duplicate": func(v []logRecord) []logRecord { return append(v, v[2]) },
+		"overlap": func(v []logRecord) []logRecord {
+			return append(v, logRecord{lsn: 20, freeItems: [][]byte{testFreeItem(extentFreeIntent, 8, 159, 2)}})
+		},
+		"another mixed completion": func(v []logRecord) []logRecord {
+			v[0].freeItems = append(v[0].freeItems, testFreeItem(extentFreeIntent, 8, 32, 3))
+			return slices.Insert(v, 0, logRecord{lsn: 62, freeItems: [][]byte{testFreeItem(extentFreeDone, 8, 32, 3)}})
+		},
+	} {
+		t.Run(name, func(t *testing.T) { check(alter(seq(14, 160, 18)), 0, 0) })
+	}
+	for i := 0; i < 4; i++ {
+		for at := 0; at < 32; at++ {
+			v := seq(14, 160, 18)
+			items := [][]byte{v[0].freeItems[0], v[1].freeItems[0], v[1].freeItems[1], v[2].freeItems[0]}
+			items[i][at] ^= 1
+			check(v, 0, 0)
+		}
+	}
+}
+
+func FuzzSharedChunkCommit(f *testing.F) {
+	f.Add(testFreeItem(extentFreeDone, 3, 24, 8), testFreeItem(extentFreeIntent, 7, 68, 18), testFreeItem(extentFreeDone, 7, 68, 18))
+	f.Add([]byte{}, []byte{1}, []byte{2})
+	f.Fuzz(func(t *testing.T, home, other, last []byte) {
+		d := &disk{geometry: geometry{agbits: 7, agblocks: 128, ags: 1, blocks: 128}}
+		var x deferredChunks
+		x.observe(d, logRecord{lsn: 28, freeItems: [][]byte{last}})
+		x.observe(d, logRecord{lsn: 19, freeItems: [][]byte{home, other}})
+		x.observe(d, logRecord{lsn: 15, freeItems: [][]byte{testFreeItem(extentFreeIntent, 3, 24, 8)}})
+		p := x.byBlock[24]
+		if p.intent == 0 {
+			return
+		}
+		if p.intent != 15 || p.done != 19 || p.follow != 28 || p.otherLength < 1 || p.otherStart < 0 || p.otherStart > 128-p.otherLength ||
+			p.otherStart < 32 && p.otherStart+p.otherLength > 24 || len(other) != 32 || !slices.Equal(home, testFreeItem(extentFreeDone, 3, 24, 8)) {
+			t.Fatal(p)
+		}
+		key := le.Uint64(other[8:])
+		if key == 0 || key == 3 || !slices.Equal(other, testFreeItem(extentFreeIntent, key, uint64(p.otherStart), uint32(p.otherLength))) ||
+			!slices.Equal(last, testFreeItem(extentFreeDone, key, uint64(p.otherStart), uint32(p.otherLength))) {
+			t.Fatal(p)
 		}
 	})
 }

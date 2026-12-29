@@ -161,6 +161,7 @@ func (a *dataRelease) finish(ctx context.Context, d *disk, hist map[uint64][]ino
 	}
 	a.unlinked = nil
 	a.deferred.completionID = 0
+	a.deferred.next = freeWitness{}
 	if len(a.dirs) != 0 || a.invalid || len(a.images) == 0 || !d.cleanEndpoint || d.activeTail != 0 {
 		return f.ErrGap
 	}
@@ -257,8 +258,17 @@ func (s *scanner) checkDataRelease(ctx context.Context, r releaseRange, old inod
 		return nil, e
 	}
 	chunk := f.Span{Offset: off &^ (8*d.block - 1), Length: 8 * d.block}
-	if e = a.freed(ctx, d, chunk, r.created, a.homeRelease(d, r), false); e != nil {
+	times := a.homeTiming(d, r)
+	if e = a.freed(ctx, d, chunk, r.created, times.done, false); e != nil {
 		return nil, e
+	}
+	if times.follow != 0 {
+		// The second intent must explain an independent change in the
+		// same log. It is not permission to shift any file's release.
+		other := f.Span{Offset: times.otherStart * d.block, Length: times.otherLength * d.block}
+		if e = a.freed(ctx, d, other, times.done, times.follow, true); e != nil {
+			return nil, e
+		}
 	}
 	spans, e := d.fork(ctx, old)
 	if e != nil {
