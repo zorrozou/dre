@@ -452,3 +452,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC02a 分片并行读取与跨界签名归并](verification/FC02-shards.md) 先用 `test/search_shards.py` 核对 80 个跨界文件的顺序、原件和读取量，再核对双盘条带、缺盘精简快照及七处中断。运行 `TestShardedSearchCoverage` 要求各读取器同时进入视图，直接检查无重复和遗漏。
 
 [JB02a 建立可跨视图复核的分段指纹](verification/JB02-batch-index.md) 先看 `internal/carve/regions.go` 的区间计算和 `test/batch_index.py` 独立重算。分段记录只在索引完成时提交，表内仅保存摘要，旧任务续跑和 `--from-index` 的同一来源要求保留。
+
+[JB02b 切换镜像时只重扫变化的签名区域](verification/JB02-index-refresh.md) 从 `test/refresh_index.py` 的 `reads` 复核 4 种路径及每次读取，再查 `changes`、缺失旧索引和 7 处退出。沿用工作根和逻辑授权区间，旧索引必须带分段表。新任务不能继承交付资格。

@@ -33,6 +33,7 @@ import (
 type Hook func(event string) error
 type run struct {
 	regionHashes   []byte
+	refresh        *carve.Refresh
 	discovery      *hashDiscovery
 	pages          *job.PageWriter
 	inspect        *inspection
@@ -387,6 +388,11 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 			return st.Report, err
 		}
 	}
+	if resume && p.Request.RefreshIndex != "" {
+		if err = x.bindRefresh(); err != nil {
+			return empty, err
+		}
+	}
 	if resume && p.HasCarvers() && st.Report.Summary.ReusedIndex != "" {
 		if err = x.recheckDiscovery(); err != nil {
 			return empty, err
@@ -519,7 +525,13 @@ func (x *run) scanPass(ctx context.Context, q c.Request, drivers []driver.Driver
 				return e
 			}
 			allowance := q.Budget.Candidates*4 - st.Markers.Count()
-			e := st.Markers.Extend(ctx, x.view, c.Span{Offset: st.Cursor, Length: n}, allowance, q, drivers...)
+			w := c.Span{Offset: st.Cursor, Length: n}
+			var e error
+			if x.refresh.Reuse(w) {
+				e = x.refresh.Copy(&st.Markers, w, x.losses, allowance, drivers)
+			} else {
+				e = st.Markers.Extend(ctx, x.view, w, allowance, q, drivers...)
+			}
 			if e != nil {
 				return e
 			}
@@ -725,6 +737,11 @@ func (x *run) process() error {
 	}
 	if q.ListOnly {
 		return x.selectObjects(filesystems)
+	}
+	if q.RefreshIndex != "" && x.refresh == nil {
+		if err = x.bindRefresh(); err != nil {
+			return err
+		}
 	}
 	if q.FromIndex != "" && len(drivers) != 0 && s.ReusedIndex == "" {
 		if err = x.loadDiscovery(q, drivers); err != nil {
