@@ -384,3 +384,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [MP01f 逐槽确认缺失的 MD 成员并验证重建范围](verification/MP01-md-missing.md) `--missing-slot N` 从 0 开始，可重复。`missing_slots` 仅对符合条件的降级阵列显示，`can_compose` 继续表示不加选项时能否生成配置。`test/compose_missing.py` 有独立布局和缺盘重建量，程序仍按实际读取区分缺失和重建。
 
 [PF01i 逐次核对 16 个文件系统驱动的来源读取区间](verification/PF01-read-windows.md) `test/fsquality.py` 对每个驱动调用 `test/trace_files.py`。`test/trace_reads.py` 独立核对请求范围、返回长度、窗口覆盖及累计读取量。观测缺失要作废，不能跳过未分类记录。新驱动执行同一套测试，需具备 Linux strace。
+
+[ET03m 恢复删除后仍在写入且首尾存在稀疏区的 ext4 文件](verification/ET03-open-boundaries.md) `internal/fs/ext4/open_fragmented.go` 的 `verifyFixedEdges` 要求首部或尾部有空洞时记录的大小和已写区段映射完全不变。`test/opened_edges.py` 独立比较原件和空洞。升级重建计划与索引。ET03k 的单块撤销差异仍保留。 仅首尾空洞的固定多段布局还允许有上限的多次计数增长，须保留中间内容未知。

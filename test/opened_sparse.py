@@ -38,7 +38,7 @@ def truth_for(what,b,seq=2):
 HOLES="post-unlink interior holes"
 
 
-def legacy(paths,kind,raw,truth):
+def legacy(paths,kind,raw,truth,tag='ET03l'):
     if not paths:return
     evidence,runner,exe=paths
     assert digest(exe.read_bytes())==OLD
@@ -54,10 +54,10 @@ def legacy(paths,kind,raw,truth):
             unconfirmed=[x for x in out["items"] if x.get("role")=="payload"
                          and not x.get("alias") and not x.get("matches")]
             for entry in unconfirmed:
-                print("ET03l unconfirmed",kind,mode,entry["length"],flush=True)
-            print("ET03l legacy",kind,mode,len(good),int("large" in good),flush=True)
+                print(tag,"unconfirmed",kind,mode,entry["length"],flush=True)
+            print(tag,"legacy",kind,mode,len(good),int("large" in good),flush=True)
         assert union<=truth.keys()
-        print("ET03l union",kind,len(union),int("large" in union),flush=True)
+        print(tag,"union",kind,len(union),int("large" in union),flush=True)
         return union
 
 
@@ -151,7 +151,7 @@ def check(exe,what,k,prior,paths):
           sum(n for _,n in missing),sum(map(len,truth.values())),flush=True)
 
 
-def restart(exe,raw,key,body,truth):
+def restart(exe,raw,key,body,truth,tag='ET03l'):
     from restart import Job,compare,snapshot as saved
     worker=Path(os.environ["DRE_RESTART_TEST"]).resolve()
     with TemporaryDirectory() as td:
@@ -181,7 +181,7 @@ def restart(exe,raw,key,body,truth):
             j.call("run",fetch)
             assert j.files(fetch,j.report(fetch))==[body]
         assert path.read_bytes()==raw
-        print("ET03l exits",6,len(truth),len(body),flush=True)
+        print(tag,"exits",6,len(truth),len(body),flush=True)
 
 
 def faults(exe,what,kind,after,ids,b,stages,body,spans):

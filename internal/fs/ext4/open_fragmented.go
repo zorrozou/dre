@@ -16,9 +16,9 @@ type editLayout struct {
 	blocks int64 // allocated blocks, excluding sparse ranges
 }
 
-// Only full, interior holes can be derived from this root. The logical
-// end, unlike i_blocks, includes them. Compare allocation at this end;
-// using the count of physical blocks would drop data following a hole.
+// End of the last written run in logical blocks. It includes leading and
+// interior holes but excludes any trailing sparse bytes. The count of
+// allocated blocks alone would drop data following a hole.
 func (m editLayout) end() int64 {
 	if m.n < 1 || m.n > len(m.runs) {
 		return 0
@@ -27,7 +27,17 @@ func (m editLayout) end() int64 {
 	return last.logical + last.count
 }
 
+// The variable-length path requires data at both ends. Edge holes
+// have their own stricter, fixed-layout proof.
 func readEditLayout(v inode, block int64) (editLayout, bool) {
+	m, ok := writtenEditRoot(v, block)
+	if !ok || m.runs[0].logical != 0 || m.end() != (v.size-1)/block+1 {
+		return editLayout{}, false
+	}
+	return m, true
+}
+
+func writtenEditRoot(v inode, block int64) (editLayout, bool) {
 	var m editLayout
 	if !editCore(v) || v.size <= 0 || block < 1024 || block > 65536 || block&(block-1) != 0 {
 		return m, false
@@ -40,7 +50,7 @@ func readEditLayout(v inode, block int64) (editLayout, bool) {
 	for i := 0; i < m.n; i++ {
 		b := v.bytes[52+12*i:]
 		r := editRun{int64(u32(b, 0)), int64(u32(b, 8)) | int64(u16(b, 6))<<32, int64(u16(b, 4))}
-		if (i == 0 && r.logical != 0) || r.logical < end || r.start == 0 || r.count <= 0 || r.count > 32768 {
+		if r.logical < end || r.start == 0 || r.count <= 0 || r.count > 32768 {
 			return editLayout{}, false
 		}
 		for _, earlier := range m.runs[:i] {
@@ -52,7 +62,8 @@ func readEditLayout(v inode, block int64) (editLayout, bool) {
 		m.blocks += r.count
 		end = r.logical + r.count
 	}
-	if end != (v.size-1)/block+1 || (end != m.blocks && end > maxOrphanBlocks) || m.blocks*(block/512) != int64(u32(v.bytes, 28)) {
+	limit := (v.size-1)/block + 1
+	if end > limit || (limit != m.blocks && limit > maxOrphanBlocks) || m.blocks*(block/512) != int64(u32(v.bytes, 28)) {
 		return editLayout{}, false
 	}
 	return m, true
@@ -73,12 +84,64 @@ func (m editLayout) prefixOf(full editLayout) bool {
 	return true
 }
 
+// A leading or trailing hole has no written extent on one side. Require
+// the same committed size, written runs and physical placement in every
+// observed revision. This branch never infers holes from missing sectors.
+func (m editLayout) boundaries(v inode, block int64) (int64, int64) {
+	return m.runs[0].logical * block, max(int64(0), v.size-m.end()*block)
+}
+
+func (m editLayout) fixedRevision(live, v inode, block int64) bool {
+	if v.size != live.size {
+		return false
+	}
+	x, ok := writtenEditRoot(v, block)
+	return ok && m == x
+}
+
+func (o *closedOrphan) verifyFixedEdges(ctx context.Context, d *disk, h *history, live inode, order int, m editLayout) error {
+	if !m.fixedRevision(live, o.last, d.block) {
+		return f.ErrCorrupt
+	}
+	for _, r := range o.revisions {
+		if !m.fixedRevision(live, r.in, d.block) {
+			return f.ErrCorrupt
+		}
+	}
+	groups, e := m.groups(ctx, d)
+	if e != nil {
+		return e
+	}
+	end := m.end()
+	for t := order; t >= o.release; t-- {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		length := end
+		if t == o.release {
+			length = 0
+		}
+		for _, g := range groups {
+			if e := g.verify(ctx, closeProof{d, h, t, o}, end, length); e != nil {
+				return e
+			}
+		}
+	}
+	return nil
+}
+
+func needsGroupProof(v inode) bool {
+	// An unaligned EOF still fits inside its last allocated block. A
+	// single run shorter than i_size must go through the sparse checks.
+	return !editCore(v) || u16(v.bytes, 42) > 1 || int64(u32(v.bytes, 28))*512 < v.size
+}
+
 func (o *closedOrphan) fragmented(live inode) bool {
-	if !editCore(live) || u16(live.bytes, 42) > 1 {
+	if needsGroupProof(live) {
 		return true
 	}
 	for _, v := range o.revisions {
-		if !editCore(v.in) || u16(v.in.bytes, 42) > 1 {
+		if needsGroupProof(v.in) {
 			return true
 		}
 	}
@@ -151,9 +214,12 @@ func (g editGroup) verify(ctx context.Context, p closeProof, previous, length in
 }
 
 func (o *closedOrphan) verifyFragmented(ctx context.Context, d *disk, h *history, live inode, order int) error {
-	first, ok := readEditLayout(live, d.block)
+	first, ok := writtenEditRoot(live, d.block)
 	if !ok {
 		return f.ErrCorrupt
+	}
+	if head, tail := first.boundaries(live, d.block); head > 0 || tail > 0 {
+		return o.verifyFixedEdges(ctx, d, h, live, order, first)
 	}
 	largest := first
 	for _, r := range o.revisions {
