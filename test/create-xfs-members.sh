@@ -5,6 +5,13 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
 umask 077
 test "$#" = 1 && test "$(id -u)" = 0
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
+# The deferred-release trial needs adjacent space images. Give
+# asynchronous inode processing time around the two full group ends.
+deferred_pair=0
+if [ "$1" = xdeferred ]; then
+    deferred_pair=1
+    set -- xreserve
+fi
 held_alias=0
 case "$1" in
     xaliasrepeat|xaliasrepeat1k|xaliasrepeat4k|xaliasblockrepeat|xaliasblockrepeat1k|xaliasblockrepeat4k)
@@ -465,6 +472,11 @@ PY
     else
         for i in {0..239}; do
             rm -- "$mp/d/data-$i"
+            if [ "$deferred_pair" = 1 ]; then
+                case "$i" in
+                    121|122|123|124|185|186|187|188) sleep 0.12 ;;
+                esac
+            fi
             sync -f "$mp"
         done
     fi

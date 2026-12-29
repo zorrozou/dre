@@ -198,14 +198,15 @@ def exercise(exe, previous, root, truth, indexed, frames):
 def main(exe, previous):
     # Find usable frame padding before starting the test. Never retry a
     # failed recovery, negative case or byte comparison.
-    for _ in range(4):
+    for attempt in range(1,5):
         with retained_case("xdeferred") as tmp:
             root = Path(tmp)
-            create(root, "xreserve")
+            create(root, "xdeferred")
             truth, indexed = originals(root, True)
             assert len(indexed) == 59 and len(truth) == 240
             frames = choose(root, set(truth)-indexed)
             if frames is not None:
+                print("XF06k qualified",attempt,flush=True)
                 exercise(exe, previous, root, truth, indexed, frames)
                 return
     raise AssertionError("no adjacent independent space images with room for a paired free")
