@@ -415,3 +415,5 @@
 - [ET08i ext4 所有者、时间与块计量](docs/verification/ET08-inode-details.md) 单独授权的记录详情。99 条记录，396 项时间。9 档扩展长度、3 种额外计量组合、4 项超界纳秒和 14 份错误状态均已验证。
 
 - [ET08j ext4 映射根的声明与残留](docs/verification/ET08-extent-slots.md) 72 条普通记录、15 条 FIEMAP 对照。21 个失效槽中 18 个仅留逻辑起点。4 个另行构造的旧地址只作残留，未跟读内容。
+
+- [ET08e.1 隔离 ext4 目录的两次提交](docs/verification/ET08-commits.md) 对照中发现相邻提交样本偶有第三笔记录。限制测试卷的分配和同步范围，保留全部原件、20 组反例和四成员比较。
