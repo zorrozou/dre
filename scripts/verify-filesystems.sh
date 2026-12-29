@@ -49,6 +49,10 @@ python3 test/lvmsnapshot.py "$temp/dre"
 python3 test/lvmthin.py "$temp/dre"
 python3 test/lvmbranch.py "$temp/dre"
 CGO_ENABLED=0 go test -c -o "$temp/restart" ./pkg/dre
+DRE_RESTART_TEST="$temp/restart" python3 test/compose_direct.py "$temp/dre"
+if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
+    python3 test/compose_device.py suite "$temp/dre"
+fi
 python3 test/dense.py "$temp/dre" "$temp/restart"
 DRE_TEXT_FULL=1 DRE_RESTART_TEST="$temp/restart" python3 test/textcarves.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/translogs.py "$temp/dre"

@@ -378,3 +378,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [GA01a 离线重建五个目标并核对程序、依赖和版本清单](verification/GA01-build.md) `test/build_matrix.py` 只生成待核对的测试产物。核对 SHA-256、工具链、系统导入、项目与工具链声明及原生运行记录。回退时保留旧程序和旧工作区，避免新旧版本改写同一作业。缺少许可证判定、跨平台实测或签核均保持未发布状态。
 
 [NT04c 分别报告 NTFS 失去的文件名和数据流，复验删除后的混合流](verification/NT04-deleted-mixed.md) `internal/fs/ntfs/list.go` 分开统计未绑定的名称条目和数据流组。`test/ntmixed_delete.py` 以实际删除前后两份卷核对名称和 19 条流。原路径未经证实时不可凭正文摘要扩大目录权限。升级时重建计划和索引，继续补原生 Windows 样本。
+
+[MP01e 从直接指定的 MD 成员生成阵列配置](verification/MP01-md-direct.md) `pkg/dre/compose.go` 区分直接成员和母盘分区。前者保留已授权的物理起点，不再叠加切片。`test/compose_direct.py` 与 `test/compose_device.py` 检查成员顺序、拒绝条件、中断和设备重连。选定配置仍需创建计划。

@@ -160,19 +160,7 @@ func readLVInspection(ctx context.Context, p PlanSpec) (*job.State, error) {
 	}
 
 	if !q.MemberPartitions {
-		expected := map[string]int64{}
-		if q.Storage == nil {
-			expected[p.Origin.ID] = q.Read.Length
-		} else {
-			sizes := map[string]int64{}
-			for _, v := range p.Views {
-				sizes[v.ID] = v.Read.Length
-			}
-			expected[q.Storage.Target] = q.Read.Length
-			for _, port := range q.Storage.Attachments {
-				expected[port.View] = sizes[port.View]
-			}
-		}
+		expected := inspectionSizes(p)
 		if !lvm2.ValidDirectReport(r.LVM, expected) {
 			return nil, ErrCorrupt
 		}
