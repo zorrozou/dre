@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"slices"
 	"strings"
 
 	c "github.com/zorrozou/dre/internal/contracts"
+	"github.com/zorrozou/dre/internal/layout/graph"
 	"github.com/zorrozou/dre/internal/policy"
 	"github.com/zorrozou/dre/internal/safefs"
 )
@@ -14,14 +16,16 @@ import (
 // Inspect only choices that can be compared without consulting the
 // current member contents. Matching choices never authorize reuse.
 type indexChoice struct {
-	lv            *c.LVMOptions
-	method, point string
+	lv                 *c.LVMOptions
+	method, point      string
+	capture            []c.CaptureMatch
+	captureOK, carving bool
 }
 
 func indexSelection(p c.PlanSpec) indexChoice {
 	var choice indexChoice
 	q := p.Request
-	if p.Placement != "" || q.Device || len(p.Filesystems) == 0 {
+	if p.Placement != "" || q.Device || len(p.Filesystems) == 0 && !p.HasCarvers() {
 		return choice
 	}
 	if g := q.Storage; g != nil {
@@ -29,6 +33,17 @@ func indexSelection(p c.PlanSpec) indexChoice {
 			if m.Device {
 				return choice
 			}
+		}
+		// Compare only declarations already encoded in the two plans.
+		// A valid empty manifest means the physical check was not requested.
+		// A missing or malformed scope offers no basis for an early decision.
+		if len(g.Members) > 0 && q.VerifyCapture == strings.Contains(p.Algorithm, c.CaptureVersion) {
+			if pins, _, err := graph.CaptureManifest(q); err == nil {
+				choice.capture, choice.captureOK, choice.carving = pins, true, p.HasCarvers()
+			}
+		}
+		if len(p.Filesystems) == 0 {
+			return choice
 		}
 		if g.Target != "" {
 			for _, edge := range g.Views {
@@ -52,10 +67,11 @@ func indexSelection(p c.PlanSpec) indexChoice {
 	return choice
 }
 
-func (a indexChoice) eligible() bool { return a.lv != nil || a.method != "" }
+func (a indexChoice) eligible() bool { return a.lv != nil || a.method != "" || a.captureOK }
 func (a indexChoice) conflicts(b indexChoice) bool {
 	return a.lv != nil && b.lv != nil && *a.lv != *b.lv ||
-		a.method != "" && a.method == b.method && a.point != b.point
+		a.method != "" && a.method == b.method && a.point != b.point ||
+		a.captureOK && b.captureOK && a.carving == b.carving && !slices.Equal(a.capture, b.capture)
 }
 
 // Read just a bounded prefix to avoid loading a large inventory twice.
@@ -117,8 +133,8 @@ func (s *Store) differentSelection(id string, choice indexChoice) bool {
 	return ok && p.ID == id && choice.conflicts(indexSelection(p))
 }
 
-// ConflictingIndex returns a conflicting, validated volume or replay selection. The
-// caller must verify the index seal before declining a request. On a
+// ConflictingIndex checks volume, replay and physical capture selections.
+// The caller must verify the index seal before declining a request. On a
 // possible match the usual checks still verify the record and image.
 // Never use paths from an old record for a member read.
 func ConflictingIndex(p c.PlanSpec) *State {
