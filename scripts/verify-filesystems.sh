@@ -208,6 +208,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 test/thin_scope.py "$temp/dre"
     python3 test/classic_scope.py "$temp/dre"
     python3 test/classic_stack.py "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/thin_stack.py "$temp/dre"
     nice -n 9 python3 test/large_image.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" nice -n 9 python3 test/scan_hash.py "$temp/dre"
     python3 test/storagestop.py "$temp/dre"
