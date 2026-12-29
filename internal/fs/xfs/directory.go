@@ -391,8 +391,11 @@ func (s *scanner) names(ctx context.Context) error {
 				continue
 			}
 			upper := ^uint64(0)
+			var next map[string]entry
 			if i > 0 {
-				upper = s.hist[in.number][i-1].lsn
+				after := s.hist[in.number][i-1]
+				upper = after.lsn
+				next = s.followingNames(old, after, at.parent)
 			}
 			counts := map[string]int{}
 			for _, r := range entries {
@@ -434,8 +437,17 @@ func (s *scanner) names(ctx context.Context) error {
 					if !ok {
 						continue
 					}
+					n := len(s.links[r.number])
 					if e = s.link(r, oldPath, in.number, old.lsn); e != nil {
 						return e
+					}
+					if next != nil && len(s.links[r.number]) > n {
+						if change := s.endedAlias(r, next, old.lsn, upper); change.Kind != "" {
+							link := &s.links[r.number][n]
+							link.Change = change
+							link.Reason += fmt.Sprintf(", directory entry %s at %016x", change.Kind, upper)
+							s.nameCost += len(change.Kind) + 64
+						}
 					}
 				}
 			}

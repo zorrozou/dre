@@ -42,7 +42,7 @@ func SafePath(path string) bool {
 // Confirmed tests the link alone. The object must independently qualify
 // for delivery. Virtual directories, estimates and hidden links grant nothing.
 func Confirmed(link f.Link) bool {
-	return link.Original == (names.Original{}) && link.Proven && link.Reason != "" && SafePath(link.Path) && (link.Visibility == f.Visible || link.Visibility == f.Deleted)
+	return link.Change == (f.NameChange{}) && link.Original == (names.Original{}) && link.Proven && link.Reason != "" && SafePath(link.Path) && (link.Visibility == f.Visible || link.Visibility == f.Deleted)
 }
 
 // Allowed evaluates links only in the selected object version. An unknown
@@ -108,6 +108,17 @@ func validateObject(obj c.Object, probe c.Probe) error {
 	for _, link := range obj.Links {
 		if !SafePath(link.Path) || !link.Original.Matches(link.Path) || link.Proven && link.Original != (names.Original{}) || !f.ValidText(link.Reason, 2048) || !f.ValidText(link.Parent, 1024) || !f.ValidText(link.Layer, 1024) || link.Proven && link.Reason == "" {
 			return c.ErrCorrupt
+		}
+		if h := link.Change; h != (f.NameChange{}) {
+			if link.Proven || link.Visibility != f.Deleted || link.Parent == "" || link.Reason == "" ||
+				obj.Status == f.Live || h.Timeline == "" || !f.ValidText(h.Timeline, 128) || h.Observed == 0 || h.Changed <= h.Observed {
+				return c.ErrCorrupt
+			}
+			switch h.Kind {
+			case f.AliasRemoved, f.NameReassigned, f.LastUnlink:
+			default:
+				return c.ErrCorrupt
+			}
 		}
 		switch link.Visibility {
 		case f.Visible, f.Deleted, f.Hidden, f.Unknown:

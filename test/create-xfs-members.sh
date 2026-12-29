@@ -8,7 +8,7 @@ test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 case "$1" in
     log|clean|rt|both|mixed|ordinary) mode=$1 ;;
     interleaved|xstaged|xstageedges|xstagedall|xphys|xphysmulti|xcut|xcutmix|xcutreuse) mode=ordinary ;;
-    refsmall|refdeep|ref1k|refremoved|rmap1k|rmap4k|rmapgone|rmapalias|xattr|xattr1k|xattrmany|xleaf|xleaf1k|xleaf4k|xlinks|xlinks1k|xlinks4k) mode=refcount ;;
+    refsmall|refdeep|ref1k|refremoved|rmap1k|rmap4k|rmapgone|rmapalias|xattr|xattr1k|xattrmany|xleaf|xleaf1k|xleaf4k|xlinks|xlinks1k|xlinks4k|xalias|xalias1k|xalias4k) mode=refcount ;;
     span|released) mode=mixed ;;
     *) exit 2 ;;
 esac
@@ -66,11 +66,11 @@ options=(nosuid nodev noexec nodiscard noatime)
 if [ "$mode" = refcount ]; then
     if [ "$1" = rmap1k ]; then
         flags+=(-m rmapbt=1,reflink=1 -b size=1024 -s size=512 -i size=512,sparse=0)
-    elif [ "$1" = rmap4k ] || [ "$1" = rmapgone ] || [ "$1" = rmapalias ] || [ "$1" = xattr ] || [ "$1" = xattrmany ] || [ "$1" = xleaf ] || [ "$1" = xlinks ]; then
+    elif [ "$1" = rmap4k ] || [ "$1" = rmapgone ] || [ "$1" = rmapalias ] || [ "$1" = xattr ] || [ "$1" = xattrmany ] || [ "$1" = xleaf ] || [ "$1" = xlinks ] || [ "$1" = xalias ]; then
         flags+=(-m rmapbt=1,reflink=1 -b size=4096 -s size=512)
-    elif [ "$1" = ref1k ] || [ "$1" = xattr1k ] || [ "$1" = xleaf1k ] || [ "$1" = xlinks1k ]; then
+    elif [ "$1" = ref1k ] || [ "$1" = xattr1k ] || [ "$1" = xleaf1k ] || [ "$1" = xlinks1k ] || [ "$1" = xalias1k ]; then
         flags+=(-m rmapbt=0,reflink=1 -b size=1024 -s size=512 -i size=512,sparse=0)
-    elif [ "$1" = refdeep ] || [ "$1" = xleaf4k ] || [ "$1" = xlinks4k ]; then
+    elif [ "$1" = refdeep ] || [ "$1" = xleaf4k ] || [ "$1" = xlinks4k ] || [ "$1" = xalias4k ]; then
         flags+=(-m rmapbt=1,reflink=1 -b size=4096 -s size=4096)
     else
         flags+=(-m rmapbt=0,reflink=1 -b size=4096 -s size=512)
@@ -104,6 +104,21 @@ import hashlib
 from pathlib import Path
 import sys
 p=Path(sys.argv[1])
+if sys.argv[2] in ("xalias","xalias1k","xalias4k"):
+    import os
+    (p/"archive").mkdir()
+    for key,name,length in (
+        ("old",b"memo",18049),("replace",b"target",5031),("new",b"new",7113),
+        ("raw",b"raw-\xff",6119),("active",b"current",2617),
+    ):
+        path=os.fsencode(p/"d")+b"/"+name
+        body=hashlib.shake_256(key.encode()).digest(length)
+        with open(path,"xb") as f:
+            f.write(body)
+        with open(path,"rb") as f:
+            assert f.read()==body
+            print("DRE_ALIAS",key,os.fstat(f.fileno()).st_ino,length)
+    sys.exit(0)
 if sys.argv[2] in ("xlinks","xlinks1k","xlinks4k"):
     import os
     values={ "relative":b"body","up":b"../outside","absolute":b"/dre-sample-no-target/item",
@@ -267,6 +282,28 @@ if [ "$mode" = log ] || [ "$mode" = clean ]; then
     rm -- "$mp"/d/f{1..50}
     rmdir "$mp/d"
 elif [ "$mode" = refcount ]; then
+    if [[ "$1" = xalias* ]]; then
+        ln -- "$mp/d/memo" "$mp/d/copy"
+        sync -f "$mp"
+        ln -- "$mp/d/memo" "$mp/archive/save"
+        sync -f "$mp"
+        mv -- "$mp/d/memo" "$mp/d/revised"
+        sync -f "$mp"
+        rm -- "$mp/d/copy"
+        sync -f "$mp"
+        mv -- "$mp/d/revised" "$mp/archive/revised"
+        sync -f "$mp"
+        rm -- "$mp/archive/save"
+        sync -f "$mp"
+        rm -- "$mp/archive/revised"
+        sync -f "$mp"
+        mv -f -- "$mp/d/new" "$mp/d/target"
+        sync -f "$mp"
+        mv -- "$mp/d/"$'raw-\xff' "$mp/d/plain"
+        sync -f "$mp"
+        rm -- "$mp/d/plain"
+        sync -f "$mp"
+    fi
     if [[ "$1" = xlinks* ]]; then rm -- "$mp/d/retired"; fi
     if [ "$1" = xattr ] || [ "$1" = xattr1k ]; then rm -- "$mp/d/retire"; fi
     if [ "$1" = refremoved ] || [ "$1" = rmapgone ]; then rm -- "$mp/d/source"; fi

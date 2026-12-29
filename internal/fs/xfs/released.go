@@ -21,10 +21,28 @@ type releaseIndex struct {
 	created, cancelled map[uint64]uint64
 }
 
+func (d *disk) releasePayload() int64 {
+	if d.wideRelease {
+		return 4096 - 512
+	}
+	return 512
+}
+
 // The initial userspace mkfs marker has no record checksum. Verify
 // this exact envelope independently, without treating it as a commit.
 func (d *disk) releasedAnchor(h, b []byte) bool {
-	return len(h) == 512 && len(b) == 512 && u64(h, 16) == 1<<32 && u64(h, 24) == 1<<32 && u32(h, 44) == 0xb0c0d0d0 && u32(h, 300) == 1 && bytes.Equal(h[304:320], d.uuid) && u32(h, 320) == 32768 && u32(b, 0) == 1 && u32(b, 4) == 8 && u32(b, 8) == 0xaa200000 && le.Uint16(b[12:]) == 0x556e && bytes.Equal(b[14:], make([]byte, 498))
+	if len(h) != 512 || int64(len(b)) != d.releasePayload() {
+		return false
+	}
+	// In a 4 KiB log sector each additional basic block of the
+	// formatting marker consists of the cycle number and zero fill.
+	for pos := 512; pos < len(b); pos += 512 {
+		if u32(b, pos) != 1 || u32(h, 44+pos/128) != 0 || len(bytes.TrimRight(b[pos+4:pos+512], "\x00")) != 0 {
+			return false
+		}
+	}
+	b = b[:512]
+	return u64(h, 16) == 1<<32 && u64(h, 24) == 1<<32 && u32(h, 44) == 0xb0c0d0d0 && u32(h, 300) == 1 && bytes.Equal(h[304:320], d.uuid) && u32(h, 320) == 32768 && u32(b, 0) == 1 && u32(b, 4) == 8 && u32(b, 8) == 0xaa200000 && le.Uint16(b[12:]) == 0x556e && bytes.Equal(b[14:], make([]byte, 498))
 }
 
 func newReleaseIndex() *releaseIndex {

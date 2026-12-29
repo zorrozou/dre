@@ -30,10 +30,10 @@ def require_lab():
 
 def create(root, mode):
     require_lab()
-    assert mode in ("log","clean","rt","both","mixed","span","released","ordinary","interleaved","xstaged","xstageedges","xstagedall","xphys","xphysmulti","xcut","xcutmix","xcutreuse","xattr","xattr1k","xattrmany","xleaf","xleaf1k","xleaf4k","xlinks","xlinks1k","xlinks4k","refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k","rmapgone","rmapalias")
+    assert mode in ("log","clean","rt","both","mixed","span","released","ordinary","interleaved","xstaged","xstageedges","xstagedall","xphys","xphysmulti","xcut","xcutmix","xcutreuse","xattr","xattr1k","xattrmany","xleaf","xleaf1k","xleaf4k","xlinks","xlinks1k","xlinks4k","xalias","xalias1k","xalias4k","refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k","rmapgone","rmapalias")
     script = Path(__file__).with_name("create-xfs-members.sh")
     parts = [("image",SIZE)]
-    if mode not in ("rt","mixed","span","released","ordinary","interleaved","xstaged","xstageedges","xstagedall","xphys","xphysmulti","xcut","xcutmix","xcutreuse","xattr","xattr1k","xattrmany","xleaf","xleaf1k","xleaf4k","xlinks","xlinks1k","xlinks4k","refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k","rmapgone","rmapalias"):
+    if mode not in ("rt","mixed","span","released","ordinary","interleaved","xstaged","xstageedges","xstagedall","xphys","xphysmulti","xcut","xcutmix","xcutreuse","xattr","xattr1k","xattrmany","xleaf","xleaf1k","xleaf4k","xlinks","xlinks1k","xlinks4k","xalias","xalias1k","xalias4k","refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k","rmapgone","rmapalias"):
         parts.append(("log",LOG))
     if mode in ("rt","both","mixed","span","released"):
         parts.append(("rt",SIZE))
@@ -42,6 +42,10 @@ def create(root, mode):
                             "/bin/bash","-s","--",mode],input=script.read_bytes(),
                            stdout=f,stderr=subprocess.PIPE,timeout=120)
         assert p.returncode==0,p.stderr[-500:]
+        if mode.startswith("xalias"):
+            rows=[row for row in p.stderr.splitlines() if row.startswith(b"DRE_ALIAS ")]
+            assert len(rows)==5
+            (root/"aliases").write_bytes(b"\n".join(rows)+b"\n")
         if mode.startswith("xlinks"):
             rows=[line for line in p.stderr.splitlines() if line.startswith(b"DRE_LINK ")]
             assert len(rows)==13

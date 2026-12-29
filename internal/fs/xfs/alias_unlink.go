@@ -1,0 +1,146 @@
+package xfs
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+
+	f "github.com/zorrozou/dre/pkg/fsdriver"
+	u "github.com/zorrozou/dre/pkg/usage"
+)
+
+// A rename or a hard-link update can leave several committed images
+// before the final unlink. Require unchanged physical extents, a
+// separately witnessed clear and retirement, and a matching slot.
+func aliasChain(now inode, h []inode, head uint64) bool {
+	if len(h) < 4 || len(h) > 12 || now.gen == 0 || now.birth == 0 || now.lsn == 0 ||
+		now.lsn >= head || now.count != 0 || now.size != 0 || now.forkBlocks != 0 || now.realtime || now.mode != 0 || now.format != extents || now.links != 0 {
+		return false
+	}
+	end, clear, unlinked, last := h[0], h[1], h[2], h[3]
+	if _, ok := previous(now, []inode{end, last}); !ok {
+		return false
+	}
+	if !end.releaseMapped || end.format != extents || end.realtime || end.size != 0 || end.count != 0 || end.forkBlocks != 0 ||
+		len(end.body) != 0 || unlinked.links != 0 || clear.links != 0 || clear.size != 0 || clear.count != 0 || clear.forkBlocks != 0 || len(clear.body) != 0 ||
+		last.links != 1 || last.size <= 0 || last.count != 1 || len(last.body) != 16 || last.forkBlocks == 0 ||
+		len(now.body) < 16 || now.attributeCount != 0 || end.attributeCount != 0 || len(bytes.TrimRight(now.body[16:], "\x00")) != 0 {
+		return false
+	}
+	for i := 1; i < len(h); i++ {
+		v := h[i]
+		if v.number != now.number || v.birth != now.birth || v.gen == 0 || v.gen+1 != now.gen ||
+			!v.releaseMapped || v.coreOnly || v.mode != regular || v.format != extents || v.realtime ||
+			v.attributeCount != 0 || v.lsn == 0 || v.lsn >= h[i-1].lsn {
+			return false
+		}
+		if i == 1 {
+			continue
+		}
+		if i >= 3 && v.links == 0 || v.size != last.size || v.count != 1 || v.forkBlocks != last.forkBlocks || !bytes.Equal(v.body, last.body) {
+			return false
+		}
+	}
+	return true
+}
+
+// Some terminals have cleared the entire fork. A blank body is not
+// evidence. Corroborate the two distinct names across the final rename
+// and the unlink, with an identical full mapping on both sides.
+func (s *scanner) aliasSlotProof(now inode, h []inode) string {
+	if len(now.body) < 16 || len(h) < 4 {
+		return ""
+	}
+	if bytes.Equal(now.body[:16], h[3].body) {
+		return "physical extent residue agrees"
+	}
+	if len(h) < 5 || len(bytes.TrimRight(now.body, "\x00")) != 0 || h[4].links != 1 {
+		return ""
+	}
+	var before, after f.Link
+	for _, l := range s.links[now.number] {
+		v := l.Change
+		if l.Visibility != f.Deleted || l.Proven || v.Timeline != "xlog" || l.Parent == "" {
+			continue
+		}
+		if v.Kind == f.AliasRemoved && v.Changed == h[3].lsn && v.Observed >= h[4].lsn && v.Observed < v.Changed {
+			if before.Parent != "" {
+				return ""
+			}
+			before = l
+		}
+		if v.Kind == f.LastUnlink && v.Observed == h[3].lsn && v.Changed == h[2].lsn {
+			if after.Parent != "" {
+				return ""
+			}
+			after = l
+		}
+	}
+	if before.Parent == "" || before.Parent != after.Parent || before.Path == after.Path && before.Original == after.Original {
+		return ""
+	}
+	return "empty physical fork, separate directory entries corroborate the linked and unlinked images"
+}
+
+func (s *scanner) aliasUnlink(ctx context.Context, now inode, h []inode) (inode, *f.Finding, error) {
+	var none inode
+	if e := ctx.Err(); e != nil {
+		return none, nil, e
+	}
+	d := s.d
+	if (!d.wideRelease && !d.plainRelease) || d.v4 || d.external || d.secondary || d.rtBlocks != 0 || !d.cleanEndpoint ||
+		d.activeTail != 0 || d.block != 4096 || d.inodeSize != 512 || d.agblocks%8 != 0 || !aliasChain(now, h, d.logHead) {
+		return none, nil, nil
+	}
+	proof := s.aliasSlotProof(now, h)
+	if proof == "" {
+		return none, nil, nil
+	}
+	last := h[3]
+	r, e := d.extent(last.body)
+	if e != nil || r.unwritten || r.logical != 0 || uint64(r.length) != last.forkBlocks || r.length != (last.size-1)/d.block+1 {
+		return none, nil, nil
+	}
+	runs, e := d.mapping(ctx, last, true)
+	if e != nil && !isolated(e) {
+		return none, nil, e
+	}
+	if e != nil || len(runs) != 1 || runs[0].State != f.Data || runs[0].Length != last.size {
+		return none, nil, nil
+	}
+	area := f.Span{Offset: r.physical * d.block, Length: r.length * d.block}
+	// The usage index clips its answers to the query. Every linked
+	// version and the unlink must claim this full physical interval once.
+	expected := make(map[uint64]bool, len(h)-2)
+	for _, v := range h[2:] {
+		expected[v.lsn] = true
+	}
+	identity := owner(last)
+	e = s.usage.Visit(ctx, d.m.View.Descriptor(), area, func(_ int, v u.Observation) error {
+		if !v.Confirmed || v.At.Timeline != "xlog" || v.Kind != u.Claimed || v.Owner != identity || v.Span != area || !expected[v.At.Order] {
+			return f.ErrGap
+		}
+		delete(expected, v.At.Order)
+		return nil
+	})
+	if e != nil && !isolated(e) {
+		return none, nil, e
+	}
+	if e != nil || len(expected) > 0 {
+		return none, nil, nil
+	}
+	a, e := s.splitTimeline(ctx)
+	if e != nil || a == nil {
+		return none, nil, e
+	}
+	first := h[len(h)-1].lsn
+	for _, at := range []uint64{h[1].lsn, h[0].lsn} {
+		if e = a.freed(ctx, d, area, first, at, true); e == nil {
+			return last, &f.Finding{Check: "XFS linked versions", Result: "corroborated", Reason: fmt.Sprintf("%d records with identical extent from %016x through final unlink %016x, cleared at %016x, released at %016x, %s", len(h)-2, first, h[2].lsn, h[1].lsn, at, proof)}, nil
+		}
+		if !isolated(e) {
+			return none, nil, e
+		}
+	}
+	return none, nil, nil
+}

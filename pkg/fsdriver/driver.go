@@ -20,6 +20,7 @@ type (
 	Object         = c.Object
 	Key            = c.FileKey
 	Link           = c.Link
+	NameChange     = c.NameChange
 	Run            = c.Run
 	Unit           = c.Unit
 	EncodedRange   = c.EncodedRange
@@ -52,6 +53,10 @@ const (
 	Hidden      = "hidden"
 	Visible     = "visible"
 	Unknown     = "unknown"
+	// Historical name observations. None grant directory access.
+	AliasRemoved   = "removed_while_linked"
+	NameReassigned = "reassigned"
+	LastUnlink     = "last_unlink"
 )
 
 var (

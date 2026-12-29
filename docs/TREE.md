@@ -22,6 +22,8 @@ dre explain --work "$WORK" --job "$JOB" --candidate "$CANDIDATE"
 5. `targets` 给出身份、状态、映射等级、字节数和回执数。`single` 仅在恰有一份已核实回执时出现，它也可能是分片。`fragment` 指定原长未知时的原始窗口。分片细节按 `candidate_id` 对照完整 `query` 的 `receipts`。`via` 指向同一范围合并交付的另一候选，绝不借此给雕刻候选补路径。
 6. [Go API](../pkg/dre/tree.go) 支持 `dre.QueryTree(ctx, work, job, q)` 和 `dre.Browse(ctx, report, q)`。作业仍在执行时，跨次查询可能读取不同进度。需要分页一致性时，在内存中保留一次 `dre.Query` 的结果，然后重复调用 `Browse`。此版查询按需整理整个已保存报告，仍受 [断点预算](verification/PF01-capacity.md)（默认 16 MiB）约束，尚无大规模常驻索引。
 
+在 `query --tree --unplaced` 的 `hint` 中，`name_change` 可解释[旧名称为何失效](verification/XF07-aliases.md)。`observed` 与 `changed` 按十进制字符串保存，比较时按无符号整数解释。仅在同卷同一 `timeline` 内有序，不对应墙上时钟。原来的 `d/target` 和当前同名文件可有不同候选编号。目录查询只指向已证明的当前文件。
+
 ## 原件、映射和交付要分开读
 
 例如同一 NTFS 文件有正文和一个命名流。两条流各有自己的 `candidate_id`。只有正文匹配提供的整件摘要时，命名流不能共享这项结论。目录页显示 `targets[].original_sha256_result`，Go 调用方使用 `TreeTarget.OriginalSHA256Result`。
