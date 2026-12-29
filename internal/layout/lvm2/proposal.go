@@ -2,6 +2,7 @@ package lvm2
 
 import (
 	"encoding/json"
+	"slices"
 
 	c "github.com/zorrozou/dre/internal/contracts"
 )
@@ -11,27 +12,44 @@ import (
 // label and referenced metadata as well as the exact VG text. Pool and
 // snapshot contents remain subject to verification when actually opened.
 func Proposal(inv c.LVMInventory, key, name string) (c.LVMOptions, int64, []string, error) {
-	var zero c.LVMOptions
-	if !validDigest(key) || !validName(name) || len(inv.Groups) == 0 || len(inv.Groups) > 256 || len(inv.Inputs) > 256 {
-		return zero, 0, nil, c.ErrRange
+	p, err := PrepareGroup(inv, key)
+	if err != nil {
+		return c.LVMOptions{}, 0, nil, err
+	}
+	return p.Volume(name)
+}
+
+// PreparedGroup shares the verified bindings, not the resulting grants.
+// Keep the source inspection immutable while using the selection.
+type PreparedGroup struct {
+	g                  c.LVMGroup
+	inputs             []string
+	inventory, mapping string
+}
+
+// PrepareGroup verifies a selected group only once per inventory page.
+func PrepareGroup(inv c.LVMInventory, key string) (PreparedGroup, error) {
+	var zero PreparedGroup
+	if !validDigest(key) || len(inv.Groups) == 0 || len(inv.Groups) > 256 || len(inv.Inputs) > 256 {
+		return zero, c.ErrRange
 	}
 	var g c.LVMGroup
 	for _, item := range inv.Groups {
 		if item.Digest == key {
 			if g.ID != "" {
-				return zero, 0, nil, c.ErrGrant
+				return zero, c.ErrGrant
 			}
 			g = item
 		}
 	}
 	if g.ID == "" || g.Status != "consistent" || len(g.Issues) > 0 || len(g.Committed) == 0 || len(g.PVs) == 0 || len(g.PVs) > 256 || g.Backup != "" {
-		return zero, 0, nil, c.ErrGrant
+		return zero, c.ErrGrant
 	}
 	var ids []string
 	selected := map[string]bool{}
 	for _, p := range g.PVs {
 		if p.Input == "" || selected[p.Input] || p.Reason != "" {
-			return zero, 0, nil, c.ErrGrant
+			return zero, c.ErrGrant
 		}
 		selected[p.Input] = true
 		ids = append(ids, p.Input)
@@ -45,14 +63,28 @@ func Proposal(inv c.LVMInventory, key, name string) (c.LVMOptions, int64, []stri
 			continue
 		}
 		if x.Status != "identified" || x.Size <= 0 || sizes[x.ID] != 0 {
-			return zero, 0, nil, c.ErrGrant
+			return zero, c.ErrGrant
 		}
 		sizes[x.ID] = x.Size
 		part.Inputs = append(part.Inputs, x)
 	}
 	if len(sizes) != len(ids) || !validReport(&part, sizes, c.LVMInspectOptions{}, false) {
-		return zero, 0, nil, c.ErrGrant
+		return zero, c.ErrGrant
 	}
+	b, err := json.Marshal(part)
+	if err != nil || len(b) > maxObservation {
+		return zero, c.ErrBudget
+	}
+	return PreparedGroup{g, ids, digest(b), mappingDigest(g)}, nil
+}
+
+// Volume returns one independently selectable public LV.
+func (p PreparedGroup) Volume(name string) (c.LVMOptions, int64, []string, error) {
+	var zero c.LVMOptions
+	if p.g.ID == "" || !validName(name) {
+		return zero, 0, nil, c.ErrRange
+	}
+	g := p.g
 	var lv c.LVMVolume
 	for _, v := range g.LVs {
 		if v.Name == name {
@@ -79,15 +111,11 @@ func Proposal(inv c.LVMInventory, key, name string) (c.LVMOptions, int64, []stri
 			}
 		}
 	}
-	b, err := json.Marshal(part)
-	if err != nil || len(b) > maxObservation {
-		return zero, 0, nil, c.ErrBudget
-	}
-	opt := c.LVMOptions{VG: g.ID, LV: name, ID: lv.ID, Sequence: g.Sequence, Digest: g.Digest, InventoryDigest: digest(b), MappingDigest: mappingDigest(g)}
+	opt := c.LVMOptions{VG: g.ID, LV: name, ID: lv.ID, Sequence: g.Sequence, Digest: g.Digest, InventoryDigest: p.inventory, MappingDigest: p.mapping}
 	if e := ValidateOptions(opt); e != nil {
 		return zero, 0, nil, e
 	}
-	return opt, n, ids, nil
+	return opt, n, slices.Clone(p.inputs), nil
 }
 
 // ValidDirectReport checks a non-partitioned inspection of ordinary PV

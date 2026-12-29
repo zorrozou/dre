@@ -36,6 +36,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre plan --source IMAGE --work DIR --driver FS --stream-rule RULE.json [--report-only | --output DIR]
   dre plan --source IMAGE --work DIR --driver FS --list-only [--save-index] [--include-live]
   dre plan --source IMAGE --work DIR --output DIR --driver FS [--check-stream FORMAT] [--save-index | --from-index KEY] [--object ID | --candidate ID]
+  dre compose --plan INSPECTION.json --list [--limit N] [--offset N --snapshot HEX]
   dre compose --plan MD_INSPECTION.json --array UUID [--array UUID ...]
   dre compose --plan LVM_INSPECTION.json --vg-digest HEX --lv NAME
   dre plan --storage MEMBERS.json --work DIR --output DIR --inspect-md [--member-partitions [--sector-size N]]
@@ -502,6 +503,29 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		return enc.Encode(result)
 	case "compose":
 		var plan, vg, lv string
+		var choices dre.ChoiceQuery
+		var list bool
+		fs.BoolFunc("list", "list compact storage choices without generating a manifest", func(s string) error {
+			if list || s != "true" {
+				return dre.ErrRange
+			}
+			list = true
+			return nil
+		})
+		integer := func(dst *int, lo, hi int) func(string) error {
+			set := false
+			return func(s string) error {
+				n, e := strconv.Atoi(s)
+				if set || e != nil || n < lo || n > hi {
+					return dre.ErrRange
+				}
+				set = true
+				*dst = n
+				return nil
+			}
+		}
+		fs.Func("offset", "first saved choice to return", integer(&choices.Offset, 0, 1<<21))
+		fs.Func("limit", "maximum rows, default 16, maximum 128", integer(&choices.Limit, 1, 128))
 		once := func(dst *string) func(string) error {
 			return func(s string) error {
 				if *dst != "" || s == "" {
@@ -512,6 +536,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			}
 		}
 		fs.Func("plan", "completed storage inspection plan", once(&plan))
+		fs.Func("snapshot", "observation digest required for later pages", once(&choices.Snapshot))
 		fs.Func("vg-digest", "committed LVM volume group text digest", once(&vg))
 		fs.Func("lv", "logical volume name", once(&lv))
 		var arrays []string
@@ -525,12 +550,34 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		if err := parse(); err != nil {
 			return err
 		}
-		if plan == "" || (vg == "") != (lv == "") || (lv != "") == (len(arrays) > 0) {
+		var paging bool
+		fs.Visit(func(f *flag.Flag) {
+			switch f.Name {
+			case "offset", "limit", "snapshot":
+				paging = true
+			}
+		})
+		hasLV := vg != "" || lv != ""
+		if plan == "" || !list && paging || hasLV && (vg == "" || lv == "") {
+			return dre.ErrGrant
+		}
+		if list {
+			if hasLV || len(arrays) != 0 {
+				return dre.ErrGrant
+			}
+		} else if hasLV == (len(arrays) > 0) {
 			return dre.ErrGrant
 		}
 		p, err := readSpec[dre.PlanSpec](plan)
 		if err != nil {
 			return err
+		}
+		if list {
+			rows, e := dre.ListStorageChoices(ctx, p, choices)
+			if e != nil {
+				return e
+			}
+			return json.NewEncoder(out).Encode(rows)
 		}
 		var g dre.Storage
 		if lv != "" {

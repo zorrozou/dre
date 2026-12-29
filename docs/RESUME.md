@@ -352,3 +352,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [MP01d 按卷组版本和目标逻辑卷生成恢复配置](verification/MP01-lvm-compose.md) `pkg/dre/compose_lvm.go`、`internal/layout/lvm2/proposal.go`、`test/compose_lvm.py`。用 `--vg-digest` 和 `--lv` 选择，输出只含该组依赖和目标视图。下一步核对跨层组装凭据与保存的计划。
 
 [MP02a 按计划复核保存的阵列与逻辑卷组装记录](verification/MP02-assembly-records.md) `internal/job/assemblies.go`、`internal/layout/md/validate_partitions.go`、`test/assembly_records.py`。按观察重算阵列，逐一核对主视图和附属分支。新生成的卷组配置带 `mapping_digest`。下一步精简交给调用方的选择信息并计量文本成本。
+
+[RU03f 从已保存的检查中分页选择阵列和逻辑卷](verification/RU03-storage-choices.md) `pkg/dre/choices.go`、`test/storage_choices.py`、`test/storage_choice_tokens.py`。页间绑定计划与观察摘要。仅选择步骤计量，检查名称也需要授权。补充分组定位和调用端分页实测。
