@@ -7,7 +7,7 @@ test "$(id -u)" = 0
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 test "$#" = 2
 case "$1" in 1024|2048|4096) ;; *) exit 2 ;; esac
-case "$2" in small|indexed|legacy|inline|inline-old|inline-large|slots) ;; *) exit 2 ;; esac
+case "$2" in small|indexed|legacy|inline|inline-old|inline-large|slots|sequence|rename-again|later|sequence-gap|tandem|window) ;; *) exit 2 ;; esac
 lab=$(mktemp -d /tmp/dre-dirs.XXXXXXXX)
 mkdir "$lab/m"
 cleanup(){
@@ -33,7 +33,7 @@ mkfs.ext4 -F -q -b "$1" "${inode_args[@]}" -O "$features" -E lazy_itable_init=0,
 # otherwise add another transaction between the two parent pages.
 layout=loop,noatime,nosuid,nodev,noexec,nodiscard
 case "$2" in
-    small|indexed) layout=$layout,nodelalloc,commit=60 ;;
+    small|indexed|sequence|rename-again|later|sequence-gap|tandem|window) layout=$layout,nodelalloc,commit=60 ;;
 esac
 mount -t ext4 -o "$layout" "$img" "$lab/m"
 mountpoint -q "$lab/m"
@@ -74,6 +74,43 @@ def commit():
     finally:
         os.close(fd)
 
+
+if sys.argv[2] in ("sequence", "rename-again", "later", "sequence-gap", "tandem", "window"):
+    # Create everything before the first removal so the original slots can
+    # be checked independently throughout the series.
+    add(b"box")
+    add(b"box/keep", b"ok")
+    for i in range(3):
+        path = b"box/start%d" % i
+        os.mkdir(path)
+        add(path+b"/note%d" % i, b"note")
+    commit()
+    for i in range(3):
+        path = b"box/entry%d" % i
+        os.rename(b"box/start%d" % i, path)
+        remember(path)
+        os.unlink(path+b"/note%d" % i)
+        commit()
+        os.rmdir(path)
+        if i == 2 or sys.argv[2] != "tandem":
+            commit()
+        if i == 1 and sys.argv[2] == "sequence-gap":
+            os.chmod(b"box/keep", 0o400)
+            commit()
+    if sys.argv[2] == "window":
+        a, b = b"box/keep", b"box/flip"
+        for _ in range(60):
+            os.rename(a, b)
+            a, b = b, a
+            commit()
+    if sys.argv[2] in ("later", "rename-again"):
+        os.rename(b"box/keep", b"box/entry0" if sys.argv[2] == "rename-again" else b"box/moved")
+        commit()
+        if sys.argv[2] == "rename-again":
+            os.rename(b"box/entry0", b"box/keep")
+            commit()
+    print("DRE_TRUTH", json.dumps(rows), flush=True)
+    sys.exit(0)
 
 if sys.argv[2]=="slots":
     # Private synthetic files only. Compare the later inode roots with

@@ -29,6 +29,15 @@ func validDirectoryReport(r *c.DirectoryReport, w c.Span, options f.DirectoryOpt
 		return false
 	}
 	seen := make(map[int64]bool)
+	// A sequence number denotes just one version of a given parent.
+	// A page between two consecutive removals plays both roles.
+	type version struct {
+		home     int
+		sequence uint32
+	}
+	sources := map[int64]version{}
+	positions := map[version]int64{}
+	after := map[int64]bool{}
 	if !validInlineDirectoryPages(r, w, seen) {
 		return false
 	}
@@ -47,6 +56,12 @@ func validDirectoryReport(r *c.DirectoryReport, w c.Span, options f.DirectoryOpt
 			if home.InodeRecord != nil || home.Journal != nil || home.Owner != p.Owner || home.Generation != p.Generation || home.State != "active" || home.Checksum != "passed" || home.Offset == j.AfterOffset {
 				return false
 			}
+			key := version{j.HomePage, j.Sequence}
+			if _, ok := positions[key]; ok {
+				return false
+			}
+			positions[key] = p.Offset
+			sources[p.Offset] = key
 		} else if p.Kind == "journal" {
 			return false
 		}
@@ -54,11 +69,23 @@ func validDirectoryReport(r *c.DirectoryReport, w c.Span, options f.DirectoryOpt
 	}
 	pending := map[int]bool{}
 	for i, p := range r.Pages {
-		if p.Journal != nil {
-			if seen[p.Journal.AfterOffset] {
+		if j := p.Journal; j != nil {
+			key := version{j.HomePage, j.ReleaseSequence}
+			if off, ok := positions[key]; ok && off != j.AfterOffset {
 				return false
 			}
-			seen[p.Journal.AfterOffset] = true
+			source, shared := sources[j.AfterOffset]
+			if after[j.AfterOffset] || seen[j.AfterOffset] && (!shared || source != key) {
+				return false
+			}
+			// Shared copies require forward adjacency, including uint32 wrap.
+			// Otherwise two contradictory releases could point at each other.
+			if shared && j.Sequence+1 != j.ReleaseSequence {
+				return false
+			}
+			positions[key] = j.AfterOffset
+			after[j.AfterOffset] = true
+			seen[j.AfterOffset] = true
 			pending[i] = true
 		}
 	}
