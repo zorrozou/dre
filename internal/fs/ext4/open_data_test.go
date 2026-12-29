@@ -37,7 +37,8 @@ func TestOpenExtentRevisions(t *testing.T) {
 			t.Fatal("revision", i)
 		}
 	}
-	if o.edits != 2 || !o.confirmEdits(live, now) || !o.groupedDecrease() {
+	grouped, decreased := o.groupedChange()
+	if o.edits != 2 || !o.confirmEdits(live, now) || !grouped || !decreased {
 		t.Fatal("not confirmed")
 	}
 	for i, want := range []uint64{9, 7, 7, 7, 5, 5} {
@@ -62,7 +63,7 @@ func TestOpenExtentRevisions(t *testing.T) {
 		}
 	}
 	wrong := sampleOpenExtent(8192, 6)
-	if !blockProgress(a, wrong) || blockProgress(a, sampleOpenExtent(12284, 7)) || blockProgress(a, sampleOpenExtent(8189, 8)) || blockProgress(a, sampleOpenExtent(12289, 7)) {
+	if !o.blockProgress(a, wrong) || o.blockProgress(a, sampleOpenExtent(12284, 7)) || o.blockProgress(a, sampleOpenExtent(8189, 8)) || o.blockProgress(a, sampleOpenExtent(12289, 7)) {
 		t.Fatal("counter constraint")
 	}
 	bounced := sampleOpenExtent(12288, 8)
