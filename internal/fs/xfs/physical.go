@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	f "github.com/zorrozou/dre/pkg/fsdriver"
+	u "github.com/zorrozou/dre/pkg/usage"
 )
 
 // Retiring a complete chunk can remove all 64 slots from the inode
@@ -194,7 +195,14 @@ func (s *scanner) physicalObject(ctx context.Context, n uint64) (f.Object, bool,
 		return none, false, f.ErrCorrupt
 	}
 	h := s.hist[n]
-	if !physicalHistory(in, h, d.logHead) || !s.physicalFork(ctx, in, b) || h[len(h)-1].forkBlocks != u64(b, 64) {
+	search := s.methods&physicalSearch != 0
+	if search && !d.searchIdentity(in) {
+		return none, false, f.ErrCorrupt
+	}
+	if (!search || len(h) > 0) && (!physicalHistory(in, h, d.logHead) || h[len(h)-1].forkBlocks != u64(b, 64)) {
+		return none, false, f.ErrCorrupt
+	}
+	if !s.physicalFork(ctx, in, b) {
 		return none, false, f.ErrCorrupt
 	}
 	after := logged(in)
@@ -212,6 +220,12 @@ func (s *scanner) physicalObject(ctx context.Context, n uint64) (f.Object, bool,
 	if e != nil {
 		return none, false, e
 	}
+	if search {
+		runs, _, e = s.searchClaims.RestrictDeleted(ctx, d.m, u.Stamp{Timeline: "xfs-physical"}, owner(in), runs)
+		if e != nil {
+			return none, false, e
+		}
+	}
 	var available int64
 	for _, r := range runs {
 		if r.State == f.Data {
@@ -220,6 +234,9 @@ func (s *scanner) physicalObject(ctx context.Context, n uint64) (f.Object, bool,
 	}
 	if available == 0 {
 		return none, false, nil
+	}
+	if search {
+		return s.searchedObject(in, pos, runs), true, nil
 	}
 	key := f.Key{Volume: d.id, Object: strconv.FormatUint(n, 10), Generation: strconv.FormatUint(uint64(in.gen), 10), Snapshot: fmt.Sprintf("physical-%016x", in.lsn)}
 	return f.Object{Key: key, Size: in.size, Status: f.Historical, Runs: runs, RequirePartial: true, Evidence: []f.Finding{

@@ -58,7 +58,7 @@ def controls(exe,root,doc,r,data):
     print("XF06f partial grant, directory, digest, object, two absent members and seven method conflicts",flush=True)
 
 
-def restart(exe,root,doc,r,data,member="realtime",*,options=PART,physical=False):
+def restart(exe,root,doc,r,data,member="realtime",*,options=PART,physical=False,tag=None):
     worker=os.getenv("DRE_RESTART_TEST")
     if not worker:return
     c=r["candidates"][-1]
@@ -93,7 +93,7 @@ def restart(exe,root,doc,r,data,member="realtime",*,options=PART,physical=False)
         state=snapshot(job.output(p))
         job.call("resume",p)
         assert state==snapshot(job.output(p))
-    print("XF04b" if physical else "XF06f" if member=="realtime" else "XF06g", "cross-stage index refused, same stage reuse and five restarts including second cursor batch",flush=True)
+    print(tag or ("XF04b" if physical else "XF06f" if member=="realtime" else "XF06g"), "cross-stage index refused, same stage reuse and five restarts including second cursor batch",flush=True)
 
 def faults(exe,root,doc,objects,ordinary=False):
     path=root/"image"

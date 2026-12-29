@@ -322,3 +322,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF04b 按已提交的地址核对 XFS 旧 inode 物理副本](verification/XF04-physical.md) `test/xfsphysical.py`、`internal/fs/xfs/physical.go`。补充 14 组元数据变化、11 组多段缺口、5 个中断点与同卷旧工具对照。下步核对 XFS 分次建立空文件与分配正文，保留整组释放的 181 件标准。
 
 [XF06i 核对 XFS 建立空文件、预留空间和写入的先后顺序](verification/XF06-staged.md) `internal/fs/xfs/staged.go`、`test/xfsstaged.py`。先核对一次、两次、三次同步的强制场景。保留偶发的 53 件未定位记录。下一步验证日志缺失时如何在有预算的只读扫描中识别整组物理旧槽。
+
+[XF04c 在 XFS 日志缺失时独立查找旧物理槽位](verification/XF04-search.md) `test/xfssearch.py`、`internal/fs/xfs/physical_search.go`。额外检查读取预算、局部冲突、历史元数据、5 次中断、原长度未知和估算结果。下一步定位截断前已提交的 XFS 版本，验证旧区间重用与尾部边界。

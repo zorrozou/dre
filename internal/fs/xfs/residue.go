@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	f "github.com/zorrozou/dre/pkg/fsdriver"
+	u "github.com/zorrozou/dre/pkg/usage"
 )
 
 type methodSet uint16
@@ -23,12 +24,13 @@ const (
 	userAttributes
 	linkTargets
 	physicalInodes
+	physicalSearch
 )
 
 var _ f.MethodSelector = Driver{}
 
 func (Driver) Methods() []string {
-	return []string{"backup", "current", "journal", "link-target", "no-log", "physical-inodes", "released", "residue", "residue-trim", "standard", "surviving-groups", "truncated", "user-xattr", "v4"}
+	return []string{"backup", "current", "journal", "link-target", "no-log", "physical-inodes", "physical-search", "released", "residue", "residue-trim", "standard", "surviving-groups", "truncated", "user-xattr", "v4"}
 }
 func (Driver) SelectMethods(names []string) (f.Driver, error) {
 	if len(names) == 1 && names[0] == "v4" {
@@ -59,6 +61,8 @@ func (Driver) SelectMethods(names []string) (f.Driver, error) {
 	for _, name := range names {
 		var add methodSet
 		switch name {
+		case "physical-search":
+			add = physicalSearch
 		case "physical-inodes":
 			add = physicalInodes
 		case "released":
@@ -78,6 +82,9 @@ func (Driver) SelectMethods(names []string) (f.Driver, error) {
 			return nil, f.ErrRange
 		}
 		m |= add
+	}
+	if m&physicalSearch != 0 && m&^(physicalSearch|rawResidue|estimatedResidue) != 0 {
+		return nil, f.ErrRange
 	}
 	if m == 0 || m&journalOnly != 0 && m&standard != 0 || m&rawResidue != 0 && m&estimatedResidue != 0 {
 		return nil, f.ErrRange
@@ -150,6 +157,12 @@ func (s *scanner) residue(ctx context.Context, in inode) (f.Object, bool, error)
 	runs, excluded, e := s.usage.RestrictDeleted(ctx, s.d.m, logged(in), owner(in), runs)
 	if e != nil || excluded != 0 {
 		return empty, false, e
+	}
+	if s.searchClaims != nil {
+		runs, excluded, e = s.searchClaims.RestrictDeleted(ctx, s.d.m, u.Stamp{Timeline: "xfs-physical"}, owner(in), runs)
+		if e != nil || excluded != 0 {
+			return empty, false, e
+		}
 	}
 	key := f.Key{Volume: s.d.id, Object: strconv.FormatUint(in.number, 10), Snapshot: fmt.Sprintf("residue-%016x", in.lsn)}
 	o, e := f.FragmentObject(key, runs, "free inode retains extent records, original owner and EOF not established")
