@@ -23,4 +23,6 @@
 - 外置块逐个验证 CRC、卷和文件标识、自身地址、逻辑偏移、有效长度及终止标记。56 字节头部与尾部填充均不导出。非用户项只核对其结构与占用范围，不读取其独立值块。
 - 在 4 KiB 块、512 字节扇区的卷上，25 组叶页异常均隔离本文件，6 组命名空间变化仅过滤对应记录。8 组外置块异常和 3 组反向映射变化均保留另 5 项及受损项两侧的原件片段。恢复元数据后重新核对 6 项。可在指定环境用 `DRE_REMOTE_LAB=1 DRE_PRIVATE_MOUNT=1 scripts/verify-filesystems.sh` 复验。独立脚本可另传第 19 版作为第二个参数。
 
-支持范围限当前普通文件、直接映射的单个属性叶，每个属性叉最多检查 8,192 个块。多叶、节点树、属性映射树和已删除版本未纳入该结果。升级需重建索引与计划。格式依据 Linux XFS 的[属性结构](https://github.com/torvalds/linux/blob/master/fs/xfs/libxfs/xfs_da_format.h)、[空闲区维护](https://github.com/torvalds/linux/blob/master/fs/xfs/libxfs/xfs_attr_leaf.c)与[外置值块](https://github.com/torvalds/linux/blob/master/fs/xfs/libxfs/xfs_attr_remote.c)。
+后续[多叶与两层名字索引](XF03-attrtree.md)另有实测。
+
+本次支持范围限当前普通文件、直接映射的单个属性叶，每个属性叉最多检查 8,192 个块。多叶、节点树、属性映射树和已删除版本未纳入该结果。升级需重建索引与计划。格式依据 Linux XFS 的[属性结构](https://github.com/torvalds/linux/blob/master/fs/xfs/libxfs/xfs_da_format.h)、[空闲区维护](https://github.com/torvalds/linux/blob/master/fs/xfs/libxfs/xfs_attr_leaf.c)与[外置值块](https://github.com/torvalds/linux/blob/master/fs/xfs/libxfs/xfs_attr_remote.c)。

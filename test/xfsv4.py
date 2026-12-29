@@ -8,6 +8,7 @@ from acceptance import cli, digest
 from indexed import deny
 from selectfiles import Job
 from xfsbackup import field
+from xfsdevices import CURRENT_XFS
 from xfsdevices import listing, require_lab, seal_xlog, trial, write_at
 from xfsgroups import Image
 
@@ -207,7 +208,7 @@ def dense(exe,older):
         print("XF06c.2d dense V5",len(files),sum(map(len,files)),"bytes, first chunk",field(x.raw,56,8),flush=True)
         if not older:
             return
-        for owner,other,version in ((older,exe,"9"),(exe,older,"34")):
+        for owner,other,version in ((older,exe,"9"),(exe,older,CURRENT_XFS)):
             job.exe=owner
             report,none=job.run(*args,"--list-only","--save-index")
             assert not none and report["filesystems"][0]["driver"]["version"]==version

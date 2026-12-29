@@ -11,6 +11,7 @@ from restart import Job as Restart, compare
 from selectfiles import Job
 from storage import striped
 from xfsbackup import field
+from xfsdevices import CURRENT_XFS
 from xfsdevices import listing, require_lab, trial, write_at
 from xfsgroups import Image
 
@@ -266,7 +267,7 @@ class Prefix(Image):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
             job=Job(exe,root,"xfs",self.data)
-            for owner,other,version in ((older,exe,"8"),(exe,older,"34")):
+            for owner,other,version in ((older,exe,"8"),(exe,older,CURRENT_XFS)):
                 job.exe=owner
                 report,none=job.run(*args,"--list-only","--save-index")
                 assert not none and report["filesystems"][0]["driver"]["version"]==version
