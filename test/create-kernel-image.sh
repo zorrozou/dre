@@ -11,7 +11,7 @@ case "$1" in
   ext4|ext4-payload|ext4-reuse|ext4-sparse1|ext4-sparse2|ext4-sparse4|ext4-all|ext4-ends|ext4-seed|ext4-narrow) size=48M ;;
   ntfs-mixed-512|ntfs-mixed-1024|ntfs-mixed-2048|ntfs-mixed-4096) size=48M ;;
   ntfs|ntfs-history|ntfs-lz|ntfs-list|ntfs-list-deleted) size=64M ;;
-  xfs|xfs-payload|xfs-payload-gone|xfs-tree|xfs-join|xfs-reuse|xfs-groups|xfs-groups-v4) size=384M ;;
+  xfs-timeline|xfs|xfs-payload|xfs-payload-gone|xfs-tree|xfs-join|xfs-reuse|xfs-groups|xfs-groups-v4) size=384M ;;
   xfs-small|xfs-large|xfs-groups-small|xfs-groups-large|xfs-groups-v4-small|xfs-groups-v4-large|xfs-groups-dense) size=387M ;;
   *) exit 2 ;;
 esac
@@ -52,6 +52,88 @@ case "$1" in
     mkfs.ext4 -F -q -U 01234567-89ab-cdef-1234-56789abcde01 -b 4096 \
         -E lazy_itable_init=0,lazy_journal_init=0 "$lab/disk.img" >&2
     mount -t ext4 -o loop,nosuid,nodev,noexec,nodiscard,noatime "$lab/disk.img" "$lab/m" ;;
+  xfs-timeline)
+    mkfs.xfs -f -q -b size=4096 -m crc=1,reflink=1 -d agcount=4 "$lab/disk.img" >&2
+    for stage in prior later base; do
+      mount -t xfs -o loop,nosuid,nodev,noexec,noatime,nodiscard "$lab/disk.img" "$lab/m"
+      verify_fixture_mount
+      python3 -I - "$lab/m" "$stage" >&2 <<'PY'
+import ctypes
+from hashlib import shake_256
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+root, stage = Path(sys.argv[1])/"project", sys.argv[2]
+fd = os.open(root.parent, os.O_RDONLY|os.O_DIRECTORY)
+syncfs = ctypes.CDLL(None,use_errno=True).syncfs
+
+
+def commit():
+    if syncfs(fd) != 0:
+        raise OSError(ctypes.get_errno(), "syncfs")
+
+
+def payload(name):
+    return shake_256(name.encode()).digest(2*65536+6117)
+
+
+def report(key, value):
+    print("DRE-MAP", stage+"-"+key, json.dumps(value), flush=True)
+
+
+primary = root/"report"
+alias = root/"alias"
+copy = root/"copy"
+shared = root/"shared"
+clone = root/"retained"
+unit = 131072
+if stage == "prior":
+    root.mkdir()
+    primary.write_bytes(payload(stage))
+    os.link(primary, alias)
+    os.link(primary, copy)
+    shared.write_bytes(shake_256(b"shared").digest(3*unit))
+    commit()
+    subprocess.run(["xfs_io", "-f", "-c", f"reflink {shared} {unit} 0 {unit}", str(clone)], check=True)
+    commit()
+    assert clone.read_bytes() == shared.read_bytes()[unit:2*unit]
+    report("shared", shared.stat().st_ino)
+    report("retained", clone.stat().st_ino)
+elif stage == "later":
+    assert primary.read_bytes() == payload("prior") and primary.stat().st_nlink == 3
+    with primary.open("r+b") as stream:
+        assert os.pwrite(stream.fileno(), payload(stage), 0) == len(payload(stage))
+        os.fsync(stream.fileno())
+    commit()
+    assert copy.read_bytes() == payload(stage)
+    primary.rename(root/"renamed")
+    commit()
+    primary = root/"renamed"
+    alias.unlink()
+    commit()
+    copy.unlink()
+    commit()
+elif stage == "base":
+    assert not primary.exists() and not (root/"renamed").exists()
+    primary.write_bytes(payload(stage))
+else:
+    raise ValueError(stage)
+commit()
+report("report", primary.stat().st_ino)
+if stage == "later":
+    primary.unlink()
+    shared.unlink()
+    commit()
+commit()
+os.close(fd)
+PY
+      umount "$lab/m"
+      cat "$lab/disk.img"
+    done
+    exit 0 ;;
   xfs|xfs-payload|xfs-payload-gone|xfs-tree|xfs-join|xfs-reuse|xfs-groups)
     mkfs.xfs -f -q -b size=4096 -m crc=1,reflink=1 -d agcount=4 "$lab/disk.img" >&2
     mount -t xfs -o loop,nosuid,nodev,noexec,noatime,nodiscard "$lab/disk.img" "$lab/m"

@@ -128,7 +128,7 @@ FS05 统一执行[六项标准](FS_ACCEPTANCE.md)。驱动开发、公共层迭�
 | JB02 重开与故障恢复 | JB01 EX01 MP02 RU03 | `internal/job + tests/restart` · 按来源、布局、规则、授权与批次判断重算范围，支持补盘和回放分支变化 | 扫描、导出、建链、列表、发布后回执前五处中断，重开两次与全量结果一致 |
 | IO02 全链路隔离和越权检查 | OS01 OS02 OS03 SN02 MP02 | [索引与 LVM 选择冲突](verification/IO02-index-volume.md) · 追溯工作区与输出的所有底层来源，核实依赖读、预览、交付和盘符别名 | 无源写入、无未授权读取与导出、无同名覆盖。缺权限时其他获准范围可继续 |
 | IT02 验证 MD 与四条恢复路径 | IT01 MP02 ET05 XF06 NT04 FC08 | `tests/stack` · 组合 RAID5 与 XFS、RAID1 与 ext4 外部日志、RAID6 与 NTFS、RAID10 与雕刻等布局 | 逐项先比逻辑字节，再比对象、流、路径及片段。错配日志、缺盘和坏区分别验收 |
-| IT03 检验缺盘阵列上的精简快照 | IT02 SN02 JB02 IO02 | [ext4 两份精简快照](verification/IT03-thin-stack.md)和[NTFS 多流与轮转校验](verification/IT03-ntfs-thin.md) · 冻结 RAID5 缺一盘、LVM2 精简池和不同文件系统快照，在三系统运行 | 同条带再损一处时只降级依赖区间。能说明每段从哪个分支、成员及校验信息取得 |
+| IT03 检验缺盘阵列上的精简快照 | IT02 SN02 JB02 IO02 | [ext4 两份精简快照](verification/IT03-thin-stack.md)、[NTFS 多流与轮转校验](verification/IT03-ntfs-thin.md)和[XFS 三个时间点](verification/IT03-xfs-thin.md) · 冻结 RAID5 缺一盘、LVM2 精简池和不同文件系统快照，在三系统运行 | 同条带再损一处时只降级依赖区间。能说明每段从哪个分支、成员及校验信息取得 |
 | PF01 验证资源限制和极端输入 | IT02 JB02 RU03 | [大偏移及整图测量](verification/PF01-large.md)、[合并读取](verification/PF01-scan-with-hash.md)、[实际读取区间](verification/PF01-read-windows.md)、[逐线程完整性](verification/PF01-thread-observation.md)与[任务内缓冲区](verification/IO01-job-buffer.md)。 `tests/scale` · 大盘及多快照、海量候选、异常长度、递归容器、读量和内存限制、磁盘耗尽报告 | 记录首次发现、峰值内存、临时空间、读取放大和重读量。触限显式列出未处理部分 |
 | IT04 三平台一致性和全量回归 | IT03 PF01 CP03 | [同一份 FS05 样本的原生复验](verification/IT04-replay.md)。`tests/crossplatform` · 对同一镜像、算法版本和策略核对三平台。独立列出原始设备与镜像测试 | 45 项存储用例逐项留证。三平台的内容、原始路径证据、版本、缺口和分级一致，合法导出名差异单列 |
 
