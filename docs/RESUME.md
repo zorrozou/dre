@@ -366,3 +366,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [NT05d 按已验证的表前缀接续 NTFS 主文件表](verification/NT05-linked.md) 先读 `internal/fs/ntfs/table.go` 和 `test/nttable.py`。主副记录一致后逐段定位，校验扩展记录位图、系统流和整段分配。已验证一至两条扩展记录。非驻留表属性列表和自然分裂样本仍需另验。
 
 [NT05e 跨簇读取并保留 NTFS 主文件表的外置属性列表](verification/NT05-external.md) 查 `internal/fs/ntfs/table.go` 的 `tableList` 和 `test/ntexternal.py`。先确认完整列表的内容长度，再交叉检查整簇分配，不能将列表的空余部分用作文件。自然分段样本及跨记录的位图仍需补充。
+
+[PF01g 核对 16 TiB 之后的交付位置和整张稀疏镜像的读取量](verification/PF01-large.md) `test/large_image.py` 常规跑四条大偏移路径、两段同文异位授予区间与整张 4 GiB 加 513 字节的稀疏镜像。单独设置 `DRE_TIB_SCAN=1` 才扩大至 1 TiB 加 513 字节。全量逻辑读取与实盘性能分开。
