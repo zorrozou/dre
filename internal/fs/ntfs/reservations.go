@@ -80,7 +80,17 @@ func (d *disk) reserveSystem(ctx context.Context) error {
 			return e
 		}
 	}
-	for _, p := range d.mftRuns {
+	parts := d.mftRuns
+	if d.chain != nil {
+		// Include the tail of the confirmed allocation even when it lies
+		// beyond the logical MFT view, before directory enumeration.
+		a, ok := d.chain.root.find(dataAttr)
+		if !ok || len(a.joined) == 0 {
+			return f.ErrCorrupt
+		}
+		parts = a.joined
+	}
+	for _, p := range parts {
 		if p.State == f.Data {
 			if e := d.reserve(f.Span{Offset: p.Physical, Length: p.Length}, false); e != nil {
 				return e

@@ -196,6 +196,8 @@ XFS 整组释放后，`--method released --allow-partial` 可显式提取有日�
 
 [相邻片段合并](docs/verification/CP02-join.md) 用 `--allow-partial --join-fragments` 减少分散的输出文件，保留每一处缺口。
 
+[分段主文件表](docs/verification/NT05-linked.md) 在主副记录和两份位图支持的布局下接续 NTFS 系统表。切换到 ntfs/7 时须重建计划和索引。
+
 [错位与双缺盘](docs/verification/NT05-array.md) 核对 19 条 NTFS 流和 3 类追加缺口。
 
 [NTFS 混合流](docs/verification/NT04-mixed.md) 验证压缩、稀疏、命名流、属性列表和局部缺失。

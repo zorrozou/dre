@@ -17,6 +17,7 @@ type disk struct {
 	m                  f.Member
 	v                  f.Volume
 	mftRuns            []f.Run
+	chain              *tableChain
 	table              f.View
 	count              int64
 	records, allocated bitmap
@@ -102,7 +103,22 @@ func bootstrap(ctx context.Context, v f.Volume, m f.Member, g geometry) (*disk, 
 			continue
 		}
 		r, e := parse(b, 0, g)
-		if e != nil || !r.live() || r.base != 0 || !r.unlisted() {
+		if e != nil {
+			continue
+		}
+		var chain *tableChain
+		if !r.unlisted() {
+			// This path requires independent agreement of both roots. Never
+			// substitute an older unlisted copy for a failed linked bootstrap.
+			if off != g.mft {
+				return nil, f.ErrCorrupt
+			}
+			chain, e = d.linkedMFT(ctx, r)
+			if e != nil {
+				return nil, e
+			}
+			r = chain.root
+		} else if !r.live() || r.base != 0 {
 			continue
 		}
 		a, ok := r.find(dataAttr)
@@ -118,6 +134,7 @@ func bootstrap(ctx context.Context, v f.Volume, m f.Member, g geometry) (*disk, 
 			continue
 		}
 		d.mftRuns = runs
+		d.chain = chain
 		d.count = a.initialized / g.recordSize
 		d.mirrorUsed = off == g.mirror
 		root = r
@@ -147,6 +164,11 @@ func bootstrap(ctx context.Context, v f.Volume, m f.Member, g geometry) (*disk, 
 	}
 	if d.allocated.view.Descriptor().Read.Length < (d.limit/d.cluster+7)/8 {
 		return nil, f.ErrCorrupt
+	}
+	if d.chain != nil {
+		if e = d.confirmTable(ctx); e != nil {
+			return nil, e
+		}
 	}
 	return d, nil
 }
@@ -268,6 +290,9 @@ func (d *disk) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, err
 			}
 			if a.flags&1 != 0 && a.nonresident {
 				proof = append(proof, f.Finding{Check: "NTFS compression", Result: "LZNT1", Reason: "16-cluster units, allocated input checked against volume bitmap, no independent data checksum"})
+			}
+			if d.chain != nil {
+				proof = append(proof, f.Finding{Check: "MFT attribute list", Result: "corroborated", Reason: fmt.Sprintf("%d MFT data segments, linked records located within verified prefixes, record and allocation bitmaps checked", 1+len(d.chain.slots))})
 			}
 			if d.alternate != "" {
 				proof = append(proof, f.Finding{Check: "NTFS backup boot", Result: "corroborated", Reason: d.alternate})

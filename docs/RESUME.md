@@ -36,7 +36,7 @@
 
 ## NTFS 任务重开
 
-涉及 NTFS 的旧作业须按版本 6 重建计划和索引，保留旧交付供核对。先复核授权范围和来源，再分别核对文件内容、路径、版本和原件摘要。只有主引导缺失且知道准确卷尾时才考虑备用引导。见[专项记录和复测步骤](verification/M3-ntboot.md)。未验证 Windows 原生磁盘。
+涉及 NTFS 的旧作业须按版本 7 重建计划和索引，保留旧交付供核对。先复核授权范围和来源，再分别核对文件内容、路径、版本和原件摘要。只有主引导缺失且知道准确卷尾时才考虑备用引导。见[专项记录和复测步骤](verification/M3-ntboot.md)。未验证 Windows 原生磁盘。
 
 ## 存储层验证补充
 
@@ -362,3 +362,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [RU03g 按原件摘要离线查找交付回执，区分整件、片段和假设](verification/RU03-receipt.md) `pkg/dre/receipts.go`、`test/receipt_lookup.py`、`test/receipt_tokens.py`。回执始终反映当时状态，分页沿用首次观察摘要。对照实验需另计模型输入输出、缓存、重试及人工步骤。
 
 [BM03a 用同一份独立答案对照专用脚本与 DRE 的首次恢复、追问和续跑](verification/BM03-reuse.md) `test/reuse_drill.py`、`test/reuse_case.py` 和 `test/gzip_control.py` 先核对位置、重复件、内容与已提交实物，再计执行成本。`test/reuse_tokens.py` 仅离线分词。后续补同模型同档位的真实调用计数及独立大样本。
+
+[NT05d 按已验证的表前缀接续 NTFS 主文件表](verification/NT05-linked.md) 先读 `internal/fs/ntfs/table.go` 和 `test/nttable.py`。主副记录一致后逐段定位，校验扩展记录位图、系统流和整段分配。已验证一至两条扩展记录。非驻留表属性列表和自然分裂样本仍需另验。
