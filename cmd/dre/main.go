@@ -31,7 +31,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre plan --source IMAGE --work DIR --driver ext4 --method prior-journal --prior-volume UUID --current-driver FS --list-only
   dre plan --source IMAGE --work DIR --driver NAME --report-only [--allow-partial] [--trim]
   dre plan --source IMAGE --work DIR --driver NAME --output DIR [--trim | --no-trim] [--jobs N] [--portable-names]
-  dre plan --source IMAGE --work DIR --driver NAME --allow-partial --max-write N --copy-to-limit [--output DIR | --report-only]
+  dre plan --source IMAGE --work DIR --driver NAME --allow-partial [--max-write N] [--max-payload N] --copy-to-limit [--output DIR | --report-only]
   dre plan --source IMAGE --work DIR --rule RULE.json [--report-only | --output DIR --allow-partial]
   dre plan --source IMAGE --work DIR --driver FS --stream-rule RULE.json [--report-only | --output DIR]
   dre plan --source IMAGE --work DIR --driver FS --list-only [--save-index] [--include-live]
@@ -319,8 +319,9 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		fs.IntVar(&q.Jobs, "jobs", 0, "output files to stage concurrently (1 to 32, default 1), finite input budgets force serial reads")
 		fs.IntVar(&q.ScanWorkers, "scan-workers", 0, "maximum workers for signature search, 0 or 1 = serial, up to 16")
 		fs.Int64Var(&q.Budget.ReadBytes, "max-read", 0, "cumulative source byte budget, 0 = unlimited")
-		fs.BoolVar(&q.CopyToLimit, "copy-to-limit", false, "use remaining positive --max-write for one final fragment, requires --allow-partial")
-		fs.Int64Var(&q.Budget.WriteBytes, "max-write", 0, "payload byte budget, 0 = unlimited")
+		fs.BoolVar(&q.CopyToLimit, "copy-to-limit", false, "use positive --max-write or --max-payload for an ordered output prefix, requires --allow-partial")
+		fs.Int64Var(&q.Budget.WriteBytes, "max-write", 0, "logical output byte budget including holes, 0 = unlimited")
+		fs.Int64Var(&q.Budget.PayloadBytes, "max-payload", 0, "file data bytes excluding explicit holes, requires --copy-to-limit, 0 = disabled")
 		fs.IntVar(&q.Budget.CheckpointBytes, "max-checkpoint-bytes", 0, "per-checkpoint bytes including referenced pages, 16777216 to 67108864")
 		fs.IntVar(&q.Budget.Candidates, "max-candidates", 0, "maximum candidates (default 4096)")
 		fs.Func("read", "allowed START:LENGTH in absolute bytes", func(arg string) error { v, e := parseSpan(arg); q.Read = v; return e })

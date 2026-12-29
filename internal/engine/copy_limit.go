@@ -30,6 +30,10 @@ func (x *run) limitCopy(parts []export.Part) ([]export.Part, error) {
 	for i, u := range plan.Units {
 		a := &parts[i]
 		n := a.Logical.Length
+		if q.Budget.PayloadBytes > 0 {
+			a.CheckPayload = true
+			a.Payload = u.Payload
+		}
 		if a.ID != u.ID || a.Source.Length != n || a.Logical.Offset != u.Logical.Offset || a.AssumedZero != 0 || a.Expected != "" || a.LimitedFrom != 0 {
 			return nil, c.ErrCorrupt
 		}

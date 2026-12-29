@@ -7,12 +7,14 @@ import (
 
 	"github.com/zorrozou/dre/internal/catalog"
 	c "github.com/zorrozou/dre/internal/contracts"
+	"github.com/zorrozou/dre/internal/policy"
 	"github.com/zorrozou/dre/internal/safefs"
 )
 
 // These are logical output intervals, never a list of physical addresses
 // to read. Export independently reconstructs the authorized views first.
 type CopyUnit struct {
+	Payload  int64
 	ID, Name string
 	Logical  c.Span
 	CutFrom  int64
@@ -33,6 +35,7 @@ func BuildCopyPlan(q c.Request, items []c.Candidate) (CopyPlan, error) {
 	}
 	s := &out.Summary
 	s.Limit = q.Budget.WriteBytes
+	s.Payload.Limit = q.Budget.PayloadBytes
 	stopped := false
 	seen := make(map[string]bool, len(items))
 	for i := range items {
@@ -78,6 +81,14 @@ func BuildCopyPlan(q c.Request, items []c.Candidate) (CopyPlan, error) {
 		default:
 			return out, c.ErrCorrupt
 		}
+		var cursor payloadCursor
+		if s.Payload.Limit > 0 {
+			var err error
+			cursor, err = newPayloadCursor(x)
+			if err != nil {
+				return out, err
+			}
+		}
 		var count, end int64
 		for _, v := range spans {
 			n := v.Length
@@ -88,11 +99,27 @@ func BuildCopyPlan(q c.Request, items []c.Candidate) (CopyPlan, error) {
 			count += n
 			s.EligibleBytes += n
 			s.EligibleFiles++
+			left := n
+			if s.Limit > 0 {
+				left = min(n, s.Limit-s.PlannedBytes)
+			}
+			u := CopyUnit{ID: x.ID, Name: catalog.WholeName(q, x), Logical: v}
+			if s.Payload.Limit > 0 {
+				cost, fit, used, err := cursor.prefix(c.Span{Offset: v.Offset - base, Length: n}, left, s.Payload.Limit-s.Payload.Planned)
+				if err != nil {
+					return out, err
+				}
+				s.Payload.Eligible += cost
+				if !stopped {
+					left = fit
+					u.Payload = used
+					s.Payload.Planned += used
+					s.Payload.ZeroBytes += fit - used
+				}
+			}
 			if stopped {
 				continue
 			}
-			left := s.Limit - s.PlannedBytes
-			u := CopyUnit{ID: x.ID, Name: catalog.WholeName(q, x), Logical: v}
 			if x.Disposition == "fragments" {
 				u.Name = fmt.Sprintf("%s.at-%016x.part", x.ID, v.Offset)
 			}
@@ -122,6 +149,7 @@ func BuildCopyPlan(q c.Request, items []c.Candidate) (CopyPlan, error) {
 	}
 	s.PlannedFiles = len(out.Units)
 	s.OmittedBytes = s.EligibleBytes - s.PlannedBytes
+	s.Payload.Omitted = s.Payload.Eligible - s.Payload.Planned
 	return out, nil
 }
 
@@ -135,6 +163,12 @@ func (st *State) ValidCopyState() bool {
 	q := st.Plan.Request
 	r := &st.Report
 	s := &r.Summary
+	if q.Budget.PayloadBytes < 0 || q.Budget.PayloadBytes > 0 && !q.CopyToLimit || (q.Budget.PayloadBytes > 0) != strings.Contains(st.Plan.Algorithm, c.PayloadVersion) {
+		return false
+	}
+	if q.CopyToLimit && !policy.BoundPlan(st.Plan, c.Grant{PlanID: st.Plan.ID}) {
+		return false
+	}
 	if q.CopyToLimit != strings.Contains(st.Plan.Algorithm, c.CopyLimitVersion) {
 		return false
 	}
@@ -162,7 +196,7 @@ func (st *State) ValidCopyState() bool {
 		}
 		return true
 	}
-	if !q.ValidCopyScope() || r.RawFragments != nil || len(r.Trimmed) > 0 || s.Written < 0 || s.Written > q.Budget.WriteBytes || s.Delivered != len(r.Receipts) {
+	if !q.ValidCopyScope() || r.RawFragments != nil || len(r.Trimmed) > 0 || s.Written < 0 || q.Budget.WriteBytes > 0 && s.Written > q.Budget.WriteBytes || s.Delivered != len(r.Receipts) {
 		return false
 	}
 	if s.CopyLimit == nil {

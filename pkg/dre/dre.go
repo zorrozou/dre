@@ -141,6 +141,7 @@ type (
 	FormatHeader      = c.FormatHeader
 	Candidate         = c.Candidate
 	CopyLimit         = c.CopyLimit
+	PayloadLimit      = c.PayloadLimit
 	Receipt           = c.Receipt
 	RawReport         = c.RawReport
 	RawSummary        = c.RawSummary
