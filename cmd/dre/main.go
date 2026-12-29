@@ -23,7 +23,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre selftest [--work DIR]
   dre plan --device NODE --work DIR --output DIR [--driver NAME] [--partition N]  (Linux, read-only, offline)
   dre plan --source IMAGE --work DIR --output DIR [--max-checkpoint-bytes N] [--read START:LENGTH] [--gap START:LENGTH] [--allow-partial [--join-fragments]] [--layout | --find-volumes | --partition N]
-  dre plan --source IMAGE --work DIR --driver FORMAT [--blocksize N] [--scan-block N | --scan-from N --scan-to N --limit N] [--min-size N] [--max-size N] [--max-file-blocks N] [--max-stream-blocks N] [--max-footer-search-blocks N] [--max-scan-seconds S] [--scan-workers N] [--scan-with-hash] [--min-grade GRADE] [--min-conf N] [--report-only | --output DIR]
+  dre plan --source IMAGE --work DIR --driver FORMAT [--blocksize N] [--scan-block N | --scan-from N --scan-to N --limit N] [--min-size N] [--max-size N] [--max-file-blocks N] [--max-stream-blocks N] [--max-footer-search-blocks N] [--max-scan-seconds S] [--scan-workers N] [--scan-shards N | --scan-with-hash] [--min-grade GRADE] [--min-conf N] [--report-only | --output DIR]
   dre plan --source IMAGE --work DIR --driver FS --probe-block-sizes BYTES,...
   dre plan --source IMAGE --work DIR --driver FS --probe-backups
   dre plan --source IMAGE --work DIR --output DIR --driver ext4 --method journal --method aggressive [--dedup | --no-dedup] [--scan-allocated] [--allow-partial]
@@ -46,7 +46,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre plan --storage MEMBERS.json --work DIR --output DIR --inspect-md [--member-partitions [--sector-size N]]
   dre plan --source IMAGE --work DIR --driver ext4 [--inspect-geometry] [--inspect-inode NUMBER ...] [--include-live] [--inode-details] [--inode-map]
   dre plan --storage MEMBERS.json --work DIR --output DIR --inspect-lvm [--member-partitions [--sector-size N]] [--lvm-history] [--lvm-backup INPUT_ID]
-  dre plan --storage GRAPH.json --work DIR --output DIR [--read START:LENGTH] [--driver NAME] [--member-sha256 ID=HEX]
+  dre plan --storage GRAPH.json --work DIR --output DIR [--read START:LENGTH] [--driver NAME] [--member-sha256 ID=HEX] [--source-read-bps N] [--member-read-bps ID=N]
   dre run --plan FILE --approve PLAN_ID
   dre resume --plan FILE --approve PLAN_ID
   dre query --work DIR --job PLAN_ID [--summary | --stats]
@@ -327,8 +327,19 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		fs.Int64Var(&q.Budget.ScanSeconds, "max-scan-seconds", 0, "seconds per carving attempt for discovery and validation, 0 = unlimited")
 		fs.IntVar(&q.Jobs, "jobs", 0, "output files to stage concurrently (1 to 32, default 1), finite input budgets force serial reads")
 		fs.BoolVar(&q.ScanWithHash, "scan-with-hash", false, "find carving markers while fingerprinting the entire approved view; validation and export still read data")
-		fs.IntVar(&q.ScanWorkers, "scan-workers", 0, "maximum workers for signature search, 0 or 1 = serial, up to 16")
+		fs.IntVar(&q.ScanWorkers, "scan-workers", 0, "maximum signature workers, 0 or 1 = one per reader, up to 16")
+		fs.IntVar(&q.ScanShards, "scan-shards", 0, "maximum parallel signature readers (0 or 1 = serial, up to 8). Timed, read-budgeted and block scans use one reader")
 		fs.Int64Var(&q.Budget.ReadBytes, "max-read", 0, "cumulative source byte budget, 0 = unlimited")
+		fs.Int64Var(&q.Budget.SourceReadBPS, "source-read-bps", 0, "requested bytes per second on each physical input, 0 = unlimited")
+		fs.Func("member-read-bps", "limit one present storage member to ID=BYTES_PER_SECOND (repeatable)", func(s string) error {
+			id, value, ok := strings.Cut(s, "=")
+			n, e := strconv.ParseInt(value, 10, 64)
+			if !ok || id == "" || e != nil || n < 1 {
+				return errors.New("expected ID=BYTES_PER_SECOND with a positive integer")
+			}
+			q.MemberReadRates = append(q.MemberReadRates, dre.MemberReadRate{ID: id, BytesPerSecond: n})
+			return nil
+		})
 		fs.BoolVar(&q.CopyToLimit, "copy-to-limit", false, "use positive --max-write or --max-payload for an ordered output prefix, requires --allow-partial")
 		fs.Int64Var(&q.Budget.WriteBytes, "max-write", 0, "logical output byte budget including holes, 0 = unlimited")
 		fs.Int64Var(&q.Budget.PayloadBytes, "max-payload", 0, "file data bytes excluding explicit holes, requires --copy-to-limit, 0 = disabled")

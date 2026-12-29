@@ -22,6 +22,7 @@ const DefaultCheckpointBytes = c.DefaultCheckpointBytes
 const MaxCheckpointBytes = c.MaxCheckpointBytes
 const MaxRules = driver.RuleLimit
 const MaxScanWorkers = c.MaxScanWorkers
+const MaxScanShards = c.MaxScanShards
 const MaxInodeRequests = c.MaxInodeRequests
 
 type (
@@ -114,6 +115,7 @@ type (
 	LayerSpec         = c.LayerSpec
 	MemberSpec        = c.MemberSpec
 	MemberDigest      = c.MemberDigest
+	MemberReadRate    = c.MemberReadRate
 	VerifiedMember    = c.VerifiedMember
 	Layout            = c.Layout
 	Partition         = c.Partition

@@ -124,6 +124,7 @@ func (x *run) compatibleIndex(old c.PlanSpec, scoped bool) error {
 	q.StreamFormats = old.Request.StreamFormats
 	q.StreamRules = old.Request.StreamRules
 	q.ScanWithHash = old.Request.ScanWithHash
+	q.ScanShards = old.Request.ScanShards
 	q.SaveIndex = true
 	q.FromIndex = ""
 	q.ObjectIDs = nil
@@ -133,6 +134,7 @@ func (x *run) compatibleIndex(old c.PlanSpec, scoped bool) error {
 		q.Output = ""
 	}
 	q.AllowPartial = q.CopyToLimit || q.JoinFragments
+	q.MemberReadRates = old.Request.MemberReadRates
 	q.Budget = old.Request.Budget
 	q.MaxRecord = old.Request.MaxRecord
 	q.MaxExpanded = old.Request.MaxExpanded

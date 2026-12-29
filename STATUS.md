@@ -23,7 +23,7 @@
 | M1 · QA02、FC01、VL01、CA01 | 原件与独立封装样本的 A 至 E 五组联调通过，按来源保留重叠证据 | 复杂嵌套与多尾消歧，补齐历史格式规则 |
 | M1 · PL01、IO01、CM01、JB01、EX01、RU01 | 单文件授权、断点、CLI、分段交付、复读、16 组进程中断通过 | 真实断电、设备故障、大规模索引与跨平台实机，不能外推为生产通过 |
 
-- [RU02、VL02、FC02 第一批](docs/verification/M2-carving.md) 已验证双格式独立开关及共享扫描。多个分片合并仍在后续范围。
+- [RU02、VL02、FC02 第一批](docs/verification/M2-carving.md) 已验证双格式独立开关及共享扫描。[分片读取与合并](docs/verification/FC02-shards.md)已另行验证。
 
 - [ET01 / ET02 单驱动](docs/verification/M2-ext4.md) 已验证普通 ext 镜像、保留映射的删除和 Linux 内核删除后的 JBD2 历史取证。完整历史日志与原工具对照仍待补齐。
 
@@ -581,3 +581,7 @@
 - [FC09k 从纯雕刻和混合索引按候选 ID 交付](docs/verification/FC09-index-selection.md) 预览后用 `--from-index KEY --candidate ID` 指定文件。目录、分配、去重和嵌套规则仍然生效。9 个纯雕刻、28 个混合计划与 12 个缺盘快照计划已逐件核对。
 
 - [RU03h 离线分页只返回本次选取的候选](docs/verification/RU03-selected.md) `query --jsonl --selected-only` 可查已选但未交付的项。512 选 3，按页查完的工具回复中位 42,026 个 token，已知行号时 850，新查询 531，独立脚本只投影答案 77。
+
+- [RU02a 按物理来源限制读取速率](docs/verification/RU02-source-rate.md) `--source-read-bps` 逐来源执行速率上限，`--member-read-bps ID=N` 单独收紧。已核对双盘 262 次读取、缺盘 RAID5/6 精简快照、并发取消及 7 处中断。
+
+- [FC02a 分片并行读取与跨界签名归并](docs/verification/FC02-shards.md) 新增 `--scan-shards`。80 个跨边界文件、113 个含文本的结果、7 处中断及两种缺盘快照对照通过。默认单路，读取字节预算、扫描时限或块分类启用时仍按序读取。

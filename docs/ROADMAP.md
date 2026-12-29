@@ -51,7 +51,7 @@ FS05 统一执行[六项标准](FS_ACCEPTANCE.md)。驱动开发、公共层迭�
 | --- | --- | --- | --- |
 | BA02 封存旧工具对照输出 | BA01 QA03 | `testkit/baseline` · 同镜像独立保留 ext4、XFS C 与 Go、filecarver 的命令、版本、清单、实物与缺项 | 跳过、失败和无法核实单列。按原件裁决，不用程序退出码代替评测 |
 | QA03 制作文件系统和雕刻样本 | QA01 EN01 | `testdata/single` · 独立冻结 ext4、XFS 误删盘、Windows NTFS 删除前后副本与雕刻语料，留出盲测组 | 包含改名、硬链接、空文件、同名复用、片段和真实噪声。能从原件重算真值 |
-| RU02 注册驱动并调度扫描 | CT02 JB01 PL01 | `internal/engine + scheduler` · 驱动登记、Probe、Inventory、Discover、覆盖范围、取消、预算及按来源限流 | 每条路径可独立开关。注入早停后报告未扫范围，多次发现不重复交付 |
+| RU02 注册驱动并调度扫描 | CT02 JB01 PL01 | `internal/engine + scheduler` · 驱动登记、Probe、Inventory、Discover、覆盖范围、取消、预算及[按来源限流](verification/RU02-source-rate.md) | 每条路径可独立开关。注入早停后报告未扫范围，多次发现不重复交付 |
 | DI01 建立分区与旧卷视图 | IO01 | `internal/layout/partition` · MBR、GPT 主备、分区偏移、错位和截短视图，允许新旧布局并存 | 分区表丢失或主备冲突可单列候选。起点、长度与已知镜像一致，错误偏移不越界 |
 | XF01 拆出可导入的 XFS 解析器 | CT02 BA01 | `internal/fs/xfs` · 移出 package main 中的卷几何、分配组、目录、inode 与 BMBT 逻辑，改用 View | 等价镜像与切片得到相同几何和映射。算法包不持有宿主设备句柄 |
 | XF02 恢复第一批 XFS 删除对象 | XF01 RU02 CM01 QA03 | `internal/fs/xfs` · 普通误删、别名、缺段记录，向共享候选接口提交映射与目录证据 | 关闭雕刻后找回独立样本。3 MiB 样本按原抢救策略只导出首尾各 1 MiB，列出共享段 |
@@ -60,7 +60,7 @@ FS05 统一执行[六项标准](FS_ACCEPTANCE.md)。驱动开发、公共层迭�
 | NT01 识别卷与主文件表记录 | CT02 QA03 | `internal/fs/ntfs` · 引导几何、MFT 定位、多扇区修正和记录序列校验，分开记录有效与损坏位置 | 不同扇区尺寸可读，坏记录局部隔离。不能把当前卷占用检查计作删除恢复 |
 | NT02 提取文件名与基本数据流 | NT01 RU02 CM01 | `internal/fs/ntfs` · 从已释放记录解析父引用、驻留与非驻留数据，识别多段文件和硬链接 | 关闭雕刻独立比对 N01 的目录、内容、空文件和别名。存活对象不误计 |
 | VL02 复用 gzip 边界校验 | CM01 QA03 | `internal/validate/gzip` · 在裸盘命中和文件逻辑流上共用成员解析与实际 EOF 判断 | 相邻成员、截断、跨块尾零和中间损坏分别验证。不能仅凭相邻判为一个文件 |
-| FC02 接入独立全卷扫描 | FC01 VL01 VL02 RU02 QA03 | `internal/carve` · 支持范围、全卷与分片合并，注册 gzip 和 Lucene，统一提交候选 | 关闭文件系统驱动后，签名、边界、覆盖和有效字节均与原件相符 |
+| FC02 接入独立全卷扫描 | FC01 VL01 VL02 RU02 QA03 | `internal/carve` · 支持范围、全卷与[分片合并](verification/FC02-shards.md)，注册 gzip 和 Lucene，统一提交候选 | 关闭文件系统驱动后，签名、边界、覆盖和有效字节均与原件相符 |
 | IT01 逐路验收单卷恢复 | RU01 DI01 XF02 ET02 NT02 FC02 | `tests/single` · 四条独立报告及同一文件双路径命中的合并报告 | 分别关闭其他三路。将同一 Lucene 文件放入 XFS 误删镜像，两路共享校验且来源可追溯 |
 
 ## M3 完整迁移与兼容
