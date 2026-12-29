@@ -177,8 +177,15 @@ func (s *scanner) attributeValues(ctx context.Context, n uint64) ([]f.Object, er
 	return objects, nil
 }
 
-// A fresh Open can resume inside a list without keeping a pending
-// object in memory. Reserve 16 bits for the next stream ordinal.
+// A fresh Open can always resume by ordinal. Within this Open keep
+// only the remaining descriptors of one already checked attribute
+// fork. No payloads, reads or results survive into a new scanner.
+type streamRemainder struct {
+	cursor uint64
+	items  []f.Object
+}
+
+// Reserve 16 bits for the next stream ordinal.
 func (s *scanner) nextStreams(ctx context.Context, cursor uint64, limit int) (f.Batch, error) {
 	var b f.Batch
 	slots := uint64(len(s.chunks)) * 64
@@ -189,6 +196,7 @@ func (s *scanner) nextStreams(ctx context.Context, cursor uint64, limit int) (f.
 	if cursor == 0 {
 		b.Issues = append(b.Issues, s.issues...)
 	}
+	pending := s.streams.Swap(nil)
 	stop := min(slots, slot+4096)
 	for slot < stop && len(b.Objects) < limit {
 		if e := ctx.Err(); e != nil {
@@ -197,10 +205,16 @@ func (s *scanner) nextStreams(ctx context.Context, cursor uint64, limit int) (f.
 		n := s.chunks[slot/64] + slot%64
 		var list []f.Object
 		var e error
-		if s.methods == linkTargets {
+		if pending != nil && next > 0 && pending.cursor == slot<<16|uint64(next) {
+			list = pending.items
+			pending = nil
+		} else if s.methods == linkTargets {
 			list, e = s.targetValues(ctx, n)
 		} else {
 			list, e = s.attributeValues(ctx, n)
+			if next > 0 && next < len(list) {
+				clear(list[:next])
+			}
 		}
 		if e != nil {
 			if !isolated(e) {
@@ -226,6 +240,17 @@ func (s *scanner) nextStreams(ctx context.Context, cursor uint64, limit int) (f.
 		take := min(limit-len(b.Objects), len(list)-next)
 		b.Objects = append(b.Objects, list[next:next+take]...)
 		if next+take < len(list) {
+			// Entries from one attribute fork share their link list. Keep
+			// callers from modifying links in a future batch through this one.
+			if s.methods == userAttributes {
+				group := b.Objects[len(b.Objects)-take:]
+				links := slices.Clone(group[0].Links)
+				for j := range group {
+					group[j].Links = links
+				}
+				clear(list[next : next+take])
+				s.streams.Store(&streamRemainder{cursor: slot<<16 | uint64(next+take), items: list})
+			}
 			next += take
 			break
 		}
