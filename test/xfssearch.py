@@ -20,7 +20,7 @@ BOTH = (*JOIN,"--method","residue-trim")
 RAW = (*JOIN,"--method","residue")
 
 
-def log_extent(image):
+def log_extent(image,*,expected_block=4096):
     b = read_at(image,0,512)
     def rd(index,n):
         return int.from_bytes(b[index:index+n],"big")
@@ -29,7 +29,7 @@ def log_extent(image):
     group,relative = divmod(encoded,1 << b[124])
     pos = (group*rd(84,4)+relative)*block
     size = rd(96,4)*block
-    assert block == 4096 and 0 < pos < pos+size <= image.stat().st_size
+    assert block == expected_block and block in (1024,4096) and 0 < pos < pos+size <= image.stat().st_size
     assert read_at(image,pos,4) == bytes.fromhex("feedbabe")
     return dict(offset=pos,length=size)
 

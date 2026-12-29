@@ -342,3 +342,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [MP01b 从分区发现 LVM2 物理卷并核对快照分支与历史版本](verification/MP01-lvm-partitions.md) `internal/layout/lvm2/partitions.go`、`test/pv_disks.py`。按分区找到 PV，独立备份和历史文本分别授权。故障域共享、重复标识、备份未获授权和 27 组错误报告各自验证。后续检查 XFS 多次预留的分配证据。
 
 [XF06j 核验 XFS 分次预留和重复记录后写入的历史文件](verification/XF06-reservations.md) `internal/fs/xfs/reservation_history.go` 与 `test/xfsreservations.py`。每段的首次分配必须唯一。重复记录的每次日志观测单独核实。不能解释为任意扩展、搬迁或保证未覆盖。一次同步的旧异常仍需另查。
+
+[XF07e 核对 XFS 文件改名后分次解除链接、清空和关闭的历史](verification/XF07-held-aliases.md) `internal/fs/xfs/alias_unlink.go`、`test/xfsheldaliases.py`。完整分配和释放、同一段映射、同一父目录下的两个有序名字共同佐证被清空的槽。新布局不开放整组释放。下一步核对 ext4 文件仍处于打开状态时的多段写入。

@@ -139,4 +139,82 @@ func TestAliasSplitUnlink(t *testing.T) {
 	check("later claim", false)
 	a.idx = build(release)
 	check("restored", true)
+	// A later link does not make a changed or incomplete first image
+	// trustworthy. Two linked versions and the directory observations
+	// are mandatory here even if there is physical residue.
+	d.reflink = true
+	first := old
+	first.lsn, first.count, first.size, first.forkBlocks, first.body = 6, 0, 0, 0, nil
+	h = append(h, first)
+	a.earliest[0] = 10
+	check("empty then occupied, no claim time", true)
+	a.earliest[0] = 4
+	check("missing allocation delta", false)
+	claim := release
+	claim.At.Order, claim.Kind = 10, u.Claimed
+	a.idx = build(release, claim)
+	check("empty then claim", true)
+	a.idx = build(release, claim, claim)
+	check("duplicate claim", false)
+	a.idx = build(release, claim)
+	for _, change := range []func(*inode){
+		func(x *inode) { x.birth++ }, func(x *inode) { x.gen++ },
+		func(x *inode) { x.lsn = 10 }, func(x *inode) { x.size = 1 },
+		func(x *inode) { x.releaseMapped = false }, func(x *inode) { x.forkBlocks++ },
+		func(x *inode) { x.attributeCount++ }, func(x *inode) { x.coreOnly = true },
+	} {
+		h[5] = first
+		change(&h[5])
+		check("empty image not corroborated", false)
+	}
+	h[5] = first
+	s.links[135] = nil
+	copy(now.body, old.body)
+	check("missing independent rename", false)
+	clear(now.body)
+	s.links[135] = []f.Link{initial, del}
+	a.earliest[0] = 0
+	check("missing earliest image", false)
+	a.earliest[0] = 11
+	check("later earliest image", false)
+	a.earliest[0] = 10
+	d.reflink = false
+	check("unconfirmed profile", false)
+
+	d.reflink = true
+	a.earliest[0] = 4
+	check("restored chain", true)
+	repeated := empty
+	repeated.lsn = 55
+	h = append([]inode{end, repeated}, h[1:]...)
+	a.images[spaceImage{0, 55}] = true
+	for _, at := range []uint64{50, 55, 60} {
+		freed := release
+		freed.At.Order = at
+		a.idx = build(claim, freed)
+		check("empty seen twice", true)
+		foreign := claim
+		foreign.At.Order = 53
+		a.idx = build(claim, freed, foreign)
+		check("intervening claim", false)
+		a.idx = build(claim, freed, freed)
+		check("duplicate release", false)
+	}
+	a.idx = build(claim, release)
+	for _, change := range []func(*inode){
+		func(x *inode) { x.lsn = 50 }, func(x *inode) { x.lsn = 60 },
+		func(x *inode) { x.gen++ }, func(x *inode) { x.birth++ }, func(x *inode) { x.number++ },
+		func(x *inode) { x.links++ }, func(x *inode) { x.coreOnly = true }, func(x *inode) { x.realtime = true },
+		func(x *inode) { x.forkBlocks++ }, func(x *inode) { x.count++ }, func(x *inode) { x.size++ },
+		func(x *inode) { x.mode = 0 }, func(x *inode) { x.body = []byte{1} }, func(x *inode) { x.attributeCount = 1 },
+	} {
+		h[1] = repeated
+		change(&h[1])
+		check("conflicting clear", false)
+	}
+	h[1] = repeated
+	check("unchanged original", true)
+	if len(h) != 7 || h[1].lsn != 55 || h[2].lsn != 50 {
+		t.Fatal("edited history")
+	}
 }

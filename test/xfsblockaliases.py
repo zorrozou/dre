@@ -8,10 +8,10 @@ from xfsdevices import require_lab, seal_xlog, trial, write_at
 from xfssearch import log_extent
 
 
-def record(image,order):
+def record(image,order,*,block=4096):
     # The test writer used a first-cycle internal log with 512 byte sectors.
     assert order>>32==1
-    region=log_extent(image)
+    region=log_extent(image,expected_block=block)
     at=region["offset"]+(order&0xffffffff)*512
     with image.open("rb") as f:
         f.seek(at)

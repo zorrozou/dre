@@ -83,7 +83,7 @@ def check_report(r,bodies,ids,keys,*,previous=False,padded=False):
             assert event["kind"]==kind and kind in link["reason"]
             events[name]=event
         assert set(aliases)==set(FORMER[key])
-    assert set(found)==set(keys)
+    assert set(found)==set(keys), ("XFS objects", sorted(set(keys)-set(found)), sorted(set(found)-set(keys)))
     for rec,b in zip(r.get("receipts") or [],bodies,strict=True):
         key=items.pop(rec["candidate_id"])
         assert b==PAYLOADS[key] and rec["verified"] and rec["sha256"]==sha256(b).hexdigest()

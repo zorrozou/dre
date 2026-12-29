@@ -5,6 +5,25 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
 umask 077
 test "$#" = 1 && test "$(id -u)" = 0
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
+held_alias=0
+case "$1" in
+    xaliasagain|xaliasblockagain4k)
+        held_alias=4
+        set -- "${1/again/}"
+        ;;
+    xaliasempty|xaliasblockempty1k|xaliasblockempty4k)
+        held_alias=2
+        set -- "${1/empty/}"
+        ;;
+    xaliasallocated)
+        held_alias=3
+        set -- xalias
+        ;;
+    xaliasheld|xaliasheld1k|xaliasheld4k|xaliasblockheld|xaliasblockheld1k|xaliasblockheld4k)
+        held_alias=1
+        set -- "${1/held/}"
+        ;;
+esac
 case "$1" in
     log|clean|rt|both|mixed|ordinary) mode=$1 ;;
     interleaved|xstaged|xstageedges|xstagedall|xreserve|xphys|xphysmulti|xcut|xcutmix|xcutreuse) mode=ordinary ;;
@@ -99,7 +118,7 @@ if [ "$mode" = rt ] || [ "$mode" = both ] || [ "$mode" = mixed ]; then
 else
     mkdir "$mp/d"
 fi
-python3 -I - "$mp" "$1" >&2 <<'PY'
+python3 -I - "$mp" "$1" "$held_alias" >&2 <<'PY'
 import hashlib
 from pathlib import Path
 import sys
@@ -114,7 +133,12 @@ if sys.argv[2].startswith("xalias"):
         path=os.fsencode(p/"d")+b"/"+name
         body=hashlib.shake_256(key.encode()).digest(length)
         with open(path,"xb") as f:
+            if key=="raw" and sys.argv[3] in ("2","3","4"):
+                os.fsync(f.fileno())
             f.write(body)
+            if key=="new" and sys.argv[3]=="3":
+                f.flush()
+                os.fsync(f.fileno())
         with open(path,"rb") as f:
             assert f.read()==body
             print("DRE_ALIAS",key,os.fstat(f.fileno()).st_ino,length)
@@ -308,8 +332,24 @@ elif [ "$mode" = refcount ]; then
         sync -f "$mp"
         mv -- "$mp/d/"$'raw-\xff' "$mp/d/plain"
         sync -f "$mp"
-        rm -- "$mp/d/plain"
-        sync -f "$mp"
+        if [ "$held_alias" != 0 ]; then
+            # Keep the inode allocated while the final directory entry
+            # disappears. Commit the empty fork and the close separately.
+            exec {kept}<>"$mp/d/plain"
+            rm -- "$mp/d/plain"
+            sync -f "$mp"
+            python3 -I -c 'import os; os.ftruncate(0, 0); os.fsync(0)' <&"$kept"
+            sync -f "$mp"
+            if [ "$held_alias" = 4 ]; then
+                python3 -I -c 'import os; os.utime(0); os.fsync(0)' <&"$kept"
+                sync -f "$mp"
+            fi
+            exec {kept}>&-
+            sync -f "$mp"
+        else
+            rm -- "$mp/d/plain"
+            sync -f "$mp"
+        fi
     fi
     if [[ "$1" = xlinks* ]]; then rm -- "$mp/d/retired"; fi
     if [ "$1" = xattr ] || [ "$1" = xattr1k ]; then rm -- "$mp/d/retire"; fi
