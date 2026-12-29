@@ -72,32 +72,54 @@ func (p closeProof) allocated(ctx context.Context, n uint32, want, exact bool) e
 		return f.ErrCorrupt
 	}
 	group, index := (int64(n)-1)/d.ipg, (int64(n)-1)%d.ipg
-	pos := group * d.descSize
-	head, e := p.page(ctx, d.first+1+pos/d.block, false)
+	bits, e := p.allocationPage(ctx, group, true, exact)
 	if e != nil {
 		return e
 	}
-	offset := pos % d.block
-	if offset+d.descSize > int64(len(head)) {
-		return f.ErrCorrupt
-	}
-	g, ok := d.descriptor(group, head[offset:offset+d.descSize])
-	curr := d.groupsData[group]
-	if !ok || curr.invalid || g.invalid || g.flags&1 != 0 || g.table != curr.table || g.inodeMap != curr.inodeMap || g.blockMap != curr.blockMap {
-		return f.ErrCorrupt
-	}
-	bits, e := p.page(ctx, g.inodeMap, exact)
-	if e != nil {
-		return e
-	}
-	sum := rawCRC(d.seed, bits[:d.ipg/8])
-	if d.descSize < 64 {
-		sum &= 0xffff
-	}
-	if sum != g.inodeCRC || (bits[index/8]&(1<<uint(index%8)) != 0) != want {
+	if (bits[index/8]&(1<<uint(index%8)) != 0) != want {
 		return f.ErrCorrupt
 	}
 	return nil
+}
+
+func (p closeProof) allocationPage(ctx context.Context, group int64, ino, exact bool) ([]byte, error) {
+	d := p.d
+	if group < 0 || group >= d.groups {
+		return nil, f.ErrCorrupt
+	}
+	pos := group * d.descSize
+	head, e := p.page(ctx, d.first+1+pos/d.block, false)
+	if e != nil {
+		return nil, e
+	}
+	offset := pos % d.block
+	if offset+d.descSize > int64(len(head)) {
+		return nil, f.ErrCorrupt
+	}
+	g, ok := d.descriptor(group, head[offset:offset+d.descSize])
+	curr := d.groupsData[group]
+	if !ok || curr.invalid || g.invalid || g.table != curr.table || g.inodeMap != curr.inodeMap || g.blockMap != curr.blockMap {
+		return nil, f.ErrCorrupt
+	}
+	target, size, checksum, flag := g.blockMap, d.bpg, g.blockCRC, uint16(2)
+	if ino {
+		target, size, checksum, flag = g.inodeMap, d.ipg, g.inodeCRC, 1
+	}
+	if g.flags&flag != 0 || size <= 0 || size%8 != 0 || size > d.block*8 {
+		return nil, f.ErrCorrupt
+	}
+	bits, e := p.page(ctx, target, exact)
+	if e != nil {
+		return nil, e
+	}
+	sum := rawCRC(d.seed, bits[:size/8])
+	if d.descSize < 64 {
+		sum &= 0xffff
+	}
+	if sum != checksum {
+		return nil, f.ErrCorrupt
+	}
+	return bits[:size/8], nil
 }
 
 // For the traditional representation the head and each i_dtime form a

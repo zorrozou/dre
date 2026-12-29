@@ -271,6 +271,12 @@ func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, 
 			obj.Evidence = append(obj.Evidence, proof)
 			// Use the last linked mapping and its original directory evidence.
 			// Check allocation changes from that version, including the open interval.
+			if earlier, record, why, err := held.earlierIndirect(ctx, d, h, old, ch); err == nil {
+				obj.Evidence = append(obj.Evidence, why)
+				return s.restoreVersion(ctx, h, now, earlier, record, record.order, obj, "earlier matching inode and indirect block, confirmed unlink and delayed release")
+			} else if !isolated(err) {
+				return false, err
+			}
 			return s.restoreVersion(ctx, h, now, old, ch, ch.order, obj, "confirmed unlink and delayed release")
 		}
 		return s.restoreVersion(ctx, h, now, old, ch, deletedOrder, obj, "deletion")

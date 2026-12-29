@@ -12,7 +12,7 @@ formatter=mkfs.ext4
 extra=()
 pair=0
 case "$1" in
-  held1k-pair|held2k-pair|held4k-pair)
+  file-pair|chain-pair|inline-pair|indirect-pair|indirect1k-pair|indirect2k-pair|held1k-pair|held2k-pair|held4k-pair)
     pair=1
     set -- "${1%-pair}" ;;
 esac
@@ -25,6 +25,8 @@ case "$1" in
   legacy128) formatter=mkfs.ext3; flags=^orphan_file,^metadata_csum,^64bit,^extent; extra=(-I 128) ;;
   inline) flags=orphan_file,inline_data ;;
   indirect) flags=^orphan_file,^extent,^64bit ;;
+  indirect1k) block=1024; flags=^orphan_file,^extent,^64bit ;;
+  indirect2k) block=2048; flags=^orphan_file,^extent,^64bit ;;
   prior1k|prior2k|prior4k|prior32|priorsmall|priortree)
     flags=orphan_file,metadata_csum,^sparse_super2
     extra=(-g 1024 -I 256)
