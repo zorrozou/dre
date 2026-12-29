@@ -492,3 +492,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [NT05h 在缺盘阵列的两份精简快照中核实分段 NTFS 记录位图](verification/NT05-split-pairs.md) `test/nttable_pairs.py` 比较独立原件、普通镜像与 MD 上的两个薄快照。单列完整、错选卷、高位记录、位图字节、共享记录和无关分支的缺口。两个级别共中断 10 次并续跑 20 次。
 
 [MP01g 按独立采集清单核对物理成员](verification/MP01-capture.md) 物理窗口必须显式填写，核对范围可能大于上层选区。先审阅清单，再一次批准计划。`test/capture.py` 检查跨批次、来源重复、组合索引与中断。报告 `capture_matches` 只说明字节与清单相符。
+
+[QA06b 逐驱动验收采集范围和交付依据](verification/QA06-captures.md) 在 FS05 的双副本区间用例中逐个启用采集核对，包含 Btrfs 和联合视图附件。先验证当前逻辑和物理摘要、来源位置、输出字节，再换错摘要、替换批次或去掉清单并请求复用索引。
