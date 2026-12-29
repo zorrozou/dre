@@ -51,7 +51,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre resume --plan FILE --approve PLAN_ID
   dre query --work DIR --job PLAN_ID [--summary | --stats]
   dre query --work DIR --job PLAN_ID --receipt-sha256 HEX [--limit N] [--offset N --snapshot CHECKSUM]
-  dre query --work DIR --job PLAN_ID --jsonl [--driver NAME] [--grade NAME] [--offset N] [--limit N] [--snapshot CHECKSUM]
+  dre query --work DIR --job PLAN_ID --jsonl [--selected-only] [--driver NAME] [--grade NAME] [--offset N] [--limit N] [--snapshot CHECKSUM]
   dre query --work DIR --job CURRENT_ID --compare PRIOR_ID [--summary | --offset N --limit N]
   dre query --work DIR --job PLAN_ID --directory-tree [--summary | --offset N --limit N]
   dre query --work DIR --job PLAN_ID --tree [--directory PATH | --unplaced] [--driver NAME] [--object ID] [--offset N] [--limit N]
@@ -641,6 +641,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			stats := fs.Bool("stats", false, "compact checkpoint statistics by driver, grade and disposition")
 			jsonl := fs.Bool("jsonl", false, "one summary, a page of compact candidates, then an end record")
 			grade := fs.String("grade", "", "filter --jsonl by exact evidence grade")
+			selected := fs.Bool("selected-only", false, "show only explicitly selected candidates in a finished --jsonl query, including withheld items")
 			var receipt string
 			fs.Func("receipt-sha256", "look up ordinary delivery receipts by exact SHA-256 without rereading the source or outputs", func(v string) error {
 				if v == "" || receipt != "" {
@@ -692,7 +693,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 						if *stats {
 							continue
 						}
-					case "jsonl", "driver", "grade", "offset", "limit", "snapshot":
+					case "jsonl", "selected-only", "driver", "grade", "offset", "limit", "snapshot":
 						if *jsonl && !*stats {
 							continue
 						}
@@ -709,10 +710,10 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 				if used["grade"] && *grade == "" || used["driver"] && q.Driver == "" || used["snapshot"] && *seal == "" {
 					return errors.New("empty query filter")
 				}
-				return dre.QueryJSONL(ctx, out, *work, *id, dre.JSONLQuery{Driver: q.Driver, Grade: *grade, Offset: q.Offset, Limit: q.Limit, Snapshot: *seal})
+				return dre.QueryJSONL(ctx, out, *work, *id, dre.JSONLQuery{SelectedOnly: *selected, Driver: q.Driver, Grade: *grade, Offset: q.Offset, Limit: q.Limit, Snapshot: *seal})
 			}
-			if used["grade"] || used["snapshot"] {
-				return errors.New("grade and snapshot require --jsonl")
+			if used["selected-only"] || used["grade"] || used["snapshot"] {
+				return errors.New("selected-only, grade and snapshot require --jsonl")
 			}
 			if *directoryTree {
 				if comparing || *tree || q.Unplaced || q.Directory != "" || q.Driver != "" || q.Object != "" {

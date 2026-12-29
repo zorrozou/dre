@@ -444,3 +444,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC09j 让文件系统与雕刻混合任务复用已定位的标记](verification/FC09-mixed-index.md) `test/mixed_index.py` 核对 20 组普通镜像、18 组缺盘快照、工作记录与 13 个中断点。`+mixedindex/1` 只复用标记。先核实来源，重新枚举文件系统和评估归属。纯雕刻、文件系统和混合索引不可互换。
 
 [FC09k 从纯雕刻和混合索引按候选 ID 交付](verification/FC09-index-selection.md) `test/marker_selection.py` 核对选取和取样、写入上限、12 种记录不一致及 9 处中断。`+index-selection/1` 保留完整证据清单，`selection_excluded` 标出未选项。不要把全体候选的等级当成交付结果。
+
+[RU03h 离线分页只返回本次选取的候选](verification/RU03-selected.md) `test/selected_page.py` 查已选项分页，包括无回执、作业未完成和记录变化。`test/selected_tokens.py` 对照全报告、全量分页、已知行号、筛选分页和独立投影。五种规模各跑三次，完整回答相同问题。

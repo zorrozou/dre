@@ -577,3 +577,5 @@
 - [FC09j 让文件系统与雕刻混合任务复用已定位的标记](docs/verification/FC09-mixed-index.md) `--save-index` 和 `--from-index` 支持文件系统与雕刻一起运行。20 次同镜像对照少读 671,089,620 字节。当前计划重新核对文件系统、内容和交付条件。18 次改选其他快照均在成员首次读取前拒绝。
 
 - [FC09k 从纯雕刻和混合索引按候选 ID 交付](docs/verification/FC09-index-selection.md) 预览后用 `--from-index KEY --candidate ID` 指定文件。目录、分配、去重和嵌套规则仍然生效。9 个纯雕刻、28 个混合计划与 12 个缺盘快照计划已逐件核对。
+
+- [RU03h 离线分页只返回本次选取的候选](docs/verification/RU03-selected.md) `query --jsonl --selected-only` 可查已选但未交付的项。512 选 3，按页查完的工具回复中位 42,026 个 token，已知行号时 850，新查询 531，独立脚本只投影答案 77。
