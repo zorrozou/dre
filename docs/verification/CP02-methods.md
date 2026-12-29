@@ -5,6 +5,7 @@
 | 诉求 | DRE 计划参数 | 证据和限制 |
 | --- | --- | --- |
 | 只查已提交删除 | `--driver xfs --method journal` | 验证已释放槽位的历史记录，外置日志中已提交但未落盘的删除，还需吻合的旧版本。不输出当前对象 |
+| 还原已链接文件被截掉的历史内容 | `--driver xfs --method before-truncate --allow-partial` | 限[已释放的范围](XF05-truncate.md)。不借用现存前缀，不能合选其他阶段 |
 | 只查现存文件 | `--driver xfs --method current --include-live` | 需要可核实的终止卸载记录。日志缺失、未完成更新或结束位置未经证实，均不交付 |
 | 无法核实日志时按盘面抢救 | `--driver xfs --method no-log --include-live` | 枚举跳过日志，明确报告局限，名称未经证实，不能用来授予目录范围。实际输出仍需输入指纹及复读核验 |
 | 综合处理 | `--driver xfs`，允许现存文件时加 `--include-live` | 保留原有标准行为。若需在日志不可用时拒绝一切现存候选，使用上面的 `current` |

@@ -139,7 +139,7 @@ func FuzzRTReleasePrefix(f *testing.F) {
 		later = later[:(flags>>2)%3]
 		x, y := expand(original), expand(later)
 		want := len(y) > 0 && len(y) < len(x) && slices.Equal(y, x[:len(y)])
-		if rtStrictPrefix(original, later) != want {
+		if strictExtentPrefix(original, later) != want {
 			t.Fatal(x, y)
 		}
 	})

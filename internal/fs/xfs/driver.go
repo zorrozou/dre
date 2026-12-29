@@ -99,7 +99,7 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 	if e = s.loadGroups(ctx, true); e != nil {
 		return nil, e
 	}
-	if cfg.methods&released != 0 && !d.v4 && !d.secondary && !d.external && d.block == 4096 && d.inodeSize == 512 && d.agblocks%8 == 0 &&
+	if (cfg.methods&released != 0 || cfg.methods == beforeTruncate && d.rtBlocks == 0) && !d.v4 && !d.secondary && !d.external && d.block == 4096 && d.inodeSize == 512 && d.agblocks%8 == 0 &&
 		(d.rtBlocks > 0 && d.rtUnit > 1 || d.rtBlocks == 0 && d.plainRelease) {
 		d.releases = newReleaseIndex()
 		if d.rtBlocks == 0 {
@@ -128,7 +128,7 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 		}
 		s.hist, e = d.history(ctx)
 		// An explicit log-dependent scan cannot silently finish when its log read exceeds the allowance.
-		if cfg.methods&(currentOnly|journalOnly|userAttributes|linkTargets|physicalInodes|physicalSearch) != 0 && errors.Is(e, f.ErrBudget) {
+		if cfg.methods&(currentOnly|journalOnly|userAttributes|linkTargets|physicalInodes|physicalSearch|beforeTruncate) != 0 && errors.Is(e, f.ErrBudget) {
 			return nil, e
 		}
 	}
@@ -194,6 +194,9 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 	}
 	if e = s.prepareReleased(ctx); e != nil {
 		return nil, e
+	}
+	if s.methods == beforeTruncate {
+		return s, nil // historical suffixes have no proven names
 	}
 	if s.methods&physicalInodes != 0 {
 		if e = s.preparePhysical(ctx); e != nil {
@@ -391,6 +394,9 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 		}
 		valid, free := d.slot(n)
 		stale := free && len(s.hist[n]) == 0
+		if s.methods == beforeTruncate && (free || len(s.hist[n]) < 2) {
+			continue
+		}
 		if !valid || !s.methods.examineSlot(free, stale, d.activeTail != 0) {
 			continue
 		}
@@ -400,6 +406,18 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 				return b, e
 			}
 			note(n, e.Error())
+			continue
+		}
+		if s.methods == beforeTruncate {
+			o, ok, err := s.truncateObject(ctx, in, s.hist[n])
+			if err != nil {
+				if !isolated(err) {
+					return b, err
+				}
+				note(n, "cannot corroborate a prior version and release after truncation")
+			} else if ok {
+				b.Objects = append(b.Objects, o)
+			}
 			continue
 		}
 		if stale {

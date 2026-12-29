@@ -146,7 +146,6 @@ func (s *scanner) searchGroup(ctx context.Context, ix *searchIndex, n uint64, fi
 		if e != nil {
 			continue
 		}
-		in.forkBlocks = u64(raw, 64)
 		slots[i] = in
 		valid[i/32]++
 	}

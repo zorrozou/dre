@@ -172,7 +172,7 @@ func (d *disk) releasedRange(n uint64) (releaseRange, bool) {
 
 func (s *scanner) prepareReleased(ctx context.Context) error {
 	d := s.d
-	if s.methods&released == 0 {
+	if s.methods&released == 0 && s.methods != beforeTruncate {
 		return nil
 	}
 	if s.methods == released {
@@ -186,6 +186,13 @@ func (s *scanner) prepareReleased(ctx context.Context) error {
 			}
 			x.invalid = true
 		}
+	}
+	if s.methods == beforeTruncate {
+		if x == nil || x.invalid || !x.complete || x.data == nil || x.data.idx == nil {
+			s.chunks = nil
+			s.issues = append(s.issues, f.Finding{Check: "XFS before truncate", Result: "incomplete", Reason: "requires primary V5 4096/512, ordinary data section and a complete first-cycle internal allocation log ending in a clean unmount"})
+		}
+		return nil
 	}
 	if x == nil || x.invalid || !x.complete || x.data == nil && (s.rtUsage == nil || !d.rtSpace.spaceOK) {
 		s.issues = append(s.issues, f.Finding{Check: "XFS released chunks", Result: "incomplete", Reason: "requires primary V5, 4096/512 layout, a complete clean first-cycle internal log with supported allocations and a checked realtime member or complete data-section allocation evidence"})

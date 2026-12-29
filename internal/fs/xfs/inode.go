@@ -20,6 +20,7 @@ const (
 
 type inode struct {
 	attr               *attributeFork
+	attributeCount     uint32
 	releaseMapped      bool
 	coreOnly           bool
 	forkBlocks         uint64
@@ -47,8 +48,12 @@ func (d *disk) decodeCore(b []byte, number uint64, o binary.ByteOrder) (inode, e
 	}
 	flags2 := o.Uint64(b[120:])
 	in = inode{number: number, mode: o.Uint16(b[2:]) & 0xf000, format: b[5], links: o.Uint32(b[16:]), gen: o.Uint32(b[92:]), size: int64(o.Uint64(b[56:])), lsn: o.Uint64(b[112:]), count: uint64(o.Uint32(b[76:]))}
+	// Large extent counts repurpose the original data-count field
+	// for the attribute fork, in disk and journal byte order respectively.
+	in.attributeCount = uint32(o.Uint16(b[80:]))
 	if flags2&0x10 != 0 {
 		in.count = o.Uint64(b[24:])
+		in.attributeCount = o.Uint32(b[76:])
 	}
 	if flags2&8 != 0 {
 		in.birth = o.Uint64(b[144:])
@@ -101,12 +106,9 @@ func (d *disk) diskInode(n uint64, pos int64, b []byte) (inode, error) {
 	if d.v4 {
 		return d.v4Terminal(in)
 	}
+	in.forkBlocks = u64(b, 64)
 	if b[82] != 0 && in.mode == regular && in.links != 0 {
-		count := uint32(u16(b, 80))
-		if u64(b, 120)&0x10 != 0 {
-			count = u32(b, 76)
-		}
-		in.attr = &attributeFork{start: pos + int64(end), format: b[83], count: count, raw: b[end:]}
+		in.attr = &attributeFork{start: pos + int64(end), format: b[83], count: in.attributeCount, raw: b[end:]}
 	}
 	return in, nil
 }
