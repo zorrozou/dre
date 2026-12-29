@@ -8,7 +8,7 @@
 
 | 组 | 目标 | 已有记录 | 待完成的对照 |
 | --- | --- | --- | --- |
-| E01 | 四种恢复模式 | [部分样本](ET03-open-fragments.md) | 核对间接页及删除名字后的内联、单段、多段和稀疏写入。ET03l、ET03m 各 72 件，ET03n 与 [ET03o](ET03-filled-reservations.md) 各 48 件，[ET03p](ET03-partial-reservation.md) 72 件，均按各自样本交付。ET03k 中旧工具命中的一件带撤销记录的原件仍需外部摘要 |
+| E01 | 四种恢复模式 | [部分样本](ET03-open-fragments.md) | 核对间接页及删除名字后的内联、单段、多段和稀疏写入。ET03l、ET03m 各 72 件，ET03n 与 [ET03o](ET03-filled-reservations.md) 各 48 件，[ET03p](ET03-partial-reservation.md) 与 [ET03q](ET03-staged-reservation.md) 各 72 件，均按各自样本交付。ET03k 中旧工具命中的一件带撤销记录的原件仍需外部摘要 |
 | E02 | 日志历史 | [部分样本](M3-usage.md) | 对照覆盖、撤销、空提交和保留策略下的同一版本 |
 | E03 | 日志变体 | [部分样本](M3-fast-commit.md) | 外部日志和不同格式的只读回放仍需逐路径比较 |
 | E04 | 损坏与重建 | [部分样本](M3-prior-orphan.md) | 补齐新旧布局组合、不同占用状态与错误几何 |
