@@ -9,10 +9,11 @@ import (
 // joinTableBitmap uses only the independently mapped table to read links.
 // The resulting allocation remains provisional. confirmTable must still
 // corroborate every linked slot, all system placements and cluster bits.
-func (d *disk) joinTableBitmap(ctx context.Context, chain *tableChain, entries []listEntry, table []f.Run, count int64) error {
+func (d *disk) joinTableBitmap(ctx context.Context, chain *tableChain, links tableLinks, table []f.Run, count int64) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	entries := links.bitmap
 	if count <= 16 || count > 1<<24 || d.cluster <= 0 || d.limit < d.cluster || len(entries) == 0 || len(entries) > maxTableExtensions {
 		return f.ErrCorrupt
 	}
@@ -29,7 +30,7 @@ func (d *disk) joinTableBitmap(ctx context.Context, chain *tableChain, entries [
 			return f.ErrCorrupt
 		}
 		var err error
-		first, err = d.tableAttribute(ctx, *root, entries[0], table, count)
+		first, err = d.tableAttribute(ctx, *root, entries[0], table, count, links.pairs[entries[0].segment.index])
 		if err != nil {
 			return err
 		}
@@ -59,7 +60,7 @@ func (d *disk) joinTableBitmap(ctx context.Context, chain *tableChain, entries [
 		if end >= first.size || entry.start != uint64(end/d.cluster) {
 			return f.ErrCorrupt
 		}
-		next, err := d.tableAttribute(ctx, *root, entry, table, count)
+		next, err := d.tableAttribute(ctx, *root, entry, table, count, links.pairs[entry.segment.index])
 		if err != nil {
 			return err
 		}

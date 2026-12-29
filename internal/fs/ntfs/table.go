@@ -20,14 +20,46 @@ type tableChain struct {
 	root           record
 	slots          []int64
 	listRuns       []f.Run
+	dataSegments   int
+	packed         int
 	bitmapLinks    int
 	bitmapSegments int
 	detail         string
 }
 
+// A packed extension is still one FILE record with one sequence and
+// one bitmap allocation bit. Require a separate instance for each listed
+// attribute. Decode the record once, inside the verified table prefix,
+// and defer the bitmap run list until the table is complete.
+type tablePair struct {
+	data, bitmap listEntry
+	saved        attribute
+}
+
+func tableMatch(a attribute, x listEntry) bool {
+	return a.kind == x.kind && x.name == "" && a.nonresident && a.name == "" && a.flags == 0 && a.instance == x.instance &&
+		len(a.bytes) >= 64 && u64(a.bytes, 16) == x.start && u16(a.bytes, 34) == 0
+}
+
+func (p *tablePair) accept(entry listEntry, attrs []attribute) (attribute, error) {
+	if p == nil {
+		if len(attrs) != 1 || !tableMatch(attrs[0], entry) {
+			return attribute{}, f.ErrCorrupt
+		}
+		return attrs[0], nil
+	}
+	if len(attrs) != 2 || p.saved.kind != 0 || entry != p.data || entry.kind != dataAttr ||
+		p.bitmap.kind != bitmapAttr || p.bitmap.segment != entry.segment || p.bitmap.instance == entry.instance ||
+		!tableMatch(attrs[0], entry) || !tableMatch(attrs[1], p.bitmap) {
+		return attribute{}, f.ErrCorrupt
+	}
+	p.saved = attrs[1]
+	return attrs[0], nil
+}
+
 // Locate a single extension in already mapped table records. A bitmap
 // link never extends the prefix within which other links can be read.
-func (d *disk) tableAttribute(ctx context.Context, base record, entry listEntry, runs []f.Run, count int64) (attribute, error) {
+func (d *disk) tableAttribute(ctx context.Context, base record, entry listEntry, runs []f.Run, count int64, pair *tablePair) (attribute, error) {
 	n := entry.segment.index
 	if count <= 16 || count > 1<<24 || d.recordSize <= 0 || d.cluster <= 0 ||
 		n < 16 || n >= uint64(count) || entry.segment.seq == 0 || entry.name != "" ||
@@ -37,6 +69,12 @@ func (d *disk) tableAttribute(ctx context.Context, base record, entry listEntry,
 	end := runs[len(runs)-1].End()
 	if (entry.kind == dataAttr && entry.start != uint64(end/d.cluster)) || int64(n) >= end/d.recordSize {
 		return attribute{}, f.ErrCorrupt
+	}
+	if pair != nil && entry.kind == bitmapAttr {
+		if entry != pair.bitmap || pair.saved.kind != bitmapAttr || !tableMatch(pair.saved, entry) {
+			return attribute{}, f.ErrCorrupt
+		}
+		return pair.saved, nil
 	}
 	view, e := d.v.Map("mft-prefix", end, runs)
 	if e != nil {
@@ -54,22 +92,17 @@ func (d *disk) tableAttribute(ctx context.Context, base record, entry listEntry,
 		return attribute{}, e
 	}
 	if rec.usa < 48 || uint64(u32(rec.bytes, 44)) != n || rec.flags != 1 || rec.seq != entry.segment.seq ||
-		reference(rec.base) != referenceFromRecord(&base) || len(rec.attrs) != 1 {
+		reference(rec.base) != referenceFromRecord(&base) {
 		return attribute{}, f.ErrCorrupt
 	}
-	a := rec.attrs[0]
-	if a.kind != entry.kind || !a.nonresident || a.name != "" || a.flags != 0 || a.instance != entry.instance ||
-		len(a.bytes) < 64 || u64(a.bytes, 16) != entry.start || u16(a.bytes, 34) != 0 {
-		return attribute{}, f.ErrCorrupt
-	}
-	return a, nil
+	return pair.accept(entry, rec.attrs)
 }
 
-func (d *disk) tableExtension(ctx context.Context, base record, entry listEntry, runs []f.Run, count int64) ([]f.Run, error) {
+func (d *disk) tableExtension(ctx context.Context, base record, entry listEntry, runs []f.Run, count int64, pair *tablePair) ([]f.Run, error) {
 	if entry.kind != dataAttr {
 		return nil, f.ErrCorrupt
 	}
-	a, err := d.tableAttribute(ctx, base, entry, runs, count)
+	a, err := d.tableAttribute(ctx, base, entry, runs, count, pair)
 	if err != nil {
 		return nil, err
 	}
@@ -140,16 +173,17 @@ func (c *tableChain) listKind() string {
 type tableLinks struct {
 	data, bitmap []listEntry
 	slots        []int64
+	pairs        map[uint64]*tablePair
 }
 
 // Match all attributes of the base record except the list itself. A linked
-// slot is used once, even if a second entry names a different attribute.
+// slot may pair one DATA extension with one distinct BITMAP attribute.
 func matchTableLinks(seq uint16, base map[uint16]attribute, entries []listEntry) (tableLinks, error) {
 	var links tableLinks
 	if len(entries) < 4 || len(entries) > 4+maxTableExtensions {
 		return tableLinks{}, f.ErrCorrupt
 	}
-	seen := make(map[uint64]bool)
+	seen := make(map[uint64]listEntry)
 	matched := make(map[uint16]bool)
 	for _, entry := range entries {
 		if entry.name != "" || entry.kind == attrList || entry.segment.seq == 0 {
@@ -165,8 +199,20 @@ func matchTableLinks(seq uint16, base map[uint16]attribute, entries []listEntry)
 			matched[entry.instance] = true
 			continue
 		}
-		if n < 16 || n >= 1<<24 || seen[n] || len(links.slots) >= maxTableExtensions {
+		if n < 16 || n >= 1<<24 || len(links.data)+len(links.bitmap) >= maxTableExtensions {
 			return tableLinks{}, f.ErrCorrupt
+		}
+		if first, found := seen[n]; found {
+			if first.kind != dataAttr || entry.kind != bitmapAttr || entry.segment != first.segment || entry.instance == first.instance || links.pairs[n] != nil {
+				return tableLinks{}, f.ErrCorrupt
+			}
+			if links.pairs == nil {
+				links.pairs = make(map[uint64]*tablePair)
+			}
+			links.pairs[n] = &tablePair{data: first, bitmap: entry}
+		} else {
+			seen[n] = entry
+			links.slots = append(links.slots, int64(n))
 		}
 		switch entry.kind {
 		case dataAttr:
@@ -179,8 +225,7 @@ func matchTableLinks(seq uint16, base map[uint16]attribute, entries []listEntry)
 		default:
 			return tableLinks{}, f.ErrCorrupt
 		}
-		seen[n] = true
-		links.slots = append(links.slots, int64(n))
+
 	}
 	if len(matched) != len(base)-1 || len(links.slots) == 0 {
 		return tableLinks{}, f.ErrCorrupt
@@ -267,7 +312,7 @@ func (d *disk) linkedMFT(ctx context.Context, r record) (*tableChain, error) {
 		if parts[len(parts)-1].End() >= a.size {
 			return nil, f.ErrCorrupt
 		}
-		more, e := d.tableExtension(ctx, r, entry, parts, count)
+		more, e := d.tableExtension(ctx, r, entry, parts, count, links.pairs[entry.segment.index])
 		if e != nil {
 			return nil, e
 		}
@@ -289,9 +334,9 @@ func (d *disk) linkedMFT(ctx context.Context, r record) (*tableChain, error) {
 		last = run.Physical + run.Length
 	}
 	a.joined = parts
-	chain := &tableChain{root: joint, slots: links.slots, listRuns: listRuns}
+	chain := &tableChain{root: joint, slots: links.slots, listRuns: listRuns, dataSegments: 1 + len(links.data), packed: len(links.pairs)}
 	if len(links.bitmap) > 0 {
-		if e = d.joinTableBitmap(ctx, chain, links.bitmap, parts, count); e != nil {
+		if e = d.joinTableBitmap(ctx, chain, links, parts, count); e != nil {
 			return nil, e
 		}
 	}

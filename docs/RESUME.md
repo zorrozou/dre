@@ -486,3 +486,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET05e 逐个核对同一页上先后发生的截断和空文件删除](verification/ET05-per-inode.md) 升级到 `ext4/33` 需重建含 ext4 的计划及索引。先跑 `test/replay_zero.py`，逐提交复核普通、内联、空文件、后续分配变化和冲突报告。只有明确选择提交或外部活动日志绑定的最后提交才沿用本项。
 
 [ET05f 内部日志连续截断三个文件后的恢复与续跑](verification/ET05-internal-truncations.md) 运行 `test/replay_truncations.py`，确认最后一次只改相邻文件时仍保留三件正文，复核转义、稀疏零、缺段、空件方法及四成员的物理来源。
+
+[NT05g 恢复主文件表和记录位图共用扩展记录的 NTFS 文件](verification/NT05-packed-records.md) 运行 `test/nttable_packed.py`。核对普通记录、命名流、删除、备用引导和中断续跑。共享记录的两个属性必须各有唯一实例号，不能放宽到包含未知属性的记录。
