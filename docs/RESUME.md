@@ -546,3 +546,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [BM02a 按原件位置、路径依据和交付状态分别评分](verification/BM02-scores.md) 在专用实验环境运行 `test/blind_judge.py`。评估一批结果用 `test/blind_score.py` 加输入目录、输入摘要、答案摘要、实物目录与封存摘要。未核准保管过程的结果不能用于正式盲评。
 
 [BM02b 逐件核对两次导出，分开扫描方式和人工组装](verification/BM02-pairs.md) 以 `test/blind_pairs.py` 验证双份原始交接。逐项检查条件、得失、路径与误交付。两款商业工具的版本、许可和实际操作仍待单独核实。
+
+[ET08m 只用主卷头和独立 inode 解码 ext4 元数据](verification/ET08-detached.md) 以 `test/detached_inode.py` 对照整卷与独立记录。`--include-live` 明确允许可能在用的元数据。无校验布局另需 `--allow-unchecked`。不能用独立记录授权恢复。
