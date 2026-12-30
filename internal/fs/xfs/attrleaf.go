@@ -18,6 +18,10 @@ const (
 // No sharing is permitted for attributes. In the absence of an rmap
 // tree, page identity must still be checked after this test.
 func (d *disk) attrOwned(ino uint64, logical, physical int64) bool {
+	return d.attrClaim(ino, logical, physical, false)
+}
+
+func (d *disk) attrClaim(ino uint64, logical, physical int64, tree bool) bool {
 	id, local := physical/d.agblocks, physical%d.agblocks
 	g := &d.groups[id]
 	if !g.filesOK || !g.spaceOK || g.mapUnknown || g.refUnknown {
@@ -42,27 +46,49 @@ func (d *disk) attrOwned(ino uint64, logical, physical int64) bool {
 		return false
 	}
 	r := v[i]
-	return r.first <= local && r.owner == ino && int64(r.offset&ownerOffset)+(local-r.first) == logical
+	if r.first > local || r.owner != ino || r.offset&attrMap == 0 || (r.offset&treeMap != 0) != tree {
+		return false
+	}
+	if tree {
+		return r.offset&ownerOffset == 0
+	}
+	return int64(r.offset&ownerOffset)+(local-r.first) == logical
 }
 
 // Keep the mapping separate from the object data fork. A missing
 // authorization for a payload page preserves the gap at its offset.
 func (d *disk) attrBlocks(ctx context.Context, in inode) (map[int64]int64, error) {
 	a := in.attr
-	if a == nil || a.format != extents || a.count == 0 || uint64(a.count) > uint64(len(a.raw)/16) {
+	if a == nil || a.count == 0 {
 		return nil, f.ErrCorrupt
 	}
-	mapping, e := d.fork(ctx, inode{number: in.number, format: extents, count: uint64(a.count), body: a.raw})
+	claimed := make(map[int64]bool)
+	var mapping []extent
+	var e error
+	switch a.format {
+	case extents:
+		if uint64(a.count) > uint64(len(a.raw)/16) {
+			return nil, f.ErrCorrupt
+		}
+		mapping, e = d.fork(ctx, inode{number: in.number, format: extents, count: uint64(a.count), body: a.raw})
+	case btree:
+		mapping, e = d.attrBmap(ctx, in, claimed)
+	default:
+		return nil, f.ErrCorrupt
+	}
 	if e != nil {
 		return nil, e
 	}
-	physical := make([]int64, 0)
+	physical := make([]int64, 0, len(claimed))
+	for k := range claimed {
+		physical = append(physical, k)
+	}
 	blocks := make(map[int64]int64)
 	for _, r := range mapping {
 		if r.unwritten || r.logical+r.length > 1<<32 {
 			return nil, f.ErrCorrupt
 		}
-		if r.length > attrBlockLimit-int64(len(blocks)) {
+		if r.length > attrBlockLimit-int64(len(claimed)) {
 			return nil, f.ErrGap
 		}
 		for i := int64(0); i < r.length; i++ {
@@ -70,6 +96,10 @@ func (d *disk) attrBlocks(ctx context.Context, in inode) (map[int64]int64, error
 				return nil, ctx.Err()
 			}
 			at := r.physical + i
+			if claimed[at] {
+				return nil, f.ErrCorrupt
+			}
+			claimed[at] = true
 			physical = append(physical, at)
 			if !d.attrOwned(in.number, r.logical+i, at) {
 				at = -1
@@ -78,12 +108,7 @@ func (d *disk) attrBlocks(ctx context.Context, in inode) (map[int64]int64, error
 		}
 	}
 	sort.Slice(physical, func(i, j int) bool { return physical[i] < physical[j] })
-	for i := 1; i < len(physical); i++ {
-		if physical[i] == physical[i-1] {
-			return nil, f.ErrCorrupt
-		}
-	}
-	body, e := d.fork(ctx, in)
+	body, e := d.forkAvoid(ctx, in, claimed)
 	if e != nil {
 		return nil, e
 	}
@@ -117,7 +142,11 @@ type attrEntry struct {
 // Validate the entry array and all name, value and free-space regions,
 // including those of other namespaces, before producing any streams.
 func (d *disk) attrLeaf(b []byte, ino uint64, pos int64) ([]attrEntry, error) {
-	if len(b) < attrLeafHeader || int64(len(b)) != d.block || u64(b, 0) != 0 || u16(b, 8) != 0x3bee ||
+	return d.attrLeafPage(b, ino, pos, 0, 0, make(map[string]bool))
+}
+
+func (d *disk) attrLeafPage(b []byte, ino uint64, pos int64, next, prior uint32, seen map[string]bool) ([]attrEntry, error) {
+	if len(b) < attrLeafHeader || int64(len(b)) != d.block || u32(b, 0) != next || u32(b, 4) != prior || u16(b, 8) != 0x3bee ||
 		u16(b, 10) != 0 || !checked(b, 12) || u64(b, 16) != uint64(pos/512) || !bytes.Equal(b[32:48], d.meta) || u64(b, 48) != ino {
 		return nil, f.ErrCorrupt
 	}
@@ -126,7 +155,6 @@ func (d *disk) attrLeaf(b []byte, ino uint64, pos int64) ([]attrEntry, error) {
 	if n == 0 || b[62] > 1 || first < tableEnd || first >= len(b) || first%4 != 0 || used > len(b)-first || b[62] == 0 && first+used != len(b) {
 		return nil, f.ErrCorrupt
 	}
-	seen := make(map[string]bool)
 	taken := make([]bool, len(b))
 	claim := func(start, end int) bool {
 		if start < tableEnd || end > len(b) || start >= end || start%4 != 0 || end%4 != 0 {
@@ -140,8 +168,12 @@ func (d *disk) attrLeaf(b []byte, ino uint64, pos int64) ([]attrEntry, error) {
 		}
 		return true
 	}
+	var boundary bool
 	for i := 64; i < 76; i += 4 {
 		base, size := int(u16(b, i)), int(u16(b, i+2))
+		if size > 0 && base+size == first {
+			boundary = true
+		}
 		if size > 0 && !claim(base, base+size) {
 			return nil, f.ErrCorrupt
 		}
@@ -204,7 +236,10 @@ func (d *disk) attrLeaf(b []byte, ino uint64, pos int64) ([]attrEntry, error) {
 		}
 		out = append(out, ent)
 	}
-	if count != used || first != lowest {
+	// A split may leave a hole below the lowest remaining value.
+	// Only accept that older lower bound when a recorded free range
+	// ends there. Never use it as the start of a value.
+	if count != used || first != lowest && (b[62] == 0 || !boundary) {
 		return nil, f.ErrCorrupt
 	}
 	return out, nil
@@ -245,7 +280,7 @@ func (d *disk) leafUser(ctx context.Context, in inode) ([]userValue, error) {
 	if e != nil {
 		return nil, e
 	}
-	entries, e := d.attrLeaf(b, in.number, home*d.block)
+	entries, e := d.attrTree(ctx, in.number, blocks, b, home*d.block)
 	if e != nil {
 		return nil, e
 	}
@@ -275,6 +310,9 @@ func (d *disk) leafUser(ctx context.Context, in inode) ([]userValue, error) {
 			}
 		}
 		if v.user {
+			if in.attr.format == btree {
+				v.source += ", attribute extent tree CRC, owner, child keys and sibling bounds checked"
+			}
 			if d.rmap {
 				v.source += ", reverse mapping required"
 			} else {

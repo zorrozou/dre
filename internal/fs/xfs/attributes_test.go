@@ -6,6 +6,7 @@ import (
 	"errors"
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 	"hash/crc32"
+	"sync"
 	"testing"
 )
 
@@ -107,6 +108,55 @@ func TestAttributeOrdinal(t *testing.T) {
 			t.Fatal(got, e)
 		}
 	}
+	// Only a matching continuation of this scanner can use a pending
+	// list. A failure before a fresh Open cannot lend it any results.
+	s := open()
+	s.links = map[uint64][]f.Link{n: {{Visibility: f.Visible, Proven: true, Path: "a"}}}
+	page, e := s.Next(ctx, 0, 1)
+	if e != nil || len(page.Objects) != 1 || s.streams.Load() == nil {
+		t.Fatal(e, page)
+	}
+	page.Objects[0].Links[0].Path = "changed"
+	page.Objects[0].Evidence[0].Reason = "changed"
+	page.Objects[0].Runs[0].Physical = 0
+	more, e := s.Next(ctx, page.Next, 1)
+	if e != nil || len(more.Objects) != 1 || more.Objects[0].Links[0].Path != "a" || more.Objects[0].Runs[0].Physical == 0 || more.Objects[0].Evidence[0].Reason == "changed" || s.streams.Load() != nil {
+		t.Fatal(e, more)
+	}
+	// After a seek the unconsumed object must not satisfy a different
+	// cursor. Fresh reads are still subject to all ownership checks.
+	s = open()
+	page, e = s.Next(ctx, 0, 1)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = s.Next(ctx, page.Next+1, 1); !errors.Is(e, f.ErrRange) || s.streams.Load() != nil {
+		t.Fatal(e)
+	}
+	s.d.groups[0].mapUnknown = true
+	if _, e = s.Next(ctx, page.Next, 1); !errors.Is(e, f.ErrRange) {
+		t.Fatal(e)
+	}
+	// Simultaneous reads of this cursor may consume the remainder only
+	// once. Every independent scan must produce the same answer.
+	s = open()
+	page, e = s.Next(ctx, 0, 1)
+	if e != nil {
+		t.Fatal(e)
+	}
+	var done sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		done.Add(1)
+		go func() {
+			defer done.Done()
+			b, e := s.Next(ctx, page.Next, 1)
+			if e != nil || len(b.Objects) != 1 || b.Objects[0].Key.Stream != "xattr.user.b" {
+				t.Error(e, b)
+			}
+		}()
+	}
+	done.Wait()
+
 	stopped, cancel := context.WithCancel(ctx)
 	cancel()
 	if _, e := open().Next(stopped, 0, 1); !errors.Is(e, context.Canceled) {

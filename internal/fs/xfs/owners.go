@@ -55,7 +55,7 @@ func (d *disk) protectReverse(ctx context.Context, id int64) error {
 			if i%512 == 0 && ctx.Err() != nil {
 				return ctx.Err()
 			}
-			if r.owner >= 1<<63 || r.offset&(treeMap|attrMap) != attrMap {
+			if r.owner >= 1<<63 || r.offset&attrMap == 0 {
 				continue
 			}
 			if end, system := g.boundary(r.first, r.end); !system && end == r.end {

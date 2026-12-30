@@ -144,6 +144,11 @@ func (d *disk) dataExtent(b []byte, realtime bool) (extent, error) {
 	return extent{off, block, n, a>>63 != 0}, nil
 }
 func (d *disk) fork(ctx context.Context, in inode) ([]extent, error) {
+	return d.forkAvoid(ctx, in, nil)
+}
+
+// A data fork pointer cannot claim an attribute page of the same inode.
+func (d *disk) forkAvoid(ctx context.Context, in inode, occupied map[int64]bool) ([]extent, error) {
 	var spans []extent
 	add := func(b []byte, n int) error {
 		if n > (len(b)/16) || uint64(len(spans)+n) > in.count {
@@ -195,6 +200,9 @@ func (d *disk) fork(ctx context.Context, in inode) ([]extent, error) {
 				block, e := d.physical(u64(b, (j+capacity)*8), 1)
 				if e != nil {
 					return e
+				}
+				if occupied[block] {
+					return f.ErrCorrupt
 				}
 				if e = guard.Visit(uint64(block)); e != nil {
 					return e
