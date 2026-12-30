@@ -646,3 +646,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC03j 按扇区分配和流目录恢复 CFB 复合文档](verification/FC03-cfb.md) 复跑 `test/cfb.py`，扩展测试可选用 olefile、xlwt、xlrd。`cfb/1` 不核验工作簿语义。遇到分配矛盾、内部空闲扇区或元数据缺口时保留未定界结论。
 
 [FC03k 交叉核对 BIFF8 工作表位置、记录和共享字符串](verification/FC03-biff.md) 升级 `cfb/2` 需重建旧 CFB 计划与索引。复跑 `test/cfb.py` 和 `test/biff.py`。只核对支持的 BIFF8 结构，保留其他复合文件的原始候选。
+
+[FC03l 在 ZIP 校验过程中核对 XLSX 包和单元格引用](verification/FC03-xlsx.md) 旧 ZIP 计划与索引需要重建。复跑 `test/xlsx.py`、`test/ziparchives.py` 和原有 ZIP 片段及 ext4 前缀回归。CRC 只核验 ZIP 成员，不代表内容或公式正确。

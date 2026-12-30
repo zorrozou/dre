@@ -9,11 +9,19 @@ import (
 
 	"github.com/zorrozou/dre/internal/content"
 	c "github.com/zorrozou/dre/internal/contracts"
+	"github.com/zorrozou/dre/internal/validate/xlsx"
 )
 
-// Archive validation never collects payloads or recurses. Only an explicit
-// single-record decoder supplies a private buffer.
+// Local-record decoding and generic archives retain their existing limits.
 func (s scope) checkZIP(files []zipFile, limit int64, out *bytes.Buffer) (string, string, error) {
+	return s.checkPackage(files, limit, out, nil)
+}
+
+// Only a plausible spreadsheet package gets a temporary buffer for
+// one bounded part at a time. It shares the existing CRC pass and never
+// triggers extra input reads, secondary expansion or file extraction.
+func (s scope) checkPackage(files []zipFile, limit int64, out *bytes.Buffer, workbook *xlsx.Probe) (string, string, error) {
+	var xmlpart bytes.Buffer
 	if limit <= 0 {
 		return "", "", c.ErrRange
 	}
@@ -37,8 +45,19 @@ func (s scope) checkZIP(files []zipFile, limit int64, out *bytes.Buffer) (string
 			continue
 		}
 		limit -= int64(z.plain)
-		err := s.zipCRC(z, buf[:], out)
+		target := out
+		observe := workbook.Want(z.local)
+		if observe {
+			xmlpart.Reset()
+			target = &xmlpart
+		}
+		err := s.zipCRC(z, buf[:], target)
 		if err == nil {
+			if observe {
+				if e := workbook.Observe(s.ctx, z.local, xmlpart.Bytes()); e != nil {
+					return "", "", e
+				}
+			}
 			continue
 		}
 		var bad flate.CorruptInputError

@@ -70,7 +70,7 @@
 | `jpeg` | `jpeg/2` | carver | — | [多扫描、重启标记和内嵌图片](verification/M3-images.md)、[连续 MPF 多图](verification/FC03-multi-picture.md) |
 | `png` | `png/1` | carver | — | [逐块 CRC 和连续 IDAT](verification/M3-images.md) |
 | `gif` | `gif/1` | carver | — | [多帧与扩展数据块](verification/M3-images.md) |
-| `zip` | `zip/1` | carver | — | [单卷 ZIP、ZIP64、成员大小和 CRC](verification/M3-zip.md) |
+| `zip` | `zip/2` | carver | — | [单卷 ZIP、ZIP64、成员大小和 CRC](verification/M3-zip.md)，另可核对 [XLSX 关系及单元格结构](verification/FC03-xlsx.md) |
 | `zip-entry` | `zip-entry/2` | carver | — | [无中央目录的独立本地记录](verification/FC03-zip-entry.md)、[后写大小的 DEFLATE](verification/FC03-zip-stream.md) |
 | `cfb` | `cfb/2` | carver | — | [复合文档扇区、目录及流](verification/FC03-cfb.md)，另可核对部分 [BIFF8 工作簿](verification/FC03-biff.md)的记录结构 |
 | `pdf` | `pdf/1` | carver | — | [交叉引用、线性化和增量版本](verification/M3-pdf.md) |
