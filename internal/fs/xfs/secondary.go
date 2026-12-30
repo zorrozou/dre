@@ -130,6 +130,11 @@ func (cfg Driver) geometryFor(ctx context.Context, v f.Volume, m f.Member) (geom
 			if checked(main, 224) {
 				return stop("checksummed primary present, do not replace with secondary geometry")
 			}
+			// A damaged primary cannot confirm a repair state, but do not
+			// use another copy to clear a visible warning either.
+			if u32(main, 216)&sbNeedsRepair != 0 {
+				return stop("damaged XFS primary may be marked NEEDSREPAIR")
+			}
 			if u16(main, 100)&15 != 5 {
 				return stop("primary is not recognizable as XFS v5")
 			}
