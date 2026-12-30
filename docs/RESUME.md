@@ -554,3 +554,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET08o 按已知偏移或组内表位置选取一条 inode](verification/ET08-window.md) 执行 `test/inode_window.py`。`--window-start` 与 `--byte-offset` 都相对卷起点。组表模式要求该组的表首块。禁止把手工位置当成经卷头和描述符核实的地址。
 
 [ET08p 区分 ext4 索引根与普通目录页](verification/ET08-index-root.md) 运行 `test/index_root.py`。升级到 ext4/34 后重建计划和索引。目录根与普通叶页分别验算。已释放的三个子目录名仍需独立历史证据。
+
+[ET08q 在多叶索引下核对被删除的子目录名](verification/ET08-index-history.md) 先读 ET08p，再运行 `test/index_history.py`。重建 `+directory-history/4` 计划。当前仅校验最近三次提交内根直接连接叶页的完整布局。原名不能用于授权导出。

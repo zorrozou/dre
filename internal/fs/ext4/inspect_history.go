@@ -42,7 +42,11 @@ func (s *dirSurvey) inspectHistory(vol f.Volume) error {
 	// silently override a current name or disambiguate competing roots.
 	count := map[string]int{}
 	known := map[string]bool{}
-	for _, p := range s.report.Pages {
+	pages := map[int64]int{}
+	for i, p := range s.report.Pages {
+		if p.State == "active" && p.Checksum == "passed" && p.InodeRecord == nil {
+			pages[p.Offset/d.block] = i
+		}
 		if p.Parent != "" {
 			count[p.Owner]++
 		}
@@ -78,10 +82,15 @@ func (s *dirSurvey) inspectHistory(vol f.Volume) error {
 			return e
 		}
 		want := byParent[p.Owner]
-		if p.Kind != "root" || p.State != "active" || p.Checksum != "passed" || count[p.Owner] != 1 || len(want) == 0 {
+		if p.Kind != "root" && p.Kind != "index-root" || p.State != "active" || p.Checksum != "passed" || count[p.Owner] != 1 || len(want) == 0 {
 			continue
 		}
-		if e = reader.parent(i, want); e != nil {
+		if p.Kind == "index-root" {
+			e = reader.indexHistory(i, want, pages)
+		} else {
+			e = reader.parent(i, want)
+		}
+		if e != nil {
 			if !isolated(e) {
 				return e
 			}
@@ -321,7 +330,7 @@ func (l *directoryLog) parent(home int, want map[uint32]int) error {
 		if e != nil {
 			return e
 		}
-		if e = l.pair(home, num, old, next, want, remaining, occupied); e != nil {
+		if e = l.pair(home, num, old, next, want, remaining, occupied, nil); e != nil {
 			return e
 		}
 		next = old
@@ -329,13 +338,13 @@ func (l *directoryLog) parent(home int, want map[uint32]int) error {
 	return nil
 }
 
-func (l *directoryLog) pair(home int, num uint32, old, next parentVersion, want map[uint32]int, remaining map[uint32]bool, occupied map[string]bool) error {
+func (l *directoryLog) pair(home int, num uint32, old, next parentVersion, want map[uint32]int, remaining map[uint32]bool, occupied map[string]bool, index *f.DirectoryIndexProof) error {
 	p := l.report.Pages[home]
 	h, d := l.reader.h, l.d
 	pos := next.at
 	live, dead := h.stamp(old.at).Order, h.stamp(pos).Order
 	tx := h.index.Transactions
-	j := &f.DirectoryJournal{HomePage: home, LogBlock: old.logBlock, Sequence: tx[old.at].Sequence, ReleaseSequence: tx[pos].Sequence, AfterOffset: next.base}
+	j := &f.DirectoryJournal{Index: index, HomePage: home, LogBlock: old.logBlock, Sequence: tx[old.at].Sequence, ReleaseSequence: tx[pos].Sequence, AfterOffset: next.base}
 	j.VerifiedBetween = uint32(old.at - pos - 1)
 	if !j.ValidInterval() {
 		return f.ErrCorrupt

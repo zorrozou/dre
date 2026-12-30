@@ -126,6 +126,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [连续删除后的目录名](docs/verification/ET08-sequence.md) 历史算法第 2 版可向前核对连续的多次删除。后面出现过相同编号或相同名字时保留代号。
 
+[多页索引下的旧名](docs/verification/ET08-index-history.md) 支持根直接连接叶页、近期保有完整日志副本和相邻删除的情况。升级后重新生成目录历史计划。
+
 [用日志核对旧目录名](docs/verification/ET08-history.md) 在目录检查计划中加 `--directory-history`，可用两次相邻提交核对已删除目录的旧名。没有足够证据时保留代号。
 
 [跨文件系统占用查询](docs/ALLOCATION.md) 使用 `--driver ext4 --inspect-allocation 4096:8192` 查卷内一段空间。可选 ext4、XFS、NTFS、FAT、exFAT 和 HFS+ 系列，返回当前占用、空闲、未知、冲突及依据，不交付文件。加 `--allocation-history` 可查询 ext4 与 XFS 的保留事务，以及 FAT32、exFAT 和 NTFS 已删除记录指向的位置。

@@ -1,0 +1,243 @@
+package ext4
+
+import (
+	"bytes"
+	"strconv"
+	"strings"
+
+	f "github.com/zorrozou/dre/pkg/fsdriver"
+)
+
+const maxIndexBlocks = 64
+const maxIndexRows = 32768
+
+// A complete view can rule out a move to a different leaf. Keep full rows
+// only. Deleted names left in leaf padding are not part of this comparison.
+type indexNames struct {
+	ids         map[uint32]byte
+	names       map[string]uint32
+	directories uint16
+}
+
+func newIndexNames() *indexNames {
+	return &indexNames{ids: map[uint32]byte{}, names: map[string]uint32{}}
+}
+
+func (l *directoryLog) indexRows(b []byte, dir inode, up uint32, set *indexNames) ([]committedName, error) {
+	if !checkedLeaf(b, dir.seed) {
+		return nil, f.ErrCorrupt
+	}
+	body := b[:len(b)-12]
+	if e := l.rows(body, -1); e != nil {
+		return nil, e
+	}
+	var result []committedName
+	for at := 0; at < len(body); {
+		no, n, name, _ := l.d.entry(body[at:])
+		if no != 0 {
+			if len(set.names) >= maxIndexRows {
+				return nil, f.ErrGap
+			}
+			kind := body[at+7]
+			if no == dir.num || no == up || name == "." || name == ".." || strings.ContainsAny(name, "/\x00") || set.names[name] != 0 || kind == 0 {
+				return nil, f.ErrCorrupt
+			}
+			if old, ok := set.ids[no]; ok && (kind == 2 || kind != old) {
+				return nil, f.ErrCorrupt
+			}
+			set.names[name] = no
+			set.ids[no] = kind
+			if kind == 2 {
+				set.directories++
+				result = append(result, committedName{no, at, name})
+			}
+		}
+		at += n
+	}
+	return result, nil
+}
+
+func (l *directoryLog) indexBlockInUse(block int64, base uint64) error {
+	d := l.d
+	used, e := d.blockUsed(l.ctx, block)
+	if e != nil {
+		return e
+	}
+	if !used || block < d.first || l.reader.h.blocked(uint64(block), 2) {
+		return f.ErrGap
+	}
+	bit := block - d.first
+	group, index := bit/d.bpg, bit%d.bpg
+	for i := uint64(0); i < 3; i++ {
+		bits, e := l.reader.allocationBitmap(l.ctx, group, base+i, false, false)
+		if e != nil {
+			return e
+		}
+		if bits[index/8]&(1<<uint(index%8)) == 0 {
+			return f.ErrCorrupt
+		}
+	}
+	return nil
+}
+
+// mapsRoot has already checked the number, order, length, bounds and
+// disjointness of every written direct extent.
+func (l *directoryLog) indexBlocks(in inode, root int64) ([]int64, error) {
+	if in.flags&0x1000 == 0 || in.size <= l.d.block || in.size%l.d.block != 0 || in.size/l.d.block > maxIndexBlocks || !l.mapsRoot(in, uint64(root)) {
+		return nil, f.ErrGap
+	}
+	var blocks []int64
+	for i := 0; i < int(u16(in.bytes, 42)); i++ {
+		base := 52 + 12*i
+		start := int64(u16(in.bytes, base+6))<<32 | int64(u32(in.bytes, base+8))
+		for j := int64(0); j < int64(u16(in.bytes, base+4)); j++ {
+			blocks = append(blocks, start+j)
+		}
+	}
+	return blocks, nil
+}
+
+type indexPair struct {
+	home      int
+	old, next parentVersion
+	proof     f.DirectoryIndexProof
+}
+
+func (l *directoryLog) snapshotPage(block int64, base uint64, at int, in inode) (parentVersion, error) {
+	rank := l.reader.h.stamp(at).Order
+	b, pos, r, e := l.reader.page(l.ctx, uint64(block), rank)
+	if e != nil {
+		return parentVersion{}, e
+	}
+	if r.Order < base || r.Order > rank || r.Value.Escaped {
+		return parentVersion{}, f.ErrGap
+	}
+	return parentVersion{int(l.reader.h.stamp(0).Order - r.Order), pos, r.Value.LogBlock, b, in, nil}, nil
+}
+
+// Admit only a complete, recent layout followed by an adjacent deletion
+// pair. Each unchanged leaf must still have its own journal witness in
+// that window. Never use home bytes to fill a missing journal page.
+func (l *directoryLog) indexHistory(root int, want map[uint32]int, pages map[int64]int) error {
+	d, h := l.d, l.reader.h
+	tx := h.index.Transactions
+	if len(tx) < 3 {
+		return f.ErrGap
+	}
+	p := l.report.Pages[root]
+	n, err := strconv.ParseUint(p.Owner, 10, 32)
+	if err != nil {
+		return f.ErrCorrupt
+	}
+	up, err := strconv.ParseUint(p.Parent, 10, 32)
+	if err != nil {
+		return f.ErrCorrupt
+	}
+	now, used, e := l.inode(uint32(n))
+	if e != nil {
+		return e
+	}
+	if !used || now.kind != modeDir || inodeText(now.gen) != p.Generation {
+		return f.ErrCorrupt
+	}
+	blocks, e := l.indexBlocks(now, p.Offset/d.block)
+	if e != nil {
+		return e
+	}
+	base := h.stamp(2).Order
+	var records [3]inode
+	for i := range records {
+		v, e := l.record(now.num, h.stamp(i).Order, false)
+		if e != nil {
+			return e
+		}
+		if !identity(now).matches(v) || v.flags != now.flags || v.size != now.size || !bytes.Equal(v.bytes[40:100], now.bytes[40:100]) {
+			return f.ErrCorrupt
+		}
+		records[i] = v
+	}
+	if !bytes.Equal(now.bytes, records[0].bytes) {
+		return f.ErrCorrupt
+	}
+
+	var proof f.DirectoryIndexProof
+	var pairs []indexPair
+	before, after := newIndexNames(), newIndexNames()
+	for logical, block := range blocks {
+		if e = l.ctx.Err(); e != nil {
+			return e
+		}
+		home, ok := pages[block]
+		if !ok {
+			return f.ErrGap
+		}
+		page := l.report.Pages[home]
+		if page.Owner != p.Owner || page.Generation != p.Generation || logical == 0 && root != home || logical > 0 && page.Kind != "leaf" {
+			return f.ErrCorrupt
+		}
+		if e = l.indexBlockInUse(block, base); e != nil {
+			return e
+		}
+		old, e := l.snapshotPage(block, base, 1, records[1])
+		if e != nil {
+			return e
+		}
+		next, e := l.snapshotPage(block, base, 0, records[0])
+		if e != nil {
+			return e
+		}
+		local, e := d.read(l.ctx, page.Offset, d.block)
+		if e != nil {
+			return e
+		}
+		if !bytes.Equal(next.data, local) {
+			return f.ErrCorrupt
+		}
+		if logical == 0 {
+			if old.data[30] != 0 || !d.validIndexRoot(old.data, old.record, uint32(up)) || !bytes.Equal(old.data, next.data) || old.at != next.at {
+				return f.ErrCorrupt
+			}
+			proof = f.DirectoryIndexProof{RootPage: root, RootOffset: old.base, RootLogBlock: old.logBlock, RootSequence: tx[old.at].Sequence, LeafCount: uint32(len(blocks) - 1)}
+			continue
+		}
+		old.names, e = l.indexRows(old.data, old.record, uint32(up), before)
+		if e != nil {
+			return e
+		}
+		next.names, e = l.indexRows(next.data, next.record, uint32(up), after)
+		if e != nil {
+			return e
+		}
+		if bytes.Equal(old.data, next.data) {
+			continue
+		}
+		if old.at != 1 || next.at != 0 {
+			return f.ErrGap
+		}
+		proof.LogicalLeaf = uint32(logical)
+		pairs = append(pairs, indexPair{home, old, next, proof})
+	}
+	if uint32(before.directories)+2 != uint32(records[1].links) || uint32(after.directories)+2 != uint32(records[0].links) || before.directories <= after.directories {
+		return f.ErrCorrupt
+	}
+	// All remaining names and numbers must still agree. Only removals of
+	// directory entries can explain the difference for this first profile.
+	remaining := map[uint32]bool{}
+	occupied := map[string]bool{}
+	for name, no := range after.names {
+		if before.names[name] != no || before.ids[no] != after.ids[no] {
+			return f.ErrCorrupt
+		}
+		remaining[no], occupied[name] = true, true
+	}
+	if len(before.names)-len(after.names) != int(before.directories-after.directories) {
+		return f.ErrCorrupt
+	}
+	for i := range pairs {
+		x := &pairs[i]
+		if e = l.pair(x.home, now.num, x.old, x.next, want, remaining, occupied, &x.proof); e != nil {
+			return e
+		}
+	}
+	return nil
+}

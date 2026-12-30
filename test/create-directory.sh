@@ -28,7 +28,9 @@ case "$2" in
   inline-old) features=inline_data,^metadata_csum,^uninit_bg; inode_args=(-I 256) ;;
 esac
 if test "$2" = inline-large; then inode_args=(-I 512); fi
-mkfs.ext4 -F -q -b "$1" "${inode_args[@]}" -O "$features" -E lazy_itable_init=0,lazy_journal_init=0 "$img" >&2
+extra=
+if test "$2" = parent-index; then extra=,hash_seed=5394c347-6479-46cc-ad5e-6cde591a3abd; fi
+mkfs.ext4 -F -q -b "$1" "${inode_args[@]}" -O "$features" -E lazy_itable_init=0,lazy_journal_init=0"$extra" "$img" >&2
 # This pair tests adjacent commits. A deferred data allocation can
 # otherwise add another transaction between the two parent pages.
 layout=loop,noatime,nosuid,nodev,noexec,nodiscard

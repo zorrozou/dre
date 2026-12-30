@@ -6,11 +6,12 @@ import (
 )
 
 type (
-	DirectoryJournal = c.DirectoryJournal
-	DirectoryRelease = c.DirectoryRelease
-	DirectoryReport  = c.DirectoryReport
-	DirectoryPage    = c.DirectoryPage
-	DirectoryEntry   = c.DirectoryEntry
+	DirectoryIndexProof = c.DirectoryIndexProof
+	DirectoryJournal    = c.DirectoryJournal
+	DirectoryRelease    = c.DirectoryRelease
+	DirectoryReport     = c.DirectoryReport
+	DirectoryPage       = c.DirectoryPage
+	DirectoryEntry      = c.DirectoryEntry
 )
 
 // DirectoryInspector is optional. An inspection is explicitly authorized
