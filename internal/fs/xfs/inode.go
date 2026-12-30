@@ -108,7 +108,7 @@ func (d *disk) diskInode(n uint64, pos int64, b []byte) (inode, error) {
 		return d.v4Terminal(in)
 	}
 	in.forkBlocks = u64(b, 64)
-	if b[82] != 0 && in.mode == regular && in.links != 0 {
+	if b[82] != 0 && (in.mode == regular || d.parents && in.mode == directory) && in.links != 0 {
 		in.attr = &attributeFork{start: pos + int64(end), format: b[83], count: in.attributeCount, raw: b[end:]}
 	}
 	return in, nil
@@ -302,7 +302,7 @@ func (d *disk) mapping(ctx context.Context, in inode, deleted bool) ([]f.Run, er
 			base = agno * d.agblocks
 		}
 		first := span.physical - base
-		if !group.spaceOK || deleted && group.refUnknown || d.exchange && (group.mapUnknown || group.owners == nil || group.refUnknown || group.mapConflict || group.refConflict) {
+		if !group.spaceOK || deleted && group.refUnknown || (d.exchange || d.parents) && (group.mapUnknown || group.owners == nil || group.refUnknown || group.mapConflict || group.refConflict) {
 			why := "allocation group state unavailable"
 			if in.realtime {
 				why = "XFS realtime member or allocation state unavailable"

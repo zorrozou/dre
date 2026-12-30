@@ -113,7 +113,7 @@ def unsupported(exe, root, src, image, head):
     deny("backup", TAG)
     for extra in (0x40, 0x80):
         write_at(src, 0, checked(image[:sector], extra))
-        deny(None, "exchange" if extra == 0x40 else "unknown incompatible")
+        deny(None, "exchange" if extra == 0x40 else "parent pointers")
     stride = field(image, 4) * field(image, 84)
     secondary = image[stride:stride+sector]
     write_at(src, 0, bytes(sector))

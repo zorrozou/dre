@@ -31,9 +31,15 @@ type userValue struct {
 // reversible, including a literal percent sign and invalid UTF-8.
 func userStream(raw []byte) string { return "xattr.user." + url.PathEscape(string(raw)) }
 
-// Check the entire short-form list before exposing its first value.
-// Non-user names and values are neither copied into objects nor exported.
-func (d *disk) shortUser(a attributeFork) ([]userValue, error) {
+type shortAttribute struct {
+	name, value []byte
+	flags       byte
+	offset      int64
+}
+
+// Validate the complete short-form list before interpreting any namespace.
+// The slices borrow the checked fork for this inode only.
+func (d *disk) shortAttributes(a attributeFork) ([]shortAttribute, error) {
 	b := a.raw
 	if a.format != local || a.count != 0 || len(b) < 4 || a.start < 0 || a.start > d.m.Size-int64(len(b)) {
 		return nil, f.ErrCorrupt
@@ -43,8 +49,7 @@ func (d *disk) shortUser(a attributeFork) ([]userValue, error) {
 		return nil, f.ErrCorrupt
 	}
 	b = b[:total]
-	seen := map[string]bool{}
-	out := make([]userValue, 0, n)
+	out := make([]shortAttribute, 0, n)
 	j := 4
 	for i := 0; i < n; i++ {
 		if j+3 > total {
@@ -60,22 +65,37 @@ func (d *disk) shortUser(a attributeFork) ([]userValue, error) {
 			return nil, f.ErrCorrupt
 		}
 		j += length
-		if flags == 0 {
-			name := userStream(key)
-			if seen[name] {
-				return nil, f.ErrCorrupt
-			}
-			seen[name] = true
-			v := userValue{name: name, size: int64(size), source: "V5 short-form attribute, checked inode CRC, namespace, entry count, lengths and name bytes"}
-			if size != 0 {
-				v.runs = []f.Run{{Span: f.Span{Length: v.size}, State: f.Data, Member: d.m.ID, Physical: a.start + int64(j)}}
-			}
-			out = append(out, v)
-		}
+		out = append(out, shortAttribute{key, b[j : j+size], flags, a.start + int64(j)})
 		j += size
 	}
 	if j != total {
 		return nil, f.ErrCorrupt
+	}
+	return out, nil
+}
+
+// Non-user names and values are neither copied into objects nor exported.
+func (d *disk) shortUser(a attributeFork) ([]userValue, error) {
+	rows, err := d.shortAttributes(a)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	out := make([]userValue, 0, len(rows))
+	for _, r := range rows {
+		if r.flags != 0 {
+			continue
+		}
+		name := userStream(r.name)
+		if seen[name] {
+			return nil, f.ErrCorrupt
+		}
+		seen[name] = true
+		v := userValue{name: name, size: int64(len(r.value)), source: "V5 short-form attribute, checked inode CRC, namespace, entry count, lengths and name bytes"}
+		if v.size != 0 {
+			v.runs = []f.Run{{Span: f.Span{Length: v.size}, State: f.Data, Member: d.m.ID, Physical: r.offset}}
+		}
+		out = append(out, v)
 	}
 	return out, nil
 }

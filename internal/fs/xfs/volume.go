@@ -25,7 +25,7 @@ type Driver struct {
 	v4          bool
 }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "44"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "45"} }
 
 var be = binary.BigEndian
 var le = binary.LittleEndian
@@ -45,6 +45,7 @@ func checked(b []byte, pos int) bool {
 func pow2(n int64) bool { return n > 0 && n&(n-1) == 0 }
 
 type geometry struct {
+	parents      bool
 	needsRepair  bool
 	exchange     bool
 	plainRelease bool
@@ -110,7 +111,11 @@ func (cfg Driver) primarySB(ctx context.Context, m f.Member) (geometry, f.Probe,
 			b = full
 		}
 	}
-	return cfg.decodeSB(b, m.Size, false)
+	g, p, e := cfg.decodeSB(b, m.Size, false)
+	if e == nil && p.Matched && p.Unsupported == "" && g.parents {
+		p.Unsupported, e = g.parentCopies(ctx, m, b)
+	}
+	return g, p, e
 }
 
 func decodeSB(b []byte, limit int64, secondary bool) (geometry, f.Probe, error) {
@@ -190,7 +195,11 @@ func (cfg Driver) decodeSB(b []byte, limit int64, secondary bool) (geometry, f.P
 	if g.exchange && (secondary || cfg.methods != currentOnly || g.v4 || g.needsRepair || feature&1 == 0) {
 		return bad("XFS range exchange requires the current method and an intact V5 primary")
 	}
-	if feature&^uint32(0x7f) != 0 || u32(b, 220) != 0 || b[126] != 0 && (!secondary || b[126] != 1) {
+	g.parents = feature&0x80 != 0
+	if g.parents && (secondary || cfg.methods != currentOnly || g.v4 || g.needsRepair || feature&1 == 0 || cfg.backup || cfg.surviving || cfg.truncated) {
+		return bad("XFS parent pointers require the current method and an intact V5 primary")
+	}
+	if feature&^uint32(0xff) != 0 || u32(b, 220) != 0 || b[126] != 0 && (!secondary || b[126] != 1) {
 		return bad("unknown incompatible features or incomplete format")
 	}
 	// This release proof understands FINOBT and INOBTCNT, not
@@ -245,6 +254,15 @@ func (cfg Driver) decodeSB(b []byte, limit int64, secondary bool) (geometry, f.P
 			return bad("XFS range exchange requires an internal log, reverse mapping and reference counts on a data-only volume")
 		}
 		p.Reason = "exchange-enabled XFS v5 primary; only current files after verified clean unmount"
+	}
+	if g.parents {
+		if g.rtBlocks != 0 || g.external || !g.rmap || !g.reflink || u32(b, 212)&^uint32(15) != 0 || g.ags < 3 || u16(b, 176) != 0 || u32(b, 208) != 0 {
+			return bad("XFS parent pointers require at least three data groups, internal log, reverse mapping and reference counts")
+		}
+		p.Reason = "XFS v5 parent pointers, checked geometry, current files after clean unmount"
+		if g.exchange {
+			p.Reason += ", exchange enabled"
+		}
 	}
 	if g.v4 {
 		if g.external || g.rtBlocks != 0 || g.ags < 3 {

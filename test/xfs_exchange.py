@@ -213,10 +213,10 @@ def mismatches(exe,root,doc,truth):
     print("XF07l localized",3,4,253952,258047,flush=True)
 
 
-def upgrade(exe,old,root,doc):
+def upgrade(exe,old,root,doc,previous="40",label="exchange"):
     j=Job(exe,None,root/"upgrade",doc,JOBS)
     jobs,indices=[],[]
-    for binary,version in ((old,"40"),(exe,CURRENT_XFS)):
+    for binary,version in ((old,previous),(exe,CURRENT_XFS)):
         j.exe=binary
         p=j.plan("--list-only","--save-index")
         j.call("run",p)
@@ -230,7 +230,7 @@ def upgrade(exe,old,root,doc):
         j.call("resume",jobs[i],fail=True)
         j.call("run",j.plan("--from-index",indices[i]),fail=True)
         assert not list(j.out.iterdir())
-    print("exchange upgrade",40,CURRENT_XFS,4,flush=True)
+    print(label,"upgrade",previous,CURRENT_XFS,4,flush=True)
 
 
 def check(exe,old,root,mode,unit,sector):
