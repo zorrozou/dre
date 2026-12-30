@@ -12,12 +12,16 @@ import (
 // DirectoryTreeQuery pages through diagnostic evidence only. It is not a
 // directory grant and cannot select objects for a recovery job.
 type DirectoryTreeQuery struct {
-	Offset  int  `json:"offset,omitempty"`
-	Limit   int  `json:"limit,omitempty"`
-	Summary bool `json:"summary,omitempty"`
+	Filter  *DirectoryHintFilter `json:"filter,omitempty"`
+	Offset  int                  `json:"offset,omitempty"`
+	Limit   int                  `json:"limit,omitempty"`
+	Summary bool                 `json:"summary,omitempty"`
 }
 
 type DirectoryTreePage struct {
+	// SourceRows is present on filtered pages. Remaining counters describe
+	// matching rows and all evidence supporting those rows, before paging.
+	SourceRows    *int               `json:"source_rows,omitempty"`
 	JobID         string             `json:"job_id"`
 	Status        string             `json:"status"`
 	Rows          int                `json:"rows"`
@@ -79,6 +83,10 @@ func BrowseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery) (Dir
 	}
 	if q.Limit < 0 || q.Limit > 256 || q.Offset < 0 || q.Summary && (q.Limit != 0 || q.Offset != 0) {
 		return out, ErrRange
+	}
+	filter, err := normalizeDirectoryFilter(q.Filter)
+	if err != nil {
+		return out, err
 	}
 	if q.Limit == 0 {
 		q.Limit = 64
@@ -146,6 +154,11 @@ func BrowseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery) (Dir
 		labels = append(labels, x.Display)
 	}
 	out.DistinctNames = len(namesSeen)
+	if q.Filter != nil {
+		out.Observations = 0
+		out.DistinctNames = 0
+		out.SourceRows = new(int)
+	}
 	for i, x := range namesSeen {
 		n := nodes[x.Object]
 		if x.Kind != "directory" || n == nil || n.row.Parent != x.Parent {
@@ -216,6 +229,19 @@ func BrowseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery) (Dir
 		bytesLeft -= len(row.DisplayPath)
 		if bytesLeft < 0 {
 			return ErrBudget
+		}
+		// Resolve and validate the entire tree before applying the local
+		// predicate. Filtering must never remove a competing parent or
+		// turn a generated path into an observed one.
+		if out.SourceRows != nil {
+			(*out.SourceRows)++
+			if !filter.matches(row, d) {
+				return nil
+			}
+			out.Observations += len(row.EntryRefs)
+			if len(row.EntryRefs) > 0 {
+				out.DistinctNames++
+			}
 		}
 		if row.Detached {
 			out.Detached++

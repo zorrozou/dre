@@ -120,7 +120,7 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [ext4 映射根](docs/verification/ET08-extent-slots.md)与[传统块指针](docs/verification/ET08-pointers.md)共用 `--inode-map`，只解释指定编号中的映射项。按声明和残留分列，不能当作内容恢复凭据。
 
-[ext4 目录证据](docs/verification/ET08-directories.md) 用 `--driver ext4 --inspect-directories` 单独核对目录页、残留文件名和父子关系。`query --directory-tree` 分页查看，不能凭目录观察结果导出文件。
+[ext4 目录证据](docs/verification/ET08-directories.md) 用 `--driver ext4 --inspect-directories` 单独核对目录页、残留文件名和父子关系。`query --directory-tree` 支持[按原名、父子编号或证据离线筛选](docs/verification/RU03-directory-hints.md)，不能凭目录观察结果导出文件。
 
 [其他提交之间的目录关系](docs/verification/ET08-intervals.md) 历史算法第 3 版逐笔核对中间最多 16 次提交。日志缺口仍不允许补名。
 

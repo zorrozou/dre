@@ -1,0 +1,30 @@
+package main
+
+import (
+	"flag"
+
+	"github.com/zorrozou/dre/pkg/dre"
+)
+
+// Reject empty and repeated values instead of silently broadening a query.
+func directoryHints(fs *flag.FlagSet) *dre.DirectoryHintFilter {
+	h := new(dre.DirectoryHintFilter)
+	bind := func(key, usage string, dst *string) {
+		fs.Func("hint-"+key, usage, func(v string) error {
+			if v == "" || *dst != "" {
+				return dre.ErrRange
+			}
+			*dst = v
+			return nil
+		})
+	}
+	bind("name", "exact UTF-8 name component from directory evidence", &h.Name)
+	bind("name-hex", "raw bytes of one component, in hexadecimal", &h.NameHex)
+	bind("parent", "parent identifier of the diagnostic row", &h.Parent)
+	bind("object", "object identifier of the diagnostic row", &h.Object)
+	bind("kind", "file or directory", &h.Kind)
+	bind("state", "active or released directory page, allocated or deleted entry", &h.State)
+	bind("name-source", "observed, root, generated or conflict", &h.NameSource)
+	bind("evidence", "match a row supported by row, slack or journal evidence", &h.Evidence)
+	return h
+}
