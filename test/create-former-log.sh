@@ -7,7 +7,7 @@ test "$(id -u)" = 0
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 case "$#" in 1|2) ;; *) exit 2;; esac
 mode=${2:-inline}
-case "$mode" in inline|extent|remount|events) ;; *) exit 2;; esac
+case "$mode" in inline|extent|remount|events|shrink-all) ;; *) exit 2;; esac
 case "$1" in 1024|2048|4096) ;; *) exit 2;; esac
 root=$(mktemp -d /tmp/dre-log-history.XXXXXXXX)
 img="$root/old"
@@ -122,7 +122,14 @@ if [ "$mode" != inline ]; then
         test -z "$(losetup -j "$img")"
         open_image
     fi
-    if [ "$mode" = events ]; then
+    if [ "$mode" = shrink-all ]; then
+        for item in stream escape empty-tail; do
+            truncate -s 0 "$root/view/$item"
+            sync -f "$root/view"
+        done
+        chmod 0640 "$root/view/unused"
+        sync -f "$root/view"
+    elif [ "$mode" = events ]; then
         rm -- "$root/view/blank" "$root/view/former"/entry-*-long-test-filename
         rmdir -- "$root/view/former"
         truncate -s 0 "$root/view/shrink"

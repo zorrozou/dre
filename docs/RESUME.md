@@ -484,3 +484,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [IT02e 共享 RAID0 和 RAID10 上的外部日志回放](verification/IT02-replay-stripes.md) 含 MD 的同组 LV 再增加 `lvm-md-stripes/1`。重建这类计划和索引。先重跑 `test/replay_stripes.py` 的十组布局、八次拒绝、五组读取异常及原有校验行样本。
 
 [ET05e 逐个核对同一页上先后发生的截断和空文件删除](verification/ET05-per-inode.md) 升级到 `ext4/33` 需重建含 ext4 的计划及索引。先跑 `test/replay_zero.py`，逐提交复核普通、内联、空文件、后续分配变化和冲突报告。只有明确选择提交或外部活动日志绑定的最后提交才沿用本项。
+
+[ET05f 内部日志连续截断三个文件后的恢复与续跑](verification/ET05-internal-truncations.md) 运行 `test/replay_truncations.py`，确认最后一次只改相邻文件时仍保留三件正文，复核转义、稀疏零、缺段、空件方法及四成员的物理来源。
