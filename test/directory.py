@@ -28,7 +28,7 @@ def make(size, kind):
         count = 29003
     if kind == "parent-index":
         count = 247
-    if kind == "parent-node-history":
+    if kind in ("parent-node-history", "parent-history-wrapped"):
         links = {1024: 700, 2048: 2100, 4096: 7400}[size]
         count = 9+links+(links+255)//256
     if kind == "parent-nodes":
@@ -91,7 +91,7 @@ def tree(exe, ref, report):
 
 
 def exercise(exe, raw, *extra, live=True, browse=False, members=False, retry=False, fail=False,
-             history_version=None):
+             history_version=None, measurements=None):
     with TemporaryDirectory() as t:
         base = Path(t)
         root, work, out, plan = (base/p for p in ("src", "work", "out", "plan"))
@@ -125,6 +125,8 @@ def exercise(exe, raw, *extra, live=True, browse=False, members=False, retry=Fal
         assert not list(out.iterdir())
         if fail:
             return
+        if measurements is not None:
+            measurements.append(result["read_bytes"])
         assert not any(result[k] for k in ("candidates", "delivered", "written"))
         ref = ["--work", work, "--job", p["id"]]
         report = cli(exe, "query", *ref)
