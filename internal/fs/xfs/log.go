@@ -380,7 +380,7 @@ func (d *disk) walkLog(ctx context.Context, visit func(logRecord) error) (map[ui
 }
 
 // A linked empty file and a sparse file with no data extents are both
-// possible. But a fork-free checkpoint after an unlinked data mapping
+// possible. But a fork-free checkpoint after an unlinked nonempty file
 // of this same incarnation cannot establish either original. Look only
 // through adjacent empty checkpoints. A prior linked file could have
 // been deliberately truncated before unlinking.
@@ -395,7 +395,7 @@ func followsUnlinkedData(in inode, earlier []inode) bool {
 			return false
 		}
 		if v.size != 0 || v.count != 0 || len(v.body) != 0 {
-			return v.links == 0 && v.size > 0 && v.count > 0
+			return v.links == 0 && v.size > 0 && (v.count > 0 || in.links != 0 || in.size != v.size)
 		}
 		limit = v.lsn
 	}

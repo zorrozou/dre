@@ -466,6 +466,20 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 		var transition *f.Finding
 		if free {
 			old, ok := previous(in, s.hist[n])
+			// The general predecessor may still report a positive
+			// link count in the very commit that removed its last
+			// name. Do not bypass sparse-file checks in that case.
+			if ok && d.canCheckRetirement() && old.links > 0 && old.count > 0 &&
+				old.size > 0 && old.forkBlocks < uint64((old.size-1)/d.block+1) {
+				conflict, err := s.sparseNameGone(ctx, old.number, old.lsn, false)
+				if err != nil {
+					return b, err
+				}
+				if conflict {
+					note(n, "sole recorded name removed in a sparse checkpoint still reporting links")
+					continue
+				}
+			}
 			if ok && s.ambiguousFinalCore(s.hist[n], s.links[n]) {
 				note(n, "last recorded name disappeared while an unmapped core still reported one link")
 				continue
@@ -483,6 +497,9 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 				}
 				if e == nil && transition == nil {
 					old, transition, e = s.retiredAliases(ctx, in, s.hist[n])
+				}
+				if e == nil && transition == nil {
+					old, transition, e = s.sparseRetirement(ctx, in, s.hist[n])
 				}
 				if e != nil {
 					return b, e

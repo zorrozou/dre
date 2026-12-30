@@ -49,7 +49,8 @@ def save_timeline(directory, tag, views, refs):
     require_lab()
     assert directory.is_absolute() and directory.is_dir() and not directory.is_symlink()
     assert directory.stat().st_uid==os.geteuid() and directory.stat().st_mode&0o077==0
-    assert tag.isascii() and tag.isalnum() and set(views)=={"prior","later","base"}
+    assert tag.isascii() and tag.isalnum()
+    assert set(views)==({"controls"} if tag=="XF03m" else {"prior","later","base"})
     assert all(isinstance(v,bytes) and len(v)==LENGTH for v in views.values())
     assert all(isinstance(k,str) and type(v) is int for k,v in refs.items())
     target=Path(mkdtemp(dir=directory,prefix=tag+"-"))
