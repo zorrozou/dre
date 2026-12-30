@@ -470,3 +470,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [JB02h 核对回放点切换与三种作业的中断恢复](verification/JB02-replay-isolation.md) `test/replay_isolation.py` 检查四盘物理偏移、三份索引的交叉选择、被中断作业和独立新分支共存。每次续跑都比较原件、版本、交付及后开的独立分支。
 
 [IO02b 提前拒绝与索引不一致的回放点](verification/IO02-replay-scope.md) `test/replay_scope.py` 比较文件和条带成员上的回放点。只有完整旧记录、计划及索引标识一致才允许提前拒绝。不同的方法、失效的索引和正确选择仍须核验当前输入。
+
+[JB02i 先查询已提交的恢复点](verification/JB02-replay-catalog.md) 用 `test/replay_catalog.py` 检查序号回绕、物理回绕、长日志、非连续结果和断点。查询不产生候选或可交付的授权。选定后以 `--replay-at` 另建计划，仍须核验来源与证据。

@@ -27,6 +27,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre plan --source IMAGE --work DIR --driver FS --probe-block-sizes BYTES,...
   dre plan --source IMAGE --work DIR --driver FS --probe-backups
   dre plan --source IMAGE --work DIR --output DIR --driver ext4 --method journal --method aggressive [--dedup | --no-dedup] [--scan-allocated] [--allow-partial]
+  dre plan --source IMAGE --work DIR --driver ext4 --method replay-points --list-only
   dre plan --source IMAGE --work DIR --output DIR --driver ext4 --method replay-journal --replay-at COMMIT
   dre plan --source IMAGE --work DIR --output DIR --driver ext4 --method journal --expect-extent-sha256 INODE:GENERATION:SIZE:HEX
   dre plan --source IMAGE --work DIR --driver ext4 --method prior-journal --prior-volume UUID --current-driver FS --list-only

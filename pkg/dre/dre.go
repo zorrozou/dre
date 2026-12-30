@@ -122,6 +122,8 @@ type (
 	Partition         = c.Partition
 	PartitionTable    = c.PartitionTable
 	Progress          = c.Progress
+	ReplayWindow      = c.ReplayWindow
+	ReplayCommit      = c.ReplayCommit
 	Object            = c.Object
 	Span              = c.Span
 	Extent            = c.Extent

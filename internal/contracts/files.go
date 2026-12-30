@@ -18,18 +18,19 @@ type Probe struct {
 }
 
 type Progress struct {
-	RepeatedFragments   int        `json:"repeated_fragments,omitempty"`
-	RepeatedBytes       int64      `json:"repeated_bytes,omitempty"`
-	Filtered            int        `json:"filtered,omitempty"`
-	SuppressedFragments int        `json:"suppressed_fragments,omitempty"`
-	SuppressedBytes     int64      `json:"suppressed_bytes,omitempty"`
-	Driver              DriverSpec `json:"driver"`
-	Probe               Probe      `json:"probe"`
-	Status              string     `json:"status"`
-	Cursor              uint64     `json:"cursor"`
-	Batches             int        `json:"batches"`
-	Objects             int        `json:"objects"`
-	Issues              []Finding  `json:"issues,omitempty"`
+	Replay              *ReplayWindow `json:"replay_window,omitempty"`
+	RepeatedFragments   int           `json:"repeated_fragments,omitempty"`
+	RepeatedBytes       int64         `json:"repeated_bytes,omitempty"`
+	Filtered            int           `json:"filtered,omitempty"`
+	SuppressedFragments int           `json:"suppressed_fragments,omitempty"`
+	SuppressedBytes     int64         `json:"suppressed_bytes,omitempty"`
+	Driver              DriverSpec    `json:"driver"`
+	Probe               Probe         `json:"probe"`
+	Status              string        `json:"status"`
+	Cursor              uint64        `json:"cursor"`
+	Batches             int           `json:"batches"`
+	Objects             int           `json:"objects"`
+	Issues              []Finding     `json:"issues,omitempty"`
 }
 
 // FileKey names one stream in one object incarnation. Tree and snapshot are

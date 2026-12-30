@@ -32,4 +32,6 @@
 
 实现 [`ReplaySelector`](../pkg/fsdriver/replay_point.go) 的驱动还可以接收计划中的单个提交序号。引擎在方法和摘要选择之后调用 `WithReplayPoint`。绑定不得读取来源，必须保持驱动身份和设备数量约束。进入扫描阶段才核对完整的日志链、选定提交及证据。序号 `0` 有效。不能定位时不得改用最近的一次提交。参见[ext4 回放点](verification/JB02-ext4-point.md)。
 
+实现 `ReplayCatalogDriver` 的独立查询方法可以在完成的 `Batch` 中只返回 `Replay`，包含连续序号范围和最多 64 项由新到旧的记录。驱动负责验证提交，引擎负责核对结构、持久化和回读。查询计划只允许 `--list-only`，不接受文件或索引选择。参见[查询恢复点](verification/JB02-replay-catalog.md)。
+
 [ext4 的应用与限制](verification/M3-active.md)展示了驱动如何筛选已提交的写入、隔离撤销和未提交记录，最后用 `Translate` 还原文件各段的物理来源。
