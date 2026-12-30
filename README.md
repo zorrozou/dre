@@ -212,7 +212,7 @@ XFS 整组释放后，`--method released --allow-partial` 可显式提取有日�
 
 [跨记录日志](docs/verification/XF06-spanning.md) `xfs/12` 在 v5 主卷头和内置日志下支持完整连续的跨记录提交。旧 XFS 计划和索引需重建。
 
-[XFS 共享文件分步删除](docs/verification/XF03-shared-retirement.md) 仅在日志、残留映射、当前空闲区和保留克隆吻合时恢复两端。中间仍被占用的范围保留为缺口。[短目录或单块目录扩展](docs/verification/XF07-leaf-growth.md)后，也能核实改名、最后解绑和同名替换时的历史版本。启用了[区间交换](docs/verification/XF07-exchange.md)的已验证布局可用 `--method current --include-live` 提取干净卸载后的现存文件。解除链接后[重复出现的空记录](docs/verification/XF03-empty-checkpoints.md)逐条核对，不能代替原始文件大小。[稀疏文件](docs/verification/XF03-sparse-retirement.md)分别记录可证实的逻辑空洞、实际数据及不可读区间。[待修复的卷](docs/verification/XF03-repair.md)保留能单独核对的正文，路径只作提示。[父目录指针](docs/verification/XF07-parent.md)可在支持的布局下反向核对现存路径。另支持[独立属性页](docs/verification/XF07-parent-trees.md)内的父指针。两种布局都可单独选择[用户属性或链接目标](docs/verification/XF07-parent-streams.md)。升级到 `xfs/47` 需重建旧计划和索引。
+[XFS 共享文件分步删除](docs/verification/XF03-shared-retirement.md) 仅在日志、残留映射、当前空闲区和保留克隆吻合时恢复两端。中间仍被占用的范围保留为缺口。[短目录或单块目录扩展](docs/verification/XF07-leaf-growth.md)后，也能核实改名、最后解绑和同名替换时的历史版本。启用了[区间交换](docs/verification/XF07-exchange.md)的已验证布局可用 `--method current --include-live` 提取干净卸载后的现存文件。解除链接后[重复出现的空记录](docs/verification/XF03-empty-checkpoints.md)逐条核对，不能代替原始文件大小。[稀疏文件](docs/verification/XF03-sparse-retirement.md)分别记录可证实的逻辑空洞、实际数据及不可读区间。[待修复的卷](docs/verification/XF03-repair.md)保留能单独核对的正文，路径只作提示。[父目录指针](docs/verification/XF07-parent.md)可在支持的布局下反向核对现存路径。另支持[独立属性页](docs/verification/XF07-parent-trees.md)内的父指针。两种布局都可单独选择[用户属性或链接目标](docs/verification/XF07-parent-streams.md)。[多记录事务](docs/verification/XF07-frame-tail.md)支持两个完整操作间尾部恰余 12 字节的情况。升级到 `xfs/48` 需重建旧计划和索引。
 
 [XFS 实时区删除](docs/verification/XF06-rt-retirement.md) 核对分步释放记录与删除前的完整映射。
 
