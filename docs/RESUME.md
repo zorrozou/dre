@@ -558,3 +558,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET08q 在多叶索引下核对被删除的子目录名](verification/ET08-index-history.md) 先读 ET08p，再运行 `test/index_history.py`。重建 `+directory-history/4` 计划。当前仅校验最近三次提交内根直接连接叶页的完整布局。原名不能用于授权导出。
 
 [XF03k 按 XFS 分步释放证据取回共享块两侧的数据和改名文件](verification/XF03-shared-retirement.md) 先重建 xfs/39 计划和索引，再用 `test/xfs_shared_retire.py` 强制分开提交。交付已删共享文件两端须显式允许部分结果。保留 IT03c 自然调度测试。不得用克隆或另一个时间点填补中间段。
+
+[IT03e 在缺盘阵列的三个精简卷时间点核对 XFS 分步删除](verification/IT03-split-retirement.md) 按 `test/xfsthin_stack.py --split-retirement` 另测分步释放。检查 37 个完整读取跟踪、三种目录选择、两侧独立缺口和六处中断。原 IT03c 路径仍需独立运行。

@@ -1,4 +1,4 @@
-"""IT03c. Independent XFS snapshots before and after removal over MD."""
+"""IT03c and IT03e. Independent XFS snapshots over MD with two retirement schedules."""
 import argparse
 import json
 import os
@@ -131,8 +131,8 @@ def validate(report, parts, truths, losses, context):
     return objects, used
 
 
-def select(exe, root, spec, name, truths, objects):
-    truth, main, _, _ = truths
+def select(exe, root, spec, name, truths, objects, tag):
+    truth, main, shared, retained = truths
     job = Job(exe, None, root/"index", spec, ("--driver", "xfs"))
     source = job.plan("--list-only", "--save-index", *OPTIONS[:2])
     index = job.call("run", source)["index_id"]
@@ -156,7 +156,14 @@ def select(exe, root, spec, name, truths, objects):
     for check in NAMES:
         result = query("--object", main, "--match-sha256", sha256(body(check)).hexdigest())
         assert result == ([body(name)] if check == name else [])
-    print("IT03c scope", name, len(current), sum(map(len, current)), 3, 2, flush=True)
+    if tag == "IT03e":
+        kept = [SHARED] if name == "prior" else [SHARED[:UNIT], SHARED[2*UNIT:]]
+        assert query("--object", shared) == kept
+        assert query("--candidate", objects[shared]["id"]) == kept
+        assert query("--object", retained) == [SHARED[UNIT:2*UNIT]]
+        current_shared = query("--object", shared, "--directory", "project")
+        assert current_shared == ([SHARED] if name == "prior" else [])
+    print(tag, "scope", name, len(current), sum(map(len, current)), 3, 2, flush=True)
 
 
 def resume(exe, root, spec, report, parts, *, tag="IT03c"):
@@ -180,13 +187,15 @@ def resume(exe, root, spec, report, parts, *, tag="IT03c"):
     print(tag, "exits", len(stages), len(parts), sum(map(len, parts)), flush=True)
 
 
-def exercise(exe, root, image, truths, name, pool, blocks, level, layout, chunk, mode, reference, cache):
+def exercise(exe, root, image, truths, name, pool, blocks, level, layout, chunk, mode, reference, cache, tag):
     tables, roots, positions, disk = pool
     device = NAMES.index(name)+1
     table = tables[device]
     truth, main, shared, retained = truths
-    key = dict(shared=shared, retained=retained).get(mode, main)
+    key = dict(shared=shared, tail=shared, retained=retained).get(mode, main)
     delta = PE+89 if key == main else 89
+    if mode == "tail":
+        delta += 2*UNIT
     logical = truth[key][0]+delta
     if mode == "other":
         # The other snapshot owns these physical data blocks. Reading
@@ -236,19 +245,26 @@ def exercise(exe, root, image, truths, name, pool, blocks, level, layout, chunk,
     assert bool(losses) == ("parity-unavailable" in methods)
     if mode == "both":
         assert "raid-pq" in methods
+    if tag == "IT03e" and name != "prior":
+        witness, = [x for x in objects[shared]["file"]["evidence"] if x["check"] == "XFS shared retirement"]
+        assert witness["result"] == "corroborated" and "inode "+retained in witness["reason"]
+        if name == "later":
+            assert any(x["check"] == "XFS linked core retirement" for x in objects[main]["file"]["evidence"])
     if level == 6 and mode == "whole":
-        select(exe, root, spec, name, truths, objects)
+        select(exe, root, spec, name, truths, objects, tag)
     if level == 6 and mode == "body" and name == "later":
-        resume(exe, root, spec, report, parts)
+        resume(exe, root, spec, report, parts, tag=tag)
     assert fingerprint(spec) == before
     if detached:
         raise IncompleteTrace
-    print("IT03c complete", level, layout, name, mode, len(parts), summary["written"], rebuilt, zero,
+    print(tag if tag == "IT03c" else tag+"-trace", "complete", level, layout, name, mode, len(parts), summary["written"], rebuilt, zero,
           sum(b-a for a, b in losses), dropped, total, calls, ",".join(sorted(methods)), flush=True)
+    return len(parts), summary["written"], sum(b-a for a, b in losses)
 
 
-def main(exe):
-    views, refs = fixture()
+def main(exe, *, held=False):
+    tag = "IT03e" if held else "IT03c"
+    views, refs = fixture(held=held)
     with TemporaryDirectory() as td:
         root = Path(td)
         pool = write_pool(root, [views[n] for n in NAMES], True)
@@ -257,9 +273,12 @@ def main(exe):
             reference.mkdir()
             truths = geometry(views, refs, name)
             cache = {}
+            counts = []
             for level, layout, chunk in ((5, 2, 16384), (6, 3, 8192)):
                 blocks = encode(pool[-1], level, layout, level-2, chunk)
                 modes = ["whole", "body", "shared", "retained"]
+                if held:
+                    modes.append("tail")
                 if name != "base":
                     modes.append("other")
                 if level == 6:
@@ -267,10 +286,20 @@ def main(exe):
                 for mode in modes:
                     def run():
                         with TemporaryDirectory(dir=root) as folder:
-                            exercise(exe, Path(folder), views[name], truths, name, pool, blocks,
-                                     level, layout, chunk, mode, reference, cache)
-                    complete_copy(run)
-            print("IT03c image", name, len(cache), refs[name+"-report"], truths[0][truths[1]][0], flush=True)
+                            return exercise(exe, Path(folder), views[name], truths, name, pool, blocks,
+                                            level, layout, chunk, mode, reference, cache, tag)
+                    counts.append(complete_copy(run))
+            if held:
+                receipts, written, missing = map(sum, zip(*counts, strict=True))
+                cases = 11 if name == "base" else 13
+                unavailable = 10 if name == "prior" else 8
+                pieces = 3 if name == "prior" else 4
+                full = sum(len(v[1]) for v in truths[0].values()) - (0 if name == "prior" else UNIT)
+                assert len(counts) == cases and len(cache) == 5 and missing == 8*73
+                assert receipts == cases*pieces+unavailable and written == cases*full-unavailable*73
+                print(tag, "summary", name, cases, len(cache), receipts, written, missing, unavailable*73, flush=True)
+            else:
+                print(tag, "image", name, len(cache), refs[name+"-report"], truths[0][truths[1]][0], flush=True)
             (reference/"flat").unlink()
 
 
@@ -278,4 +307,6 @@ if __name__ == "__main__":
     require_lab()
     parser = argparse.ArgumentParser()
     parser.add_argument("exe", type=Path)
-    main(parser.parse_args().exe.resolve(strict=True))
+    parser.add_argument("--split-retirement", action="store_true", help="run the IT03e held-handle timeline")
+    args = parser.parse_args()
+    main(args.exe.resolve(strict=True), held=args.split_retirement)
