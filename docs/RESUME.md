@@ -562,3 +562,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [IT03e 在缺盘阵列的三个精简卷时间点核对 XFS 分步删除](verification/IT03-split-retirement.md) 按 `test/xfsthin_stack.py --split-retirement` 另测分步释放。检查 37 个完整读取跟踪、三种目录选择、两侧独立缺口和六处中断。原 IT03c 路径仍需独立运行。
 
 [GA01b 离线核验五个目标的单程序实验包](verification/GA01-bundles.md) 先按 GA01a 生成并记录构建清单摘要。`test/lab_bundles.py make` 生成五个独立测试包，`check` 同时核实目标、清单与包摘要，不解包也不执行。对外发布仍待许可复核、原生实测和签核。
+
+[GA01c 保留原作业并用已核对的旧程序恢复六种中断](verification/GA01-rollback.md) 用 `test/offline_switch.py` 在指定实验机重建回退场景。先确认前版程序、退出测试工具与各自记录摘要。旧作业只让旧版接手。实际在线切换、其他平台及旧工具兼容性仍须另验。
