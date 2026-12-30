@@ -142,7 +142,7 @@ func (s *scanner) attributeValues(ctx context.Context, n uint64) ([]f.Object, er
 	switch a.format {
 	case local:
 		values, e = d.shortUser(a)
-	case extents:
+	case extents, btree:
 		values, e = d.leafUser(ctx, in)
 	default:
 		return nil, f.ErrGap
