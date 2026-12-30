@@ -104,6 +104,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [ext4 异常关机](docs/verification/M3-active.md) 用 `--driver ext4 --method replay` 只读检查内部 JBD2 的已提交记录，找回删除、截断前和名单中的文件。`replay-empty` 单独核对空件。不会挂载或修改源卷。先用 [`--method replay-points --list-only`](docs/verification/JB02-replay-catalog.md) 查询可选提交。若只需要截至某次提交的结果，可选 [`--method replay-journal --replay-at 序号`](docs/verification/JB02-ext4-point.md)。指定时点只交付可由日志核对的正文与原生零。[外置活动日志](docs/verification/ET05-external-replay.md)先核对两盘共同状态，支持按提交恢复。相邻文件随后变化时，仍可[逐槽追溯截断前正文](docs/verification/ET05-per-inode.md)。`ext4/35` 在按目录取回文件前核实[索引根](docs/verification/ET08-index-root.md)及[中间页](docs/verification/ET08-index-nodes.md)。索引无法核实时，仍可按独立文件编号选择。升级后重建 ext4 计划及索引。
 
+旧 ext4 压缩日志的正文分散时，可用 [`raw-gzip-tree` 或 `raw-gzip-leaves`](docs/verification/ET07-gzip.md)找回通过校验的首个 GZIP 成员。只保留原压缩字节，路径及版本未知。
+
 [ext4 快速提交](docs/verification/M3-fast-commit.md) 用 `--driver ext4 --method fast-commit` 核对根目录中文件的创建、改写、硬链接和最后删除。支持普通提交已有文件的追加、打洞、截断与部分树变化。日志能证明映射，外部数据块内容仍须原件摘要另验。
 
 [F2FS 常规文件](docs/verification/FS-f2fs.md) 用 `--driver f2fs --include-live` 读取单设备 4 KiB 镜像，按检查点核对地址和段归属。可用 `--list-only` 仅检查映射。尚未恢复删除和异常关机历史。

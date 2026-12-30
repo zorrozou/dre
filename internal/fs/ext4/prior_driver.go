@@ -16,6 +16,7 @@ import (
 
 type rawDriver struct {
 	leaves  bool
+	gzip    bool
 	options f.PriorOptions
 }
 
@@ -27,6 +28,9 @@ func (rawDriver) Spec() f.Spec { return Driver{}.Spec() }
 func (r rawDriver) WithPriorLayout(opts f.PriorOptions) (f.Driver, error) {
 	b := opts.BlockSize
 	if b < 1024 || b > 65536 || b&(b-1) != 0 || opts.MaxRecord < 25 || opts.MaxCandidates < 1 || opts.MaxCandidates > 100000 {
+		return nil, f.ErrRange
+	}
+	if r.gzip && (opts.MaxExpanded < 1 || opts.Chain.MaxGaps != 0 || opts.Chain.MaxGapBytes != 0) {
 		return nil, f.ErrRange
 	}
 	r.options = opts
@@ -61,6 +65,10 @@ func (r rawDriver) Probe(ctx context.Context, v f.Volume) (f.Probe, error) {
 // A search is private to one Open. Reopening must reproduce the same
 // ordered candidates without relying on a live filesystem or cached pages.
 type rawSearch struct {
+	gzip                                                bool
+	expandLeft                                          int64
+	badGzip                                             int
+	shortGzip                                           gzipPrefixes
 	survey                                              bool
 	positive                                            int
 	examples                                            []f.BlockExample
@@ -96,6 +104,8 @@ func (r rawDriver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, 
 		return nil, e
 	}
 	search := newRawSearch(v, m, p, r.options, layouts[0])
+	search.gzip = r.gzip
+	search.expandLeft = 4 << 30
 	if e = search.scanTrees(ctx, r.leaves); e != nil {
 		return nil, e
 	}
@@ -151,7 +161,17 @@ func (s *rawSearch) diagnostics() {
 	add("missing", "unavailable metadata page locations in authorized range", s.layout.missing)
 	add("rejected", "candidate roots failed tree checks", int64(s.invalid))
 	add("unknown", "possible envelopes reach an unreadable range", int64(s.unavailable))
-	add("limited", "mappings with a possible envelope beyond the requested record limit", int64(s.limited))
+	if s.gzip {
+		add("limited", "possible gzip members reached a compressed or expanded byte limit", int64(s.limited))
+		add("rejected", "invalid gzip members or checksum failures", int64(s.badGzip))
+		for _, o := range s.objects {
+			s.shortGzip.cover(o.Runs)
+		}
+		add("truncated", "distinct gzip mapping prefixes without a verified continuation", int64(len(s.shortGzip)))
+		s.shortGzip = nil
+	} else {
+		add("limited", "mappings with a possible envelope beyond the requested record limit", int64(s.limited))
+	}
 	add("ambiguous", "mappings with multiple matching endings, independent digest required", int64(s.ambiguous))
 }
 
@@ -170,7 +190,7 @@ func (s *rawSearch) Next(ctx context.Context, cursor uint64, limit int) (f.Batch
 	return result, nil
 }
 
-// Only a Lucene envelope at logical offset zero can establish a candidate
+// Only the selected format at logical offset zero can establish a candidate
 // prefix. Internal matches cannot promote an unrelated orphan tree. A second
 // valid ending remains a separate ambiguity, never a longest-prefix guess.
 func (s *rawSearch) evaluate(ctx context.Context, m rawMapping) (bool, error) {
@@ -195,13 +215,16 @@ func (s *rawSearch) evaluate(ctx context.Context, m rawMapping) (bool, error) {
 		s.unavailable++
 		return false, nil
 	}
-	if string(first) != "\x3f\xd7\x6c\x17" {
+	if !s.starts(first) {
 		return false, nil
 	}
 	if size > s.remaining {
 		return false, f.ErrBudget
 	}
 	s.remaining -= size
+	if s.gzip {
+		return s.gzipPrefix(ctx, m, v, runs)
+	}
 	if len(m.assumed) > 0 {
 		if s.options.Chain.MaxGaps == 0 {
 			return false, f.ErrCorrupt
@@ -270,7 +293,8 @@ func (s *rawSearch) accept(m rawMapping, runs []f.Run, hit filecheck.Record, inc
 		obj := f.Object{Key: f.Key{Volume: s.probe.VolumeID, Object: fmt.Sprintf("extent-%x", key)}, Status: f.Historical, Size: hit.Region.Length, Runs: runs}
 		obj.Evidence = []f.Finding{
 			{Check: "prior extent mapping", Result: "structural", Reason: fmt.Sprintf("prior block size %d, logical offset 0, mapping SHA-256 %x", s.layout.block, key)},
-			{Check: "Lucene envelope", Result: "passed", Reason: fmt.Sprintf("CRC32 through the footer header, checked prefix %d bytes, codec hex %s, version %d, extension hint %s", hit.Region.Length, hit.Header.NameHex, hit.Header.Version, hit.Header.ExtensionHint)},
+
+			s.prefixEvidence(hit),
 			{Check: "identity", Result: "unknown", Reason: "no authenticated inode, generation, original length, path, allocation history or inode-seeded metadata checksum"},
 		}
 		for _, r := range runs {

@@ -4,9 +4,11 @@ package fsdriver
 // Offset zero is the beginning of the authorized volume, including any
 // caller-selected slice. Never substitute current block size or ownership.
 type PriorOptions struct {
-	Chain         ChainLimits
-	BlockSize     int64
-	MaxRecord     int64
+	Chain     ChainLimits
+	BlockSize int64
+	MaxRecord int64
+	// MaxExpanded is supplied only to a PriorExpansion method.
+	MaxExpanded   int64
 	MaxCandidates int
 }
 
@@ -24,4 +26,12 @@ type PriorLayout interface {
 type PriorChains interface {
 	PriorLayout
 	SupportsChains() bool
+}
+
+// PriorExpansion opts into a discovery-time decompression ceiling.
+// Only such prior methods receive MaxExpanded. Their saved inventory
+// cannot be reused at a different ceiling, even for a report-only query.
+type PriorExpansion interface {
+	PriorLayout
+	UsesPriorExpansion() bool
 }

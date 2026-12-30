@@ -135,3 +135,56 @@ func TestNonContiguousMember(t *testing.T) {
 		t.Fatal(a, e)
 	}
 }
+
+func TestMemberCombinedLimits(t *testing.T) {
+	raw := bytes.Repeat([]byte{1, 2, 3, 4}, 20000)
+	body := member(t, raw)
+	run := func(data []byte, left *int64, expanded int64, want string, wantErr error) {
+		t.Helper()
+		d := c.ViewDescriptor{ID: "m", Read: c.Span{Length: int64(len(data))}}
+		s, e := content.NewSource(bytes.NewReader(data), "member", d, nil, 37, 0)
+		if e != nil {
+			t.Fatal(e)
+		}
+		got, e := gzip.CheckWithBudget(t.Context(), s, 0, int64(len(data)), expanded, left)
+		if !errors.Is(e, wantErr) || wantErr == nil && (len(got) != 1 || got[0].Result != want) || wantErr != nil && len(got) != 0 {
+			t.Fatal(got, e, want, wantErr)
+		}
+	}
+	n := int64(len(raw))
+	left := 2 * n
+	run(append(bytes.Clone(body), body...), &left, n, "passed", nil)
+	if left != n {
+		t.Fatal("charged another member", left)
+	}
+	run(body, &left, n, "passed", nil)
+	if left != 0 {
+		t.Fatal(left)
+	}
+	run(member(t, nil), &left, 1, "passed", nil)
+	run(body, &left, n, "", c.ErrBudget)
+	left = n - 1
+	run(body, &left, n, "", c.ErrBudget)
+	if left != 0 {
+		t.Fatal(left)
+	}
+	left = n
+	run(body, &left, 100, "unbounded", nil)
+	if left != n-101 {
+		t.Fatal(left)
+	}
+	left = n
+	damaged := bytes.Clone(body)
+	damaged[len(damaged)-8] ^= 1
+	run(damaged, &left, n, "failed", nil)
+	if left != 0 {
+		t.Fatal("uncharged bad checksum", left)
+	}
+	left = n
+	run(body[:len(body)-3], &left, n, "unbounded", nil)
+	if left != 0 {
+		t.Fatal("uncharged truncated prefix", left)
+	}
+	left = -1
+	run(body, &left, n, "", c.ErrRange)
+}

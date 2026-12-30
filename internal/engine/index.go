@@ -107,6 +107,11 @@ func (x *run) compatibleIndex(old c.PlanSpec, scoped bool) error {
 	if q.PriorBlockSize != 0 && q.MaxRecord != old.Request.MaxRecord {
 		return fmt.Errorf("%w: incompatible historical record limit", c.ErrIdentity)
 	}
+	// A compressed historical prefix might be absent at a lower ceiling
+	// or unevaluated in an index built with less expansion headroom.
+	if policy.PriorExpansionBound(x.state.Plan) && q.MaxExpanded != old.Request.MaxExpanded {
+		return fmt.Errorf("%w: incompatible historical expansion limit", c.ErrIdentity)
+	}
 	// A report may inspect an existing index without requiring access to the
 	// old output path. Compare approved input scope, never delivery authority.
 	if q.ReportOnly && !old.Request.ReportOnly && !old.Request.ListOnly {

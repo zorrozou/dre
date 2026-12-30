@@ -580,3 +580,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [RU03l 离线按原始名字、编号或证据筛选目录诊断树](verification/RU03-directory-hints.md) 运行 `test/directory_hints.py`，另传前版程序可核对未筛选回复的兼容性。筛选只作用于诊断作业，不能作为恢复授权。
 
 [BM03b 实测离线目录筛选减少的回复量](verification/BM03-directory-replies.md) 用 `test/hint_tokens.py --bytes-only` 验证 15 项答案，再用固定版本的离线分词器跑 45 项计量。属于回复量实测，模型调用与人力成本仍待另行验证。
+
+[ET07e 按残留 ext4 映射找回碎片 GZIP 首成员](verification/ET07-gzip.md) 在测试机运行 `test/prior_gzip.py`，同时传旧程序和续跑辅助程序。比对七档块长、重叠记录、同内容不同位置及解压阈值两侧的索引。

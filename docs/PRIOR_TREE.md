@@ -1,6 +1,6 @@
 # ET07b　从旧布局的外部树找回分散的文件内容
 
-适用场景是旧 ext4 的主卷头、目录或 inode 已失效，已知旧卷起点与块长，仍能读到树页和文件内容。这里的 `raw-tree` 只判断从文件逻辑偏移 0 开始的 [Lucene 封装](verification/M3-lucene.md)。它可以跨越分散数据块、稀疏区与未写入的分配区。其他格式需要各自的完整性规则。常规 ext4 探测、日志恢复、孤儿名单与 [aggressive 分片](verification/M3-fragments.md) 仍可独立使用。
+适用场景是旧 ext4 的主卷头、目录或 inode 已失效，已知旧卷起点与块长，仍能读到树页和文件内容。压缩日志另见 [GZIP 首成员](verification/ET07-gzip.md)。这里的 `raw-tree` 只判断从文件逻辑偏移 0 开始的 [Lucene 封装](verification/M3-lucene.md)。它可以跨越分散数据块、稀疏区与未写入的分配区。其他格式需要各自的完整性规则。常规 ext4 探测、日志恢复、孤儿名单与 [aggressive 分片](verification/M3-fragments.md) 仍可独立使用。
 
 ## 怎样使用
 
