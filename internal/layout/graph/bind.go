@@ -25,6 +25,9 @@ func Prepare(spec *c.Storage, work, output string) (*c.Storage, []c.Origin, Resu
 	gaps := 0
 	for i := range g.Members {
 		m := &g.Members[i]
+		if err := prepareCapture(m); err != nil {
+			return fail(err)
+		}
 		if m.Role == "" {
 			m.Role = "data"
 		}

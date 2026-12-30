@@ -490,3 +490,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [NT05g 恢复主文件表和记录位图共用扩展记录的 NTFS 文件](verification/NT05-packed-records.md) 运行 `test/nttable_packed.py`。核对普通记录、命名流、删除、备用引导和中断续跑。共享记录的两个属性必须各有唯一实例号，不能放宽到包含未知属性的记录。
 
 [NT05h 在缺盘阵列的两份精简快照中核实分段 NTFS 记录位图](verification/NT05-split-pairs.md) `test/nttable_pairs.py` 比较独立原件、普通镜像与 MD 上的两个薄快照。单列完整、错选卷、高位记录、位图字节、共享记录和无关分支的缺口。两个级别共中断 10 次并续跑 20 次。
+
+[MP01g 按独立采集清单核对物理成员](verification/MP01-capture.md) 物理窗口必须显式填写，核对范围可能大于上层选区。先审阅清单，再一次批准计划。`test/capture.py` 检查跨批次、来源重复、组合索引与中断。报告 `capture_matches` 只说明字节与清单相符。

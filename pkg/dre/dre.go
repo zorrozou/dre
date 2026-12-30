@@ -115,6 +115,8 @@ type (
 	AttachmentStatus  = c.AttachmentStatus
 	LayerSpec         = c.LayerSpec
 	MemberSpec        = c.MemberSpec
+	CaptureDigest     = c.CaptureDigest
+	CaptureMatch      = c.CaptureMatch
 	MemberDigest      = c.MemberDigest
 	MemberReadRate    = c.MemberReadRate
 	VerifiedMember    = c.VerifiedMember
