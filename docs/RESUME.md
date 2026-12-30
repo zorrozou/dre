@@ -584,3 +584,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET07e 按残留 ext4 映射找回碎片 GZIP 首成员](verification/ET07-gzip.md) 在测试机运行 `test/prior_gzip.py`，同时传旧程序和续跑辅助程序。比对七档块长、重叠记录、同内容不同位置及解压阈值两侧的索引。
 
 [ET07f 核对内核写入和删除的 1,536 段压缩文件](verification/ET07-gzip-kernel.md) 在隔离实验机启用私有挂载造样，运行 `test/prior_gzip_linux.py` 检查 1,536 个位置和 5 张叶的摘要。
+
+[ET07g 核对历史方法清单和参数绑定前后的声明](verification/ET07-prior-binding.md) 先运行 `TestDeclaredScope` 和 `TestPriorExpansionContract`，同时复核新旧两类方法及相同对象返回的情况。ET07f 检查点曾因旧清单中止，须用修订后的源码树跑完整回归。
