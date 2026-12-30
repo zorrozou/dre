@@ -502,3 +502,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [IO02c 提前拒绝采集清单不一致的索引](verification/IO02-capture-scope.md) 执行 `test/capture_scope.py`。确认清单冲突及索引封存记录后才能零读拒绝。摘要匹配不能代替完整检查。普通文件索引的复用和跨批次签名增量更新分别验收。
 
 [RU03i 跨作业按文件名、后缀和大小找版本](verification/RU03-find.md) 执行 `test/versions.py`、`test/versionmatrix.py` 和 `test/versionlvm.py`。同一候选的匹配别名合并显示，字节范围按逻辑大小。按顺序保存所有作业及快照摘要，分页时固定。
+
+[RU03j 核对全部文件系统的离线名字查找](verification/RU03-find-matrix.md) `test/fsquality.py` 在原有版本验收上检查每个名字、流、目录、长度和摘要，包含 26 个 FAT 短名。`test/selected_page.py` 检查未选行的隔离。

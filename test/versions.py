@@ -282,8 +282,59 @@ def verify_driver(job,p,report,driver,originals):
         assert got==expected and not got.intersection(recovered)
         recovered.update(got)
     assert recovered==ids
+    verify_search(job,p,report,driver,refs,exact)
     print("SN02b FS05",driver,len(objects),len(recovered),flush=True)
 
+
+
+def verify_search(job, plan, report, driver, refs, exact):
+    """RU03j. Resolve every confirmed name and stream against independent contents."""
+    sizes = {item["candidate_id"]:item["logical"]["length"] for item in report["receipts"]}
+    digest = {item["candidate_id"]:item["sha256"] for item in report["receipts"]}
+    common = ("--driver", driver, "--status", "live")
+    page = versions(job.exe, job.work, [plan["id"]], [], *common, "--min-size", 0, "--summary")
+    assert page["whole"] == len(exact) and not page.get("items")
+    sealed = plan["id"]+"@"+page["sources"][0]["snapshot"]
+    saved = job.preserve(plan)
+    queries = 0
+    objects = {x["id"]:x["file"]["key"].get("stream","") for x in report["candidates"] if x["id"] in exact}
+    assert set(objects) == set(exact)
+    for ident, names in sorted(exact.items()):
+        stream, size = objects[ident], sizes[ident]
+        for path in names:
+            directory, _, name = path.rpartition("/")
+            query = [*common, "--name", name, "--stream="+stream, "--min-size", size, "--max-size", size]
+            if directory:
+                query += ["--directory", directory]
+            result = versions(job.exe, job.work, [sealed], [], *query, "--limit", 64)
+            assert not result.get("next") and result["whole"] > 0
+            matched = {}
+            for row in result["items"]:
+                key = row["candidate_id"]
+                assert row["size"] == size and row["key"].get("stream", "") == stream
+                assert not row.get("paths_truncated") and not row.get("name_unconfirmed")
+                assert all(p.split("/")[-1] == name and (not directory or p.startswith(directory+"/"))
+                           for p in row["paths"])
+                if not row["delivery"]["whole"]:
+                    continue
+                assert key not in matched and digest[key] == row["sha256"]
+                for alias in row["paths"]:
+                    assert refs[alias, stream] == row["sha256"]
+                matched[key] = set(row["paths"])
+            expected = {}
+            for key, paths in exact.items():
+                if objects[key] != stream or sizes[key] != size:
+                    continue
+                group = {p for p in paths if p.split("/")[-1] == name and
+                         (not directory or p.startswith(directory+"/"))}
+                if group:
+                    expected[key] = group
+            assert matched == expected and path in matched[ident], (driver, path, matched, expected)
+            queries += 1
+    assert queries == len(refs)
+    assert not versions(job.exe, job.work, [sealed], [], *common, "--suffix", ".outside-fixture")["rows"]
+    assert saved == job.preserve(plan)
+    print("RU03j driver",driver,"aliases",queries,"candidates",len(exact),"bytes",sum(sizes[x] for x in exact),flush=True)
 
 
 def modes(exe,root):
