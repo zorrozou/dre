@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/zorrozou/dre/internal/fs/ext4/jbd2"
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
 
@@ -57,19 +58,19 @@ func (l *directoryLog) indexRows(b []byte, dir inode, up uint32, set *indexNames
 	return result, nil
 }
 
-func (l *directoryLog) indexBlockInUse(block int64, base uint64) error {
+func (l *directoryLog) indexBlockInUse(block int64, slots [3]int) error {
 	d := l.d
 	used, e := d.blockUsed(l.ctx, block)
 	if e != nil {
 		return e
 	}
-	if !used || block < d.first || l.reader.h.blocked(uint64(block), 2) {
+	if !used || block < d.first || l.reader.h.blocked(uint64(block), slots[2]) {
 		return f.ErrGap
 	}
 	bit := block - d.first
 	group, index := bit/d.bpg, bit%d.bpg
-	for i := uint64(0); i < 3; i++ {
-		bits, e := l.reader.allocationBitmap(l.ctx, group, base+i, false, false)
+	for _, idx := range slots {
+		bits, e := l.reader.allocationBitmap(l.ctx, group, l.reader.h.stamp(idx).Order, false, false)
 		if e != nil {
 			return e
 		}
@@ -115,13 +116,43 @@ func (l *directoryLog) snapshotPage(block int64, base uint64, at int, in inode) 
 	return parentVersion{int(l.reader.h.stamp(0).Order - r.Order), pos, r.Value.LogBlock, b, in, nil}, nil
 }
 
-// Admit only a complete, recent layout followed by an adjacent deletion
-// pair. Each unchanged leaf must still have its own journal witness in
-// that window. Never use home bytes to fill a missing journal page.
+// Take the last three non-empty commits of a validated JBD2 chain.
+// The ring reader already checks checksums, sequence numbers and physical
+// adjacency on both sides of an empty transaction. Never jump over a
+// descriptor or a revoke record, including a zero-entry revoke block.
+func indexCommits(tx []jbd2.Transaction) ([3]int, bool) {
+	var slots [3]int
+	n := 0
+	for i, t := range tx {
+		if i-n > 16 || t.LogBlocks == 0 || i > 0 && t.Sequence+1 != tx[i-1].Sequence {
+			return slots, false
+		}
+		if t.LogBlocks == 1 {
+			if t.Start == 0 || t.Start != t.Commit || len(t.Blocks) != 0 || len(t.Revoked) != 0 {
+				return slots, false
+			}
+			continue
+		}
+		if t.Start == 0 || t.Commit == 0 || t.Start == t.Commit || len(t.Blocks) == 0 {
+			return slots, false
+		}
+		slots[n] = i
+		n++
+		if n == len(slots) {
+			return slots, true
+		}
+	}
+	return slots, false
+}
+
+// Require a complete layout and a matching deletion pair. Each leaf,
+// including an unchanged one, needs a journal witness in this window.
+// Never substitute home bytes for a missing journal page.
 func (l *directoryLog) indexHistory(root int, want map[uint32]int, pages map[int64]int) error {
 	d, h := l.d, l.reader.h
 	tx := h.index.Transactions
-	if len(tx) < 3 {
+	slots, ok := indexCommits(tx)
+	if !ok {
 		return f.ErrGap
 	}
 	p := l.report.Pages[root]
@@ -144,10 +175,10 @@ func (l *directoryLog) indexHistory(root int, want map[uint32]int, pages map[int
 	if e != nil {
 		return e
 	}
-	base := h.stamp(2).Order
+	base := h.stamp(slots[2]).Order
 	var records [3]inode
 	for i := range records {
-		v, e := l.record(now.num, h.stamp(i).Order, false)
+		v, e := l.record(now.num, h.stamp(slots[i]).Order, false)
 		if e != nil {
 			return e
 		}
@@ -175,14 +206,14 @@ func (l *directoryLog) indexHistory(root int, want map[uint32]int, pages map[int
 		if page.Owner != p.Owner || page.Generation != p.Generation || logical == 0 && root != home || logical > 0 && page.Kind != "leaf" {
 			return f.ErrCorrupt
 		}
-		if e = l.indexBlockInUse(block, base); e != nil {
+		if e = l.indexBlockInUse(block, slots); e != nil {
 			return e
 		}
-		old, e := l.snapshotPage(block, base, 1, records[1])
+		old, e := l.snapshotPage(block, base, slots[1], records[1])
 		if e != nil {
 			return e
 		}
-		next, e := l.snapshotPage(block, base, 0, records[0])
+		next, e := l.snapshotPage(block, base, slots[0], records[0])
 		if e != nil {
 			return e
 		}
@@ -197,7 +228,14 @@ func (l *directoryLog) indexHistory(root int, want map[uint32]int, pages map[int
 			if old.data[30] != 0 || !d.validIndexRoot(old.data, old.record, uint32(up)) || !bytes.Equal(old.data, next.data) || old.at != next.at {
 				return f.ErrCorrupt
 			}
-			proof = f.DirectoryIndexProof{RootPage: root, RootOffset: old.base, RootLogBlock: old.logBlock, RootSequence: tx[old.at].Sequence, LeafCount: uint32(len(blocks) - 1)}
+			if old.at != slots[2] && old.at != slots[1] {
+				return f.ErrGap
+			}
+			proof = f.DirectoryIndexProof{
+				RootPage: root, RootOffset: old.base, RootLogBlock: old.logBlock,
+				RootSequence: tx[old.at].Sequence, LeafCount: uint32(len(blocks) - 1),
+				EmptyBefore: uint32(slots[2] - slots[1] - 1), EmptyTail: uint32(slots[0]),
+			}
 			continue
 		}
 		old.names, e = l.indexRows(old.data, old.record, uint32(up), before)
@@ -211,7 +249,7 @@ func (l *directoryLog) indexHistory(root int, want map[uint32]int, pages map[int
 		if bytes.Equal(old.data, next.data) {
 			continue
 		}
-		if old.at != 1 || next.at != 0 {
+		if old.at != slots[1] || next.at != slots[0] {
 			return f.ErrGap
 		}
 		proof.LogicalLeaf = uint32(logical)

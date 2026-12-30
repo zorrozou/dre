@@ -38,6 +38,11 @@ type DirectoryPage struct {
 // and its logged root. LogicalLeaf is one-based. Offsets are relative
 // to the same logical member as the journal page.
 type DirectoryIndexProof struct {
+	// EmptyBefore counts verified empty transactions between the layout
+	// commit and the old names. EmptyTail counts those after removal.
+	// DirectoryJournal.VerifiedBetween covers the pair itself.
+	EmptyBefore  uint32 `json:"empty_before,omitempty"`
+	EmptyTail    uint32 `json:"empty_tail,omitempty"`
 	RootPage     int    `json:"root_page"`
 	RootOffset   int64  `json:"root_offset"`
 	RootSequence uint32 `json:"root_sequence"`

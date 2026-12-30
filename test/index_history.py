@@ -20,7 +20,7 @@ def check(exe, prev, size):
     assert len(new) == len(missing) == 3
     plain, _ = exercise(exe, raw)
     assert identity(plain) == (truth-new) | extra
-    observed, (stats, tree) = exercise(exe, raw, HISTORY, browse=True, retry=True, history_version=4)
+    observed, (stats, tree) = exercise(exe, raw, HISTORY, browse=True, retry=True, history_version=5)
     assert observed["status"] == "completed", observed.get("issues")
     assert identity(observed) == truth | extra
     assert not stats["generated"] and not stats["detached"]
@@ -66,7 +66,12 @@ def check(exe, prev, size):
         block = pages[proof["logical_leaf"]]
         assert block*size == home["offset"]
         seq = proof["root_sequence"]
-        assert seq+1 == j["sequence"] == j["release_sequence"]-1 == max(commits)-1
+        gaps = (proof.get("empty_before", 0), j.get("verified_between", 0), proof.get("empty_tail", 0))
+        assert sum(gaps) <= 16 and seq+1+gaps[0] == j["sequence"]
+        assert j["sequence"]+1+gaps[1] == j["release_sequence"] == max(commits)-gaps[2]
+        extra = set(range(seq+1, max(commits)+1)) - {j["sequence"], j["release_sequence"]}
+        assert len(extra) == sum(gaps) and extra <= commits.keys()
+        assert not extra.intersection(order for order, _ in mapping)
         before, after = parent["offset"], j["after_offset"]
         assert before == mapping[j["sequence"], block][2] == size*journal[j["log_block"]]
         assert after == mapping[j["release_sequence"], block][2]
