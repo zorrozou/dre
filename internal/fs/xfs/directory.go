@@ -138,12 +138,25 @@ func (d *disk) dirData(b []byte, pos int64, owner uint64) ([]entry, error) {
 }
 
 func (d *disk) dirEntries(ctx context.Context, in inode, parent uint64) ([]entry, error) {
+	return d.entriesWithBlock(ctx, in, parent, nil)
+}
+func (d *disk) entriesWithBlock(ctx context.Context, in inode, parent uint64, block *v4Directory) ([]entry, error) {
 	if in.format == local {
 		rows, p, e := d.short(in)
 		if e != nil || p != parent {
 			return nil, f.ErrCorrupt
 		}
 		return rows, nil
+	}
+	if d.v4 {
+		image, err := d.v4Block(ctx, in, parent, true)
+		if err != nil {
+			return nil, err
+		}
+		if block != nil {
+			*block = image
+		}
+		return image.rows, nil
 	}
 	if in.size <= 0 || in.size%d.dirBlock != 0 || in.size > 64<<20 {
 		return nil, f.ErrBudget
@@ -216,6 +229,9 @@ func (s *scanner) link(r entry, name names.Path, parent, lsn uint64) error {
 	live := lsn == 0
 	reason := "allocated directory with verified inode, parent and entry"
 	state := f.Visible
+	if live && s.d.v4 && r.slot != 0 {
+		reason = fmt.Sprintf("XFS V4 block directory %d, current entry at byte %d agrees with committed directory and terminal inode", parent, 8*r.slot)
+	}
 	if live && s.d.detached() {
 		reason = "entry in a checked surviving directory, root path unavailable"
 	}
@@ -340,7 +356,8 @@ func (s *scanner) names(ctx context.Context) error {
 				s.note(at.number, "unconfirmed directory parent, descendant paths remain hints")
 			}
 		}
-		rows, e := d.dirEntries(ctx, in, at.parent)
+		var block v4Directory
+		rows, e := d.entriesWithBlock(ctx, in, at.parent, &block)
 		if e != nil {
 			if !isolated(e) {
 				return e
@@ -359,13 +376,18 @@ func (s *scanner) names(ctx context.Context) error {
 				continue
 			}
 			kind := r.kind
-			if kind == 0 {
+			if kind == 0 || block.offset != 0 {
 				target, err := d.inodeAt(ctx, r.number)
 				if err != nil {
 					if !isolated(err) {
 						return err
 					}
 					s.note(r.number, err.Error())
+					continue
+				}
+				if block.offset != 0 && (target.links == 0 || target.mode != regular && target.mode != directory ||
+					kind != 0 && (kind != 1 || target.mode != regular) && (kind != 2 || target.mode != directory)) {
+					s.note(r.number, "V4 entry and terminal inode disagree")
 					continue
 				}
 				switch target.mode {
@@ -397,6 +419,12 @@ func (s *scanner) names(ctx context.Context) error {
 			}
 		}
 		if d.parents || s.methods == linkTargets {
+			continue
+		}
+		if block.offset != 0 {
+			if err := s.v4Removed(ctx, in, at.parent, at.prefix, block); err != nil {
+				return err
+			}
 			continue
 		}
 		if in.count > 1 && at.parent == d.root && in.number != d.root {

@@ -27,7 +27,7 @@ type Driver struct {
 	v4Owners    bool
 }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "54"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "55"} }
 
 var be = binary.BigEndian
 var le = binary.LittleEndian
@@ -71,6 +71,7 @@ type geometry struct {
 	id                                                               string
 }
 type disk struct {
+	v4LastDir  map[int64]uint64
 	v4Guard    bool
 	physMeta   *physicalReservations
 	streamMode methodSet

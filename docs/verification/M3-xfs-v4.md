@@ -21,7 +21,7 @@ dre query --work "$WORK" --job "$PLAN_ID"
 - [分配](../../internal/fs/xfs/v4_tree.go)要求 ABTB、ABTC 各自按块起点、长度与起点二元组排序，逐段相同。核对总空闲数和最长段。IABT 核对占用、空闲位及槽总数。V4 的 AGFL 按无头循环数组解析。活跃单元、树、组头、日志与 inode 区不能彼此重叠或落入空闲树。损坏组单独隔离。
 - [日志](../../internal/fs/xfs/log.go)仅使用能从初始卸载记录连接至干净卸载末端的第一轮 Linux 小端事务。验证卷标识、扇区、前驱、日志环位置、记录 CRC32C、事务封口、inode 所在缓冲区地址、长度及偏移。初始卸载记录用 1024 字节或一个较大的扇区逐字节检查。除这条已知初始记录外，未校验的日志不参与恢复。
 - [V2 inode](../../internal/fs/xfs/v4_inode.go)按字段把 96 字节日志核心转换成盘面字节序，与盘面 100 字节核心的前 96 字节比对。刷盘计数要求恰好多 1，不推断回绕。盘面额外四个字节要求无后续未链接项。末次记录缺失、同位置多种终态或文件映射不一致均排除。使用日志位置标记版本，明确无盘面 LSN。已删除文件还须验证终态释放、代次增加、前一代映射、空闲状态与之后的其他占用记录。
-- 在用文件只取直接 extent，目录只用 inode 内短目录，并核对末次日志正文和父关系。已删除文件取对应历史映射。内容没有整文件校验，不能证明旧数据从未被重用。
+- 在用文件只取直接 extent，基础方法的目录只用 inode 内短目录，并核对末次日志正文和父关系。`v4-owners` 可另查[单块目录和历史名称](XF07-v4-block.md)。已删除文件取对应历史映射。内容没有整文件校验，不能证明旧数据从未被重用。
 
 参考 Linux v6.12 的[盘面定义](https://github.com/torvalds/linux/blob/v6.12/fs/xfs/libxfs/xfs_format.h)、[日志格式](https://github.com/torvalds/linux/blob/v6.12/fs/xfs/libxfs/xfs_log_format.h)、[inode 编解码](https://github.com/torvalds/linux/blob/v6.12/fs/xfs/libxfs/xfs_inode_buf.c)和[inode 分配](https://github.com/torvalds/linux/blob/v6.12/fs/xfs/libxfs/xfs_ialloc.c)。第一轮及计数差限制是本实现的保守选择。多层分配索引和跨物理记录事务另见[分层核对](XF06-v4-trees.md)。
 
@@ -57,4 +57,4 @@ dre query --work "$WORK" --job "$PLAN_ID"
 
 在指定实验机开启 `DRE_PRIVATE_MOUNT=1 DRE_XFS_V4=1` 运行 `scripts/verify-filesystems.sh`。需内核与 mkfs.xfs 均支持 V4，设置 `DRE_BEFORE_V4` 到 XFS 9 的 CLI 复验旧版本。合成卷均可在实验结束时销毁，不依赖原工具。
 
-尚未覆盖 V4 的块目录、间接文件映射、跨轮、交错和不完整的日志事务、无记录校验的老系统、外部设备、截短输入和重格式化后跨代识别。默认备份盘点仍只识别已验证的 V5 组。V4 下不提供通用分配证据给其他旧卷恢复方法。
+尚未覆盖 V4 的多块目录取名、间接文件导出、跨轮、交错和不完整的日志事务、无记录校验的老系统、外部设备、截短输入和重格式化后跨代识别。默认备份盘点仍只识别已验证的 V5 组。V4 下不提供通用分配证据给其他旧卷恢复方法。
