@@ -767,7 +767,7 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 			if graph.SharedLVM(root) {
 				p.Algorithm += "+lvm-siblings/1"
 				if hasMD {
-					p.Algorithm += "+lvm-md-rows/1"
+					p.Algorithm += "+lvm-md-rows/1+lvm-md-stripes/1"
 				}
 			}
 		}

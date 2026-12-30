@@ -480,3 +480,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [IT02c 在共享 RAID5/6 的独立逻辑卷上回放外置日志](verification/IT02-replay-raid.md) 同组 LV 的上游含 MD 时重建计划和索引。先跑 `test/replay_raid.py` 核对两时点、四种读取路径、共享校验行和额外的 73 字节缺口。
 
 [IT02d 共享阵列的日志替换与中断恢复](verification/IT02-replay-resume.md) 用 `DRE_RESTART_TEST` 运行 `test/replay_members.py`。分别比对保持来源时的回执与每个中断点，及来源变化后冻结的工单、发布物、索引。
+
+[IT02e 共享 RAID0 和 RAID10 上的外部日志回放](verification/IT02-replay-stripes.md) 含 MD 的同组 LV 再增加 `lvm-md-stripes/1`。重建这类计划和索引。先重跑 `test/replay_stripes.py` 的十组布局、八次拒绝、五组读取异常及原有校验行样本。

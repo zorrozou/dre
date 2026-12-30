@@ -613,3 +613,5 @@
 - [IT02c 在共享 RAID5/6 的独立逻辑卷上回放外置日志](docs/verification/IT02-replay-raid.md) 新增完整校验行的隔离校验。两种健康和五种降级组合各恢复两个时点，共 35 件 442,106 字节，核对直接读取与 P、Q、P+Q 重组。
 
 - [IT02d 共享阵列的日志替换与中断恢复](docs/verification/IT02-replay-resume.md) 镜像和缺双盘 RAID6 共测 18 处中断和 36 次续跑。仅替换日志卷内容时，四组分别拦截三个旧任务和一个旧索引。
+
+- [IT02e 共享 RAID0 和 RAID10 上的外部日志回放](docs/verification/IT02-replay-stripes.md) 三种 RAID0 与七种 RAID10 组合交付 30 件共 479,660 字节，十次索引复用逐件核对。核验每个分区间的槽位旋转和各份副本地址。
