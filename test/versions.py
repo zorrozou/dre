@@ -39,6 +39,24 @@ def versions(exe,work,ids,paths,*options,fail=False):
     return a
 
 
+def compare_brief(exe, work, ids, paths, *args):
+    complete = versions(exe, work, ids, paths, *args)
+    brief = versions(exe, work, ids, paths, *args, "--brief")
+    assert not brief.get("items") and not complete.get("hits")
+    assert {k:v for k,v in complete.items() if k!="items"} == {k:v for k,v in brief.items() if k!="hits"}
+    keys = [item["job_id"] for item in complete["sources"]]
+    for source, hit in zip(complete.get("items", []), brief.get("hits", []), strict=True):
+        row = dict(source)
+        row["source"] = keys.index(row.pop("job_id"))
+        stream = row.pop("key").get("stream")
+        if stream:
+            row["stream"] = stream
+        row.pop("file", None)
+        row.pop("sha256", None)
+        assert row == hit, (row, hit)
+    return complete
+
+
 def prepare(root):
     before,after,old,new=ext_images(root)
     aliases=root/"aliases.img"
@@ -159,6 +177,9 @@ def suite(exe,root):
     assert find("--contains", "docs")["rows"] == 0
     assert find("--name", "separate") == ask(select=[COPY],keys=pinned)
     assert find("--suffix", "ink") == ask(select=[ALIAS],keys=pinned)
+    for cursor in (0, 2, 4, 6, 8):
+        compare_brief(exe, work, pinned, [], "--name", "report", "--offset", cursor, "--limit", 2)
+    assert compare_brief(exe, work, pinned, paths) == all_rows
     known = find("--name", "report")
     assert known["rows"] == 6 and known["whole"] == 4 and known["contents"] == 2
     assert [r["paths"] for r in known["items"]] == [[PATH]]*4+[[PATH,SIBLING],[PATH]]
@@ -296,6 +317,7 @@ def verify_search(job, plan, report, driver, refs, exact):
     assert page["whole"] == len(exact) and not page.get("items")
     sealed = plan["id"]+"@"+page["sources"][0]["snapshot"]
     saved = job.preserve(plan)
+    compare_brief(job.exe, job.work, [sealed], [], *common, "--min-size", 0, "--limit", 64)
     queries = 0
     objects = {x["id"]:x["file"]["key"].get("stream","") for x in report["candidates"] if x["id"] in exact}
     assert set(objects) == set(exact)

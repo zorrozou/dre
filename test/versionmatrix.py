@@ -38,7 +38,8 @@ def simple(exe,root,driver,ids,paths,expected,aliases):
     work=root/"work"
     saved=snapshot(work)
     args=(exe,work,ids,paths)
-    all_rows=versions(*args)
+    from versions import compare_brief
+    all_rows=compare_brief(*args)
     assert all_rows["rows"]==all_rows["whole"]==sum(len(item) for item in expected)
     assert all_rows["contents"]==len({b for v in expected for b in v.values()})
     assert versions(*args,"--driver",driver,"--status","live")==all_rows
@@ -77,7 +78,7 @@ def simple(exe,root,driver,ids,paths,expected,aliases):
             assert [v["sha256"] for v in hit["items"]] == hashes
     if driver == "xfs":
         assert not versions(exe,work,ids,[],"--directory","wide","--min-size",0)["rows"]
-        broad = versions(exe,work,ids,[],"--suffix","n"*47)
+        broad = compare_brief(exe,work,ids,[],"--suffix","n"*47)
         assert all(row["paths_truncated"] and len(row["paths"]) == 16 for row in broad["items"])
         assert all(x.startswith("medium/") for row in broad["items"] for x in row["paths"])
     if driver == "ntfs":
