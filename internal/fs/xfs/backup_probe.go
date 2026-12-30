@@ -109,7 +109,11 @@ func (cfg Driver) scanGroups(ctx context.Context, v f.Volume, limit int64, emit 
 		if !cfg.surviving || step < 512 || step > m.Size || (m.Size-1)/step >= 65536 {
 			return f.ErrRange
 		}
-		for i := int64(0); i <= (m.Size-512)/step; i++ {
+		bound := m.Size
+		if cfg.v4Prefix != nil {
+			bound = min(bound, cfg.v4Prefix.length)
+		}
+		for i := int64(0); i <= (bound-512)/step; i++ {
 			page, ok, e := f.Exact(ctx, m.View, i*step, 512)
 			if e != nil {
 				return e
@@ -164,6 +168,9 @@ func (cfg Driver) remainingGeometry(ctx context.Context, v f.Volume, m f.Member)
 	stop := func(why string) (geometry, f.Probe, error) { p.Unsupported = why; return geometry{}, p, nil }
 	if len(v.Members()) != 1 {
 		return geometry{}, p, nil
+	}
+	if (cfg.v4 && cfg.truncated) != (cfg.v4Prefix != nil) {
+		return geometry{}, p, f.ErrCorrupt
 	}
 	var primaryDigest string
 	var seed v4Seed
@@ -241,6 +248,9 @@ func (cfg Driver) remainingGeometry(ctx context.Context, v f.Volume, m f.Member)
 		return stop("require one exact XFS layout with two secondary groups and a permitted origin")
 	}
 	row := rows[0]
+	if cfg.v4Prefix != nil && !cfg.v4Prefix.accepts(row) {
+		return stop("require stable, complete header triples throughout the V4 prefix")
+	}
 	if cfg.v4Secondary && !seed.matches(row) {
 		return stop("v4-secondary requires every checked secondary and no occupied primary")
 	}
@@ -255,6 +265,9 @@ func (cfg Driver) remainingGeometry(ctx context.Context, v f.Volume, m f.Member)
 	slots := make([]f.GeometryCopy, 0, row.Fields["groups"]-1)
 	stride := int64(row.Fields["blocks_per_group"]) * row.BlockSize
 	for i := int64(1); i < int64(row.Fields["groups"]); i++ {
+		if cfg.v4Prefix != nil && i*stride > cfg.v4Prefix.length-sector {
+			break
+		}
 		if i*stride > m.Size-sector {
 			return stop("incomplete secondary sector")
 		}
@@ -337,6 +350,16 @@ func (cfg Driver) remainingGeometry(ctx context.Context, v f.Volume, m f.Member)
 			return stop("group zero changed during V4 secondary check")
 		}
 		origin += ", " + seed.summary(row)
+	}
+	if cfg.v4Prefix != nil {
+		note, err := cfg.v4Prefix.verify(ctx, m, row, result)
+		if err != nil {
+			return geometry{}, p, err
+		}
+		if note == "" {
+			return stop("changed or conflicting captured V4 sector")
+		}
+		origin += note
 	}
 	g.remaining = make([]bool, g.ags)
 	if rooted {

@@ -789,3 +789,5 @@
 - [RU03n 按摘要定位跨任务的大批量交付结果](docs/verification/RU03-catalog.md) `dre catalog` 按预算在工作区创建可复制索引。只拿索引和另存的编号也能定位整件回执。合成大样本核对 1,000 万条交付位置。
 
 - [XF06c.2g 主卷头丢失时按有限位置识别 XFS V4](docs/verification/XF06-v4-secondary.md) 独立的 `v4-secondary` 只适用于边界已知的完整 V4 卷。主卷头已清零或不可读时，先尝试第 0 组残余组头，再按限定的组数候选寻找第 1 组。要求每个次级组都自证位置并复核摘要。
+
+- [XF06c.2h 对截短的 XFS V4 卷逐字节区分可读前缀和缺失尾部](docs/verification/XF06-v4-truncated.md) 只在 `v4-truncated` 下使用截短的 V4 输入。完整日志和至少两份独立次级证据同时满足后，按实际可读区间交付。18 次文件中间截断只给出可核对片段。
