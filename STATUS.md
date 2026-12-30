@@ -653,3 +653,5 @@
 - [FC03g 在内存中核实并展开一条独立的 ZIP 记录](docs/verification/FC03-zip-decode.md) `filecheck.DecodeZIPEntry` 在单条记录通过长度、校验和及边界检查后返回明文。32 组独立对照、2,480,902 字节，96 份错边界无内容。
 
 - [FC03h 从原作业的完整回执离线核对 ZIP 成员正文](docs/verification/FC03-zip-receipt.md) `dre zip-content` 核对一条已交付的 ZIP 记录，按需返回内容。源镜像离线实测 36 件、292,458 字节明文，另 23 组参数或实物变化均无正文。
+
+- [FC03i 按已知原件核对丢失目录的 XML 文档和 JAR 成员](docs/verification/FC03-zip-documents.md) 两份合成 XML 包中取回 8 项，复核一段文字和一个单元格。两个 JAR 取回全部 96 个非空成员，其中 91 个类文件。保留成员证据，不作整包恢复结论。
