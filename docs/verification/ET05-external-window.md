@@ -5,10 +5,11 @@
 ```sh
 dre plan --storage storage.json --work "$WORK" --output "$OUT" \
   --driver ext4 --method replay-points --list-only > survey.json
-dre run --plan survey.json --approve "$SURVEY_ID" > window.json
+dre run --plan survey.json --approve "$SURVEY_ID"
+dre query --work "$WORK" --job "$SURVEY_ID" > window.json
 ```
 
-使用审核过的查询计划 ID。返回的连续范围及明细见[查询恢复点](JB02-replay-catalog.md)。块号相对于附件视图起点。不能把它当成数据盘的同号块或底层盘上的绝对地址。这一步不提供候选、交付或索引。
+使用审核过的查询计划 ID。返回的连续范围及明细见[查询恢复点](JB02-replay-catalog.md)。块号相对于附件视图起点。不能把它当成数据盘的同号块或底层盘上的绝对地址。这一步不提供候选、交付或索引。随后可[指定提交恢复](ET05-external-replay.md)。
 
 ## 怎样判断两盘可以同时使用
 

@@ -426,26 +426,21 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 			return p, c.ErrRange
 		}
 	}
+	// Validate the original method and any further binding against
+	// the same member descriptions. A binding can narrow which member
+	// sets are accepted without changing the driver's MultiDevice type.
+	var slots []f.Slot
 	if ports := graph.Companions(root); !q.InspectMD && !q.InspectLVM && (len(ports) > 0 || len(filesystems) > 0 && !q.LayoutOnly && q.Partition == 0) {
 		if len(ports) > 0 && (q.LayoutOnly || q.Partition != 0 || len(drivers) > 0 || len(filesystems) == 0) {
 			return p, fmt.Errorf("%w: independent members require filesystem drivers only", c.ErrGrant)
 		}
-		slots := []f.Slot{{ID: "data", Role: "data", Size: q.Read.Length}}
+		slots = []f.Slot{{ID: "data", Role: "data", Size: q.Read.Length}}
 		for _, port := range ports {
 			d := port.Input.Descriptor()
 			slots = append(slots, f.Slot{ID: port.ID, Role: port.Role, Size: d.Read.Length, Missing: d.Kind == "missing"})
 		}
-		for _, fs := range filesystems {
-			driver, ok := fs.Driver.(f.MultiDevice)
-			if !ok && len(ports) == 0 {
-				continue
-			}
-			if !ok {
-				return p, fmt.Errorf("%w: %s requires one volume", c.ErrGrant, fs.Spec.Name)
-			}
-			if err = driver.ValidateMembers(append([]f.Slot(nil), slots...)); err != nil {
-				return p, fmt.Errorf("%w: %s member layout: %w", c.ErrGrant, fs.Spec.Name, err)
-			}
+		if err = validateMembers(filesystems, slots); err != nil {
+			return p, err
 		}
 	}
 	if q.FreeCarvesOnly {
@@ -544,8 +539,18 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if err = driver.BindTarget(filesystems, q); err != nil {
 		return p, err
 	}
+	if q.ExpectedFile != nil && len(slots) > 0 {
+		if err = validateMembers(filesystems, slots); err != nil {
+			return p, err
+		}
+	}
 	if err = driver.BindReplay(filesystems, q); err != nil {
 		return p, err
+	}
+	if q.ReplayAt != "" && len(slots) > 0 {
+		if err = validateMembers(filesystems, slots); err != nil {
+			return p, err
+		}
 	}
 	p.Request = q
 	p.Schema = c.Schema
@@ -880,6 +885,22 @@ func ValidateWith(reg driver.Registry, p c.PlanSpec, g c.Grant) error {
 	expected, _ := json.Marshal(latest)
 	if string(b) != string(expected) {
 		return c.ErrGrant
+	}
+	return nil
+}
+
+func validateMembers(filesystems []driver.Filesystem, slots []f.Slot) error {
+	for _, fs := range filesystems {
+		layout, ok := fs.Driver.(f.MultiDevice)
+		if !ok && len(slots) == 1 {
+			continue
+		}
+		if !ok {
+			return fmt.Errorf("%w: %s requires one volume", c.ErrGrant, fs.Spec.Name)
+		}
+		if err := layout.ValidateMembers(append([]f.Slot(nil), slots...)); err != nil {
+			return fmt.Errorf("%w: %s member layout: %w", c.ErrGrant, fs.Spec.Name, err)
+		}
 	}
 	return nil
 }

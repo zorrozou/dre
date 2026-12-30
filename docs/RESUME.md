@@ -474,3 +474,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [JB02i 先查询已提交的恢复点](verification/JB02-replay-catalog.md) 用 `test/replay_catalog.py` 检查序号回绕、物理回绕、长日志、非连续结果和断点。查询不产生候选或可交付的授权。选定后以 `--replay-at` 另建计划，仍须核验来源与证据。
 
 [ET05c 核对两盘共同状态并列出外部日志提交](verification/ET05-external-window.md) `test/replay_device.py` 独立遍历内核日志并对照 12 组查询。先重验 23 个无窗口样本，再复验内部日志与干净外部日志。固定元数据必须存在共同提交，不能用回放后的版本证明配对。
+
+[ET05d 按外部日志提交恢复 ext4 文件](verification/ET05-external-replay.md) 升级至 `ext4/32` 后重建计划和索引。先用 `test/external_replay.py` 对照三种块大小、不同时间点、内联和重名地址。再核对不同版本的计划和索引双向互拒。

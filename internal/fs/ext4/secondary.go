@@ -213,13 +213,9 @@ func (cfg Driver) checkSecondary(ctx context.Context, m f.Member, at int64, save
 	return g, p, nil
 }
 
-// A secondary superblock can be older than the allocation bitmaps and
-// may have had its state and needs-recovery flags cleared at creation.
-// Require independent evidence in the current descriptor table, root
-// directory and journal before accepting any object.
-func (s *scanner) secondaryReady(ctx context.Context) (string, error) {
+func (s *scanner) checkRoot(ctx context.Context, ids ...int64) (string, error) {
 	d := s.d
-	for _, n := range []int64{2, int64(d.journalInode)} {
+	for _, n := range ids {
 		ok, e := d.allocation(ctx, (n-1)/d.ipg, (n-1)%d.ipg, true)
 		if e != nil && !isolated(e) {
 			return "", e
@@ -260,6 +256,18 @@ func (s *scanner) secondaryReady(ctx context.Context) (string, error) {
 			return "invalid root directory identity", nil
 		}
 		body = body[lenRow:]
+	}
+
+	return "", nil
+}
+
+// A secondary superblock can be older than the allocation bitmaps and
+// may have had its state and needs-recovery flags cleared at creation.
+// Require independent evidence in the current descriptor table, root
+// directory and journal before accepting any object.
+func (s *scanner) secondaryReady(ctx context.Context) (string, error) {
+	if why, e := s.checkRoot(ctx, 2, int64(s.d.journalInode)); why != "" || e != nil {
+		return why, e
 	}
 	h, e := s.journal(ctx)
 	if e != nil && !isolated(e) && !errors.Is(e, jbd2.ErrUnsupported) {
