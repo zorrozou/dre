@@ -35,7 +35,8 @@ def replay(runner,root,bundle,pin,title,manifest,*,flag=True):
         a,cov = c["answer"],c["coverage"]
         assert row==dict(Key=c["key"],Status=a["status"],Digest=c["digest"],
                          Candidates=len(a["candidates"]),Delivered=len(a["receipts"]),Written=a["written"],
-                         Direct=cov["direct"],Rebuilt=cov["rebuilt"],Missing=cov["missing"]),c["key"]
+                         Direct=cov["direct"],Rebuilt=cov["rebuilt"],Missing=cov["missing"],
+                         **({"KnownZero":cov["known_zero"]} if cov["known_zero"] else {})),c["key"]
     return report
 
 

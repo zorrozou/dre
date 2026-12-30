@@ -34,6 +34,8 @@ type storageCase struct {
 	Answer     reference
 	Coverage   dre.Coverage
 	Assemblies []dre.Assembly
+	LVM        []dre.LVMAssembly
+	Reads      map[string]dre.Span
 	Gaps       []dre.Span
 }
 type storageReport struct {
@@ -44,12 +46,13 @@ type storageObservation struct {
 	Key, Status, Digest               string
 	Candidates, Delivered             int
 	Written, Direct, Rebuilt, Missing int64
+	KnownZero                         int64 `json:",omitempty"`
 }
 
 const mdKeys = "s02-012 s02-021 s02-102 s02-120 s02-201 s02-210 s04-stale s07-unaligned s08-loss s09-v1 s09-v2 s10-fallback s11-conflict s12-0 s12-1 s12-2 s13-hole s14-dirty s15-01 s15-02 s15-03 s15-04 s15-12 s15-13 s15-14 s15-23 s15-24 s15-34 s16-third s17-near-01 s17-near-02 s17-far-01 s17-far-02 s17-offset-01 s17-offset-02"
 
 func (c storageCase) validMD() bool {
-	if len(c.Members) < 2 || len(c.Members) > 5 || len(c.Views) != 1 || c.Target != "array" || len(c.Assemblies) != 1 || c.Assemblies[0].View != c.Target || c.Assemblies[0].Length != c.Views[0].Length {
+	if len(c.LVM) > 0 || len(c.Reads) > 0 || len(c.Members) < 2 || len(c.Members) > 5 || len(c.Views) != 1 || c.Target != "array" || len(c.Assemblies) != 1 || c.Assemblies[0].View != c.Target || c.Assemblies[0].Length != c.Views[0].Length {
 		return false
 	}
 	v := c.Views[0]
@@ -66,21 +69,77 @@ func (c storageCase) validMD() bool {
 	return true
 }
 
+const lvmKeys = "s19-linear s20-small s20-large s21-absent s21-solo s22-duplicate s22-pin s23-secondary s23-backup s36-raid s37-cache s34-base s34-prior s38-cow s35-fork s39-external s39-external-lost s40-dropped s40-prior s41-gap"
+
+func (c storageCase) validLVM() bool {
+	if len(c.Members) < 2 || len(c.Members) > 3 || len(c.Views) != 1 || c.Target != "target" || len(c.Assemblies) != 0 || len(c.LVM) != 1 {
+		return false
+	}
+	v, a := c.Views[0], c.LVM[0]
+	if v.ID != c.Target || v.Kind != "lvm2" || v.Offset != 0 || v.Chunk != 0 || v.Length <= 0 || v.Length > 1<<20 || c.Read.Offset != 0 || v.Length != c.Read.Length || len(v.Inputs) != len(c.Members) || v.NAND != nil || v.UBI != nil || v.MD != nil || v.QCOW2 != nil || v.LVM == nil || a.View != v.ID || a.Length != v.Length || a.LV != v.LVM.LV {
+		return false
+	}
+	l := v.LVM
+	switch l.LV {
+	case "home", "solo", "base", "prior", "fork":
+	default:
+		return false
+	}
+	if l.MappingDigest != "" || l.InventoryDigest != "" || l.ID != "" {
+		return false
+	}
+	if c.Key == "s23-backup" {
+		if l.Backup != "disk2" || len(c.Members) != 3 {
+			return false
+		}
+	} else if l.Backup != "" {
+		return false
+	}
+	prefixed := strings.HasPrefix(c.Key, "s19-") || strings.HasPrefix(c.Key, "s20-") || strings.HasPrefix(c.Key, "s21-")
+	if prefixed && len(c.Reads) != len(c.Members) || !prefixed && len(c.Reads) > 0 {
+		return false
+	}
+	for i, m := range c.Members {
+		if m.ID != "disk"+strconv.Itoa(i) || v.Inputs[len(v.Inputs)-1-i] != m.ID || m.Role != "" {
+			return false
+		}
+		switch {
+		case prefixed:
+			read, ok := c.Reads[m.ID]
+			if !ok || !read.Valid() || read.Offset != int64(171*i+73) || read.Length != 3<<20 || m.Size != read.End()+7 {
+				return false
+			}
+		case l.Backup == m.ID:
+			if m.Size <= 0 || m.Size > 1<<16 {
+				return false
+			}
+		case m.Size != 3<<20 && m.Size != 6<<20:
+			return false
+		}
+	}
+	return true
+}
+
 func decodeStorage(z *zip.Reader) ([]storageCase, entries, error) {
 	var s storageSuite
 	files, err := readManifest(z, "storage.json", &s)
 	if err != nil {
 		return nil, nil, err
 	}
-	keys := strings.Fields(mdKeys)
-	if s.Format != "dre-storage/1" || len(s.Cases) != len(keys) {
+	keys, valid := strings.Fields(mdKeys), storageCase.validMD
+	if s.Format == "dre-lvm/1" {
+		keys, valid = strings.Fields(lvmKeys), storageCase.validLVM
+	} else if s.Format != "dre-storage/1" {
+		return nil, nil, errors.New("unknown storage format")
+	}
+	if len(s.Cases) != len(keys) {
 		return nil, nil, errors.New("storage manifest format or incomplete matrix")
 	}
 	count := 1
 	total := int64(0)
 	for i, c := range s.Cases {
 		w := c.Answer
-		if c.Key != keys[i] || !validPin(c.Digest) || !c.Read.Valid() || c.Coverage.Span != c.Read || w.Algorithm == "" || w.Written < 0 || w.Written > c.Read.Length || w.Status != "completed" && w.Status != "partial" || len(w.Candidates) > 32 || len(w.Receipts) > 256 || !c.validMD() {
+		if c.Key != keys[i] || !validPin(c.Digest) || !c.Read.Valid() || c.Coverage.Span != c.Read || w.Algorithm == "" || w.Written < 0 || w.Written > c.Read.Length || w.Status != "completed" && w.Status != "partial" || len(w.Candidates) > 32 || len(w.Receipts) > 256 || !valid(c) {
 			return nil, nil, fmt.Errorf("invalid storage case %d", i)
 		}
 		for j, m := range c.Members {
@@ -155,13 +214,17 @@ func exerciseStorage(ctx context.Context, root string, c storageCase, files entr
 		if e = unpack(files[entry(c.Key, i)], m, path); e != nil {
 			return row, e
 		}
-		graph.Members = append(graph.Members, dre.MemberSpec{ID: m.ID, Path: path, Gaps: m.Gaps})
+		graph.Members = append(graph.Members, dre.MemberSpec{ID: m.ID, Path: path, Read: c.Reads[m.ID], Gaps: m.Gaps})
 	}
 	q := dre.Request{Storage: &graph, Window: 311, Read: c.Read, AllowPartial: true, Work: filepath.Join(home, "work"), Output: filepath.Join(home, "out")}
-	if c.Key == "s13-hole" || c.Key == "s14-dirty" {
+	switch c.Key {
+	case "s13-hole", "s14-dirty":
 		// Match one declared 96 KiB test record, including its lost tail.
 		q.Rules = []dre.FileRule{{Name: "span", Header: "445245303936", Fixed: 96 << 10}}
-	} else {
+	case "s21-absent", "s38-cow", "s41-gap":
+		// Known length of the synthetic record, independent of the missing body.
+		q.Rules = []dre.FileRule{{Name: "span", Header: "3fd76c17144c7563", Fixed: 4272}}
+	default:
 		q.Drivers = []string{"lucene"}
 	}
 	for _, d := range []string{q.Work, q.Output} {
@@ -218,7 +281,7 @@ func exerciseStorage(ctx context.Context, root string, c storageCase, files entr
 		}
 	}
 	cv := r.Coverage
-	return storageObservation{Key: c.Key, Status: r.Summary.Status, Digest: c.Digest, Candidates: len(r.Candidates), Delivered: len(r.Receipts), Written: r.Summary.Written, Direct: cv.Direct, Rebuilt: cv.Rebuilt, Missing: cv.Missing}, nil
+	return storageObservation{Key: c.Key, Status: r.Summary.Status, Digest: c.Digest, Candidates: len(r.Candidates), Delivered: len(r.Receipts), Written: r.Summary.Written, Direct: cv.Direct, Rebuilt: cv.Rebuilt, Missing: cv.Missing, KnownZero: cv.KnownZero}, nil
 }
 
 // The test runner checks the persisted logical bytes and ordered hole
@@ -260,7 +323,10 @@ func compareStorage(r dre.Report, c storageCase) error {
 	if r.Coverage == nil || !sameWire(r.Coverage, c.Coverage) {
 		return errors.New("storage coverage or attribution")
 	}
-	if !sameWire(r.Assemblies, c.Assemblies) {
+	if len(r.LVMAssemblies) != len(c.LVM) || len(c.LVM) > 0 && !sameWire(r.LVMAssemblies, c.LVM) {
+		return errors.New("LVM selection or mapping evidence")
+	}
+	if len(r.Assemblies) != len(c.Assemblies) || len(c.Assemblies) > 0 && !sameWire(r.Assemblies, c.Assemblies) {
 		return errors.New("MD assembly evidence")
 	}
 	return nil
