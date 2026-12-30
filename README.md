@@ -188,6 +188,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [重复任务实测](docs/verification/BM03-reuse.md) 对照已有专用脚本与 DRE，分别记录首次处理、追加摘要和中断续跑的交付质量、读取量、命令耗时及返回文本。
 
+[按内容清点交付](docs/verification/RU03-inventory.md) 用 `dre inventory --work DIR --job ID1 --job ID2 --summary` 分别统计普通回执、整件、不同内容、确认名称、同名冲突与原件摘要匹配。分页可用 `--duplicates-only`。当前实物另用 `dre verify` 复读。
+
 [给出摘要后查历史交付](docs/verification/RU03-receipt.md) 用 `dre query --work DIR --job PLAN_ID --receipt-sha256 HEX`。可以断开源盘与输出盘，查当时交付的整件、片段和假设。回执只反映提交时的内容。
 
 [只看已选候选](docs/verification/RU03-selected.md) 用 `dre query --work DIR --job PLAN_ID --jsonl --selected-only` 查点选后各件是否交付。也会列出选中但未写出的对象。
