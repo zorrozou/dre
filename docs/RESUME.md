@@ -482,3 +482,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [IT02d 共享阵列的日志替换与中断恢复](verification/IT02-replay-resume.md) 用 `DRE_RESTART_TEST` 运行 `test/replay_members.py`。分别比对保持来源时的回执与每个中断点，及来源变化后冻结的工单、发布物、索引。
 
 [IT02e 共享 RAID0 和 RAID10 上的外部日志回放](verification/IT02-replay-stripes.md) 含 MD 的同组 LV 再增加 `lvm-md-stripes/1`。重建这类计划和索引。先重跑 `test/replay_stripes.py` 的十组布局、八次拒绝、五组读取异常及原有校验行样本。
+
+[ET05e 逐个核对同一页上先后发生的截断和空文件删除](verification/ET05-per-inode.md) 升级到 `ext4/33` 需重建含 ext4 的计划及索引。先跑 `test/replay_zero.py`，逐提交复核普通、内联、空文件、后续分配变化和冲突报告。只有明确选择提交或外部活动日志绑定的最后提交才沿用本项。

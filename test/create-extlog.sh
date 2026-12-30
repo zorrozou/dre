@@ -9,6 +9,7 @@ test "$#" = 1
 case "$1" in
     1024|2048|4096) bs=$1 ;;
     pending-1024|pending-2048|pending-4096) bs=${1#pending-} ;;
+    pending-zero-1024|pending-zero-2048|pending-zero-4096) bs=${1#pending-zero-} ;;
     names) bs=1024 ;;
     epochs|remount) bs=4096 ;;
     *) exit 2 ;;
@@ -63,15 +64,32 @@ with (p/"sparse").open("wb") as stream:
     stream.seek(32768)
     stream.write(b"finish")
 PY
+case "$1" in pending-zero-*) : > "$mp/logs/blank" ;; esac
 sync -f "$mp"
 case "$1" in
     pending-*)
         owned
         cat "$data" "$log"
-        for name in alpha brief sparse; do
-            rm -- "$mp/logs/$name"
-            sync -f "$mp"
-        done
+        case "$1" in
+            pending-zero-*)
+                rm -- "$mp/logs/blank"
+                sync -f "$mp"
+                for name in brief alpha; do
+                    : > "$mp/logs/$name"
+                    sync -f "$mp"
+                done
+                rm -- "$mp/logs/sparse"
+                sync -f "$mp"
+                chmod 0640 "$mp/logs/live"
+                sync -f "$mp"
+                ;;
+            *)
+                for name in alpha brief sparse; do
+                    rm -- "$mp/logs/$name"
+                    sync -f "$mp"
+                done
+                ;;
+        esac
         owned
         cat "$data" "$log"
         umount "$mp"

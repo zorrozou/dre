@@ -22,6 +22,7 @@ type change struct {
 	order int
 }
 type history struct {
+	allocations      map[int64]*allocationTrail
 	pinned           bool
 	retired          map[nameAt][]f.Link
 	hints            map[uint32][]inlineHint
@@ -326,6 +327,17 @@ func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, 
 				return false, err
 			}
 			return s.restoreVersion(ctx, h, now, old, ch, ch.order, obj, "confirmed unlink and delayed release")
+		}
+		if h.pinned {
+			index := int64(now.num) - 1
+			stable, err := s.stableAllocation(ctx, h, index/d.ipg, index%d.ipg, deletedOrder, !now.deleted)
+			if err != nil {
+				return false, err
+			}
+			if !stable {
+				obj.Evidence = append(obj.Evidence, allocationIssue(int64(now.num)))
+				return false, nil
+			}
 		}
 		return s.restoreVersion(ctx, h, now, old, ch, deletedOrder, obj, "deletion")
 	}

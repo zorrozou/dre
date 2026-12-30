@@ -9,7 +9,7 @@ dre run --plan restore.json --approve "$RESTORE_ID"
 dre query --work "$WORK" --job "$RESTORE_ID" > report.json
 ```
 
-`RESTORE_ID` 取自已审核的恢复计划。省去 `--replay-at` 时，外部日志仍以最后一次已验证提交为截止点，沿用相同正文限制。版本号为 `ext4/32`，需要重建含 ext4 的旧计划及索引。
+`RESTORE_ID` 取自已审核的恢复计划。省去 `--replay-at` 时，外部日志仍以最后一次已验证提交为截止点，沿用相同正文限制。本功能首次引入于 `ext4/32`，后续[逐槽检查](ET05-per-inode.md)升级到 33。升级时重建含 ext4 的旧计划及索引。
 
 ## 可以交付哪些字节
 
