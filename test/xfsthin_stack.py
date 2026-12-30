@@ -1,10 +1,12 @@
-"""IT03c and IT03e. Independent XFS snapshots over MD with two retirement schedules."""
+"""IT03c, IT03e and IT03f. XFS snapshots over MD with three retirement schedules."""
 import argparse
+from contextlib import contextmanager
+import gzip
 import json
 import os
 from hashlib import sha256, shake_256
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, mkdtemp
 
 from classic_scope import NAMES
 from ext4 import kernel_image
@@ -31,14 +33,48 @@ def body(name):
     return shake_256(name.encode()).digest(2*PE+6117)
 
 
-def fixture(*, held=False):
+def fixture(*, held=False,empty=False):
+    assert not empty or held
     refs = {}
-    raw = kernel_image("xfs-timeline-held" if held else "xfs-timeline", refs)
+    raw = kernel_image("xfs-timeline-empty" if empty else "xfs-timeline-held" if held else "xfs-timeline", refs)
     assert len(raw) == 3*LENGTH
     assert refs["prior-report"] == refs["later-report"]
     order = ("prior", "later", "base")
     views = {name: raw[i*LENGTH:(i+1)*LENGTH] for i, name in enumerate(order)}
     return views, refs
+
+
+def save_timeline(directory, tag, views, refs):
+    """Preserve unmounted synthetic images only, never arbitrary plan inputs."""
+    require_lab()
+    assert directory.is_absolute() and directory.is_dir() and not directory.is_symlink()
+    assert directory.stat().st_uid==os.geteuid() and directory.stat().st_mode&0o077==0
+    assert tag.isascii() and tag.isalnum() and set(views)=={"prior","later","base"}
+    assert all(isinstance(v,bytes) and len(v)==LENGTH for v in views.values())
+    assert all(isinstance(k,str) and type(v) is int for k,v in refs.items())
+    target=Path(mkdtemp(dir=directory,prefix=tag+"-"))
+    for name,raw in views.items():
+        with gzip.open(target/(name+".img.gz"),"xb",compresslevel=1) as stream:
+            stream.write(raw)
+        print("XFS saved timeline",tag,name,sha256(raw).hexdigest(),flush=True)
+    with (target/"refs.json").open("x") as stream:
+        json.dump(refs,stream,sort_keys=True)
+    return target
+
+
+@contextmanager
+def timeline(tag,*,held=False,empty=False):
+    require_lab()
+    views,refs=fixture(held=held,empty=empty)
+    try:
+        yield views,refs
+    except Exception as exc:
+        if directory:=os.environ.get("DRE_XFS_EVIDENCE"):
+            try:
+                save_timeline(Path(directory),tag,views,refs)
+            except Exception as failure:
+                exc.add_note("Failed to retain synthetic timeline: "+str(failure))
+        raise
 
 
 def geometry(views, refs, name):
@@ -79,7 +115,8 @@ def base_case(exe, root, image, losses):
 def validate(report, parts, truths, losses, context):
     truth, main, shared, retained = truths
     objects = {x["file"]["key"]["object"]: x for x in report["candidates"]}
-    assert len(objects) == len(report["candidates"]) == 3 and truth.keys() == objects.keys()
+    assert len(objects) == len(report["candidates"]) == 3 and truth.keys() == objects.keys(), (
+        sorted(truth),sorted(objects),len(report["candidates"]),str(report["filesystems"])[:600])
     files = {x["id"]: [] for x in objects.values()}
     for rec, payload in zip(report["receipts"], parts, strict=True):
         files[rec["candidate_id"]].append((rec["logical"]["offset"], payload))
@@ -156,7 +193,7 @@ def select(exe, root, spec, name, truths, objects, tag):
     for check in NAMES:
         result = query("--object", main, "--match-sha256", sha256(body(check)).hexdigest())
         assert result == ([body(name)] if check == name else [])
-    if tag == "IT03e":
+    if tag in ("IT03e", "IT03f"):
         kept = [SHARED] if name == "prior" else [SHARED[:UNIT], SHARED[2*UNIT:]]
         assert query("--object", shared) == kept
         assert query("--candidate", objects[shared]["id"]) == kept
@@ -245,11 +282,15 @@ def exercise(exe, root, image, truths, name, pool, blocks, level, layout, chunk,
     assert bool(losses) == ("parity-unavailable" in methods)
     if mode == "both":
         assert "raid-pq" in methods
-    if tag == "IT03e" and name != "prior":
+    if tag in ("IT03e", "IT03f") and name != "prior":
         witness, = [x for x in objects[shared]["file"]["evidence"] if x["check"] == "XFS shared retirement"]
         assert witness["result"] == "corroborated" and "inode "+retained in witness["reason"]
         if name == "later":
             assert any(x["check"] == "XFS linked core retirement" for x in objects[main]["file"]["evidence"])
+        if tag=="IT03f":
+            assert "checked empty forks" in witness["reason"]
+            if name=="later":
+                assert any("checked empty forks" in x["reason"] for x in objects[main]["file"]["evidence"])
     if level == 6 and mode == "whole":
         select(exe, root, spec, name, truths, objects, tag)
     if level == 6 and mode == "body" and name == "later":
@@ -262,9 +303,15 @@ def exercise(exe, root, image, truths, name, pool, blocks, level, layout, chunk,
     return len(parts), summary["written"], sum(b-a for a, b in losses)
 
 
-def main(exe, *, held=False):
-    tag = "IT03e" if held else "IT03c"
-    views, refs = fixture(held=held)
+def main(exe, *, held=False, empty=False):
+    tag = "IT03f" if empty else "IT03e" if held else "IT03c"
+    with timeline(tag,held=held,empty=empty) as (views,refs):
+        run_views(exe,views,refs,tag)
+
+
+def run_views(exe,views,refs,tag):
+    assert tag in ("IT03c","IT03e","IT03f")
+    held=tag!="IT03c"
     with TemporaryDirectory() as td:
         root = Path(td)
         pool = write_pool(root, [views[n] for n in NAMES], True)
@@ -307,6 +354,8 @@ if __name__ == "__main__":
     require_lab()
     parser = argparse.ArgumentParser()
     parser.add_argument("exe", type=Path)
-    parser.add_argument("--split-retirement", action="store_true", help="run the IT03e held-handle timeline")
+    modes=parser.add_mutually_exclusive_group()
+    modes.add_argument("--empty-checkpoints",action="store_true",help="verify repeated empty inode checkpoints")
+    modes.add_argument("--split-retirement", action="store_true", help="run the IT03e held-handle timeline")
     args = parser.parse_args()
-    main(args.exe.resolve(strict=True), held=args.split_retirement)
+    main(args.exe.resolve(strict=True), held=args.split_retirement or args.empty_checkpoints,empty=args.empty_checkpoints)

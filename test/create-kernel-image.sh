@@ -12,7 +12,7 @@ case "$1" in
   ntfs-names-512|ntfs-names-1024|ntfs-names-2048|ntfs-names-4096) size=64M ;;
   ntfs-mixed-512|ntfs-mixed-1024|ntfs-mixed-2048|ntfs-mixed-4096) size=48M ;;
   ntfs|ntfs-history|ntfs-lz|ntfs-list|ntfs-list-deleted|ntfs-copy-8192|ntfs-copy-16384|ntfs-copy-32768|ntfs-copy-65536) size=64M ;;
-  xfs-timeline|xfs-timeline-held|xfs|xfs-payload|xfs-payload-gone|xfs-tree|xfs-join|xfs-reuse|xfs-groups|xfs-groups-v4) size=384M ;;
+  xfs-timeline|xfs-timeline-held|xfs-timeline-empty|xfs|xfs-payload|xfs-payload-gone|xfs-tree|xfs-join|xfs-reuse|xfs-groups|xfs-groups-v4) size=384M ;;
   xfs-small|xfs-large|xfs-groups-small|xfs-groups-large|xfs-groups-v4-small|xfs-groups-v4-large|xfs-groups-dense) size=387M ;;
   *) exit 2 ;;
 esac
@@ -53,7 +53,7 @@ case "$1" in
     mkfs.ext4 -F -q -U 01234567-89ab-cdef-1234-56789abcde01 -b 4096 \
         -E lazy_itable_init=0,lazy_journal_init=0 "$lab/disk.img" >&2
     mount -t ext4 -o loop,nosuid,nodev,noexec,nodiscard,noatime "$lab/disk.img" "$lab/m" ;;
-  xfs-timeline|xfs-timeline-held)
+  xfs-timeline|xfs-timeline-held|xfs-timeline-empty)
     mkfs.xfs -f -q -b size=4096 -m crc=1,reflink=1 -d agcount=4 "$lab/disk.img" >&2
     for stage in prior later base; do
       mount -t xfs -o loop,nosuid,nodev,noexec,noatime,nodiscard "$lab/disk.img" "$lab/m"
@@ -125,13 +125,19 @@ else:
 commit()
 report("report", primary.stat().st_ino)
 if stage == "later":
-    if sys.argv[3] == "xfs-timeline-held":
+    if sys.argv[3] in ("xfs-timeline-held","xfs-timeline-empty"):
         with primary.open("r+b") as old:
             primary.unlink()
             commit()
             os.ftruncate(old.fileno(), 0)
             os.fsync(old.fileno())
             commit()
+            if sys.argv[3]=="xfs-timeline-empty":
+                # Deliberately create a second metadata-only checkpoint
+                # while the unlinked file is still open and empty.
+                os.utime(old.fileno(),ns=(1900000000123456789,1900000000123456789))
+                os.fsync(old.fileno())
+                commit()
         # Force separate unlink, clear and retirement transactions.
         # Keep the middle clone openable and unchanged in every view.
         commit()
@@ -141,6 +147,12 @@ if stage == "later":
             os.ftruncate(held.fileno(), 0)
             os.fsync(held.fileno())
             commit()
+            if sys.argv[3]=="xfs-timeline-empty":
+                # Deliberately create a second metadata-only checkpoint
+                # while the unlinked file is still open and empty.
+                os.utime(held.fileno(),ns=(1900000000123456789,1900000000123456789))
+                os.fsync(held.fileno())
+                commit()
     else:
         primary.unlink()
         shared.unlink()

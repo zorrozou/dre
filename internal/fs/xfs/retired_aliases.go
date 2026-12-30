@@ -134,6 +134,7 @@ func (s *scanner) verifyAliasCounts(h []inode, links []f.Link) bool {
 func (s *scanner) retiredAliases(ctx context.Context, now inode, h []inode) (inode, *f.Finding, error) {
 	var none inode
 	d := s.d
+	h, detail := retirementClears(h)
 	if !d.canCheckRetirement() || s.usage == nil || !retirementPrefix(now, h, d.logHead) || !retiredAliasNames(h, s.links[now.number]) || !s.verifyAliasCounts(h, s.links[now.number]) {
 		return none, nil, nil
 	}
@@ -166,7 +167,7 @@ func (s *scanner) retiredAliases(ctx context.Context, now inode, h []inode) (ino
 	if e != nil || !found {
 		return none, nil, nil
 	}
-	return first, &f.Finding{Check: "XFS linked core retirement", Result: "corroborated", Reason: fmt.Sprintf("extent %016x matches the retired slot, one rename and %d link removals end at %016x, cleared %016x, retired %016x, unobserved overwrites remain possible", first.lsn, first.links, h[2].lsn, h[1].lsn, h[0].lsn)}, nil
+	return first, &f.Finding{Check: "XFS linked core retirement", Result: "corroborated", Reason: fmt.Sprintf("extent %016x matches the retired slot, one rename and %d link removals end at %016x, cleared %016x, retired %016x, unobserved overwrites remain possible", first.lsn, first.links, h[2].lsn, h[1].lsn, h[0].lsn) + detail}, nil
 }
 
 // A last linked core with no fork can resemble an ordinary metadata

@@ -11,6 +11,39 @@ import (
 	u "github.com/zorrozou/dre/pkg/usage"
 )
 
+// An unlinked regular file may receive additional core updates after
+// its mapping was cleared and before its inode slot was retired. They
+// establish no payload. Check every such record against the same slot
+// and the same generation, keeping the first clear for the link proof.
+// Never edit the history used by the claim index or other methods.
+func retirementClears(h []inode) ([]inode, string) {
+	if len(h) < 5 || len(h) > 17 {
+		return nil, ""
+	}
+	first := h[1]
+	end := 1
+	for end < len(h) && h[end].size == 0 {
+		v := h[end]
+		if end > 4 || v.number != first.number || v.gen != first.gen || v.birth != first.birth ||
+			v.lsn == 0 || v.lsn >= h[end-1].lsn || v.mode != regular || v.format != extents ||
+			v.count != 0 || v.links != 0 || v.attributeCount != 0 || v.forkBlocks != 0 ||
+			!v.releaseMapped || v.coreOnly || v.linkedCore || v.realtime || len(v.body) != 0 {
+			return nil, ""
+		}
+		end++
+	}
+	if end < 2 || end == len(h) || h[end].lsn >= h[end-1].lsn {
+		return nil, ""
+	}
+	if end == 2 {
+		return h, ""
+	}
+	out := make([]inode, 1, len(h)-end+2)
+	out[0] = h[0]
+	out = append(out, h[end-1:]...)
+	return out, fmt.Sprintf(", %d checked empty forks through %016x", end-1, first.lsn)
+}
+
 // An unlinked file can be cleared in one commit and its slot retired in
 // another. Match the generation, every observed core, the single earlier
 // mapping and the surviving physical slot before considering either case.
@@ -157,6 +190,7 @@ func (s *scanner) verifySharedPeer(ctx context.Context, n, lsn uint64, held f.Sp
 func (s *scanner) sharedRetirement(ctx context.Context, now inode, h []inode) (inode, *f.Finding, error) {
 	var none inode
 	d := s.d
+	h, detail := retirementClears(h)
 	if !d.canCheckRetirement() || s.usage == nil || !sharedRetirementChain(now, h, d.logHead) {
 		return none, nil, nil
 	}
@@ -195,5 +229,5 @@ func (s *scanner) sharedRetirement(ctx context.Context, now inode, h []inode) (i
 		}
 		return none, nil, e
 	}
-	return last, &f.Finding{Check: "XFS shared retirement", Result: "corroborated", Reason: fmt.Sprintf("two linked images %016x and %016x match the retired slot, final unlink %016x, empty fork %016x, withheld %d bytes at file offset %d still mapped by inode %d", h[4].lsn, last.lsn, h[2].lsn, h[1].lsn, held.Length, held.Offset-whole.Offset, peer)}, nil
+	return last, &f.Finding{Check: "XFS shared retirement", Result: "corroborated", Reason: fmt.Sprintf("two linked images %016x and %016x match the retired slot, final unlink %016x, empty fork %016x, withheld %d bytes at file offset %d still mapped by inode %d", h[4].lsn, last.lsn, h[2].lsn, h[1].lsn, held.Length, held.Offset-whole.Offset, peer) + detail}, nil
 }
