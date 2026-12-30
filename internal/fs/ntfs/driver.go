@@ -32,6 +32,7 @@ type disk struct {
 	index              indexNames
 	pageNames          indexNames
 	pageIssues         int
+	rootFiles          *rootBindings
 	parents            map[uint64]record
 	unavailable        int64
 	firstUnavailable   int64
@@ -77,14 +78,14 @@ func (d *disk) metadata(r record, kind uint32, id string) (f.View, error) {
 	return d.v.Map(id, a.size, runs)
 }
 func (op Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error) {
-	return openPrimary(ctx, v, p, op.directoryPages, false)
+	return openPrimary(ctx, v, p, op, false)
 }
-func openPrimary(ctx context.Context, v f.Volume, p f.Probe, pages, mirrorBitmap bool) (f.Scanner, error) {
+func openPrimary(ctx context.Context, v f.Volume, p f.Probe, op Driver, mirrorBitmap bool) (f.Scanner, error) {
 	d, e := primaryTables(ctx, v, p, mirrorBitmap)
 	if e != nil {
 		return nil, e
 	}
-	if e = d.directories(ctx, pages); e != nil {
+	if e = d.directories(ctx, op); e != nil {
 		return nil, e
 	}
 	return d, nil
@@ -406,8 +407,12 @@ func names(r record) []name {
 	}
 	return out
 }
-func (d *disk) directories(ctx context.Context, pages bool) error {
+func (d *disk) directories(ctx context.Context, op Driver) error {
+	pages := op.directoryPages || op.rootPages
 	var claims pageClaims
+	if op.rootPages {
+		d.rootFiles = new(rootBindings)
+	}
 	if e := d.reserveSystem(ctx); e != nil {
 		return e
 	}
@@ -500,7 +505,7 @@ func (d *disk) directories(ctx context.Context, pages bool) error {
 		d.directoryHints(r)
 	}
 	if pages {
-		return d.collectPages(ctx, &claims)
+		return d.collectPages(ctx, &claims, op)
 	}
 	return nil
 }

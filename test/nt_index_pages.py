@@ -39,27 +39,34 @@ def page(raw, pos):
 
 
 class Directory:
-    def __init__(self, raw, ids, cluster):
+    def __init__(self, raw, ids, cluster, group="wide", positions=None):
+        self.group = group
+        self.prefix = "" if group == "root" else group+"/"
         self.ids = ids
         self.cluster = cluster
-        self.pos, self.record, _, _, rows, last = read_root(raw, ids, "wide")
+        self.pos, self.record, _, _, rows, last = read_root(raw, ids, self.group)
         assert not rows and field(self.record, last+12) == 3
         self.link = last+16
-        tree = ids["wide"]
+        tree = ids[self.group]
         self.off, alloc = attribute(raw, tree, 0xa0)
         mask, bm = attribute(raw, tree, 0xb0)
         assert not bm[8]
         self.bits = mask+field(bm, 20)
-        self.begin, count = physical(alloc)
-        self.begin *= cluster
-        self.end = self.begin+count*cluster
-        assert self.end-self.begin == 10*PAGE and field(alloc, 48, 8) == count*cluster
+        if positions is None:
+            assert group == "wide"
+            self.begin, count = physical(alloc)
+            self.begin *= cluster
+            self.end = self.begin+count*cluster
+            assert self.end-self.begin == 10*PAGE
+            positions = list(range(self.begin, self.end, PAGE))
+        assert len(set(positions)) == len(positions) == 10 and field(alloc, 48, 8) == 10*PAGE
+        self.positions = positions
         self.entries = {}
         self.nodes = {}
         branches = []
         for i in range(10):
             assert active(self.record, self.bits, i)
-            pos = self.begin+i*PAGE
+            pos = positions[i]
             b = page(raw, pos)
             vcn = field(b, 16, 8)
             assert vcn*cluster == i*PAGE
@@ -81,7 +88,7 @@ class Directory:
                     branches.append(name)
                 at += size
             self.nodes[vcn] = (pos, b, first, at)
-        assert len(self.entries) == 145 and len(branches) == 8
+        assert len(self.entries) == (158 if group == "root" else 145) and len(branches) == 8
         self.key = branches[0]
         self.which = int(self.key.split("-")[1])
         self.expected = {**NAMES, self.which: {self.key}}
@@ -89,11 +96,11 @@ class Directory:
         assert self.entries[self.key][0] == self.root
         for i, names in self.expected.items():
             for name in names:
-                assert self.entries[name][2] == ids[f"wide-{i}"]
+                assert self.entries[name][2] == ids[f"{self.group}-{i}"]
 
     def damage(self, source):
-        raw = bytearray(obscure(source, self.ids, "wide", NAMES))
-        pos, b, attrs = raw_attrs(raw, self.ids[f"wide-{self.which}"])
+        raw = bytearray(obscure(source, self.ids, self.group, NAMES))
+        pos, b, attrs = raw_attrs(raw, self.ids[f"{self.group}-{self.which}"])
         off, = [off+field(a, 20) for off, a in attrs if field(a, 0, 4) == 0x30]
         end = off+66+2*b[off+64]
         assert b[off+66:end].decode("utf-16le") == self.key
@@ -107,20 +114,20 @@ class Directory:
         assert len(candidates) == len(report["candidates"])
         total = 0
         for i, names in self.expected.items():
-            k = self.ids[f"wide-{i}"]
+            k = self.ids[f"{self.group}-{i}"]
             x = candidates[k]
             f = x["file"]
-            assert f["status"] == "live" and f["size"] == len(payload("wide", i))
+            assert f["status"] == "live" and f["size"] == len(payload(self.group, i))
             assert x["provenance"] == "unknown"
             links = f.get("links", [])
             if not enabled:
                 assert not links, links
                 continue
             assert len(links) == len(names)
-            assert {l["path"] for l in links} == {"wide/"+n for n in names}
+            assert {l["path"] for l in links} == {self.prefix+n for n in names}
             for link in links:
-                vcn, at, ino = self.entries[link["path"].split("/")[1]]
-                assert ino == k and link["parent"].split("-")[0] == str(self.ids["wide"])
+                vcn, at, ino = self.entries[link["path"].removeprefix(self.prefix)]
+                assert ino == k and link["parent"].split("-")[0] == str(self.ids[self.group])
                 assert link["reason"].startswith(f"$I30 INDX at VCN {vcn}, page offset {at},")
                 assert not link["proven"] and link["visibility"] == "unknown"
                 total += 1
@@ -129,7 +136,7 @@ class Directory:
 
 def observations(exe, raw, d, options, enabled):
     intervals = []
-    for group in ("small", "wide"):
+    for group in ("small", d.group):
         target = payload(group, 0)
         pos = raw.index(target)
         intervals.append((pos, pos+len(target)))
@@ -158,14 +165,10 @@ def observations(exe, raw, d, options, enabled):
         for line in lines:
             n, offset, got = map(int, CALL.fullmatch(line).groups())
             actual[(offset, got)] += 1
-            if offset < d.end and offset+n > d.begin:
-                assert d.begin <= offset < offset+n <= d.end
-                pages.append((offset, offset+n))
-        end = d.begin
-        for a, b in sorted(pages):
-            assert end == a
-            end = b
-        assert end == (d.end if enabled else d.begin)
+            if any(offset < pos+PAGE and offset+n > pos for pos in d.positions):
+                assert offset in d.positions and n == got == PAGE
+                pages.append(offset)
+        assert sorted(pages) == (sorted(d.positions) if enabled else [])
         assert p.src.read_bytes() == raw
         return total, calls, actual
 
@@ -179,6 +182,8 @@ def compare_reads(exe, raw, d, prior):
     more = observe(exe, PAGES, True)
     assert not current[2]-more[2]
     delta = more[2]-current[2]
+    expected = Counter((pos, PAGE) for pos in d.positions)
+    assert len(expected) == 10 and delta == expected
     assert sum(delta.values()) == 10 and more[0]-current[0] == 10*PAGE
     print("NT03e reads", d.cluster, *current[:2], *more[:2], sum(delta.values()), int(bool(prior)), flush=True)
 

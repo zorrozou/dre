@@ -628,3 +628,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF07s 用 XFS 未链接链表核对已清空的文件](verification/XF07-unlinked-buckets.md) `xfs/49` 需重建旧计划和索引。复跑 `test/xfs_unlinked_bucket.py` 以及多叶目录故障用例。继续保留同名冲突、槽位重用和证据缺失时的限制。
 
 [XF06c.2e 在已知卷边界内按分配组位置核对 XFS V4](verification/XF06-v4-primary.md) `xfs/50` 需重建旧计划和索引。已知卷边界、主头和全部组头均可核对时可显式使用 `v4-primary`。未知起点、矛盾副本或组头缺失时保留完整调查。运行 `test/xfs_v4_primary.py` 与原版 `test/xfsv4.py`。
+
+[NT03f 从 NTFS 根目录核对缺失的名称线索](verification/NT03-root-index.md) `ntfs/17` 需重新出计划和索引。分别跑 `test/nt_root_index.py`、`test/nt_index_pages.py`、`test/nt_index.py`。注意名称只能提示，系统表必须经独立核对，根索引只能显式启用。
