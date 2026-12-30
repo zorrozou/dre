@@ -614,3 +614,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET03r 取回解除链接后继续写入的 ext4 单叶索引文件](verification/ET03-open-leaf.md) 升级至 `ext4/38` 需重建计划和索引。用 `test/opened_leaf.py` 核对 15 个关闭前后对照。注意缺读整段日志会减少可核实对象数，不能退回当前索引地址。
 
 [ET04e 内部日志局部缺读时保留能连续核实的 ext4 提交](verification/ET04-retained.md) 升级到 `ext4/39` 后重建相关计划及索引。用 `test/journal_gaps.py` 对照 ext4/38。仅限有有效头位置的正常卸载内部日志。下一步核对缺盘阵列上精简映射的缺读传递。
+
+[IO02d 索引缺口不一致时在读取镜像前拒绝复用](verification/IO02-index-gaps.md) 复验 `test/index_gaps.py` 和 `test/journal_stack.py`。检查 39 组拒绝、21 组对照和 93 组跨层核对。读前拒绝仅限普通文件且完整旧索引可核验。声明有变需重新枚举。
