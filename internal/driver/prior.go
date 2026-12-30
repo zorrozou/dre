@@ -8,6 +8,12 @@ import (
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
 
+// UsesPriorExpansion describes the selected method, not the whole driver.
+func UsesPriorExpansion(d f.Driver) bool {
+	p, ok := d.(f.PriorExpansion)
+	return ok && p.UsesPriorExpansion()
+}
+
 // BindPrior is deliberately separate from a normal probe. Only one
 // filesystem may consume one supplied historical geometry.
 func BindPrior(systems []Filesystem, q c.Request) error {
@@ -21,6 +27,9 @@ func BindPrior(systems []Filesystem, q c.Request) error {
 			return fmt.Errorf("%w: select one historical method and a prior block size for recovery", c.ErrGrant)
 		}
 		options := f.PriorOptions{BlockSize: q.PriorBlockSize, MaxRecord: q.MaxRecord, MaxCandidates: q.Budget.Candidates}
+		if UsesPriorExpansion(entry.Driver) {
+			options.MaxExpanded = q.MaxExpanded
+		}
 		if a := q.PriorChain; a != nil {
 			support, ok := opt.(f.PriorChains)
 			if !ok || !support.SupportsChains() {
@@ -32,7 +41,7 @@ func BindPrior(systems []Filesystem, q c.Request) error {
 		if err != nil {
 			return err
 		}
-		if d == nil || d.Spec() != entry.Spec {
+		if d == nil || d.Spec() != entry.Spec || UsesPriorExpansion(d) != UsesPriorExpansion(entry.Driver) {
 			return c.ErrIdentity
 		}
 		_, oldMulti := entry.Driver.(f.MultiDevice)

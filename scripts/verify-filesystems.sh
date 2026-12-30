@@ -83,6 +83,7 @@ python3 test/geometry.py
 DRE_RESTART_TEST="$temp/restart" python3 test/rawtree.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/rawleaves.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/rawgaps.py "$temp/dre"
+DRE_RESTART_TEST="$temp/restart" python3 test/prior_gzip.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/blockprobe.py "$temp/dre"
 python3 test/restart.py "$temp/dre" "$temp/restart"
 DRE_RESTART_TEST="$temp/restart" python3 test/picture_index.py "$temp/dre"
