@@ -25,7 +25,7 @@ type Driver struct {
 	v4          bool
 }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "46"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "47"} }
 
 var be = binary.BigEndian
 var le = binary.LittleEndian
@@ -192,12 +192,13 @@ func (cfg Driver) decodeSB(b []byte, limit int64, secondary bool) (geometry, f.P
 	// volumes. No pre-exchange, partially committed or deleted version
 	// is inferred from the log by this path.
 	g.exchange = feature&0x40 != 0
-	if g.exchange && (secondary || cfg.methods != currentOnly || g.v4 || g.needsRepair || feature&1 == 0) {
-		return bad("XFS range exchange requires the current method and an intact V5 primary")
-	}
 	g.parents = feature&0x80 != 0
-	if g.parents && (secondary || cfg.methods != currentOnly || g.v4 || g.needsRepair || feature&1 == 0 || cfg.backup || cfg.surviving || cfg.truncated) {
-		return bad("XFS parent pointers require the current method and an intact V5 primary")
+	current := cfg.methods == currentOnly || g.parents && (cfg.methods == linkTargets || cfg.methods == userAttributes)
+	if g.exchange && (secondary || !current || g.v4 || g.needsRepair || feature&1 == 0) {
+		return bad("XFS range exchange requires a current-only method and an intact V5 primary")
+	}
+	if g.parents && (secondary || !current || g.v4 || g.needsRepair || feature&1 == 0 || cfg.backup || cfg.surviving || cfg.truncated) {
+		return bad("XFS parent pointers require a current-only method and an intact V5 primary")
 	}
 	if feature&^uint32(0xff) != 0 || u32(b, 220) != 0 || b[126] != 0 && (!secondary || b[126] != 1) {
 		return bad("unknown incompatible features or incomplete format")
@@ -259,7 +260,7 @@ func (cfg Driver) decodeSB(b []byte, limit int64, secondary bool) (geometry, f.P
 		if g.rtBlocks != 0 || g.external || !g.rmap || !g.reflink || u32(b, 212)&^uint32(15) != 0 || g.ags < 3 || u16(b, 176) != 0 || u32(b, 208) != 0 {
 			return bad("XFS parent pointers require at least three data groups, internal log, reverse mapping and reference counts")
 		}
-		p.Reason = "XFS v5 parent pointers, checked geometry, current files after clean unmount"
+		p.Reason = "XFS v5 parent pointers, checked geometry, current objects after clean unmount"
 		if g.exchange {
 			p.Reason += ", exchange enabled"
 		}

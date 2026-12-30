@@ -88,7 +88,7 @@ case "$1" in
         ;;
 esac
 case "$1" in
-    xparent|xparent1k|xparent4k|xparenttree|xparenttree1k|xparenttree4k) mode=parents ;;
+    xparent|xparent1k|xparent4k|xparenttree|xparenttree1k|xparenttree4k|xparenttreeextra|xparenttreeextra1k|xparenttreeextra4k) mode=parents ;;
     xexchange|xexchange1k|xexchange4k) mode=exchange ;;
     log|clean|rt|both|mixed|ordinary) mode=$1 ;;
     interleaved|xstaged|xstageedges|xstagedall|xreserve|xphys|xphysmulti|xcut|xcutmix|xcutreuse) mode=ordinary ;;
@@ -150,9 +150,9 @@ options=(nosuid nodev noexec nodiscard noatime)
 if [ "$mode" = parents ]; then
     flags+=(-m rmapbt=1,reflink=1,metadir=0 -n parent=1)
     case "$1" in
-        xparent|xparenttree) flags+=(-b size=4096 -s size=512 -i exchange=0) ;;
-        xparent1k|xparenttree1k) flags+=(-b size=1024 -s size=512 -i size=512,sparse=0,exchange=0) ;;
-        xparent4k|xparenttree4k) flags+=(-b size=4096 -s size=4096 -i exchange=1) ;;
+        xparent|xparenttree|xparenttreeextra) flags+=(-b size=4096 -s size=512 -i exchange=0) ;;
+        xparent1k|xparenttree1k|xparenttreeextra1k) flags+=(-b size=1024 -s size=512 -i size=512,sparse=0,exchange=0) ;;
+        xparent4k|xparenttree4k|xparenttreeextra4k) flags+=(-b size=4096 -s size=4096 -i exchange=1) ;;
         *) exit 2 ;;
     esac
 elif [ "$mode" = exchange ]; then
@@ -234,6 +234,17 @@ if sys.argv[2].startswith("xparenttree"):
             data = hashlib.shake_256((name+"payload").encode()).digest(7683)
             os.setxattr(path, "user.payload", data)
             assert os.getxattr(path, "user.payload") == data
+if sys.argv[2].startswith("xparenttreeextra"):
+    long = b"../" + b"deep/"*195 + b"tail-\xff"
+    os.symlink(long, os.fsencode(base/"left/sub/long"))
+    os.link(base/"left/sub/long", base/"right/remote", follow_symlinks=False)
+    for name in ("right/symlink", "left/sub/long", "right/remote"):
+        link = base/name
+        data = os.readlink(os.fsencode(link))
+        assert data == (b"../left/direct" if name == "right/symlink" else long)
+        info = link.lstat()
+        print("DRE_PARENT_TARGET", json.dumps({"path": name, "ino": info.st_ino,
+              "links": info.st_nlink, "sha256": hashlib.sha256(data).hexdigest()}))
 for name in (*paths,"left/invoice","left/second","right/invoice","left/sub/readme",
              "right/keep","left/direct","root","left/sub/moved"):
     p = base/name

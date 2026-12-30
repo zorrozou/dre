@@ -108,7 +108,7 @@ func (d *disk) diskInode(n uint64, pos int64, b []byte) (inode, error) {
 		return d.v4Terminal(in)
 	}
 	in.forkBlocks = u64(b, 64)
-	if b[82] != 0 && (in.mode == regular || d.parents && in.mode == directory) && in.links != 0 {
+	if b[82] != 0 && (in.mode == regular || d.parents && (in.mode == directory || in.mode == symbolicLink)) && in.links != 0 {
 		in.attr = &attributeFork{start: pos + int64(end), format: b[83], count: in.attributeCount, raw: b[end:]}
 	}
 	return in, nil

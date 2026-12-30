@@ -99,7 +99,7 @@ func (d *disk) readParents(ctx context.Context, in inode) (parentSet, error) {
 	}
 	if in.attr.format == extents || in.attr.format == btree {
 		set := parentSet{}
-		if _, e := d.leafAttributes(ctx, in, set); e != nil {
+		if _, e := d.leafAttributes(ctx, in, set, false); e != nil {
 			return nil, e
 		}
 		return set, nil
@@ -140,8 +140,13 @@ func (s *scanner) confirmParentLinks(ctx context.Context, in inode, o *f.Object)
 	if e != nil && !isolated(e) {
 		return e
 	}
+	s.applyParentLinks(in, o, set, e == nil)
+	return nil
+}
+
+func (s *scanner) applyParentLinks(in inode, o *f.Object, set parentSet, valid bool) {
 	edges := s.parentEdges[in.number]
-	ok := e == nil && len(edges) == len(o.Links) && uint64(len(set)) == uint64(in.links) && len(edges) <= len(set)
+	ok := valid && len(edges) == len(o.Links) && uint64(len(set)) == uint64(in.links) && len(edges) <= len(set)
 	hits := 0
 	for i := range o.Links {
 		l := &o.Links[i]
@@ -159,5 +164,4 @@ func (s *scanner) confirmParentLinks(ctx context.Context, in inode, o *f.Object)
 	}
 	o.Evidence = append(o.Evidence, f.Finding{Check: "XFS parent pointers", Result: result,
 		Reason: fmt.Sprintf("%d of %d forward paths confirmed, %d inode links, current namespace only", hits, len(o.Links), in.links)})
-	return nil
 }

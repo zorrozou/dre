@@ -158,7 +158,7 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 		s.issues = append(s.issues, f.Finding{Check: "XFS physical search", Result: "incomplete", Reason: "inconsistent log structure, withholding detached inodes"})
 		return s, nil
 	}
-	if d.streamMode != 0 && (e != nil || !d.cleanEndpoint || d.logHead == 0 || d.external || d.secondary || d.v4 || d.rtBlocks != 0) {
+	if d.streamMode != 0 && (e != nil || !d.cleanEndpoint || d.logHead == 0 || d.parents && d.activeTail != 0 || d.external || d.secondary || d.v4 || d.rtBlocks != 0) {
 		s.chunks = nil
 		check := "XFS user attribute"
 		if cfg.methods == linkTargets {

@@ -187,7 +187,7 @@ def boundaries(exe, root, doc, refs, truth, sb, report):
 
     listing(exe, root, doc, "--method", "current", invalid=True)
     for options in (("--include-live",), ("--include-live", "--method", "no-log"),
-                    ("--include-live", "--method", "user-xattr"), ("--method", "journal")):
+                    ("--include-live", "--method", "before-truncate"), ("--method", "journal")):
         refuse(doc, *options)
     for pos, mask in ((219, 16), (218, 1), (219, 1), (215, 4), (215, 2), (215, 16),
                       (223, 1), (126, 1), (32, 1)):
