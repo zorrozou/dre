@@ -568,3 +568,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET08r 核实 ext4 索引目录历史中的空提交](verification/ET08-index-empty.md) 重建 `+directory-history/5` 计划。按 `test/index_empty.py` 核对三个位置的空提交和总上限，再跑 `test/index_history.py` 及原目录用例。未核实的记录仍保留代号。
 
 [ET08s 逐层核对 ext4 活动目录索引和可交付路径](verification/ET08-index-nodes.md) 重建 ext4 计划及索引。在指定实验机运行 `test/index_nodes.py`，可用上一版作为第二个参数。分开核对目录选择、编号选择、缺读位置和回执。旧目录名的日志取证范围单独计算。
+
+[ET08t 用内核创建的两层索引核对 29,002 个文件路径](verification/ET08-index-deep.md) `test/index_deep.py` 核对全部现存文件路径和关联对象。只查页时省略当前名称，另以列表检查文件。中间页、叶页、区段树分开计数。
