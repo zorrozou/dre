@@ -2,6 +2,8 @@
 
 本项在 [IT03c](IT03-xfs-thin.md) 基础上，强制产生 [XF03k](XF03-shared-retirement.md) 的独立解除链接、清空和释放记录。旧用例仍按原来的调度方式生成。两者都需要通过。
 
+若释放前又出现空记录，另见[IT03f 留样与复查](XF03-empty-checkpoints.md)。
+
 ## 怎么复查
 
 在指定的隔离 Linux 实验环境运行 [xfsthin_stack.py](../../test/xfsthin_stack.py)，传入无 cgo 的 DRE 路径和 `--split-retirement`。用 `DRE_RESTART_TEST` 提供同一源码构建的重启测试程序。每个时间点都用独立原件生成期望结果，并用相同逻辑缺口的直接读取复核。

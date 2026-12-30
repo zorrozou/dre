@@ -7,7 +7,7 @@ from restart import Job, snapshot
 from xfsattrleaf import edit
 from xfsblockaliases import record
 from xfsdevices import CURRENT_XFS, require_lab, seal_xlog, write_at
-from xfsthin_stack import OPTIONS, SHARED, UNIT, fixture, geometry, resume
+from xfsthin_stack import OPTIONS, SHARED, UNIT, geometry, resume, timeline
 
 
 def spec(src, gap=None):
@@ -200,7 +200,7 @@ if __name__ == "__main__":
     require_lab()
     binary = Path(sys.argv[1]).resolve(strict=True)
     older = Path(sys.argv[2]).resolve(strict=True) if len(sys.argv) > 2 else None
-    samples, metadata = fixture(held=True)
-    for phase in ("later", "base"):
-        with TemporaryDirectory() as folder:
-            check(binary, older, Path(folder), phase, samples, metadata)
+    with timeline("XF03k",held=True) as (samples, metadata):
+        for phase in ("later", "base"):
+            with TemporaryDirectory() as folder:
+                check(binary, older, Path(folder), phase, samples, metadata)

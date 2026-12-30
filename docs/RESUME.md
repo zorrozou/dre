@@ -596,3 +596,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET07k 用删除后的实际卷和独立驱动核对块长判断](verification/ET07-survey-kernel.md) 在指定实验机运行 `test/probe_archives_linux.py` 和 `scripts/verify-driver.sh`。只留叶的数据须先独立确认块长，探测不会自动交付。
 
 [XF07l 核对 XFS 区间交换后的现存文件](verification/XF07-exchange.md) 升级至 `xfs/41` 后重建计划与索引。运行 `test/xfs_exchange.py`，另传上版程序可复核拒绝混用。未验证交换历史、未完成交换或组合特性时不要推断旧版内容。
+
+[XF03l 核对 XFS 释放前重复出现的空记录](verification/XF03-empty-checkpoints.md) 升级至 `xfs/42` 后重建计划和索引。执行 `test/xfs_repeated_clear.py` 和 `test/xfsthin_stack.py --empty-checkpoints`。原 IT03c、IT03e 保留独立覆盖。失败时按验证记录留存三份合成镜像及对象标识。
