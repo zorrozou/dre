@@ -96,7 +96,7 @@ func ZIP(ctx context.Context, v content.View, off int64, _ []int64, q c.Request)
 		// Don't assign an arbitrary preceding region to a malformed trailer.
 		return []validate.Match{{End: off + 22, Codec: s.codec, Result: "unbounded", Reason: "ZIP directory and local records disagree or are incomplete"}}, nil
 	}
-	state, why, e := s.checkZIP(files, q.MaxExpanded)
+	state, why, e := s.checkZIP(files, q.MaxExpanded, nil)
 	if e != nil {
 		return nil, e
 	}

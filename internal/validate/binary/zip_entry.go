@@ -30,6 +30,10 @@ func ZIPEntryHeader(b []byte) bool {
 // Reject an unverified size even when fragments have been requested.
 // Names stay inside the source bytes and never select output paths.
 func ZIPEntry(ctx context.Context, v content.View, off int64, _ []int64, q c.Request) ([]validate.Match, error) {
+	return zipEntry(ctx, v, off, q, nil)
+}
+
+func zipEntry(ctx context.Context, v content.View, off int64, q c.Request, out *bytes.Buffer) ([]validate.Match, error) {
 	s, e := window(ctx, v, off, q, "zip-entry")
 	if e != nil {
 		return nil, e
@@ -53,13 +57,16 @@ func ZIPEntry(ctx context.Context, v content.View, off int64, _ []int64, q c.Req
 	}
 	z.method, z.flags, z.crc = le.Uint16(h[8:]), le.Uint16(h[6:]), le.Uint32(h[14:])
 	z.data = 30 + n
+	if out != nil && z.plain > uint64(q.MaxExpanded) {
+		return nil, c.ErrBudget
+	}
 	if z.flags&8 != 0 {
-		return s.zipStreaming(z, h, q.MaxExpanded)
+		return s.zipStreaming(z, h, q.MaxExpanded, out)
 	}
 	if z.packed == 0 || z.plain == 0 || z.packed > uint64(s.limit-z.data) || q.MaxExpanded <= 0 || z.plain > uint64(q.MaxExpanded) {
 		return s.result(30, "unbounded", "ZIP local nonempty payload unavailable or exceeds the declared limit")
 	}
-	state, _, e := s.checkZIP([]zipFile{z}, q.MaxExpanded)
+	state, _, e := s.checkZIP([]zipFile{z}, q.MaxExpanded, out)
 	if e != nil {
 		return nil, e
 	}

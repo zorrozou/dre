@@ -13,6 +13,7 @@ import (
 	"github.com/zorrozou/dre/internal/content"
 	c "github.com/zorrozou/dre/internal/contracts"
 	bin "github.com/zorrozou/dre/internal/validate/binary"
+	fc "github.com/zorrozou/dre/pkg/filecheck"
 )
 
 func localRecord(raw []byte, method uint16, wide bool) []byte {
@@ -212,6 +213,91 @@ func FuzzZIPEntry(t *testing.F) {
 		for _, m := range matches {
 			if m.End < 30 || m.End > int64(len(b)) || m.Bounded() && m.Result != "passed" || m.Back != 0 || m.Anchor != 0 {
 				t.Fatal(m)
+			}
+		}
+	})
+}
+
+func TestZIPContent(t *testing.T) {
+	for _, raw := range [][]byte{[]byte{8, 3, 9, 7, 6}, bytes.Repeat([]byte("ZIP\x00sample\x01"), 4095)} {
+		n := int64(len(raw))
+		for _, wide := range []bool{false, true} {
+			for _, b := range [][]byte{localRecord(raw, 0, wide), localRecord(raw, 8, wide), streamed(raw, wide, true), streamed(raw, wide, false)} {
+				original := bytes.Clone(b)
+				got, e := fc.DecodeZIPEntry(t.Context(), b, n)
+				if e != nil || !bytes.Equal(got, raw) {
+					t.Fatal(e, len(got), n)
+				}
+				got[0] ^= 9
+				if !bytes.Equal(b, original) {
+					t.Fatal("aliased input")
+				}
+				check := func(ctx context.Context, record []byte, cap int64, err error) {
+					t.Helper()
+					out, e := fc.DecodeZIPEntry(ctx, record, cap)
+					if out != nil || e == nil || err != nil && !errors.Is(e, err) {
+						t.Fatal(e, len(out), cap, err)
+					}
+				}
+				check(t.Context(), b, 0, c.ErrRange)
+				check(t.Context(), b, -1, c.ErrRange)
+				check(t.Context(), b, fc.MaxZIPEntryBytes+1, c.ErrRange)
+				check(t.Context(), b, n-1, c.ErrBudget)
+				check(t.Context(), b[:len(b)-1], n, c.ErrCorrupt)
+				check(t.Context(), append(bytes.Clone(b), 0), n, c.ErrCorrupt)
+				check(t.Context(), append(bytes.Clone(b), b...), n, c.ErrCorrupt)
+				broken := bytes.Clone(b)
+				broken[14] ^= 1
+				check(t.Context(), broken, n, c.ErrCorrupt)
+				ctx, cancel := context.WithCancel(t.Context())
+				cancel()
+				check(ctx, b, n, context.Canceled)
+			}
+		}
+	}
+	for _, b := range [][]byte{nil, {}, stdZIP(1), stdZIP(2), localRecord(nil, 0, false), streamed(nil, true, true)} {
+		if out, e := fc.DecodeZIPEntry(t.Context(), b, 300); e == nil || out != nil {
+			t.Fatal(e, len(out))
+		}
+	}
+}
+
+func FuzzZIPContent(t *testing.F) {
+	for _, wide := range []bool{false, true} {
+		for _, method := range []uint16{0, 8} {
+			t.Add(localRecord([]byte("exact contents"), method, wide))
+		}
+		for _, signed := range []bool{false, true} {
+			t.Add(streamed([]byte("a longer payload"), wide, signed))
+		}
+	}
+	t.Fuzz(func(t *testing.T, b []byte) {
+		if len(b) > 1<<16 {
+			return
+		}
+		ctx := t.Context()
+		got, e := fc.DecodeZIPEntry(ctx, b, 1<<16)
+		if e != nil && got != nil {
+			t.Fatal(e, len(got))
+		}
+		if len(b) == 0 {
+			if e == nil {
+				t.Fatal("empty record")
+			}
+			return
+		}
+		v := testView(b, 0, 0)
+		matches, err := bin.ZIPEntry(ctx, v, 0, nil, c.Request{MaxRecord: int64(len(b)), MaxExpanded: 1 << 16})
+		ok := err == nil && len(matches) == 1 && matches[0].Result == "passed" && matches[0].End == int64(len(b))
+		if ok != (e == nil) || ok && (len(got) == 0 || len(got) > 1<<16) {
+			t.Fatal(err, e, ok, len(got))
+		}
+		if ok {
+			if other, e := fc.DecodeZIPEntry(ctx, b, int64(len(got))); e != nil || !bytes.Equal(got, other) {
+				t.Fatal(e, len(got))
+			}
+			if short, e := fc.DecodeZIPEntry(ctx, b, int64(len(got))-1); e == nil || short != nil {
+				t.Fatal("cap")
 			}
 		}
 	})
