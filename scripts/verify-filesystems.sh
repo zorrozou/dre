@@ -149,6 +149,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     CGO_ENABLED=0 go build -trimpath -o "$temp/platformcheck" ./test/platformcheck
     python3 test/platform_roundtrip.py "$temp/dre" "$temp/platformcheck"
     python3 test/storage_roundtrip.py "$temp/dre" "$temp/platformcheck"
+    python3 test/storage_lvm_roundtrip.py "$temp/dre" "$temp/platformcheck"
     python3 test/blind_roundtrip.py "$temp/dre"
     python3 test/indexed.py "$temp/dre"
     python3 test/selectfiles.py "$temp/dre"

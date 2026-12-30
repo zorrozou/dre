@@ -524,3 +524,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC03i 按已知原件核对丢失目录的 XML 文档和 JAR 成员](verification/FC03-zip-documents.md) `test/zip_documents.py` 区分原始记录与正文。设置 `DRE_JARS` 可核对测试环境中已有的两份 JAR。名字和成员顺序由完好原件提供给评测端。
 
 [IT04b 用同一组阵列镜像核对重组字节与交付范围](verification/IT04-storage.md) `platformcheck -storage` 校验指定 MD 包的成员、选盘、逻辑摘要、缺口和交付。两次 Linux 重放和 20 个反例不代替三平台验收。
+
+[IT04c 区分 LVM2 当前读零、快照旧数据与不可读区间](verification/IT04-lvm.md) 沿用 `platformcheck -storage`，使用独立的 `dre-lvm/1` 测试包。普通、传统快照和精简快照检查期望映射与物理成员前缀。采集批次的一致性未证实。
