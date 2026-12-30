@@ -17,6 +17,8 @@ import (
 // follow pointers or open work and output directories.
 func ext4Record(ctx context.Context, fs *flag.FlagSet, parse func() error, enc *json.Encoder, in io.Reader) error {
 	var opts dre.Ext4RecordOptions
+	var coords recordCoordinates
+	coords.flags(fs)
 	raw := fs.Bool("raw-linux", false, "decode only the supplied record, assuming a Linux layout")
 	classic := fs.Bool("assume-classic", false, "interpret 15 raw words under a classic pointer assumption")
 	fs.Func("inode", "original inode number in decimal", func(s string) error {
@@ -49,7 +51,11 @@ func ext4Record(ctx context.Context, fs *flag.FlagSet, parse func() error, enc *
 	if !opts.IncludeLive {
 		return dre.ErrGrant
 	}
-	if *raw && (opts.Number != 0 || opts.AllowUnchecked || *classic && !opts.Map) || !*raw && (opts.Number == 0 || *classic) {
+	window, e := coords.window(*raw, opts.Number)
+	if e != nil {
+		return e
+	}
+	if *raw && opts.AllowUnchecked || *classic && (!*raw || !opts.Map) {
 		return dre.ErrRange
 	}
 	if e := ctx.Err(); e != nil {
@@ -58,6 +64,9 @@ func ext4Record(ctx context.Context, fs *flag.FlagSet, parse func() error, enc *
 	lo, maxSample := 1024+128, int64(1024+65536)
 	if *raw {
 		lo, maxSample = 128, 65536
+		if window != nil {
+			maxSample = dre.MaxExt4RecordWindow
+		}
 	}
 	b, e := io.ReadAll(io.LimitReader(in, maxSample+1))
 	if e != nil {
@@ -73,7 +82,15 @@ func ext4Record(ctx context.Context, fs *flag.FlagSet, parse func() error, enc *
 		return dre.ErrIdentity
 	}
 	if *raw {
-		report, e := dre.DecodeRawExt4Record(b, dre.RawExt4RecordOptions{IncludeLive: opts.IncludeLive, Details: opts.Details, Map: opts.Map, AssumeClassic: *classic})
+		selection := dre.RawExt4RecordOptions{IncludeLive: opts.IncludeLive, Details: opts.Details, Map: opts.Map, AssumeClassic: *classic}
+		if window != nil {
+			report, e := dre.DecodeExt4Window(b, *window, selection)
+			if e != nil {
+				return e
+			}
+			return enc.Encode(report)
+		}
+		report, e := dre.DecodeRawExt4Record(b, selection)
 		if e != nil {
 			return e
 		}

@@ -683,3 +683,5 @@
 - [ET08m 只用主卷头和独立 inode 解码 ext4 元数据](docs/verification/ET08-detached.md) `dre ext4-record` 与 `dre.DecodeExt4Record` 接受已采集的主卷头和单条记录。189 条与整卷报告逐字段相符，位置未核实，分配未知。无正文、路径或候选。
 
 - [ET08n 卷头缺失时按 Linux 布局解释单条记录](docs/verification/ET08-raw-linux.md) `ext4-record --raw-linux` 只解释已采集的一条记录。与旧工具比对 189 条基础字段，81 个未核实的映射根，90 个内联标志，18 条记录需显式选择传统指针。
+
+- [ET08o 按已知偏移或组内表位置选取一条 inode](docs/verification/ET08-window.md) 最多 1 MiB 的已采集片段内选择单条记录。54 条记录分别按字节偏移和组内表定位，与旧解码器共 108 次对照。只确认计算结果。
