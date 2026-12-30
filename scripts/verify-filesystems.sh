@@ -19,6 +19,8 @@ python3 test/selftest.py "$temp/dre"
 python3 test/workspacetest.py "$temp/dre"
 python3 test/partitions.py "$temp/dre"
 python3 test/memberchecks.py "$temp/dre"
+CGO_ENABLED=0 go test -count=1 -run '^TestReplayWithGaps$|^Example_missing$' ./pkg/fsdriver ./examples/replay || exit 1
+echo "JB02f verified replay gaps and projection"
 python3 test/allocation.py "$temp/dre"
 python3 test/storage.py "$temp/dre"
 python3 test/qcow2.py "$temp/dre"

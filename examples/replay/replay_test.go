@@ -63,3 +63,37 @@ func Example() {
 	// 6 2 data 2
 	// bXYZfgcd
 }
+
+// At point 41, a journal block covers [1,3). The next commit may
+// already have overwritten [3,5) and there is no old copy of that part.
+func Example_missing() {
+	ctx := context.Background()
+	v, err := f.NewVolume("volume", "v1", []f.Member{member("data", "abcdex"), member("log", "AB")})
+	if err != nil {
+		panic(err)
+	}
+	snap, err := v.ReplayWithGaps(ctx, "point-41", "data", []f.Run{
+		{Span: f.Span{Offset: 1, Length: 2}, State: f.Data, Member: "log", Reason: "transaction 41"},
+		{Span: f.Span{Offset: 3, Length: 2}, State: f.Missing, Reason: "later write without older copy"},
+	})
+	if err != nil {
+		panic(err)
+	}
+	_, complete, err := f.Exact(ctx, snap.Member().View, 0, 6)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println("complete", complete)
+	parts, err := snap.Translate(ctx, []f.Run{{Span: f.Span{Length: 5}, Physical: 1, State: f.Data, Member: "data"}})
+	if err != nil {
+		panic(err)
+	}
+	for _, p := range parts {
+		fmt.Println(p.Offset, p.Length, p.State)
+	}
+	// Output:
+	// complete false
+	// 0 2 data
+	// 2 2 missing
+	// 4 1 data
+}

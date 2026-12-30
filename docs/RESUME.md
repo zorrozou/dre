@@ -462,3 +462,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [JB02d 在来源指纹读取中增量匹配签名](verification/JB02-stream-refresh.md) `test/stream_refresh.py` 比对五条读取路径、缺口、重组快照、预算、跨版本和恢复进度。组合模式上限 2 TiB，签名窗口最多 64 MiB 加 255 字节。需要按批次续跑时只用 `--refresh-index`。
 
 [JB02e 量化索引更新的计算与读取成本](verification/JB02-refresh-profile.md) `test/stream_profile.py` 在普通合成文件上比较四条路径。按开启规则数、变化段比例分别记录 CPU 和读量。审查对照时保留单次全量搜索及生成同类索引两种基线，不能将这一轮实验解释为实际设备耗时。
+
+[JB02f 在只读回放中隔离无法还原的旧区间](verification/JB02-masked-replay.md) `pkg/fsdriver/replay.go` 和 `examples/replay`。以独立数组核对临时视图与出库前映射。驱动仍须验证事务、判定撤销和标出没有旧副本的位置。
