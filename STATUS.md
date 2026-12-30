@@ -679,3 +679,5 @@
 - [BM02a 按原件位置、路径依据和交付状态分别评分](docs/verification/BM02-scores.md) 14 个原件逐一核对。25 组单项差异单独评分。复制同位置的文件不能补齐另一处原件，未交付和正文片段不计完整。
 
 - [BM02b 逐件核对两次导出，分开扫描方式和人工组装](docs/verification/BM02-pairs.md) 同批两轮 14 件均一致。两个结果各 13 件的对照识别出保留 12、减少 1、新增 1。不同扫描和组装条件独列。
+
+- [ET08m 只用主卷头和独立 inode 解码 ext4 元数据](docs/verification/ET08-detached.md) `dre ext4-record` 与 `dre.DecodeExt4Record` 接受已采集的主卷头和单条记录。189 条与整卷报告逐字段相符，位置未核实，分配未知。无正文、路径或候选。

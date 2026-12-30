@@ -183,12 +183,10 @@ func (d *disk) inspectOne(ctx context.Context, row *f.InodeObservation, opts f.I
 		row.State = "unused"
 		return nil
 	}
-	if len(b) > 128 {
-		if n := int(u16(b, 128)); n > len(b)-128 || n%4 != 0 {
-			row.RecordCheck = "invalid"
-			row.State = "invalid_record"
-			return nil
-		}
+	if !validInodeExtra(b) {
+		row.RecordCheck = "invalid"
+		row.State = "invalid_record"
+		return nil
 	}
 	in := inodeHeader(int64(row.Number), at, b)
 	if _, e = d.checkedInode(in); e != nil {
@@ -209,18 +207,10 @@ func (d *disk) inspectOne(ctx context.Context, row *f.InodeObservation, opts f.I
 		row.State = "inconsistent_record"
 		return nil
 	}
-	kind := "file"
-	if in.kind == modeDir {
-		kind = "directory"
-	}
-	row.Fields = &f.InodeFields{Kind: kind, Mode: u16(b, 0), Links: in.links, Size: size, Flags: in.flags, Generation: in.gen,
-		ATimeLow: u32(b, 8), CTimeLow: u32(b, 12), MTimeLow: u32(b, 16), DTimeRaw: in.dtime, BlocksLow: u32(b, 28)}
+	row.Fields = observedFields(in, size)
 	if opts.Map {
 		if info.CanInspectPointers(row.Fields) {
-			m := &f.InodeMap{Pointers: make([]f.InodePointer, 15)}
-			for i := range m.Pointers {
-				m.Pointers[i].Physical = u32(b, 40+4*i)
-			}
+			m := observedPointers(b)
 			if !m.ClassifyPointers(info, row) {
 				return f.ErrCorrupt
 			}
@@ -234,4 +224,34 @@ func (d *disk) inspectOne(ctx context.Context, row *f.InodeObservation, opts f.I
 	}
 	row.State = "observed"
 	return nil
+}
+
+// Share the bounded field decoder between verified table inspections
+// and detached records. Keep provenance and allocation checks separate.
+func validInodeExtra(b []byte) bool {
+	if len(b) == 128 {
+		return true
+	}
+	if len(b) < 132 {
+		return false
+	}
+	n := int(u16(b, 128))
+	return n <= len(b)-128 && n%4 == 0
+}
+
+func observedFields(in inode, size int64) *f.InodeFields {
+	b := in.bytes
+	kind := "file"
+	if in.kind == modeDir {
+		kind = "directory"
+	}
+	return &f.InodeFields{Kind: kind, Mode: u16(b, 0), Links: in.links, Size: size, Flags: in.flags, Generation: in.gen,
+		ATimeLow: u32(b, 8), CTimeLow: u32(b, 12), MTimeLow: u32(b, 16), DTimeRaw: in.dtime, BlocksLow: u32(b, 28)}
+}
+func observedPointers(b []byte) *f.InodeMap {
+	m := &f.InodeMap{Pointers: make([]f.InodePointer, 15)}
+	for i := range m.Pointers {
+		m.Pointers[i].Physical = u32(b, 40+4*i)
+	}
+	return m
 }

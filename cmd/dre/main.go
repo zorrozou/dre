@@ -61,6 +61,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre versions --work DIR --job ID[@CHECKSUM] [--job ...] (--path PATH [--path ...] | --object ID [--volume ID] [--generation ID] [--path PATH ...]) [--driver NAME] [--stream NAME] [--status live|deleted|historical] [--summary | [--brief] [--offset N --limit N]]
   dre versions --work DIR --job ID[@CHECKSUM] [--job ...] [--directory PATH] [--name NAME | --contains TEXT | --suffix ENDING] [--ignore-case] [--min-size N] [--max-size N] [--driver NAME] [--stream NAME] [--status STATUS] [--summary | [--brief] [--offset N --limit N]]
   dre diagnose --work DIR --job PLAN_ID [--snapshot CHECKSUM]
+  dre ext4-record --inode N --include-live [--inode-details] [--inode-map] [--allow-unchecked] [--sample-sha256 HEX] < sample.bin
   dre zip-content --plan FILE --approve PLAN_ID --snapshot CHECKSUM --candidate ID --max-record N --max-expanded N [--include-data]
   dre verify --plan FILE --approve PLAN_ID --snapshot CHECKSUM [--offset N --limit N --max-bytes N --details]
   dre preview --plan FILE --approve PLAN_ID --snapshot CHECKSUM --take ID@START:LENGTH [--take ...]
@@ -195,7 +196,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			Drivers   []string         `json:"drivers"`
 			Commands  []string         `json:"commands"`
 			Profiles  []dre.DriverInfo `json:"profiles,omitempty"`
-		}{dre.Schema, dre.Algorithm, dre.Sources(), dre.Drivers(), []string{"plan", "run", "resume", "query", "explain", "preview", "verify", "diagnose", "versions", "zip-content"}, profiles})
+		}{dre.Schema, dre.Algorithm, dre.Sources(), dre.Drivers(), []string{"plan", "run", "resume", "query", "explain", "preview", "verify", "diagnose", "versions", "zip-content", "ext4-record"}, profiles})
 	case "plan":
 		var q dre.Request
 		var ruleFiles, streamFiles []string
@@ -504,6 +505,8 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		}
 		enc.SetIndent("", "")
 		return enc.Encode(report)
+	case "ext4-record":
+		return ext4Record(ctx, fs, parse, enc, os.Stdin)
 	case "zip-content":
 		return zipContent(ctx, fs, parse, enc)
 	case "verify":
