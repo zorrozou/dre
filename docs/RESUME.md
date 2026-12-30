@@ -626,3 +626,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF07r 按同一目录记录的实际依赖核对 XFS 失证范围](verification/XF07-shared-evidence.md) 用 `test/xfs_shared_names.py` 重建两份共用目录记录的镜像。保留 `test/xfsheldaliases.py` 普通时序。只改验证，不需要额外升级索引。
 
 [XF07s 用 XFS 未链接链表核对已清空的文件](verification/XF07-unlinked-buckets.md) `xfs/49` 需重建旧计划和索引。复跑 `test/xfs_unlinked_bucket.py` 以及多叶目录故障用例。继续保留同名冲突、槽位重用和证据缺失时的限制。
+
+[XF06c.2e 在已知卷边界内按分配组位置核对 XFS V4](verification/XF06-v4-primary.md) `xfs/50` 需重建旧计划和索引。已知卷边界、主头和全部组头均可核对时可显式使用 `v4-primary`。未知起点、矛盾副本或组头缺失时保留完整调查。运行 `test/xfs_v4_primary.py` 与原版 `test/xfsv4.py`。
