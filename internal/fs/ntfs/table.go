@@ -24,7 +24,6 @@ type tableChain struct {
 	packed         int
 	bitmapLinks    int
 	bitmapSegments int
-	detail         string
 }
 
 // A packed extension is still one FILE record with one sequence and
@@ -363,6 +362,6 @@ func (d *disk) confirmTable(ctx context.Context) error {
 	if e != nil {
 		return e
 	}
-	d.chain.detail = proof
+	d.systemDetail = proof
 	return nil
 }

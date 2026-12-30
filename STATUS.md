@@ -669,3 +669,5 @@
 - [NT05i 从分散的 NTFS 卷位图记录恢复文件](docs/verification/NT05-volume-bitmap.md) `ntfs/15` 在 26 个卷位图分段或外置的布局上取回 78 条流、840,216 字节。另验证六处系统数据覆盖与四组内核删除。含 NTFS 的计划与索引需要重建。
 
 - [NT05j 逐簇核对分段 NTFS 卷位图与删除位置](docs/verification/NT05-volume-usage.md) 26 个布局逐个核对 718,822 簇。84 个位图边界中 34 个涉及系统证据，另 50 个仅影响 374 簇。8 次删除位置查询与双盘条带对照一致。
+
+- [NT05k 从大簇 NTFS 镜像核对卷位图记录](docs/verification/NT05-bitmap-mirror.md) `ntfs/16` 的 `bitmap-mirror` 需显式选择。18 个主记录缺 1 字节的布局从 0 增至 54 条流，合计 1,437,752 字节。关键证据缺失或冲突时不交付。

@@ -536,3 +536,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [NT05i 从分散的 NTFS 卷位图记录恢复文件](verification/NT05-volume-bitmap.md) 用 `test/ntvolume_bitmap.py` 复核卷分配位图、主文件表记录位图和大簇镜像。外置列表新占用删除数据时保留其余片段，位图记为空闲不证明原件仍在。
 
 [NT05j 逐簇核对分段 NTFS 卷位图与删除位置](verification/NT05-volume-usage.md) 先用 `test/ntvolume_usage.py` 复核卷位图。只把 14 版可执行文件作为可选第二个参数。查询结果分别核对当前占用与历史记录，保持目录和交付为空。
+
+[NT05k 从大簇 NTFS 镜像核对卷位图记录](verification/NT05-bitmap-mirror.md) 升级后重建计划、索引。单独选择 `bitmap-mirror` 核对卷位图记录 6，主引导缺失时可另加 `backup-boot`。运行 `test/ntbitmap_mirror.py`，可选第二参数为 15 版 CLI。

@@ -85,6 +85,9 @@ func (d *disk) confirmSystem(ctx context.Context) (string, error) {
 			return "", e
 		}
 		if i < 4 {
+			if d.bitmapSub != nil && e != nil {
+				return "", e
+			}
 			mirror, err := d.mirrorRecord(ctx, i)
 			if err != nil {
 				return "", err
@@ -152,7 +155,7 @@ func (d *disk) confirmSystem(ctx context.Context) (string, error) {
 		if !ok || !a.nonresident || a.size < p.need || u64(a.bytes, 16) != 0 {
 			return "", f.ErrCorrupt
 		}
-		if p.index == 1 && d.volumeMap != nil {
+		if p.index == 1 && (d.volumeMap != nil || d.bitmapSub != nil) {
 			p.need = max(4*d.recordSize, d.cluster)
 			if a.size != p.need {
 				return "", f.ErrCorrupt

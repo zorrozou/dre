@@ -71,7 +71,7 @@ func TestDeclaredScope(t *testing.T) {
 				t.Fatal(v)
 			}
 		case "ntfs":
-			if !v.Locate || !v.Features.Live || !v.Features.Deleted || !slices.Equal(v.Methods, []string{"backup-boot", "directory-index", "standard"}) || !slices.Equal(v.Features.Codecs, []string{"lznt1"}) {
+			if !v.Locate || !v.Features.Live || !v.Features.Deleted || !slices.Equal(v.Methods, []string{"backup-boot", "bitmap-mirror", "directory-index", "standard"}) || !slices.Equal(v.Features.Codecs, []string{"lznt1"}) {
 				t.Fatal(v)
 			}
 		case "overlay":
