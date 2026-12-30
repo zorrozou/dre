@@ -113,24 +113,29 @@ def output_name(target):
     return "dre-"+target.replace("/","-")+(".exe" if target.startswith("windows/") else "")
 
 
-def verify(dest,pin):
-    """Verify the pinned file set without executing any staged binary."""
-    assert dest.is_dir() and not dest.is_symlink()
-    manifest=dest/"builds.json"
-    assert manifest.is_file() and not manifest.is_symlink() and manifest.stat().st_size<=4<<20
-    raw=manifest.read_bytes()
-    assert sha256(raw).hexdigest()==pin
+def manifest_data(raw,pin):
+    assert 0<len(raw)<=4<<20 and sha256(raw).hexdigest()==pin
     obj=json.loads(raw)
     assert obj["format"]=="dre-build/1" and obj["release"] is False
     assert obj["host"]=="linux/amd64" and obj["toolchain"] and obj["host_registry"]["versions"]
-    assert {p.name for p in dest.iterdir()}=={"builds.json",*(output_name(t) for t in TARGETS)}
     for target,item in zip(TARGETS,obj["artifacts"],strict=True):
         name=output_name(target)
         assert item["file"]==name and item["object"]["Target"]==target
         assert item["object"]["Imports"]==LIBS[target.split("/")[0]]
         assert item["object"]["Toolchain"]==obj["toolchain"]
         assert item["executed"]==(target==obj["host"])
-        path=dest/name
+    return obj
+
+
+def verify(dest,pin):
+    """Verify the pinned file set without executing any staged binary."""
+    assert dest.is_dir() and not dest.is_symlink()
+    manifest=dest/"builds.json"
+    assert manifest.is_file() and not manifest.is_symlink() and manifest.stat().st_size<=4<<20
+    obj=manifest_data(manifest.read_bytes(),pin)
+    assert {p.name for p in dest.iterdir()}=={"builds.json",*(output_name(t) for t in TARGETS)}
+    for item in obj["artifacts"]:
+        path=dest/item["file"]
         assert path.is_file() and not path.is_symlink()
         assert 0<path.stat().st_size==item["bytes"] and content(path)==item["sha256"]
     return obj

@@ -693,3 +693,5 @@
 - [XF03k 按 XFS 分步释放证据取回共享块两侧的数据和改名文件](docs/verification/XF03-shared-retirement.md) 修复 IT03c 偶发少件。两份视图新找回共享文件两端各 128 KiB。删除视图还可交付改名文件 137,189 字节。50 项故障分别扣留受影响对象。
 
 - [IT03e 在缺盘阵列的三个精简卷时间点核对 XFS 分步删除](docs/verification/IT03-split-retirement.md) 37 次组合、161 个回执逐段核对。相同的 73 字节缺口在删除前影响两个对象，删除后只影响现存克隆。
+
+- [GA01b 离线核验五个目标的单程序实验包](docs/verification/GA01-bundles.md) 两个目录各生成五个实验包。同目标逐字节一致，88 项异常拒绝。仅 Linux amd64 从包内核对出的程序完成两种自检。未发布。
