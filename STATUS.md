@@ -785,3 +785,5 @@
 - [FC03m 核对 EMF 绘图记录和不同写入器的结束标记](docs/verification/FC03-emf.md) 新增显式 `--driver emf`。九份独立原件逐字节找回，核对三种尾部写法和实物转换结果。两种非标准尾部另列兼容标识。
 
 - [RU03m 离线核对多次恢复的交付份数、重复内容与名称冲突](docs/verification/RU03-inventory.md) 新增 `dre inventory` 和 `dre.QueryInventory`。17 个任务的 25 份普通回执中有 18 份整件，按长度与摘要分为 6 组。2 份通过原件摘要核对。
+
+- [RU03n 按摘要定位跨任务的大批量交付结果](docs/verification/RU03-catalog.md) `dre catalog` 按预算在工作区创建可复制索引。只拿索引和另存的编号也能定位整件回执。合成大样本核对 1,000 万条交付位置。
