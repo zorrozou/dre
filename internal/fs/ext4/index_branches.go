@@ -2,6 +2,7 @@ package ext4
 
 import (
 	"bytes"
+
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
 
@@ -12,9 +13,6 @@ func (l *directoryLog) indexNodeVersion(block int64, base uint64, slots [3]int, 
 	loc, ok := d.directoryBlocks[uint64(block)]
 	if !ok || loc.index != indexNode || loc.dir.num != records[0].num || loc.seed != records[0].seed || d.reservedFor(block, records[0].num) {
 		return parentVersion{}, f.ErrCorrupt
-	}
-	if e := l.indexBlockInUse(block, slots); e != nil {
-		return parentVersion{}, e
 	}
 	old, e := l.snapshotPage(block, base, slots[1], records[1])
 	if e != nil {

@@ -58,23 +58,59 @@ func (l *directoryLog) indexRows(b []byte, dir inode, up uint32, set *indexNames
 	return result, nil
 }
 
-func (l *directoryLog) indexBlockInUse(block int64, slots [3]int) error {
+// Check a complete directory, including routing pages, in extent order.
+// All three transaction orders are fixed for this one call. Reuse only
+// their checked block maps for the same group, never an individual bit,
+// a parent identity or a revocation result.
+func (l *directoryLog) indexAllocation(blocks []int64, slots [3]int) error {
 	d := l.d
-	used, e := d.blockUsed(l.ctx, block)
-	if e != nil {
-		return e
+	var last indexGroup
+	read := func(group int64, step int) ([]byte, error) {
+		order := l.reader.h.stamp(slots[step]).Order
+		return l.reader.allocationBitmap(l.ctx, group, order, false, false)
 	}
-	if !used || block < d.first || l.reader.h.blocked(uint64(block), slots[2]) {
-		return f.ErrGap
-	}
-	bit := block - d.first
-	group, index := bit/d.bpg, bit%d.bpg
-	for _, idx := range slots {
-		bits, e := l.reader.allocationBitmap(l.ctx, group, l.reader.h.stamp(idx).Order, false, false)
+	for _, block := range blocks {
+		if e := l.ctx.Err(); e != nil {
+			return e
+		}
+		used, e := d.blockUsed(l.ctx, block)
 		if e != nil {
 			return e
 		}
-		if bits[index/8]&(1<<uint(index%8)) == 0 {
+		if !used || block < d.first || l.reader.h.blocked(uint64(block), slots[2]) {
+			return f.ErrGap
+		}
+		bit := block - d.first
+		if e = last.check(bit/d.bpg, bit%d.bpg, read); e != nil {
+			return e
+		}
+	}
+	return nil
+}
+
+type indexGroup struct {
+	group int64
+	maps  [3][]byte
+}
+
+func (g *indexGroup) check(group, index int64, read func(int64, int) ([]byte, error)) error {
+	if group < 0 || index < 0 {
+		return f.ErrCorrupt
+	}
+	if g.group != group || g.maps[0] == nil {
+		var fresh indexGroup
+		fresh.group = group
+		for i := range fresh.maps {
+			bits, e := read(group, i)
+			if e != nil {
+				return e
+			}
+			fresh.maps[i] = bits
+		}
+		*g = fresh
+	}
+	for _, bits := range g.maps {
+		if index/8 >= int64(len(bits)) || bits[index/8]&(1<<uint(index%8)) == 0 {
 			return f.ErrCorrupt
 		}
 	}
@@ -191,6 +227,9 @@ func (l *directoryLog) indexHistory(root int, want map[uint32]int, pages map[int
 		return f.ErrCorrupt
 	}
 
+	if e = l.indexAllocation(blocks, slots); e != nil {
+		return e
+	}
 	var proof f.DirectoryIndexProof
 	var routes []uint32
 	var pairs []indexPair
@@ -209,9 +248,6 @@ func (l *directoryLog) indexHistory(root int, want map[uint32]int, pages map[int
 		page := l.report.Pages[home]
 		if page.Owner != p.Owner || page.Generation != p.Generation || logical == 0 && root != home || logical > 0 && page.Kind != "leaf" {
 			return f.ErrCorrupt
-		}
-		if e = l.indexBlockInUse(block, slots); e != nil {
-			return e
 		}
 		old, e := l.snapshotPage(block, base, slots[1], records[1])
 		if e != nil {
