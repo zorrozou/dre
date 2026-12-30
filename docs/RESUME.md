@@ -648,3 +648,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC03k 交叉核对 BIFF8 工作表位置、记录和共享字符串](verification/FC03-biff.md) 升级 `cfb/2` 需重建旧 CFB 计划与索引。复跑 `test/cfb.py` 和 `test/biff.py`。只核对支持的 BIFF8 结构，保留其他复合文件的原始候选。
 
 [FC03l 在 ZIP 校验过程中核对 XLSX 包和单元格引用](verification/FC03-xlsx.md) 旧 ZIP 计划与索引需要重建。复跑 `test/xlsx.py`、`test/ziparchives.py` 和原有 ZIP 片段及 ext4 前缀回归。CRC 只核验 ZIP 成员，不代表内容或公式正确。
+
+[FC03m 核对 EMF 绘图记录和不同写入器的结束标记](verification/FC03-emf.md) 复跑 `test/emf.py`。普通记录链与受限的非标准尾部分开统计。调色板和图像内容没有整件校验和，需独立摘要。
