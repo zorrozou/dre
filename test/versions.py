@@ -147,6 +147,50 @@ def suite(exe,root):
     for opts in (("--summary","--offset",0),("--limit",65),("--driver",""),("--offset",-1),("--limit",-1)):
         ask(*opts,fail=True)
         denied+=1
+    # RU03i. All original images and export roots are now absent.
+    find = lambda *opts: ask(*opts, keys=pinned, select=[])
+    exact = ask(select=[PATH], keys=pinned)
+    assert find("--name", "report", "--directory", "docs") == exact
+    assert find("--contains", "EPO", "--suffix", "RT", "--directory", "docs", "--ignore-case") == exact
+    assert find("--contains", "epo", "--directory", "docs2") == ask(select=[SIBLING], keys=pinned)
+    assert find("--name", "REPORT")["rows"] == 0
+    assert find("--name", "REPORT", "--ignore-case", "--directory", "DOCS")["rows"] == 0
+    assert find("--name", "*port")["rows"] == 0
+    assert find("--contains", "docs")["rows"] == 0
+    assert find("--name", "separate") == ask(select=[COPY],keys=pinned)
+    assert find("--suffix", "ink") == ask(select=[ALIAS],keys=pinned)
+    known = find("--name", "report")
+    assert known["rows"] == 6 and known["whole"] == 4 and known["contents"] == 2
+    assert [r["paths"] for r in known["items"]] == [[PATH]]*4+[[PATH,SIBLING],[PATH]]
+    assert not find("--name", "report", "--status", "deleted")["rows"]
+    assert not find("--name", "report", "--max-size", 0)["rows"]
+    assert not find("--name", "report", "--max-size", len(old)-1)["rows"]
+    assert find("--name", "report", "--min-size", len(old), "--max-size", len(old)) == known
+    assert find("--name", "report", "--summary") == {k:v for k,v in known.items() if k!="items"}
+    for width in (1,2,5,64):
+        parts = []
+        while True:
+            page = find("--name", "report", "--limit", width, "--offset", len(parts))
+            assert page["rows"] == len(known["items"]) and page["sources"] == known["sources"]
+            parts.extend(page["items"])
+            if not page.get("next"):
+                break
+            assert page["next"] == len(parts) < known["rows"]
+        assert parts == known["items"]
+    denied_find = [
+        ("--ignore-case",), ("--name", ""), ("--name", "a/b"), ("--name", "."),
+        ("--directory", "docs/.."), ("--directory", "/docs"), ("--suffix", ":data"),
+        ("--name", "r", "--contains", "r"), ("--name", "r", "--suffix", "r"),
+        ("--name", "report", "--object", "123"), ("--path", PATH, "--min-size", 1),
+        ("--min-size", -1), ("--max-size", -1), ("--min-size", 2, "--max-size", 1),
+        ("--min-size", 0, "--min-size", 1), ("--suffix", "a", "--suffix", "b"),
+        ("--max-size", 1<<63), ("--contains", "q"*4097), ("--name", "report", "--limit", 65),
+        ("--suffix", "port", "--summary", "--offset", 0)]
+    for opts in denied_find:
+        ask(*opts, keys=pinned, select=[], fail=True)
+    ask("--name","report",keys=[pinned[0],ids[1]+"@"+pinned[0].split("@")[1]],select=[],fail=True)
+    print("RU03i offline",len(ids),known["rows"],known["whole"],known["contents"],
+          "blocked",len(denied_find)+1,flush=True)
     assert snapshot(work)==saved
     print("SN01a eight views",all_rows["rows"],all_rows["whole"],all_rows["contents"],"and",denied,"denials",flush=True)
 

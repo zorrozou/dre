@@ -55,6 +55,34 @@ func TestVersionsParity(t *testing.T) {
 		q.Jobs = append(q.Jobs, dre.VersionRef{JobID: p.ID, Snapshot: st.Snapshot})
 		args = append(args, "--job", p.ID+"@"+st.Snapshot)
 	}
+	size, zero := int64(5), int64(0)
+	for i, tc := range []struct {
+		criteria dre.FileMatch
+		flags    []string
+		name     string
+	}{
+		{dre.FileMatch{Name: "ALIAS", IgnoreCase: true}, []string{"--name", "ALIAS", "--ignore-case"}, "alias"},
+		{dre.FileMatch{MaxSize: &zero}, []string{"--max-size", "0"}, "empty"},
+		{dre.FileMatch{Contains: "emb", Suffix: "er", MinSize: &size, MaxSize: &size}, []string{"--contains", "emb", "--suffix", "er", "--min-size", "5", "--max-size", "5"}, "member"},
+	} {
+		page, e := dre.QueryVersions(ctx, work, dre.VersionQuery{Jobs: q.Jobs, Match: &tc.criteria})
+		if e != nil || page.Rows != 2 || page.Whole != 2 || len(page.Items) != 2 {
+			t.Fatal(i, e, page)
+		}
+		for _, row := range page.Items {
+			if !reflect.DeepEqual(row.Paths, []string{tc.name}) {
+				t.Fatal(i, row)
+			}
+		}
+		var buf bytes.Buffer
+		if e = execute(ctx, append(append([]string(nil), args...), tc.flags...), &buf, io.Discard); e != nil {
+			t.Fatal(i, e)
+		}
+		var got dre.VersionPage
+		if e = json.Unmarshal(buf.Bytes(), &got); e != nil || !reflect.DeepEqual(page, got) {
+			t.Fatal(i, e, got)
+		}
+	}
 	for _, p := range q.Paths {
 		args = append(args, "--path", p)
 	}

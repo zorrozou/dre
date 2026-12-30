@@ -24,9 +24,12 @@ type VersionRef struct {
 	Snapshot string `json:"snapshot,omitempty"`
 }
 
-// VersionQuery selects an exact file object ID or confirmed relative paths,
-// or their intersection. Each job is loaded independently, in supplied order.
+// VersionQuery selects an exact object and/or confirmed paths, or searches
+// confirmed file names. Jobs are read independently, in supplied order.
 type VersionQuery struct {
+	// Match is exclusive of Paths and Object. Only matching, confirmed
+	// aliases in the original directory and selection are returned.
+	Match *FileMatch `json:"match,omitempty"`
 	// Object is the driver's opaque key, not a global identifier. Optional
 	// Volume and Generation predicates require Object; no key implies recency.
 	Object     string `json:"object,omitempty"`
@@ -110,7 +113,11 @@ type versionContent struct {
 }
 
 func (q VersionQuery) valid() bool {
-	if q.Object == "" && (len(q.Paths) == 0 || q.Volume != "" || q.Generation != "") {
+	if q.Match != nil {
+		if !q.Match.valid() || len(q.Paths) != 0 || q.Object != "" || q.Volume != "" || q.Generation != "" {
+			return false
+		}
+	} else if q.Object == "" && (len(q.Paths) == 0 || q.Volume != "" || q.Generation != "") {
 		return false
 	}
 	for _, key := range []string{q.Object, q.Volume, q.Generation} {
@@ -162,6 +169,9 @@ func QueryVersions(ctx context.Context, work string, q VersionQuery) (VersionPag
 	}
 	if q.Limit == 0 {
 		q.Limit = 16
+	}
+	if q.Match != nil {
+		q.Match = q.Match.prepared()
 	}
 	groups := make(map[versionContent]int)
 	result := VersionPage{Offset: q.Offset}
@@ -230,6 +240,9 @@ func (v *VersionPage) readVersion(ctx context.Context, work string, ref VersionR
 		if obj == nil || q.Driver != "" && q.Driver != x.Driver || obj.Status == f.Live && !req.IncludeLive {
 			continue
 		}
+		if q.Match != nil && (!req.Selects(*x) || x.SelectionExcluded || !q.Match.allowsSize(obj.Size)) {
+			continue
+		}
 		if q.Stream != nil && obj.Key.Stream != *q.Stream || q.Status != "" && obj.Status != q.Status {
 			continue
 		}
@@ -241,7 +254,7 @@ func (v *VersionPage) readVersion(ctx context.Context, work string, ref VersionR
 		}
 		links, cut := q.selectLinks(req.Directory, obj.Links)
 		if len(links) == 0 {
-			if len(q.Paths) != 0 || req.Directory != "" {
+			if q.Match != nil || len(q.Paths) != 0 || req.Directory != "" {
 				continue
 			}
 			source.Unplaced++
@@ -317,6 +330,9 @@ func (q VersionQuery) selectLinks(directory string, links []f.Link) ([]string, b
 	for _, link := range links {
 		p := link.Path
 		if !catalog.Confirmed(link) || directory != "" && !strings.HasPrefix(p, directory+"/") || seen[p] {
+			continue
+		}
+		if q.Match != nil && !q.Match.allowsPath(p) {
 			continue
 		}
 		if len(names) >= MaxVersionPaths || used+len(p) > 16<<10 {

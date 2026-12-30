@@ -500,3 +500,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [MP01i 实测快照物理校验的额外读取范围](verification/MP01-capture-snapshots.md) 执行 `test/capture_snapshots.py`。每个作业对照逻辑摘要与整段物理核对。逐字节验证范围和读取次数，并以同路径、不同核对选项的计划测试授权隔离。
 
 [IO02c 提前拒绝采集清单不一致的索引](verification/IO02-capture-scope.md) 执行 `test/capture_scope.py`。确认清单冲突及索引封存记录后才能零读拒绝。摘要匹配不能代替完整检查。普通文件索引的复用和跨批次签名增量更新分别验收。
+
+[RU03i 跨作业按文件名、后缀和大小找版本](verification/RU03-find.md) 执行 `test/versions.py`、`test/versionmatrix.py` 和 `test/versionlvm.py`。同一候选的匹配别名合并显示，字节范围按逻辑大小。按顺序保存所有作业及快照摘要，分页时固定。
