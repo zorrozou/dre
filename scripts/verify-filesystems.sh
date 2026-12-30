@@ -241,6 +241,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 test/index_volume.py "$temp/dre"
     python3 test/replay_scope.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/ntthin_stack.py "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/nttable_pairs.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsthin_stack.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/carve_thin.py "$temp/dre"
     nice -n 9 python3 test/large_image.py "$temp/dre"
