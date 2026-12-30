@@ -160,7 +160,18 @@ func Check(ctx context.Context, v content.View, off int64, _ []int64, q c.Reques
 	case nil:
 		m.End = off + length
 		m.Result = "structured"
-		m.Reason = fmt.Sprintf("CFB v%d, %d-byte sectors, %d streams (%d small), reachable directory and exclusive sector chains to last allocation, no stream content check", d.major, d.unit, d.streamCount, d.smallCount)
+		m.Reason = fmt.Sprintf("CFB v%d, %d-byte sectors, %d streams (%d small), reachable directory and exclusive sector chains to last allocation, workbook structure not established", d.major, d.unit, d.streamCount, d.smallCount)
+		book, ok, err := d.workbook()
+		if err != nil && err != lost {
+			return nil, err
+		}
+		if ok {
+			m.Codec = "xls-biff8"
+			m.Reason = fmt.Sprintf("CFB v%d, exclusive sector chains, BIFF8 framing, %d worksheets, %d records, %d nonblank cell positions, %d shared strings, values and formulas not verified", d.major, book.Sheets, book.Records, book.Cells, book.Strings)
+		}
+		if e := ctx.Err(); e != nil {
+			return nil, e
+		}
 	case lost, bad, over:
 		m.Reason = e.Error() + ", no supported container boundary"
 	default:

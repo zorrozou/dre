@@ -89,7 +89,7 @@ var all = []Driver{
 	{Name: "png", Revision: "png/1", Header: bin.PNGMagic, Check: bin.PNG},
 	{Name: "gif", Revision: "gif/1", Header: "GIF8", ProbeSize: 6, Accept: bin.GIFHeader, Check: bin.GIF},
 	{Name: "zip", Revision: "zip/1", Header: bin.ZIPEnd, ProbeSize: 22, Accept: bin.ZIPEndHeader, Check: bin.ZIP},
-	{Name: "cfb", Revision: "cfb/1", Header: cfb.Magic, ProbeSize: 76, Accept: cfb.Header, Check: cfb.Check},
+	{Name: "cfb", Revision: "cfb/2", Header: cfb.Magic, ProbeSize: 76, Accept: cfb.Header, Check: cfb.Check},
 	{Name: "pdf", Revision: "pdf/1", Header: "%PDF-", ProbeSize: 9, Accept: pdf.Header, Footer: "%%EOF", Check: pdf.Check},
 	{Name: "elf", Revision: "elf/1", Header: "\x7fELF", ProbeSize: 16, Accept: bin.ELFHeader, Check: bin.ELF},
 	{Name: "pe", Revision: "pe/1", Header: "MZ", ProbeSize: 64, Accept: bin.PEHeader, Check: bin.PE},

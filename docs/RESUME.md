@@ -644,3 +644,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF07u 无可用日志时单独查询 XFS V4 目录线索](verification/XF07-v4-slots.md) `xfs/56` 重建旧计划和索引。复跑 `test/xfs_v4_catalog.py`、`test/xfs_v4_directory.py`、原 ext4 目录回归及外部示例。槽记录不提供关联代次或数据出口，仍需另案核对内容。
 
 [FC03j 按扇区分配和流目录恢复 CFB 复合文档](verification/FC03-cfb.md) 复跑 `test/cfb.py`，扩展测试可选用 olefile、xlwt、xlrd。`cfb/1` 不核验工作簿语义。遇到分配矛盾、内部空闲扇区或元数据缺口时保留未定界结论。
+
+[FC03k 交叉核对 BIFF8 工作表位置、记录和共享字符串](verification/FC03-biff.md) 升级 `cfb/2` 需重建旧 CFB 计划与索引。复跑 `test/cfb.py` 和 `test/biff.py`。只核对支持的 BIFF8 结构，保留其他复合文件的原始候选。
