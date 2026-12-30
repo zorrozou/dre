@@ -302,7 +302,7 @@ func (d *disk) mapping(ctx context.Context, in inode, deleted bool) ([]f.Run, er
 			base = agno * d.agblocks
 		}
 		first := span.physical - base
-		if !group.spaceOK || deleted && group.refUnknown {
+		if !group.spaceOK || deleted && group.refUnknown || d.exchange && (group.mapUnknown || group.owners == nil || group.refUnknown || group.mapConflict || group.refConflict) {
 			why := "allocation group state unavailable"
 			if in.realtime {
 				why = "XFS realtime member or allocation state unavailable"

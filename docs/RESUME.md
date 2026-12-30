@@ -594,3 +594,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET07j 用多种内容证据只读比较旧卷块长](verification/ET07-format-survey.md) 在隔离实验机运行 `test/probe_formats.py`，核对旧版默认报告、逐格式合计和各自单独运行的结果、缺页和断点。显式探测使用 +block-probe/2，旧默认保留第 1 版。
 
 [ET07k 用删除后的实际卷和独立驱动核对块长判断](verification/ET07-survey-kernel.md) 在指定实验机运行 `test/probe_archives_linux.py` 和 `scripts/verify-driver.sh`。只留叶的数据须先独立确认块长，探测不会自动交付。
+
+[XF07l 核对 XFS 区间交换后的现存文件](verification/XF07-exchange.md) 升级至 `xfs/41` 后重建计划与索引。运行 `test/xfs_exchange.py`，另传上版程序可复核拒绝混用。未验证交换历史、未完成交换或组合特性时不要推断旧版内容。

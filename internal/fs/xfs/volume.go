@@ -25,7 +25,7 @@ type Driver struct {
 	v4          bool
 }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "40"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "41"} }
 
 var be = binary.BigEndian
 var le = binary.LittleEndian
@@ -45,6 +45,7 @@ func checked(b []byte, pos int) bool {
 func pow2(n int64) bool { return n > 0 && n&(n-1) == 0 }
 
 type geometry struct {
+	exchange     bool
 	plainRelease bool
 	wideRelease  bool
 	aliasRelease bool
@@ -177,7 +178,14 @@ func (cfg Driver) decodeSB(b []byte, limit int64, secondary bool) (geometry, f.P
 		return bad("unsupported directory unit")
 	}
 	feature := u32(b, 216)
-	if feature&^uint32(0x3f) != 0 || u32(b, 220) != 0 || b[126] != 0 && (!secondary || b[126] != 1) {
+	// Only current on-disk mappings are understood on exchange-enabled
+	// volumes. No pre-exchange, partially committed or deleted version
+	// is inferred from the log by this path.
+	g.exchange = feature&0x40 != 0
+	if g.exchange && (secondary || cfg.methods != currentOnly || g.v4 || feature&0x10 != 0 || feature&1 == 0) {
+		return bad("XFS range exchange requires the current method and an intact V5 primary")
+	}
+	if feature&^uint32(0x7f) != 0 || u32(b, 220) != 0 || b[126] != 0 && (!secondary || b[126] != 1) {
 		return bad("unknown incompatible features or incomplete format")
 	}
 	// This release proof understands FINOBT and INOBTCNT, not
@@ -224,6 +232,12 @@ func (cfg Driver) decodeSB(b []byte, limit int64, secondary bool) (geometry, f.P
 	}
 	p.BlockSize = g.block
 	p.Reason = "XFS v5 with valid CRC32C and bounded allocation groups"
+	if g.exchange {
+		if g.rtBlocks != 0 || g.external || !g.rmap || !g.reflink || u32(b, 212)&^uint32(15) != 0 {
+			return bad("XFS range exchange requires an internal log, reverse mapping and reference counts on a data-only volume")
+		}
+		p.Reason = "exchange-enabled XFS v5 primary; only current files after verified clean unmount"
+	}
 	if g.v4 {
 		if g.external || g.rtBlocks != 0 || g.ags < 3 {
 			return bad("V4 requires internal log and three data groups")

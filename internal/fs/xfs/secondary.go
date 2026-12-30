@@ -84,7 +84,7 @@ func (cfg Driver) geometryFor(ctx context.Context, v f.Volume, m f.Member) (geom
 		return cfg.remainingGeometry(ctx, v, m)
 	}
 	if !cfg.backup {
-		return detect(ctx, m)
+		return cfg.primarySB(ctx, m)
 	}
 	p := f.Probe{Reason: "no independently verified XFS group zero"}
 	stop := func(why string) (geometry, f.Probe, error) {
