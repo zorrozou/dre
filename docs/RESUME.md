@@ -578,3 +578,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET08v 减少 ext4 大目录的重复核验读取](verification/ET08-index-reads.md) 运行 `test/index_reads.py` 并传入 ET08u 程序对照总读取量及完整报告。特别保留 4 MiB 日志下证据不足的样本。
 
 [RU03l 离线按原始名字、编号或证据筛选目录诊断树](verification/RU03-directory-hints.md) 运行 `test/directory_hints.py`，另传前版程序可核对未筛选回复的兼容性。筛选只作用于诊断作业，不能作为恢复授权。
+
+[BM03b 实测离线目录筛选减少的回复量](verification/BM03-directory-replies.md) 用 `test/hint_tokens.py --bytes-only` 验证 15 项答案，再用固定版本的离线分词器跑 45 项计量。属于回复量实测，模型调用与人力成本仍待另行验证。
