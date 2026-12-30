@@ -604,3 +604,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF03n 区分 XFS 待修复卷的内容与路径可信度](verification/XF03-repair.md) 升级到 `xfs/44` 后重建计划和索引。用 `test/xfs_repair.py` 复验标记、范围和新旧版本。卷有 NEEDSREPAIR 时，按对象或整卷授权取回独立可读内容，结合原件核对。
 
 [GA01d 在重复清空后验证离线切换和旧作业恢复](verification/GA01-checkpoints.md) 使用 `test/offline_switch.py --empty-checkpoints` 追加复验。沿用 GA01c 的旧版程序、退出工具和各自摘要。实际发布和服务回退尚待验证。
+
+[XF07m 逐条核对 XFS 现存路径和父目录指针](verification/XF07-parent.md) 使用 `--method current --include-live`。按 `test/xfs_parent.py` 检查三种布局和逐条授权。xfs/45 仅验证受支持的内联记录，升级重建 XFS 计划和索引。

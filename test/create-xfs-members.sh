@@ -88,6 +88,7 @@ case "$1" in
         ;;
 esac
 case "$1" in
+    xparent|xparent1k|xparent4k) mode=parents ;;
     xexchange|xexchange1k|xexchange4k) mode=exchange ;;
     log|clean|rt|both|mixed|ordinary) mode=$1 ;;
     interleaved|xstaged|xstageedges|xstagedall|xreserve|xphys|xphysmulti|xcut|xcutmix|xcutreuse) mode=ordinary ;;
@@ -146,7 +147,15 @@ make_image() {
 }
 make_image data 1G
 options=(nosuid nodev noexec nodiscard noatime)
-if [ "$mode" = exchange ]; then
+if [ "$mode" = parents ]; then
+    flags+=(-m rmapbt=1,reflink=1,metadir=0 -n parent=1)
+    case "$1" in
+        xparent) flags+=(-b size=4096 -s size=512 -i exchange=0) ;;
+        xparent1k) flags+=(-b size=1024 -s size=512 -i size=512,sparse=0,exchange=0) ;;
+        xparent4k) flags+=(-b size=4096 -s size=4096 -i exchange=1) ;;
+        *) exit 2 ;;
+    esac
+elif [ "$mode" = exchange ]; then
     flags+=(-m rmapbt=1,reflink=1,metadir=0 -n parent=0 -i exchange=1)
     case "$1" in
         xexchange) flags+=(-b size=4096 -s size=512) ;;
@@ -184,6 +193,47 @@ for i in "${!devices[@]}"; do owned "$i"; done
 mkfs.xfs -q -f "${flags[@]}" "${devices[0]}" >&2
 mount -t xfs -o "$(IFS=,; echo "${options[*]}")" "${devices[0]}" "$mp"
 private_mount
+if [ "$mode" = parents ]; then
+    python3 -I - "$mp" >&2 <<'PY'
+import hashlib, json, os, sys
+from pathlib import Path
+
+base = Path(sys.argv[1])
+paths = (".", "left", "right", "left/sub")
+for name in paths[1:]:
+    (base/name).mkdir()
+def create(name, n):
+    path = base/name
+    body = hashlib.shake_256(name.encode()).digest(n)
+    with path.open("xb") as f:
+        f.write(body)
+        f.flush()
+        os.fsync(f.fileno())
+    return path
+a = create("left/invoice", 23657)
+os.link(a, base/"right/invoice")
+os.link(a, base/"left/second")
+os.setxattr(a, "user.invoice", b"x"*12)
+create("left/sub/draft", 35481).rename(base/"left/sub/readme")
+create("right/keep", 16495)
+create("left/direct", 9021)
+create("root", 513)
+create("right/move", 6791).rename(base/"left/sub/moved")
+create("right/removed", 12387).unlink()
+os.symlink("../left/direct", base/"right/symlink")
+for name in (*paths,"left/invoice","left/second","right/invoice","left/sub/readme",
+             "right/keep","left/direct","root","left/sub/moved"):
+    p = base/name
+    st = p.stat()
+    print("DRE_PARENT", json.dumps({"path":name,"ino":st.st_ino,"links":st.st_nlink,
+          "sha256":hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() else ""}))
+PY
+    private_mount
+    sync -f "$mp"
+    release_all
+    cat "${images[0]}"
+    exit 0
+fi
 if [ "$mode" = exchange ]; then
     python3 -I - "$mp" >&2 <<'PY'
 import fcntl, hashlib, json, os, struct, subprocess, sys

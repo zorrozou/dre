@@ -290,6 +290,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     DRE_RESTART_TEST="$temp/restart" python3 test/xfs_repeated_clear.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfs_sparse_retire.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfs_repair.py "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/xfs_parent.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsthin_stack.py "$temp/dre" --empty-checkpoints
     if [ -n "${DRE_ROLLBACK_PRIOR:-}" ]; then
         python3 test/offline_switch.py "$temp/dre" "$DRE_ROLLBACK_PRIOR" "${DRE_ROLLBACK_PIN:?}" \
