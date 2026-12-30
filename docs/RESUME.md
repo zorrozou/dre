@@ -530,3 +530,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [IT04d 对照同一份缺盘阵列、精简快照和四类文件交付](verification/IT04-thin-stack.md) 用 `storage_stack_pack.py` 生成同一份 S45 包，固化阵列、精简快照和驱动版本。交付总量包含独立证据的重复内容，按已知原件单列。只完成 Linux amd64 原生执行。
 
 [XF07i 从 XFS 多叶目录取回同一提交中的历史名称](verification/XF07-node-history.md) 运行 `test/xfsdirnode.py` 对照 540 个填充硬链接、非 UTF-8 名称及同名替换。历史名字不提供目录权限。升级需重建 XFS 计划与索引。
+
+[XF07j 从 XFS 多叶目录的连续提交中补回后续改名线索](verification/XF07-node-updates.md) 先核对 `test/xfsnode_updates.py` 的目录扩展、连续更新和 15 项单独损坏，再按 `test/xfsdirnode.py` 复核原名与交付。升级需要重新生成 XFS 计划和索引。
