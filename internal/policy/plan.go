@@ -591,7 +591,11 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		p.Algorithm += "+backup-survey/1"
 	}
 	if len(q.ProbeBlockSizes) > 0 {
-		p.Algorithm += "+block-probe/1"
+		if len(q.ProbeBlockFormats) > 0 {
+			p.Algorithm += "+block-probe/2"
+		} else {
+			p.Algorithm += "+block-probe/1"
+		}
 	}
 	if q.PriorBlockSize > 0 {
 		p.Algorithm += "+prior-layout/2"

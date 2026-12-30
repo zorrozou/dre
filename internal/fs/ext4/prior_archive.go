@@ -88,14 +88,18 @@ func (s *rawSearch) acceptArchive(m rawMapping, hit validate.Match, ambiguous, i
 	return s.accept(m, consumed, rec, incomplete)
 }
 
-type zipAllowance = bin.ZIPPrefixBudget
+type archiveAllowance = bin.ZIPPrefixBudget
 
-func newZIPAllowance() zipAllowance {
-	return zipAllowance{Markers: 65536, DirectoryWork: 4 << 30, Expanded: 4 << 30}
+func newArchiveAllowance() archiveAllowance {
+	return archiveAllowance{Markers: 65536, DirectoryWork: 4 << 30, Expanded: 4 << 30}
 }
 
 func (s *rawSearch) zipPrefix(ctx context.Context, m rawMapping, view content.View, runs []f.Run, end int64) (bool, error) {
-	r, e := bin.ZIPPrefixes(ctx, view, end, s.options.MaxExpanded, &s.zipBudget)
+	// A mixed survey has one cumulative expansion budget, including
+	// unsuccessful attempts, across sizes and both archive formats.
+
+	r, e := bin.ZIPPrefixes(ctx, view, end, s.options.MaxExpanded, &s.archiveBudget)
+
 	if e != nil {
 		return false, e
 	}

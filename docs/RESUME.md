@@ -590,3 +590,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET07h 从分散的 ext4 区段核实 ZIP 原始归档](verification/ET07-zip.md) 用 `test/prior_zip.py` 对照七档布局，特别核对相同数据两种合法结尾及遮断后续的三种情况。ext4/37 需重建计划及索引。
 
 [ET07i 逐段核对内核删除后的 ZIP 及其三个成员](verification/ET07-zip-kernel.md) 在隔离测试机启用私有挂载造样，运行 `test/prior_zip_linux.py` 及 `test/prior_gzip_linux.py` 复核独立映射。
+
+[ET07j 用多种内容证据只读比较旧卷块长](verification/ET07-format-survey.md) 在隔离实验机运行 `test/probe_formats.py`，核对旧版默认报告、逐格式合计和各自单独运行的结果、缺页和断点。显式探测使用 +block-probe/2，旧默认保留第 1 版。

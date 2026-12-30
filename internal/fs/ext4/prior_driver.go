@@ -65,12 +65,14 @@ func (r rawDriver) Probe(ctx context.Context, v f.Volume) (f.Probe, error) {
 // A search is private to one Open. Reopening must reproduce the same
 // ordered candidates without relying on a live filesystem or cached pages.
 type rawSearch struct {
-	format                                              priorFormat
-	expandLeft                                          int64
+	format priorFormat
+
 	badArchive                                          int
 	shortArchive                                        physicalPrefixes
-	zipBudget                                           zipAllowance
+	archiveBudget                                       archiveAllowance
 	survey                                              bool
+	formats                                             []f.BlockFormatEvidence
+	selected                                            int
 	positive                                            int
 	examples                                            []f.BlockExample
 	anchors                                             map[int64]map[int]bool
@@ -106,8 +108,8 @@ func (r rawDriver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, 
 	}
 	search := newRawSearch(v, m, p, r.options, layouts[0])
 	search.format = r.format
-	search.zipBudget = newZIPAllowance()
-	search.expandLeft = 4 << 30
+	search.archiveBudget = newArchiveAllowance()
+
 	if e = search.scanTrees(ctx, r.leaves); e != nil {
 		return nil, e
 	}
@@ -140,14 +142,25 @@ func (s *rawSearch) scanTrees(ctx context.Context, separateLeaves bool) error {
 		if e != nil {
 			return e
 		}
+		before := len(s.objects)
 		found, e := s.evaluate(ctx, m)
 		if e != nil {
 			return e
 		}
 		if s.survey && found {
 			s.positive++
+			name := ""
+			if len(s.formats) != 0 {
+				if s.selected < 0 || s.selected >= len(s.formats) {
+					return f.ErrCorrupt
+				}
+				row := &s.formats[s.selected]
+				name = row.Format
+				row.CheckedRoots++
+				row.Hits += len(s.objects) - before
+			}
 			if len(s.examples) < 8 {
-				s.examples = append(s.examples, f.BlockExample{Offset: id * s.layout.block, PageSHA256: fmt.Sprintf("%x", s.layout.nodes[id].fingerprint)})
+				s.examples = append(s.examples, f.BlockExample{Format: name, Offset: id * s.layout.block, PageSHA256: fmt.Sprintf("%x", s.layout.nodes[id].fingerprint)})
 			}
 		}
 	}
@@ -221,7 +234,26 @@ func (s *rawSearch) evaluate(ctx context.Context, m rawMapping) (bool, error) {
 		s.unavailable++
 		return false, nil
 	}
-	if !s.starts(first) {
+	if len(s.formats) > 0 {
+		if !s.survey {
+			return false, f.ErrCorrupt
+		}
+		s.selected = -1
+		for i, v := range s.formats {
+			var known bool
+			s.format, known = surveyFormat(v.Format)
+			if !known {
+				return false, f.ErrCorrupt
+			}
+			if s.starts(first) {
+				s.selected = i
+				break
+			}
+		}
+		if s.selected < 0 {
+			return false, nil
+		}
+	} else if !s.starts(first) {
 		return false, nil
 	}
 	if size > s.remaining {

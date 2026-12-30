@@ -139,6 +139,7 @@ type Request struct {
 	PriorVolume        string             `json:"prior_volume,omitempty"`
 	CurrentDriver      string             `json:"current_driver,omitempty"`
 	ProbeBackups       bool               `json:"probe_backups,omitempty"`
+	ProbeBlockFormats  []string           `json:"probe_block_formats,omitempty"`
 	ProbeBlockSizes    []int64            `json:"probe_block_sizes,omitempty"`
 	PriorChain         *PriorChainOptions `json:"prior_chain,omitempty"`
 	PriorBlockSize     int64              `json:"prior_block_size,omitempty"`

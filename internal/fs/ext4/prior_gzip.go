@@ -14,7 +14,7 @@ func (s *rawSearch) gzipPrefix(ctx context.Context, m rawMapping, view content.V
 	if end < 10 {
 		return false, nil
 	}
-	matches, e := gz.CheckWithBudget(ctx, view, 0, end, s.options.MaxExpanded, &s.expandLeft)
+	matches, e := gz.CheckWithBudget(ctx, view, 0, end, s.options.MaxExpanded, &s.archiveBudget.Expanded)
 	if e != nil {
 		return false, e
 	}
