@@ -5,6 +5,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from dirinline import make,broken
+from ext4 import CURRENT_EXT4
 from extmeta import inode,u16
 from preview import Pair
 from restart import snapshot
@@ -33,7 +34,7 @@ def sample(j,scoped,*opts):
 def compare(j,prior):
     indices=[]
     current=j.exe
-    for binary,version in ((prior,"16"),(current,"30")):
+    for binary,version in ((prior,"16"),(current,CURRENT_EXT4)):
         j.exe=binary
         p=j.plan(*COMMON,"--list-only","--save-index")
         assert p["filesystems"]==[dict(name="ext4",version=version)]

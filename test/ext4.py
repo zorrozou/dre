@@ -1,4 +1,5 @@
 """Remote-only ext fixtures. No device path is accepted by this generator."""
+import json
 from pathlib import Path
 import os
 import subprocess
@@ -6,6 +7,10 @@ import tempfile
 import sys
 
 from acceptance import digest, run_job, cli
+
+
+# Pin the current driver independently from the binaries being compared.
+CURRENT_EXT4 = "31"
 
 
 def tool(*args, data=None):
@@ -17,6 +22,8 @@ def check(binary, source, expected, *extra, partial=False):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
         s, candidates, receipts = run_job(binary, root, source, ["--driver", "ext4", *extra])
+        plan = json.loads((root / "plan").read_text())
+        assert plan["filesystems"] == [dict(name="ext4", version=CURRENT_EXT4)]
         assert all(x["driver"] == "ext4" for x in candidates)
         got = [(root / "out" / ("job-" + s["job_id"]) / r["file"]).read_bytes() for r in receipts]
         if sorted(got) != sorted(expected):

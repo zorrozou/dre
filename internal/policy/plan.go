@@ -531,6 +531,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if err = driver.BindTarget(filesystems, q); err != nil {
 		return p, err
 	}
+	if err = driver.BindReplay(filesystems, q); err != nil {
+		return p, err
+	}
 	p.Request = q
 	p.Schema = c.Schema
 	p.Algorithm = c.Algorithm
@@ -616,6 +619,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	}
 	if len(q.Methods) != 0 {
 		p.Algorithm += "+methods/1"
+		if q.ReplayAt != "" {
+			p.Algorithm += c.ReplayPointVersion
+		}
 		if q.ScanAllocated {
 			p.Algorithm += "+allocated-leaves/1"
 		}
