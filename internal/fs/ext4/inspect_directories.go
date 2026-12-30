@@ -326,7 +326,7 @@ func (s *dirSurvey) acceptRoot(no int64, b []byte, in inode, parent uint32, acti
 	}
 	kind := "root"
 	if int(u16(b, 16)) == len(b)-12 && u32(b, 24) == 0 && b[29] == 8 {
-		if !directoryIndex(b, in.seed, s.d.metadata) {
+		if !directoryIndex(b, in.seed, s.d.metadata) || active && !s.d.validIndexRoot(b, in, parent) {
 			s.issue("invalid directory index at block %d", no)
 			return nil
 		}
