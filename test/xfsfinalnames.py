@@ -5,6 +5,7 @@ from pathlib import Path
 from restart import Job
 from xfsaliases import PAYLOADS, check_report, references, saved, scope
 from xfsblockaliases import record
+from xfsdevices import CURRENT_XFS
 from xfsdevices import retained_case, create, require_lab, seal_xlog, spec, trial, write_at
 from xfsrefcount import read_at, reseal
 
@@ -99,7 +100,7 @@ def conflicts(exe,root,doc,ids,full,padded,block,*,tag="XF07f"):
 
 def upgrade(exe,prior,root,doc,ids,*,old="29",tag="XF07f",leaf=False,previous_keys=None):
     job=Job(exe,None,root/"upgrade",doc,("--driver","xfs","--include-live"))
-    new="34"
+    new=CURRENT_XFS
     jobs,indices={},{}
     for binary,version in ((prior,old),(exe,new)):
         job.exe=binary

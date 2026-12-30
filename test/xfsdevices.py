@@ -14,6 +14,7 @@ from acceptance import cli
 from extmeta import crc
 from storage import MIB, storage_job
 
+CURRENT_XFS = "35"
 LOG = 128*MIB
 SIZE = 1024*MIB
 
@@ -74,7 +75,7 @@ def create(root, mode):
         "span", "released", "ordinary", "interleaved", "xstaged",
         "xstageedges", "xstagedall", "xreserve", "xdeferred", "xphys", "xphysmulti",
         "xcut", "xcutmix", "xcutreuse", "xattr", "xattr1k",
-        "xattrmany", "xleaf", "xleaf1k", "xleaf4k", "xlinks",
+        "xattrmany", "xleaf", "xleaf1k", "xleaf4k", "xnode", "xnode1k", "xnode4k", "xnodedeep1k", "xlinks",
         "xlinks1k", "xlinks4k", "xalias", "xalias1k", "xalias4k",
         "xaliasblock", "xaliasblock1k", "xaliasblock4k", "xaliasagain", "xaliasblockagain4k",
         "xaliasempty", "xaliasblockempty1k", "xaliasblockempty4k", "xaliasallocated", "xaliasinitial1k",
@@ -109,9 +110,9 @@ def create(root, mode):
             rows=[line for line in p.stderr.splitlines() if line.startswith(b"DRE_LINK ")]
             assert len(rows)==13
             (root/"links").write_bytes(b"\n".join(rows)+b"\n")
-        if mode in ("xattr","xattr1k","xattrmany","xleaf","xleaf1k","xleaf4k"):
+        if mode in ("xnode","xnode1k","xnode4k","xnodedeep1k","xattr","xattr1k","xattrmany","xleaf","xleaf1k","xleaf4k"):
             rows=[line for line in p.stderr.splitlines() if line.startswith((b"DRE_ATTR ",b"DRE_VALUE "))]
-            assert len(rows)==(152 if mode=="xattrmany" else 8 if mode.startswith("xleaf") else 15)
+            assert len(rows)==(315 if mode=="xnodedeep1k" else 73 if mode.startswith("xnode") else 152 if mode=="xattrmany" else 8 if mode.startswith("xleaf") else 15)
             (root/"attributes").write_bytes(b"\n".join(rows)+b"\n")
         if mode in ("refsmall","refdeep","ref1k","refremoved","rmap1k","rmap4k","rmapgone","rmapalias"):
             rows=[line for line in p.stderr.splitlines() if line.startswith(b"DRE_SHARED ")]

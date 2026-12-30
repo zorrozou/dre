@@ -506,3 +506,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [RU03j 核对全部文件系统的离线名字查找](verification/RU03-find-matrix.md) `test/fsquality.py` 在原有版本验收上检查每个名字、流、目录、长度和摘要，包含 26 个 FAT 短名。`test/selected_page.py` 检查未选行的隔离。
 
 [RU03k 精简版本查询并计量按名字找回文件的回复](verification/RU03-brief.md) `test/find_cost.py` 分五组核对原件，传 `--tokens` 在已有离线词表时跑三轮。`hits[].source` 指向本页完整 `sources`，核对摘要时按相同检查点去掉 `--brief`。
+
+[XF03h 校验 XFS 多叶索引后找回用户属性](verification/XF03-attrtree.md) `test/xfsattrtree.py` 检验一层或两层名字索引、分裂后带空洞的属性页、同层双向指针与外置值。`--method user-xattr` 须单独指定并允许存活文件。

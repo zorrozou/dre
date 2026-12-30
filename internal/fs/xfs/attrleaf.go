@@ -117,7 +117,11 @@ type attrEntry struct {
 // Validate the entry array and all name, value and free-space regions,
 // including those of other namespaces, before producing any streams.
 func (d *disk) attrLeaf(b []byte, ino uint64, pos int64) ([]attrEntry, error) {
-	if len(b) < attrLeafHeader || int64(len(b)) != d.block || u64(b, 0) != 0 || u16(b, 8) != 0x3bee ||
+	return d.attrLeafPage(b, ino, pos, 0, 0, make(map[string]bool))
+}
+
+func (d *disk) attrLeafPage(b []byte, ino uint64, pos int64, next, prior uint32, seen map[string]bool) ([]attrEntry, error) {
+	if len(b) < attrLeafHeader || int64(len(b)) != d.block || u32(b, 0) != next || u32(b, 4) != prior || u16(b, 8) != 0x3bee ||
 		u16(b, 10) != 0 || !checked(b, 12) || u64(b, 16) != uint64(pos/512) || !bytes.Equal(b[32:48], d.meta) || u64(b, 48) != ino {
 		return nil, f.ErrCorrupt
 	}
@@ -126,7 +130,6 @@ func (d *disk) attrLeaf(b []byte, ino uint64, pos int64) ([]attrEntry, error) {
 	if n == 0 || b[62] > 1 || first < tableEnd || first >= len(b) || first%4 != 0 || used > len(b)-first || b[62] == 0 && first+used != len(b) {
 		return nil, f.ErrCorrupt
 	}
-	seen := make(map[string]bool)
 	taken := make([]bool, len(b))
 	claim := func(start, end int) bool {
 		if start < tableEnd || end > len(b) || start >= end || start%4 != 0 || end%4 != 0 {
@@ -140,8 +143,12 @@ func (d *disk) attrLeaf(b []byte, ino uint64, pos int64) ([]attrEntry, error) {
 		}
 		return true
 	}
+	var boundary bool
 	for i := 64; i < 76; i += 4 {
 		base, size := int(u16(b, i)), int(u16(b, i+2))
+		if size > 0 && base+size == first {
+			boundary = true
+		}
 		if size > 0 && !claim(base, base+size) {
 			return nil, f.ErrCorrupt
 		}
@@ -204,7 +211,10 @@ func (d *disk) attrLeaf(b []byte, ino uint64, pos int64) ([]attrEntry, error) {
 		}
 		out = append(out, ent)
 	}
-	if count != used || first != lowest {
+	// A split may leave a hole below the lowest remaining value.
+	// Only accept that older lower bound when a recorded free range
+	// ends there. Never use it as the start of a value.
+	if count != used || first != lowest && (b[62] == 0 || !boundary) {
 		return nil, f.ErrCorrupt
 	}
 	return out, nil
@@ -245,7 +255,7 @@ func (d *disk) leafUser(ctx context.Context, in inode) ([]userValue, error) {
 	if e != nil {
 		return nil, e
 	}
-	entries, e := d.attrLeaf(b, in.number, home*d.block)
+	entries, e := d.attrTree(ctx, in.number, blocks, b, home*d.block)
 	if e != nil {
 		return nil, e
 	}

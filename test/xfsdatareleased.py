@@ -8,6 +8,7 @@ import subprocess
 from baseline import run_one
 from restart import Job
 from xfscases import FROZEN
+from xfsdevices import CURRENT_XFS
 from xfsdevices import retained_case, create, require_lab, spec, trial
 from xfsreleased import MODE, PART, numbers, historical, faults, restart
 
@@ -119,7 +120,7 @@ def legacy(root, path, truth, released, tag="XF06g"):
 
 
 def upgrade(exe, previous, root, doc, truth, surviving, old="12", tag="XF06g"):
-    current = "34"
+    current = CURRENT_XFS
     j = Job(exe, None, root / "upgrade", doc, ("--driver", "xfs", "--method", "standard", *PART))
     plans, indices = {}, {}
     versions = ((previous, old, surviving), (exe, current, set(truth)))
