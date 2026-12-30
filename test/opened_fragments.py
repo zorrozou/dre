@@ -17,7 +17,7 @@ from xfsphases import require_lab
 LAYOUT = "post-unlink extent layout"
 
 
-def earlier(paths,kind,raw,truth):
+def earlier(paths,kind,raw,truth,tag="ET03k"):
     if not paths:
         return
     evidence,runner,old=paths
@@ -31,8 +31,8 @@ def earlier(paths,kind,raw,truth):
             actual=set(result["confirmed"])
             assert result["exit"]==0 and actual<=truth.keys()
             union.update(actual)
-            print("ET03k legacy",kind,mode,len(actual),int("large" in actual),flush=True)
-        print("ET03k union",kind,len(union),int("large" in union),flush=True)
+            print(tag,"legacy",kind,mode,len(actual),int("large" in actual),flush=True)
+        print(tag,"union",kind,len(union),int("large" in union),flush=True)
         return union
 
 

@@ -231,7 +231,7 @@ def exercise(exe, fc, standalone, oracle):
 # Deliberately separate a group with some evidence from full option parity.
 # The benchmark rows have no licensed blind-run results.
 GROUPS = {
-    "E01": ("ET03-open-fragments", "核对间接页及删除名字后的内联、单段、多段和稀疏写入。ET03l、ET03m 各 72 件，ET03n 与 [ET03o](ET03-filled-reservations.md) 各 48 件，[ET03p](ET03-partial-reservation.md) 与 [ET03q](ET03-staged-reservation.md) 各 72 件，均按各自样本交付。ET03k 中旧工具命中的一件带撤销记录的原件仍需外部摘要"),
+    "E01": ("ET03-open-fragments", "核对间接页及删除名字后的内联、单段、多段和稀疏写入。ET03l、ET03m 各 72 件，ET03n 与 [ET03o](ET03-filled-reservations.md) 各 48 件，[ET03p](ET03-partial-reservation.md) 与 [ET03q](ET03-staged-reservation.md) 各 72 件，均按各自样本交付。[ET03r](ET03-open-leaf.md) 增加 15 组外置索引页的同卷比较。ET03k 中旧工具命中的一件带撤销记录的原件仍需外部摘要"),
     "E02": ("M3-usage", "对照覆盖、撤销、空提交和保留策略下的同一版本"),
     "E03": ("M3-fast-commit", "外部日志和不同格式的只读回放仍需逐路径比较"),
     "E04": ("M3-prior-orphan", "补齐新旧布局组合、不同占用状态与错误几何"),
@@ -242,14 +242,14 @@ GROUPS = {
     "X02": ("XF04-search", "已核空闲区、EOF、共享与反向映射、物理槽及无日志搜索，继续对照多段重叠与复用"),
     "X03": ("XF05-truncate", "普通区、实时区、分次预留和截短后的旧区间已有对照，仍需循环日志与更复杂的分配结构"),
     "X04": ("M3-xfs-truncated", "核对错位、旧卷、实时区与继续读取的退出语义"),
-    "X05": ("XF07-final-names", "短目录和单块目录已核对硬链接、同名替换与清空，另核对[两页目录的旧名和解绑](XF07-leaf-history.md)。已核对单层节点下多张叶页的初始历史名称。核实稳定布局内三次后续名称变化，旧名不作授权。父指针、更深的目录树和区间交换待验"),
+    "X05": ("XF07-final-names", "短目录和单块目录已核对硬链接、同名替换与清空，另核对[两页目录的旧名和解绑](XF07-leaf-history.md)。已核对单层节点下多张叶页的初始历史名称。核实稳定布局内三次后续名称变化，旧名不作授权。另核对[父指针](XF07-parent.md)、[属性树](XF07-parent-trees.md)、[用户值与链接目标](XF07-parent-streams.md)和[区间交换](XF07-exchange.md)的现存对象。更深索引、历史父指针及未完成交换仍需逐项验证"),
     "X06": ("CP02-sparse", "稀疏文件、复制上限和物理槽搜索已有独立对照，继续核实组合选项、并发性能及两套旧入口的差异"),
     "F01": ("CP03-rows", "逐个补正例并验证冲突、伪头、分值和终止条件"),
     "F02": ("M3-boundaries", "[多图索引](FC03-multi-picture.md)已核相邻成员和冲突，[ZIP 本地记录](FC03-zip-entry.md)已核缺目录和成员损坏，[XML 和 JAR](FC03-zip-documents.md)已核内容，继续补其他容器与弱签名的内嵌、损坏和预算样本"),
     "F03": ("FC06-blocks", "33 类文本、日志与旧分块线索已核样本，继续混合语料、阈值和版本测试"),
     "F04": ("FC08-raw", "五档块长和末尾差异有记录，仍需叠加扫描选项"),
     "F05": ("FC09-window", "已核块选择、大小、预估、统计、分页、限时、并发、参考分、输出前缀及两类窗口，继续核对叠加参数和格式变体"),
-    "F06": ("ET08-intervals", "连续改名、复用及中间最多 16 笔其他提交已按样本核对。[索引根](ET08-index-root.md)及直接连接多张叶页时的相邻删除已有样本，另核实[空提交及回绕](ET08-index-empty.md)。仍需补更深索引及断链"),
+    "F06": ("ET08-intervals", "连续改名、复用及中间最多 16 笔其他提交已按样本核对。[索引根](ET08-index-root.md)及直接连接多张叶页时的相邻删除已有样本，另核实[空提交及回绕](ET08-index-empty.md)。已补[一级中间页](ET08-index-branches.md)及[读量对照](ET08-index-reads.md)，仍需补更深历史索引及断链"),
     "F07": ("FC07-xfs", "XFS 21 项各有一组对照。仍需多版本、合并冲突及 ext4 逻辑流专用边界"),
     "N01": ("NT03-history", "硬链接、空文件与非驻留前段被占用已共存。[小目录](NT03-resident-index.md)和[大目录](NT03-directory-pages.md)分别补充 16 和 20 条未确认名称。仍需原生 Windows 混合样本"),
     "N02": ("NT03-overlap", "同名重建和再次释放后，[初次筛选](NT03-filtered-overlap.md)仍保留已观察到的重叠。继续核对原生 Windows 和不完整记录"),

@@ -610,3 +610,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF07n 从独立属性块和索引树核对 XFS 父目录](verification/XF07-parent-trees.md) 升级到 `xfs/46` 后重建计划和索引。用 `test/xfs_parent_tree.py` 核对父目录记录、属性页边界和反向归属。多级或其他布局仍需独立验收。
 
 [XF07o 核对带父指针 XFS 卷的用户属性与链接目标](verification/XF07-parent-streams.md) 升级到 `xfs/47` 后重新生成计划及索引。在指定实验机用 `test/xfs_parent_streams.py` 核对值、命名空间、按目录过滤、续跑。用户属性与链接目标必须分开建作业。
+
+[ET03r 取回解除链接后继续写入的 ext4 单叶索引文件](verification/ET03-open-leaf.md) 升级至 `ext4/38` 需重建计划和索引。用 `test/opened_leaf.py` 核对 15 个关闭前后对照。注意缺读整段日志会减少可核实对象数，不能退回当前索引地址。

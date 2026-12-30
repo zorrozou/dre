@@ -303,7 +303,9 @@ func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, 
 				if layout, ok := readEditLayout(held.last, d.block); ok && layout.end() > layout.blocks {
 					obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-unlink interior holes", Result: "matched", Reason: fmt.Sprintf("%d full sparse blocks bounded by written extents in the final committed root; missing data is not a hole", layout.end()-layout.blocks)})
 				}
-				if held.fragmented(old) {
+				if held.leafRuns > 0 {
+					obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-unlink extent leaf", Result: "matched", Reason: fmt.Sprintf("%d final written extents, inode-seeded leaf, allocation and physical prefixes checked across every retained update, index revoked at close and excluded from content", held.leafRuns)})
+				} else if held.fragmented(old) {
 					obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-unlink extent layout", Result: "matched", Reason: fmt.Sprintf("%d final allocated extents with consistent physical prefixes and per-group allocation and release bitmaps", u16(held.last.bytes, 42))})
 				}
 				if grouped, decrease := held.groupedChange(); grouped && !decrease {
