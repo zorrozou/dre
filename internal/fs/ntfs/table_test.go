@@ -53,7 +53,7 @@ func TestLinkedTablePrefix(t *testing.T) {
 	parts := []f.Run{{Span: f.Span{Length: 16 * 1024}, State: f.Data}}
 	for _, x := range []listEntry{valid, {kind: dataAttr, segment: ref{15, 3}, start: 4},
 		{kind: dataAttr, segment: ref{16, 0}, start: 4}, {kind: dataAttr, segment: ref{1<<48 - 1, 2}, start: 4}} {
-		if _, e := d.tableExtension(t.Context(), base, x, parts, 64); !errors.Is(e, f.ErrCorrupt) {
+		if _, e := d.tableExtension(t.Context(), base, x, parts, 64, nil); !errors.Is(e, f.ErrCorrupt) {
 			t.Fatal(x, e)
 		}
 	}
