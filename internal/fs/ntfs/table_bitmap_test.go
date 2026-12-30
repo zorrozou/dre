@@ -92,7 +92,7 @@ func TestTableBitmapIsolation(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := d.joinTableBitmap(ctx, chain, nil, nil, 4160); !errors.Is(err, context.Canceled) {
+	if err := d.joinTableBitmap(ctx, chain, tableLinks{}, nil, 4160); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }
@@ -115,8 +115,9 @@ func FuzzTableLinks(t *testing.F) {
 		if err != nil {
 			return
 		}
-		if len(links.slots) == 0 || len(links.slots) > maxTableExtensions || len(links.data)+len(links.bitmap) != len(links.slots) ||
-			len(entries) != len(links.slots)+3 {
+		if len(links.slots) == 0 || len(links.slots) > maxTableExtensions || len(links.data)+len(links.bitmap) != len(links.slots)+len(links.pairs) ||
+			len(links.data)+len(links.bitmap) > maxTableExtensions ||
+			len(entries) != len(links.slots)+len(links.pairs)+3 {
 			t.Fatal(links)
 		}
 		seen := map[int64]bool{}
@@ -125,6 +126,11 @@ func FuzzTableLinks(t *testing.F) {
 				t.Fatal(links.slots)
 			}
 			seen[n] = true
+		}
+		for n, p := range links.pairs {
+			if !seen[int64(n)] || n != p.data.segment.index || p.data.segment != p.bitmap.segment || p.data.instance == p.bitmap.instance || p.data.kind != dataAttr || p.bitmap.kind != bitmapAttr || !slices.Contains(links.data, p.data) || !slices.Contains(links.bitmap, p.bitmap) || p.saved.kind != 0 {
+				t.Fatal(n, p)
+			}
 		}
 		for _, e := range links.data {
 			if e.kind != dataAttr || e.start == 0 {
