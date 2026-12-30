@@ -102,6 +102,9 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 	}
 	d.streamMode = cfg.methods & (userAttributes | linkTargets)
 	s := &scanner{d: d, links: make(map[uint64][]f.Link), methods: cfg.methods}
+	if g.needsRepair {
+		s.issues = append(s.issues, repairFinding())
+	}
 	if cfg.backup {
 		s.backup = p.Reason
 		d.secondary = true
@@ -356,6 +359,12 @@ func (s *scanner) file(ctx context.Context, in inode, free, pending bool) (f.Obj
 		o.Evidence = append(o.Evidence, note)
 	}
 	o.Runs = runs
+	if s.d.needsRepair {
+		if s.d.secondary || !s.methods.permitsRepairHints() {
+			return f.Object{}, f.ErrCorrupt
+		}
+		markRepair(&o)
+	}
 	return o, nil
 }
 

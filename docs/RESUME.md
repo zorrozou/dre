@@ -600,3 +600,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF03l 核对 XFS 释放前重复出现的空记录](verification/XF03-empty-checkpoints.md) 升级至 `xfs/42` 后重建计划和索引。执行 `test/xfs_repeated_clear.py` 和 `test/xfsthin_stack.py --empty-checkpoints`。原 IT03c、IT03e 保留独立覆盖。失败时按验证记录留存三份合成镜像及对象标识。
 
 [XF03m 区分 XFS 已删稀疏文件的逻辑空洞和丢失区间](verification/XF03-sparse-retirement.md) 重建含 `xfs/43` 的计划和索引。用 `test/xfs_sparse_retire.py` 检查稀疏正文、目录选择、已删对象、旧计划及缺口。需要原长度和完整的区间依据，不能从当前空闲状态推断零。
+
+[XF03n 区分 XFS 待修复卷的内容与路径可信度](verification/XF03-repair.md) 升级到 `xfs/44` 后重建计划和索引。用 `test/xfs_repair.py` 复验标记、范围和新旧版本。卷有 NEEDSREPAIR 时，按对象或整卷授权取回独立可读内容，结合原件核对。
