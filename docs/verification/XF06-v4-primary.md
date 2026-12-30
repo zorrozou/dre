@@ -25,13 +25,7 @@
 | 8 GiB | 4 | 24 | 12,288 |
 | 16 TiB | 8,192 | 40,964 | 20,973,568 |
 
-在 Linux amd64 上单独执行 `TestV4PrimaryReadBound`，两轮进程峰值常驻内存为 15,032 和 14,644 KiB。另以 `-bench '^BenchmarkV4PrimaryProbe
-
-- 逐一改动四组的卷头、AGF、AGI，12 次均无候选、无回执。另检查 5 种重复或不相容的方法组合。单元测试覆盖短读、缺区、变长、取消、同一主头在两次读取间发生变化，以及打开时与先前证据不符。
-- 首次列举设 256 MiB 预算，三种布局均低于 128 MiB。逐件导出另做完整指纹检查，复用索引时核对目录、只选删除项、源镜像保持不变。
-- 在四成员条带上将卷置于 513 字节前缀后，分别在探测和文件系统批次中断。两次续跑及再续跑均与直跑结果相同。
-- 复验入口为 `CGO_ENABLED=0 go test -count=1 -v -run '^TestV4Primary' ./internal/fs/xfs` 和[文件系统回归脚本](../../scripts/verify-filesystems.sh)的 V4 分支。保留原有 [V4 测试](../../test/xfsv4.py)独立复核。
- -benchtime=1x -benchmem` 运行两次，单轮模拟探测分别用时 42.8 和 42.5 毫秒，累计分配约 68 MB。两组指标口径不同，均不含实际块设备延迟。
+在 Linux amd64 上单独执行 `TestV4PrimaryReadBound`，两轮进程峰值常驻内存为 15,032 和 14,644 KiB。另以 `-bench '^BenchmarkV4PrimaryProbe$' -benchtime=1x -benchmem` 运行两次，单轮模拟探测分别用时 42.8 和 42.5 毫秒，累计分配约 68 MB。两组指标口径不同，均不含实际块设备延迟。
 
 ## 复验和限制
 
