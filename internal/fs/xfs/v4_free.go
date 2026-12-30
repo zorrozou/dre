@@ -16,7 +16,12 @@ import (
 // mandatory. The ordinary V4 recovery paths do not implement this role.
 type v4FreeGuard struct{ v4Inspector }
 
-var _ u.CarveGuard = v4FreeGuard{}
+var _ u.PartitionGuard = v4FreeGuard{}
+
+// v4Describe walks the entire clipped member interval exactly once in
+// increasing address order. The switch is specific to the carve guard.
+func (v4FreeGuard) OrderedCarveAllocation() bool { return true }
+
 var _ f.MultiDevice = v4FreeGuard{}
 
 func (g v4FreeGuard) ValidateMembers(slots []f.Slot) error {
