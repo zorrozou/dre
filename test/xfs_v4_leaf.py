@@ -29,15 +29,21 @@ def name_hash(name):
 
 
 class Sample:
+    mapped = False
+    gone = GONE
+
     def __init__(self,kind):
-        self.name = "xfs-groups-v4-leaf-"+kind
+        self.name = ("xfs-groups-v4-mapleaf-" if self.mapped else "xfs-groups-v4-leaf-")+kind
         m = {}
         x = self.raw = kernel_image(self.name,m)
         self.root, self.parent = m["roots"]
         self.ids = dict(enumerate(m["entries"]))
         self.names = {i:"leaf-%03d-"%i+hashlib.sha256(str(i).encode()).hexdigest()[:32]+".bin"
                       for i in self.ids}
-        assert len(set(self.ids.values())) == len(set(map(name_hash,self.names.values()))) == 204
+        if self.mapped:
+            self.names = {i:"deep-%03d-"%i+hashlib.shake_256(str(i).encode()).hexdigest(115)+".bin"
+                          for i in self.ids}
+        assert len(set(self.ids.values())) == len(set(map(name_hash,self.names.values()))) == (472 if self.mapped else 204)
         self.block = b = field(x,4)
         self.page = b<<x[192]
         log = field(x,48,8)
@@ -45,8 +51,8 @@ class Sample:
         self.step = size = field(x,104,2)
         shift = x[123]+x[124]
         self.ino = (self.parent>>shift)*b*field(x,84)+(self.parent%(1<<shift))*size
-        self.width = 56 if b==1024 else 64
-        assert self.page==4096 and x[self.ino+5]==2
+        self.width = 256 if self.mapped else (56 if b==1024 else 64)
+        assert self.page==4096 and x[self.ino+5]==(3 if self.mapped else 2)
 
     def oracle(self,path):
         x,b = self.raw,self.block
@@ -62,12 +68,12 @@ class Sample:
                 offsets[key] = pos+j
         self.index = offsets.pop(1<<35)
         self.pages = [offsets[i*self.page] for i in range(len(offsets))]
-        assert len(self.pages)==(3 if b==1024 else 4)
+        assert len(self.pages)==(32 if self.mapped else (3 if b==1024 else 4))
         assert all(x[pos:pos+4]==b"XD2D" for pos in self.pages)
         assert any(a+self.page!=c for a,c in zip(self.pages,self.pages[1:]))
         live = {int(v[1]):(v[-2],int(v[3],16)) for line in text.splitlines()
                 if (v:=line.split()) and v[-1]=="(good)"}
-        expected = {n:(self.names[i],name_hash(self.names[i])) for i,n in self.ids.items() if i not in GONE}
+        expected = {n:(self.names[i],name_hash(self.names[i])) for i,n in self.ids.items() if i not in self.gone}
         assert live=={self.root:("..",name_hash("..")),self.parent:(".",name_hash(".")),**expected}
         self.refs = {}
         for i,name in self.names.items():
@@ -76,13 +82,16 @@ class Sample:
             (j,start), = where
             assert field(x,start+4)==self.ids[i] and x[start+8]==len(name)
             self.refs[i] = (j,start)
-        assert len({self.refs[i][0] for i in GONE})==3
+        assert len({self.refs[i][0] for i in self.gone})==(9 if self.mapped else 3)
 
 
 class Audit(Probe):
+    tag = TAG
+
     def browse(self,ref,d,live):
         s = self.s
         stats,rows = tree(self.exe,ref,d)
+        count,lost = len(s.ids),len(s.gone)
         root,*pages = d["pages"]
         assert root["owner"]==root["parent"]==str(s.root) and root["kind"]=="short"
         assert d["suppressed_names"]==d["unmatched_leaves"]==0 and len(pages)==len(s.pages)
@@ -91,16 +100,25 @@ class Audit(Probe):
             assert page["inode_record"]==dict(offset=s.ino,length=s.step)
             assert page["owner"]==str(s.parent) and page["parent"]==str(s.root)
             assert page["state"]=="active" and page["checksum"]=="unavailable" and "journal" not in page
-            assert page["leaf"]==dict(ordinal=i,pages=len(pages),entries=206,stale=8,
+            proof = dict(ordinal=i,pages=len(pages),entries=count+2,stale=lost,
                                       index=dict(offset=s.index,length=s.page),
                                       index_sha256=digest(s.raw[s.index:s.index+s.page]))
+            if s.mapped:
+                proof["mapping_pages"] = 1
+                if i == 0:
+                    assert page["mapping"]==dict(blocks=[s.mapping])
+                else:
+                    assert "mapping" not in page
+            else:
+                assert "mapping" not in page
+            assert page["leaf"]==proof
         folder, = [r for r in rows if r["kind"]=="directory" and r["object"]==str(s.parent)]
         assert folder["page_refs"]==list(range(1,len(pages)+1))
-        assert stats["directories"]==2 and stats["rows"]==(206 if live else 10)
-        unknown = 8 if s.block==1024 else 0
-        assert stats.get("unknown_names",0)==unknown and stats["file_names"]==(204 if live else 8)-unknown
-        assert stats["observations"]==(205 if live else 8)
-        present = set(s.ids) if live else GONE
+        assert stats["directories"]==2 and stats["rows"]==(count+2 if live else lost+2)
+        unknown = lost if s.block==1024 else 0
+        assert stats.get("unknown_names",0)==unknown and stats["file_names"]==(count if live else lost)-unknown
+        assert stats["observations"]==(count+1 if live else lost)
+        present = set(s.ids) if live else s.gone
         entries = {e["display"]:e for e in d["entries"]}
         assert set(entries)=={s.names[i] for i in present}|({"catalog"} if live else set())
         bypath = {e["display_path"]:e for e in rows}
@@ -110,30 +128,34 @@ class Audit(Probe):
             row,e = bypath[prefix+"/"+label],entries[label]
             assert row["object"]==e["object"]==str(s.ids[i]) and row["parent"]==str(s.parent)
             assert e["name_hex"]==label.encode().hex()
-            assert e["kind"]==row["kind"]==("unknown" if unknown and i in GONE else "file")
-            assert e["target"]==row["state"]==("deleted" if i in GONE else "allocated")
+            assert e["kind"]==row["kind"]==("unknown" if unknown and i in s.gone else "file")
+            assert e["target"]==row["state"]==("deleted" if i in s.gone else "allocated")
             j,at = s.refs[i]
             assert e["page"]==j+1 and e["offset"]==at
             slot = e["slot"]
             assert slot["length"]==s.width and slot["name_hash"]==f"{name_hash(label):08x}"
-            assert slot["object_bytes"]==(4 if i in GONE and i-1 not in GONE else 8)
+            assert slot["object_bytes"]==(4 if i in s.gone and (i-1 not in s.gone or s.refs[i-1][0]!=j) else 8)
             assert slot["tag_offset"]==s.pages[j]+field(s.raw,at+s.width-2,2)
-            if i in GONE:
-                head = next(k for k in range(i,-1,-1) if k-1 not in GONE)
-                length = next(k for k in range(head+1,205) if k not in GONE)-head
+            if i in s.gone:
+                head = next(k for k in range(i,-1,-1) if k-1 not in s.gone or s.refs[k-1][0]!=j)
+                length = next(k for k in range(head+1,count+1) if k not in s.gone or s.refs[k][0]!=j)-head
                 assert e["evidence"]=="slack"
-                assert slot["unused"]==dict(offset=s.refs[head][1],length=s.width*length)
+                base = s.refs[head][1]
+                length *= s.width
+                if s.mapped and 0<s.pages[j]+s.page-base-length<s.width:
+                    length = s.pages[j]+s.page-base
+                assert slot["unused"]==dict(offset=base,length=length),(i,slot,base,length)
             else:
                 assert "unused" not in slot and e["evidence"]=="row"
         if not live:
             assert b"catalog" not in json.dumps(d).encode()
         args = ("query",*ref,"--directory-tree")
         hits = []
-        for offset in (0,3,6):
+        for offset in range(0,lost,3):
             page = cli(self.exe,*args,"--hint-evidence","slack","--limit",3,"--offset",offset)
-            assert page["rows"]==8
+            assert page["rows"]==lost
             hits.extend(v["display_path"] for v in page["entries"])
-        assert hits==[prefix+"/"+s.names[i] for i in sorted(GONE)]
+        assert hits==[prefix+"/"+s.names[i] for i in sorted(s.gone)]
         assert cli(self.exe,*args,"--hint-kind","unknown")["rows"]==unknown
         assert cli(self.exe,*args,"--hint-name-hex",s.names[149].encode().hex(),"--hint-parent",s.parent)["rows"]==1
 
@@ -153,7 +175,7 @@ class Audit(Probe):
                    views=[],target="data")
         assert not listing(self.exe,self.root,doc,*ALL).get("candidates")
         print("V4 leaf I/O",s.name,a,b)
-        print(TAG,"pages",s.name,len(s.pages),8,205,8 if s.block==1024 else 0)
+        print(self.tag,"pages",s.name,len(s.pages),len(s.gone),len(s.ids)+1,len(s.gone) if s.block==1024 else 0)
         return blank,full
 
     def faults(self,baseline):
@@ -222,7 +244,7 @@ class Audit(Probe):
                 result=j.report(p)
                 assert result["directories"]==baseline
                 assert result["summary"]["written"]==0 and not list(j.out.iterdir())
-        print(TAG,"restart",4,lead,2,2,flush=True)
+        print(self.tag,"restart",4,lead,2,2,flush=True)
 
 
 

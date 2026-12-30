@@ -19,6 +19,8 @@ type (
 	DirectoryReport     = c.DirectoryReport
 	DirectoryPage       = c.DirectoryPage
 	DirectoryLeaf       = c.DirectoryLeaf
+	DirectoryMapPage    = c.DirectoryMapPage
+	DirectoryMapping    = c.DirectoryMapping
 	DirectoryEntry      = c.DirectoryEntry
 	DirectorySlot       = c.DirectorySlot
 )

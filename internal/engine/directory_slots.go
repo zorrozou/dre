@@ -34,6 +34,7 @@ func validSlottedReport(r *c.DirectoryReport, w c.Span, opt f.DirectoryOptions) 
 	}
 	limits := map[string]*leafBudget{}
 	groupEnd := 0
+	remaining := opt.Limit - len(r.Pages) - len(r.Entries)
 	for i, p := range r.Pages {
 		a := p.InodeRecord
 		if p.Journal != nil || p.State != "active" || p.Checksum != "unavailable" || p.Owner == "" ||
@@ -43,7 +44,7 @@ func validSlottedReport(r *c.DirectoryReport, w c.Span, opt f.DirectoryOptions) 
 			return false
 		}
 		recordSize = a.Length
-		if (p.Leaf != nil) != (p.Kind == "leaf-data") {
+		if (p.Leaf != nil) != (p.Kind == "leaf-data") || p.Mapping != nil && (p.Leaf == nil || p.Leaf.Ordinal != 0) {
 			return false
 		}
 		if i >= groupEnd {
@@ -63,6 +64,25 @@ func validSlottedReport(r *c.DirectoryReport, w c.Span, opt f.DirectoryOptions) 
 				hash, e := hex.DecodeString(u.IndexSHA256)
 				if e != nil || hex.EncodeToString(hash) != u.IndexSHA256 {
 					return false
+				}
+				if u.MappingPages < 0 || u.MappingPages > 64 || u.MappingPages > remaining || (u.MappingPages > 0) != (p.Mapping != nil) {
+					return false
+				}
+				if p.Mapping != nil {
+					if len(p.Mapping.Blocks) != u.MappingPages {
+						return false
+					}
+					for _, mp := range p.Mapping.Blocks {
+						if mp.Length != b || mp.Offset%b != 0 || !w.Contains(mp.Span) || len(mp.SHA256) != 64 {
+							return false
+						}
+						h, err := hex.DecodeString(mp.SHA256)
+						if err != nil || hex.EncodeToString(h) != mp.SHA256 {
+							return false
+						}
+						regions = append(regions, mp.Span)
+					}
+					remaining -= u.MappingPages
 				}
 				groupEnd = i + u.Pages
 				regions = append(regions, u.Index)

@@ -18,21 +18,35 @@ type DirectoryReport struct {
 	Entries       []DirectoryEntry `json:"entries,omitempty"`
 }
 
+// DirectoryMapPage identifies one physical mapping page consulted during
+// the current directory ownership survey. The digest covers the full page.
+type DirectoryMapPage struct {
+	Span
+	SHA256 string `json:"sha256"`
+}
+
+// DirectoryMapping is stored on the first data page only, in walk order.
+type DirectoryMapping struct {
+	Blocks []DirectoryMapPage `json:"blocks"`
+}
+
 // DirectoryLeaf relates one logical data page to a single physical
 // index shared by the directory. Ordinal starts at zero. IndexSHA256
 // binds the observed index bytes, not their historical authenticity.
 type DirectoryLeaf struct {
-	Index       Span   `json:"index"`
-	IndexSHA256 string `json:"index_sha256"`
-	Ordinal     int    `json:"ordinal"`
-	Pages       int    `json:"pages"`
-	Entries     int    `json:"entries"`
-	Stale       int    `json:"stale"`
+	MappingPages int    `json:"mapping_pages,omitempty"`
+	Index        Span   `json:"index"`
+	IndexSHA256  string `json:"index_sha256"`
+	Ordinal      int    `json:"ordinal"`
+	Pages        int    `json:"pages"`
+	Entries      int    `json:"entries"`
+	Stale        int    `json:"stale"`
 }
 
 // Locations are member-relative bytes. A parent is the recorded dot-dot
 // number, not proof that an inode or any component of its name still exists.
 type DirectoryPage struct {
+	Mapping *DirectoryMapping `json:"mapping,omitempty"`
 	// InodeRecord covers the containing record when Span describes a
 	// short inline region. A slot inspector may also identify the owning
 	// record for each external data page. Neither authorizes data I/O.

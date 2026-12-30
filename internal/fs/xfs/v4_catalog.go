@@ -26,8 +26,9 @@ func (d survivingDriver) DirectoryInspector() f.DirectoryInspector {
 }
 
 type v4DirectoryRef struct {
-	number uint64
-	sum    [sha256.Size]byte
+	mapping *v4DirMap
+	number  uint64
+	sum     [sha256.Size]byte
 }
 
 type v4Catalog struct {
@@ -61,11 +62,22 @@ func (v v4DirectoryInspector) InspectDirectories(ctx context.Context, vol f.Volu
 	}
 	c := v4Catalog{d: d, report: &out, options: opt}
 	var dirs []v4DirectoryRef
-	detail, e := d.visitV4Owners(ctx, func(n uint64, b []byte) error {
+	var captured, recorded int
+	detail, e := d.visitV4Owners(ctx, func(n uint64, b []byte, m *v4DirMap) error {
 		if len(dirs) >= opt.Limit {
 			return f.ErrBudget
 		}
-		dirs = append(dirs, v4DirectoryRef{n, sha256.Sum256(b)})
+		if m != nil {
+			captured += len(m.records)
+			if captured > 4<<20 {
+				return f.ErrBudget
+			}
+			recorded += len(m.pages)
+			if recorded > opt.Limit {
+				return f.ErrBudget
+			}
+		}
+		dirs = append(dirs, v4DirectoryRef{m, n, sha256.Sum256(b)})
 		return nil
 	})
 	if e != nil {
@@ -77,6 +89,7 @@ func (v v4DirectoryInspector) InspectDirectories(ctx context.Context, vol f.Volu
 	}
 	out.Issues = append(out.Issues, f.Finding{Check: "XFS V4 ownership", Result: "corroborated", Reason: detail})
 	c.note("current directories only, no metadata CRC or log replay; unused slot names do not establish historic identity, generation, paths or content")
+	mappingPages := 0
 	for _, ref := range dirs {
 		if e := ctx.Err(); e != nil {
 			return empty, e
@@ -90,7 +103,10 @@ func (v v4DirectoryInspector) InspectDirectories(ctx context.Context, vol f.Volu
 			out.Unmatched++
 			continue
 		}
-		if len(out.Entries)+len(out.Pages)+len(pages)+len(rows) > opt.Limit {
+		if len(pages) > 0 && pages[0].Mapping != nil {
+			mappingPages += len(pages[0].Mapping.Blocks)
+		}
+		if mappingPages+len(out.Entries)+len(out.Pages)+len(pages)+len(rows) > opt.Limit {
 			return empty, f.ErrBudget
 		}
 		sort.Slice(rows, func(i, j int) bool {
@@ -161,6 +177,26 @@ func (c *v4Catalog) one(ctx context.Context, ref v4DirectoryRef) ([]f.DirectoryP
 		}
 		p.Kind = "short"
 		p.Span = f.Span{Offset: off + 100, Length: in.size}
+	case btree:
+		if ref.mapping == nil {
+			return empty, nil, f.ErrGap
+		}
+		if e := ref.mapping.recheck(ctx, d, in.count); e != nil {
+			return empty, nil, e
+		}
+		in.body = ref.mapping.records
+		pages, rows, e := c.leaf(ctx, in, p)
+		if e != nil {
+			return empty, nil, e
+		}
+		if len(pages) == 0 {
+			return empty, nil, f.ErrCorrupt
+		}
+		pages[0].Mapping = &f.DirectoryMapping{Blocks: ref.mapping.pages}
+		for j := range pages {
+			pages[j].Leaf.MappingPages = len(ref.mapping.pages)
+		}
+		return pages, rows, nil
 	case extents:
 		if in.count > 1 {
 			return c.leaf(ctx, in, p)

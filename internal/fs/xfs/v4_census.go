@@ -19,7 +19,8 @@ type v4OwnerRun struct {
 // inode tree, even far from the subject of a query, precludes a complete
 // cross-check. Keep this opt-in pass separate from local free indexes.
 type v4Census struct {
-	observe                         func(uint64, []byte) error
+	observe                         func(uint64, []byte, *v4DirMap) error
+	mapping                         *v4DirMap
 	d                               *disk
 	claims                          [][]v4OwnerRun
 	n                               int
@@ -59,6 +60,7 @@ func (a *v4Census) add(block, length int64, reserved bool) error {
 }
 
 func (a *v4Census) slot(ctx context.Context, n uint64, b []byte, free bool) error {
+	a.mapping = nil
 	if len(b) < 100 || u16(b, 0) != 0x494e || b[4] != 2 || u32(b, 96) != math.MaxUint32 {
 		return f.ErrCorrupt
 	}
@@ -127,6 +129,9 @@ func (a *v4Census) slot(ctx context.Context, n uint64, b []byte, free bool) erro
 			used += x.length
 		}
 	case btree:
+		if a.observe != nil && mode == directory && count >= 2 && count <= 257 {
+			a.mapping = &v4DirMap{records: make([]byte, 0, int(count)*16)}
+		}
 		var e error
 		used, e = a.tree(ctx, body, count, reserved)
 		if e != nil {
@@ -193,7 +198,7 @@ func (a *v4Census) scan(ctx context.Context) (string, error) {
 					return fmt.Sprintf("AG %d inode %d has unavailable, contradictory or unsupported ownership", id, n), e
 				}
 				if a.observe != nil && u16(record, 2)&0xf000 == directory {
-					if err := a.observe(n, record); err != nil {
+					if err := a.observe(n, record, a.mapping); err != nil {
 						return "directory observation limit", err
 					}
 				}
@@ -263,7 +268,7 @@ func (a *v4Census) balance(ctx context.Context) (string, error) {
 func (d *disk) checkV4Owners(ctx context.Context) (string, error) {
 	return d.visitV4Owners(ctx, nil)
 }
-func (d *disk) visitV4Owners(ctx context.Context, observe func(uint64, []byte) error) (string, error) {
+func (d *disk) visitV4Owners(ctx context.Context, observe func(uint64, []byte, *v4DirMap) error) (string, error) {
 	b := d.v4OwnerSB
 	if err := ctx.Err(); err != nil {
 		return "", err

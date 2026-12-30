@@ -793,3 +793,5 @@
 - [XF06c.2h 对截短的 XFS V4 卷逐字节区分可读前缀和缺失尾部](docs/verification/XF06-v4-truncated.md) 只在 `v4-truncated` 下使用截短的 V4 输入。完整日志和至少两份独立次级证据同时满足后，按实际可读区间交付。18 次文件中间截断只给出可核对片段。
 
 - [XF07v 跨多个数据页核对 XFS V4 目录和旧名](docs/verification/XF07-v4-leaf-directory.md) `v4-owners` 的目录检查可联合核对由单独一张索引页指向的多个数据页。三种布局都有 204 个原始文件名，去掉日志后各保留 8 条旧名观察。
+
+- [XF07w 核对间接映射的 XFS V4 多页目录](docs/verification/XF07-v4-map-leaf.md) 单叶目录的数据区可经外部 BMAP 页定位。3 组 32 页目录在缺日志时各找到 11 条旧名线索。页地址与整页摘要只证明检查时的映射，不能用来交付文件。
