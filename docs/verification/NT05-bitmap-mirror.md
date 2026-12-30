@@ -36,6 +36,8 @@ dre plan --source "$image" --work "$work" --driver ntfs \
 
 正文另缺 73 字节时，17,563 字节文件仅可读 17,490 字节。默认交付其他两条完整流。显式允许部分交付后另得两段，缺口保留在偏移 2,049。按原完整文件摘要筛选没有输出。四成员条带测试在 7 个处理阶段退出，每次恢复执行两遍，核对内容、预算及来源摘要。
 
+[缺盘阵列与内核删除样本](NT05-bitmap-array.md)另列交付内容和路径核对。
+
 ## 复核
 
 在专用测试机运行 `scripts/verify-filesystems.sh`。也可为 `test/ntbitmap_mirror.py` 指定当前可执行文件，并以 15 版可执行文件为可选第二参数复核增量和双向版本隔离。中断测试需要 `DRE_RESTART_TEST` 指向 `go test -c ./pkg/dre` 产生的测试程序。另运行 NTFS 包的 `FuzzBitmapWitness` 20 万次，对照主记录分段输入的接受条件。
