@@ -681,3 +681,5 @@
 - [BM02b 逐件核对两次导出，分开扫描方式和人工组装](docs/verification/BM02-pairs.md) 同批两轮 14 件均一致。两个结果各 13 件的对照识别出保留 12、减少 1、新增 1。不同扫描和组装条件独列。
 
 - [ET08m 只用主卷头和独立 inode 解码 ext4 元数据](docs/verification/ET08-detached.md) `dre ext4-record` 与 `dre.DecodeExt4Record` 接受已采集的主卷头和单条记录。189 条与整卷报告逐字段相符，位置未核实，分配未知。无正文、路径或候选。
+
+- [ET08n 卷头缺失时按 Linux 布局解释单条记录](docs/verification/ET08-raw-linux.md) `ext4-record --raw-linux` 只解释已采集的一条记录。与旧工具比对 189 条基础字段，81 个未核实的映射根，90 个内联标志，18 条记录需显式选择传统指针。

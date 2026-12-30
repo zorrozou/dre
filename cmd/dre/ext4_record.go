@@ -17,6 +17,8 @@ import (
 // follow pointers or open work and output directories.
 func ext4Record(ctx context.Context, fs *flag.FlagSet, parse func() error, enc *json.Encoder, in io.Reader) error {
 	var opts dre.Ext4RecordOptions
+	raw := fs.Bool("raw-linux", false, "decode only the supplied record, assuming a Linux layout")
+	classic := fs.Bool("assume-classic", false, "interpret 15 raw words under a classic pointer assumption")
 	fs.Func("inode", "original inode number in decimal", func(s string) error {
 		n, e := strconv.ParseUint(s, 10, 32)
 		if e != nil || n == 0 || opts.Number != 0 {
@@ -30,7 +32,7 @@ func ext4Record(ctx context.Context, fs *flag.FlagSet, parse func() error, enc *
 	fs.BoolVar(&opts.Map, "inode-map", false, "show address declarations without following them")
 	fs.BoolVar(&opts.Details, "inode-details", false, "decode Linux inode metadata")
 	var pin string
-	fs.Func("sample-sha256", "digest of superblock followed by the record", func(s string) error {
+	fs.Func("sample-sha256", "digest of the exact input bytes", func(s string) error {
 		if pin != "" || len(s) != 64 {
 			return dre.ErrIdentity
 		}
@@ -47,13 +49,16 @@ func ext4Record(ctx context.Context, fs *flag.FlagSet, parse func() error, enc *
 	if !opts.IncludeLive {
 		return dre.ErrGrant
 	}
-	if opts.Number == 0 {
+	if *raw && (opts.Number != 0 || opts.AllowUnchecked || *classic && !opts.Map) || !*raw && (opts.Number == 0 || *classic) {
 		return dre.ErrRange
 	}
 	if e := ctx.Err(); e != nil {
 		return e
 	}
-	const maxSample = 1024 + 65536
+	lo, maxSample := 1024+128, int64(1024+65536)
+	if *raw {
+		lo, maxSample = 128, 65536
+	}
 	b, e := io.ReadAll(io.LimitReader(in, maxSample+1))
 	if e != nil {
 		return e
@@ -61,11 +66,18 @@ func ext4Record(ctx context.Context, fs *flag.FlagSet, parse func() error, enc *
 	if e = ctx.Err(); e != nil {
 		return e
 	}
-	if len(b) < 1024+128 || len(b) > maxSample {
+	if len(b) < lo || int64(len(b)) > maxSample {
 		return dre.ErrRange
 	}
 	if pin != "" && fmt.Sprintf("%x", sha256.Sum256(b)) != pin {
 		return dre.ErrIdentity
+	}
+	if *raw {
+		report, e := dre.DecodeRawExt4Record(b, dre.RawExt4RecordOptions{IncludeLive: opts.IncludeLive, Details: opts.Details, Map: opts.Map, AssumeClassic: *classic})
+		if e != nil {
+			return e
+		}
+		return enc.Encode(report)
 	}
 	report, e := dre.DecodeExt4Record(b[:1024], b[1024:], opts)
 	if e != nil {
