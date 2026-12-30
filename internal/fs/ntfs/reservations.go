@@ -80,6 +80,17 @@ func (d *disk) reserveSystem(ctx context.Context) error {
 			return e
 		}
 	}
+	if d.volumeMap != nil {
+		// Neither a user list nor file data may come from the allocation map.
+		if e := d.reserveRecord(ctx, d.volumeMap.root); e != nil {
+			return e
+		}
+		for _, r := range d.volumeMap.listRuns {
+			if e := d.reserve(f.Span{Offset: r.Physical, Length: r.Length}, false); e != nil {
+				return e
+			}
+		}
+	}
 	parts := d.mftRuns
 	if d.chain != nil {
 		// Include the tail of the confirmed allocation even when it lies

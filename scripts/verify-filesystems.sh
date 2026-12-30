@@ -139,6 +139,7 @@ DRE_RESTART_TEST="$temp/restart" python3 test/nttable.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/ntexternal.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/nttable_bitmap.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/nttable_packed.py "$temp/dre"
+DRE_RESTART_TEST="$temp/restart" python3 test/ntvolume_bitmap.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/nt_index.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/nt_index_pages.py "$temp/dre"
 if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then

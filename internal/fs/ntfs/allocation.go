@@ -26,6 +26,9 @@ func (Driver) Allocation(ctx context.Context, v f.Volume, p f.Probe, q u.Query, 
 	if d.mirrorUsed {
 		label = "NTFS $Bitmap via $MFTMirr bootstrap"
 	}
+	if d.volumeMap != nil {
+		label += " (linked volume bitmap)"
+	}
 	return q.Units(ctx, area, d.cluster, label, func(i int64) (u.Kind, error) {
 		used, err := d.allocated.bit(ctx, i)
 		if err != nil {
