@@ -248,7 +248,7 @@ XFS 整组释放后，`--method released --allow-partial` 可显式提取有日�
 
 [任务诊断](docs/verification/RU03-diagnose.md) 用 `dre diagnose` 读取已保存的进度、停止原因和下一步建议。
 
-[离线交付复核](docs/verification/RU03-verify.md) 用 `dre verify` 校验现有输出与保存的回执。原始设备可以离线。
+[离线交付复核](docs/verification/RU03-verify.md) 用 `dre verify` 校验现有输出与保存的回执。原始设备可以离线。 对已完整交付的 `zip-entry`，可再用 [`dre zip-content`](docs/verification/FC03-zip-receipt.md)核对展开后的内容。默认只返回两种摘要和长度，正文需要单独选择。
 
 [限长预览](docs/verification/RU03-samples.md) 用 `--report-only --preview-budget N` 预先指定整单额度，再用 `dre preview` 批量取样。普通查询不显示正文。
 

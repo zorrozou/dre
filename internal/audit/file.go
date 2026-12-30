@@ -27,9 +27,12 @@ func openIssue(e error) string {
 // Re-read no more than the expected logical length. Each regular file
 // must still have the same identity, metadata and single name on return.
 // A changed or unreadable file is a finding, never a substitute receipt.
-func examine(ctx context.Context, dir *os.Root, r c.Receipt, buf []byte) (string, int64, error) {
+func examine(ctx context.Context, dir *os.Root, r c.Receipt, buf, capture []byte) (string, int64, error) {
 	if e := ctx.Err(); e != nil {
 		return "", 0, e
+	}
+	if capture != nil && int64(len(capture)) != r.Logical.Length {
+		return "", 0, c.ErrRange
 	}
 	f, e := safefs.OpenRegular(dir, r.File)
 	if e != nil {
@@ -55,6 +58,9 @@ func examine(ctx context.Context, dir *os.Root, r c.Receipt, buf []byte) (string
 		size, err := f.Read(buf[:min(int64(len(buf)), info.Size()-n)])
 		if size > 0 {
 			h.Write(buf[:size])
+			if capture != nil {
+				copy(capture[n:], buf[:size])
+			}
 			n += int64(size)
 		}
 		if err != nil || size == 0 {

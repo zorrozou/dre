@@ -34,6 +34,8 @@ dre verify --plan plan.json --approve PLAN_ID --snapshot CHECKSUM --details --of
 3. 缺件记 `missing`。拒绝链接、非普通文件和共享硬链接，记 `unsafe`。长度不同记 `different_size`，等长内容不符记 `different_content`，读中观察到变化记 `changed`，无法读取记 `unreadable`。输出不包含陌生内容、实际读到的摘要或外部路径。整份读完后还需确认任务目录未被替换。
 4. 工作区和批准的计划需妥善保管。校验值用于检查一致性，不具备证明文件来源或防止整套记录被替换的能力。内容和回执匹配的替换副本可以通过，不能借此证明文件从未改动。
 
+`verify` 不输出文件正文。仅对已交付的独立 ZIP 成员，可用[单件内容复核](FC03-zip-receipt.md)另行请求内容。
+
 ## 回归记录
 
 - `test/fsquality.py` 复核 [16 驱动](FS05.md)的 302 份、20641311 字节。另在各驱动的单独样本上等长改动一份输出，16 份共 587099 字节，全部发现差异。未改变既有任务状态和输出内容。

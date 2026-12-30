@@ -67,6 +67,7 @@ DRE_RESTART_TEST="$temp/restart" python3 test/preview.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/customrules.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/zip_entry.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/zip_stream.py "$temp/dre"
+DRE_RESTART_TEST="$temp/restart" python3 test/zip_content.py "$temp/dre"
 CGO_ENABLED=0 go test -count=1 -v -run '^TestZIPDecodeExamples$' ./pkg/filecheck
 DRE_RESTART_TEST="$temp/restart" python3 test/scanselect.py "$temp/dre"
 python3 test/scantime.py "$temp/dre"
