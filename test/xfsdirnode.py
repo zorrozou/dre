@@ -1,4 +1,4 @@
-"""XF07i. Former names in complete first-cycle XFS directory nodes."""
+"""XF07i/j. Former names in XFS node directories and later updates."""
 import argparse
 from hashlib import sha256
 import os
@@ -15,7 +15,7 @@ from xfssearch import log_extent
 TARGETS = {"old":"d/memo","replace":"d/target","raw":"d/raw-ff"}
 
 
-def objects(report,bodies,ids,want,*,node=True):
+def objects(report,bodies,ids,want,*,node=True,updates=True,grown=False):
     found,labels = {},{}
     selected = {n:k for k,n in ids.items()}
     for c in report.get("candidates") or []:
@@ -41,12 +41,18 @@ def objects(report,bodies,ids,want,*,node=True):
         expected = {"archive/revised","archive/save"} if key=="old" else set()
         if node:
             expected.add(TARGETS[key])
+            if updates:
+                expected.update(FORMER[key])
         assert len(links)==len(expected) and {path_hint(x) for x in links}==expected,(key,links)
         for hint in links:
             assert not hint["proven"] and hint["visibility"]=="deleted"
-            if path_hint(hint)==TARGETS[key]:
+            if path_hint(hint)==TARGETS[key] and not grown:
                 assert "name_change" not in hint and hint["parent"]
                 assert "XFS node index and data in log record" in hint["reason"]
+            elif path_hint(hint)!=TARGETS[key] and path_hint(hint).startswith("d/"):
+                assert "name_change" not in hint and "XFS node (base " in hint["reason"]
+                base,at = re.search(r"base ([0-9a-f]{16})\) index and data in log record ([0-9a-f]{16})",hint["reason"]).groups()
+                assert int(base,16)<int(at,16)
     assert set(found)==set(want)
     for row,data in zip(report.get("receipts") or [],bodies,strict=True):
         k = labels.pop(row["candidate_id"])
@@ -108,7 +114,7 @@ def stored(exe,prior,root,doc,ids,got):
             return cli(exe,"query","--work",job.work,"--job",replay["id"],"--tree",*args)
         loose = page("--unplaced")
         hints = [x for x in loose["entries"] if x["kind"]=="hint"]
-        assert len(hints)==5
+        assert len(hints)==8
         for row in hints:
             target = loose["targets"][row["target_index"]]["candidate_id"]
             match, = [got[k] for k in FORMER if got[k]["id"]==target]
@@ -132,7 +138,7 @@ def stored(exe,prior,root,doc,ids,got):
         job.call("run",old)
         older = job.report(old)
         other = older["summary"]["index_id"]
-        assert older["filesystems"][0]["driver"]==dict(name="xfs",version="36")
+        assert older["filesystems"][0]["driver"]==dict(name="xfs",version="37")
         assert other!=token and plan["id"]!=old["id"]
         before = snapshot(job.out)
         for binary,p,index in ((prior,plan,token),(exe,old,other)):
@@ -210,7 +216,7 @@ def conflicts(exe,root,doc,ids,got):
             write_at(image,at,body)
     r,b = trial(exe,root,doc,"--include-live")
     assert objects(r,b,ids,PAYLOADS)==got
-    print("XF07i isolated",len(items),len(items)*len(TARGETS),len(items)*len(got),flush=True)
+    print("XF07i isolated",len(items),len(items)*sum(n.startswith("d/") for names in FORMER.values() for n in names),len(items)*len(got),flush=True)
 
 
 def exercise(exe,prior,root,mode,tools):
@@ -220,11 +226,11 @@ def exercise(exe,prior,root,mode,tools):
     ids = references(root)
     doc = spec(root,None)
     report,bodies = trial(exe,root,doc,"--include-live")
-    got = objects(report,bodies,ids,PAYLOADS)
+    got = objects(report,bodies,ids,PAYLOADS,grown="grow" in mode)
     total = sum(len(got[k]["file"]["links"]) for k in FORMER)
     if prior:
         r,b = trial(prior,root,doc,"--include-live")
-        previous = objects(r,b,ids,PAYLOADS,node=False)
+        previous = objects(r,b,ids,PAYLOADS,updates=False,grown="grow" in mode)
         unchanged(previous,got)
         previous_count = sum(len(previous[k]["file"].get("links") or []) for k in FORMER)
         print("node prior hints",mode,previous_count,total,flush=True)

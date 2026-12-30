@@ -125,8 +125,8 @@ func (d *disk) nodeLayout(ctx context.Context, old inode) (nodeLayout, error) {
 	return out, nil
 }
 
-func (d *disk) nodeBests(ctx context.Context, old inode, layout nodeLayout) ([]byte, error) {
-	b, e := d.nodeBuffer(old.lsn, layout.free, dirFreeType)
+func (d *disk) nodeBests(ctx context.Context, old inode, layout nodeLayout, w *dirPagesAt) ([]byte, error) {
+	b, e := d.nodeBuffer(w.stamp(layout.free, old.lsn), layout.free, dirFreeType)
 	if e != nil {
 		return nil, e
 	}
@@ -141,11 +141,11 @@ func (d *disk) nodeBests(ctx context.Context, old inode, layout nodeLayout) ([]b
 	return h[64:], nil
 }
 
-func (d *disk) dirIndexPage(ctx context.Context, old inode, pos int64, kind uint16, magic uint16, prev, next uint32) ([]byte, int64, error) {
+func (d *disk) dirIndexPage(ctx context.Context, old inode, pos int64, kind uint16, magic uint16, prev, next uint32, w *dirPagesAt) ([]byte, int64, error) {
 	if pos <= 0 {
 		return nil, 0, f.ErrCorrupt
 	}
-	b, e := d.nodeBuffer(old.lsn, pos, kind)
+	b, e := d.nodeBuffer(w.stamp(pos, old.lsn), pos, kind)
 	if e != nil {
 		return nil, 0, e
 	}
@@ -172,8 +172,11 @@ func (d *disk) nodeNames(ctx context.Context, old inode, parent uint64) ([]entry
 	if e != nil {
 		return nil, e
 	}
+	return d.namesAtPages(ctx, old, parent, layout, nil)
+}
+func (d *disk) namesAtPages(ctx context.Context, old inode, parent uint64, layout nodeLayout, w *dirPagesAt) ([]entry, error) {
 	root := uint32(firstLeafByte / d.block)
-	tree, level, e := d.dirIndexPage(ctx, old, layout.index[root], dirNodeType, 0x3ebe, 0, 0)
+	tree, level, e := d.dirIndexPage(ctx, old, layout.index[root], dirNodeType, 0x3ebe, 0, 0, w)
 	if e != nil {
 		return nil, e
 	}
@@ -181,7 +184,7 @@ func (d *disk) nodeNames(ctx context.Context, old inode, parent uint64) ([]entry
 	if level != 1 || n < 2 || n+1 != len(layout.index) {
 		return nil, f.ErrCorrupt
 	}
-	best, e := d.nodeBests(ctx, old, layout)
+	best, e := d.nodeBests(ctx, old, layout, w)
 	if e != nil {
 		return nil, e
 	}
@@ -201,7 +204,7 @@ func (d *disk) nodeNames(ctx context.Context, old inode, parent uint64) ([]entry
 		if i+1 < n {
 			next = u32(tree, (i+1)*8+4)
 		}
-		index, removed, e := d.dirIndexPage(ctx, old, layout.index[link], dirLeafNType, 0x3dff, prev, next)
+		index, removed, e := d.dirIndexPage(ctx, old, layout.index[link], dirLeafNType, 0x3dff, prev, next, w)
 		if e != nil {
 			return nil, e
 		}
@@ -217,8 +220,11 @@ func (d *disk) nodeNames(ctx context.Context, old inode, parent uint64) ([]entry
 		if empty != removed || empty >= int64(len(index)/8) {
 			return nil, f.ErrCorrupt
 		}
+		if w.stamp(layout.index[link], old.lsn) == old.lsn {
+			w.mark(index)
+		}
 		stale += removed
 		joined = append(joined, index...)
 	}
-	return d.loggedLeafEntries(ctx, old, parent, layout.data, best, joined, stale, nil, true)
+	return d.loggedLeafEntries(ctx, old, parent, layout.data, best, joined, stale, nil, true, w)
 }

@@ -25,7 +25,7 @@ type Driver struct {
 	v4          bool
 }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "37"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "38"} }
 
 var be = binary.BigEndian
 var le = binary.LittleEndian
@@ -87,6 +87,7 @@ type disk struct {
 	nodePages           map[dirVersion]leafPage
 	nodeBytes           int64
 	nodeLimit           bool
+	nodeLog             nodeJournal
 }
 
 func detect(ctx context.Context, m f.Member) (geometry, f.Probe, error) {

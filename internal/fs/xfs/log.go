@@ -321,6 +321,7 @@ func (d *disk) walkLog(ctx context.Context, visit func(logRecord) error) (map[ui
 						return history, err
 					}
 				}
+				d.recordNodeWrites(committed)
 				if err := d.rememberDirectories(ctx, committed); err != nil {
 					return nil, err
 				}
@@ -368,6 +369,9 @@ func (d *disk) walkLog(ctx context.Context, visit func(logRecord) error) (map[ui
 	}
 	if tail != 0 && (!anchored || !tailSeen || len(entries) != seenCount+1) {
 		return nil, fmt.Errorf("%w: incomplete active XFS log chain", f.ErrGap)
+	}
+	if visit == nil {
+		d.nodeLog.complete = anchored && latest>>32 == 1 && tail == 0 && seenCount > 0 && len(entries) == seenCount+1
 	}
 	d.logHead, d.activeTail = latest, tail
 	d.cleanEndpoint = seenCount > 0 && tail == 0

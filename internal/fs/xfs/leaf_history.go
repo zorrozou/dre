@@ -232,10 +232,10 @@ func (d *disk) leafNames(ctx context.Context, old inode, parent uint64, pages []
 	if err != nil {
 		return nil, err
 	}
-	return d.loggedLeafEntries(ctx, old, parent, pages, tail[:len(tail)-4], index, stale, capture, false)
+	return d.loggedLeafEntries(ctx, old, parent, pages, tail[:len(tail)-4], index, stale, capture, false, nil)
 }
 
-func (d *disk) loggedLeafEntries(ctx context.Context, old inode, parent uint64, pages []int64, tail, index []byte, stale int64, capture map[uint32]uint32, complete bool) ([]entry, error) {
+func (d *disk) loggedLeafEntries(ctx context.Context, old inode, parent uint64, pages []int64, tail, index []byte, stale int64, capture map[uint32]uint32, complete bool, w *dirPagesAt) ([]entry, error) {
 	if len(tail) != len(pages)*2 || len(index)%8 != 0 || len(index) < 16 {
 		return nil, f.ErrCorrupt
 	}
@@ -247,7 +247,7 @@ func (d *disk) loggedLeafEntries(ctx context.Context, old inode, parent uint64, 
 		if int64(best) > d.dirBlock-64 || best%8 != 0 {
 			return nil, f.ErrCorrupt
 		}
-		data[i], err = d.leafBuffer(old.lsn, pos, leafDataType)
+		data[i], err = d.leafBuffer(w.stamp(pos, old.lsn), pos, leafDataType)
 		if err != nil {
 			return nil, err
 		}
@@ -316,7 +316,7 @@ func (d *disk) loggedLeafEntries(ctx context.Context, old inode, parent uint64, 
 			if capture != nil && r.kind != 1 {
 				return nil, f.ErrCorrupt
 			}
-			if r.kind == 1 {
+			if r.kind == 1 && w.observed(idx, pages[page], old.lsn) {
 				rows = append(rows, r)
 			}
 		}
@@ -364,7 +364,13 @@ func (s *scanner) collectLeafHints(ctx context.Context, old inode, parent uint64
 		}
 		return err
 	}
+	return s.rememberNames(ctx, old, prefix, rows, kind)
+}
+func (s *scanner) rememberNames(ctx context.Context, old inode, prefix names.Path, rows []entry, kind string) error {
 	for _, r := range rows {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if !s.linkedBeforeRetirement(r, old.lsn, old.lsn+1) {
 			continue
 		}
