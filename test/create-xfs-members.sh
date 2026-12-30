@@ -88,7 +88,7 @@ case "$1" in
         ;;
 esac
 case "$1" in
-    xparent|xparent1k|xparent4k) mode=parents ;;
+    xparent|xparent1k|xparent4k|xparenttree|xparenttree1k|xparenttree4k) mode=parents ;;
     xexchange|xexchange1k|xexchange4k) mode=exchange ;;
     log|clean|rt|both|mixed|ordinary) mode=$1 ;;
     interleaved|xstaged|xstageedges|xstagedall|xreserve|xphys|xphysmulti|xcut|xcutmix|xcutreuse) mode=ordinary ;;
@@ -150,9 +150,9 @@ options=(nosuid nodev noexec nodiscard noatime)
 if [ "$mode" = parents ]; then
     flags+=(-m rmapbt=1,reflink=1,metadir=0 -n parent=1)
     case "$1" in
-        xparent) flags+=(-b size=4096 -s size=512 -i exchange=0) ;;
-        xparent1k) flags+=(-b size=1024 -s size=512 -i size=512,sparse=0,exchange=0) ;;
-        xparent4k) flags+=(-b size=4096 -s size=4096 -i exchange=1) ;;
+        xparent|xparenttree) flags+=(-b size=4096 -s size=512 -i exchange=0) ;;
+        xparent1k|xparenttree1k) flags+=(-b size=1024 -s size=512 -i size=512,sparse=0,exchange=0) ;;
+        xparent4k|xparenttree4k) flags+=(-b size=4096 -s size=4096 -i exchange=1) ;;
         *) exit 2 ;;
     esac
 elif [ "$mode" = exchange ]; then
@@ -194,7 +194,7 @@ mkfs.xfs -q -f "${flags[@]}" "${devices[0]}" >&2
 mount -t xfs -o "$(IFS=,; echo "${options[*]}")" "${devices[0]}" "$mp"
 private_mount
 if [ "$mode" = parents ]; then
-    python3 -I - "$mp" >&2 <<'PY'
+    python3 -I - "$mp" "$1" >&2 <<'PY'
 import hashlib, json, os, sys
 from pathlib import Path
 
@@ -221,6 +221,19 @@ create("root", 513)
 create("right/move", 6791).rename(base/"left/sub/moved")
 create("right/removed", 12387).unlink()
 os.symlink("../left/direct", base/"right/symlink")
+if sys.argv[2].startswith("xparenttree"):
+    for name, count in (("left", 2), ("left/sub", 48), ("left/invoice", 66),
+                        ("left/sub/readme", 2)):
+        path = base/name
+        for n in range(count):
+            key = f"user.key{n:03}"
+            data = hashlib.shake_256((name+key).encode()).digest(190)
+            os.setxattr(path, key, data)
+            assert os.getxattr(path, key) == data
+        if name in ("left/invoice", "left/sub/readme"):
+            data = hashlib.shake_256((name+"payload").encode()).digest(7683)
+            os.setxattr(path, "user.payload", data)
+            assert os.getxattr(path, "user.payload") == data
 for name in (*paths,"left/invoice","left/second","right/invoice","left/sub/readme",
              "right/keep","left/direct","root","left/sub/moved"):
     p = base/name
