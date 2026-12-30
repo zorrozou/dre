@@ -522,3 +522,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC03h 从原作业的完整回执离线核对 ZIP 成员正文](verification/FC03-zip-receipt.md) 用 `test/zip_content.py` 核对授权、实物与两个摘要。源可离线，默认只返回说明与摘要。必须另加 `--include-data` 才返回 `data_base64`。
 
 [FC03i 按已知原件核对丢失目录的 XML 文档和 JAR 成员](verification/FC03-zip-documents.md) `test/zip_documents.py` 区分原始记录与正文。设置 `DRE_JARS` 可核对测试环境中已有的两份 JAR。名字和成员顺序由完好原件提供给评测端。
+
+[IT04b 用同一组阵列镜像核对重组字节与交付范围](verification/IT04-storage.md) `platformcheck -storage` 校验指定 MD 包的成员、选盘、逻辑摘要、缺口和交付。两次 Linux 重放和 20 个反例不代替三平台验收。

@@ -82,35 +82,46 @@ func sealedFile(path, pin string, limit int64) (*os.File, int64, error) {
 
 type entries map[string]*zip.File
 
-func decode(z *zip.Reader) ([]sample, entries, error) {
+func readManifest(z *zip.Reader, name string, out any) (entries, error) {
 	files := entries{}
 	for _, f := range z.File {
 		if files[f.Name] != nil || !f.Mode().IsRegular() {
-			return nil, nil, errors.New("duplicate or non-regular entry")
+			return nil, errors.New("duplicate or non-regular entry")
 		}
 		files[f.Name] = f
 	}
-	index := files["cases.json"]
+	index := files[name]
 	const maxIndex = 8 << 20
 	if index == nil || index.UncompressedSize64 > maxIndex {
-		return nil, nil, errors.New("missing or oversized manifest")
+		return nil, errors.New("missing or oversized manifest")
 	}
 	r, e := index.Open()
 	if e != nil {
-		return nil, nil, e
+		return nil, e
 	}
 	defer r.Close()
 	data, e := io.ReadAll(io.LimitReader(r, maxIndex+1))
 	if e != nil || uint64(len(data)) != index.UncompressedSize64 {
-		return nil, nil, errors.New("manifest size or checksum")
+		return nil, errors.New("manifest size or checksum")
 	}
-	var b bundle
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields()
-	if e = d.Decode(&b); e != nil {
+	if e = d.Decode(out); e != nil {
+		return nil, e
+	}
+	if d.Decode(new(any)) != io.EOF {
+		return nil, errors.New("manifest format")
+	}
+	return files, nil
+}
+
+func decode(z *zip.Reader) ([]sample, entries, error) {
+	var b bundle
+	files, e := readManifest(z, "cases.json", &b)
+	if e != nil {
 		return nil, nil, e
 	}
-	if d.Decode(new(any)) != io.EOF || b.Format != "dre-fs05/1" {
+	if b.Format != "dre-fs05/1" {
 		return nil, nil, errors.New("manifest format")
 	}
 	profiles, e := dre.Describe()
