@@ -76,6 +76,10 @@ func (d *disk) shortAttributes(a attributeFork) ([]shortAttribute, error) {
 
 // Non-user names and values are neither copied into objects nor exported.
 func (d *disk) shortUser(a attributeFork) ([]userValue, error) {
+	return d.shortValues(a, nil)
+}
+
+func (d *disk) shortValues(a attributeFork, parents parentSet) ([]userValue, error) {
 	rows, err := d.shortAttributes(a)
 	if err != nil {
 		return nil, err
@@ -83,6 +87,11 @@ func (d *disk) shortUser(a attributeFork) ([]userValue, error) {
 	seen := map[string]bool{}
 	out := make([]userValue, 0, len(rows))
 	for _, r := range rows {
+		if r.flags == 8 && parents != nil {
+			if err := parents.add(r.name, r.value); err != nil {
+				return nil, err
+			}
+		}
 		if r.flags != 0 {
 			continue
 		}
@@ -159,11 +168,15 @@ func (s *scanner) attributeValues(ctx context.Context, n uint64) ([]f.Object, er
 		return nil, nil
 	}
 	var values []userValue
+	var parents parentSet
+	if d.parents {
+		parents = parentSet{}
+	}
 	switch a.format {
 	case local:
-		values, e = d.shortUser(a)
+		values, e = d.shortValues(a, parents)
 	case extents, btree:
-		values, e = d.leafUser(ctx, in)
+		values, e = d.leafAttributes(ctx, in, parents, true)
 	default:
 		return nil, f.ErrGap
 	}
@@ -176,6 +189,17 @@ func (s *scanner) attributeValues(ctx context.Context, n uint64) ([]f.Object, er
 			links = append(links, link)
 		}
 	}
+	var proof []f.Finding
+	if d.parents {
+		// Do not misinterpret a reflagged private record as user data.
+		// A missing or malformed parent set compromises the namespace.
+		if uint64(len(parents)) != uint64(in.links) {
+			return nil, f.ErrCorrupt
+		}
+		common := f.Object{Links: links}
+		s.applyParentLinks(in, &common, parents, true)
+		proof = common.Evidence
+	}
 	objects := make([]f.Object, 0, len(values))
 	for _, v := range values {
 		k := f.Key{Volume: d.id, Object: strconv.FormatUint(n, 10), Generation: strconv.FormatUint(uint64(in.gen), 10), Stream: v.name}
@@ -183,6 +207,7 @@ func (s *scanner) attributeValues(ctx context.Context, n uint64) ([]f.Object, er
 			{Check: "XFS user attribute", Result: "corroborated", Reason: v.source},
 			{Check: "XFS attribute home", Result: "corroborated", Reason: fmt.Sprintf("allocated regular inode %d generation %d, attribute fork starts at member byte %d", n, in.gen, a.start)},
 		}}
+		obj.Evidence = append(obj.Evidence, proof...)
 		var missing int64
 		for _, r := range v.runs {
 			if r.State == f.Missing {
@@ -253,6 +278,10 @@ func (s *scanner) nextStreams(ctx context.Context, cursor uint64, limit int) (f.
 		}
 		if next != 0 && next >= len(list) {
 			return b, f.ErrRange
+		}
+		if s.d.parents && next == 0 && len(list) > 0 && len(b.Issues) < 128 &&
+			slices.ContainsFunc(list[0].Evidence, func(x f.Finding) bool { return x.Check == "XFS parent pointers" && x.Result == "incomplete" }) {
+			b.Issues = append(b.Issues, issue(n, "some or all stream parent pointers unavailable or inconsistent, unconfirmed links remain hints"))
 		}
 		if len(list) > 0xffff {
 			return b, f.ErrBudget

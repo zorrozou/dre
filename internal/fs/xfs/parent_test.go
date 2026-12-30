@@ -58,7 +58,7 @@ func TestParentGeometry(t *testing.T) {
 	if _, err := d.Open(ctx, v, p); !errors.Is(err, f.ErrCorrupt) {
 		t.Fatal(err)
 	}
-	for _, method := range []methodSet{0, standard, journalOnly, withoutLog, linkTargets, userAttributes, physicalInodes, released} {
+	for _, method := range []methodSet{0, standard, journalOnly, withoutLog, linkTargets | userAttributes, userAttributes | currentOnly, linkTargets | currentOnly, physicalInodes, released} {
 		cfg := Driver{methods: method}
 		if _, p, e := cfg.decodeSB(image[:512], int64(len(image)), false); e != nil || p.Unsupported == "" {
 			t.Fatal(method, p, e)

@@ -213,8 +213,8 @@ def mismatches(exe,root,doc,truth):
     print("XF07l localized",3,4,253952,258047,flush=True)
 
 
-def upgrade(exe,old,root,doc,previous="40",label="exchange"):
-    j=Job(exe,None,root/"upgrade",doc,JOBS)
+def upgrade(exe,old,root,doc,previous="40",label="exchange",args=JOBS):
+    j=Job(exe,None,root/"upgrade",doc,args)
     jobs,indices=[],[]
     for binary,version in ((old,previous),(exe,CURRENT_XFS)):
         j.exe=binary

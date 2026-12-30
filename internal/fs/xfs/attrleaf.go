@@ -108,9 +108,9 @@ func (d *disk) attrBlocks(ctx context.Context, in inode) (map[int64]int64, error
 		}
 	}
 	sort.Slice(physical, func(i, j int) bool { return physical[i] < physical[j] })
-	// A short-form directory has no physical data extents. Its local
+	// A short-form directory or symlink has no physical data extents. Directory
 	// entries and parent are verified by dirEntries before traversal.
-	if d.parents && in.mode == directory && in.format == local {
+	if d.parents && (in.mode == directory || in.mode == symbolicLink) && in.format == local {
 		if in.count != 0 || in.size < 0 || in.size > int64(len(in.body)) {
 			return nil, f.ErrCorrupt
 		}
@@ -295,13 +295,13 @@ func (d *disk) valueBlock(ctx context.Context, ino uint64, physical int64, w f.S
 }
 
 func (d *disk) leafUser(ctx context.Context, in inode) ([]userValue, error) {
-	return d.leafAttributes(ctx, in, nil)
+	return d.leafAttributes(ctx, in, nil, true)
 }
 
-// With a non-nil parent set, validate the full tree and remote space
-// accounting without fetching external attribute payloads. A set is
-// usable only after the entire walk has succeeded.
-func (d *disk) leafAttributes(ctx context.Context, in inode, parents parentSet) ([]userValue, error) {
+// Validate the complete tree and collect parent pointers when needed.
+// Inspect remote value blocks only in an explicit user attribute scan.
+// Both outputs are usable only after the entire walk succeeds.
+func (d *disk) leafAttributes(ctx context.Context, in inode, parents parentSet, readUser bool) ([]userValue, error) {
 	blocks, e := d.attrBlocks(ctx, in)
 	if e != nil {
 		return nil, e
@@ -320,7 +320,7 @@ func (d *disk) leafAttributes(ctx context.Context, in inode, parents parentSet) 
 		return nil, e
 	}
 	var out []userValue
-	if parents == nil {
+	if readUser {
 		out = make([]userValue, 0, len(entries))
 	}
 	payload := d.block - remoteHeader
@@ -342,7 +342,7 @@ func (d *disk) leafAttributes(ctx context.Context, in inode, parents parentSet) 
 					return nil, f.ErrCorrupt
 				}
 				delete(blocks, logical)
-				if !v.user || parents != nil {
+				if !v.user || !readUser {
 					continue
 				}
 				r, e := d.valueBlock(ctx, in.number, block, f.Span{Offset: off, Length: min(payload, v.size-off)})
@@ -352,7 +352,7 @@ func (d *disk) leafAttributes(ctx context.Context, in inode, parents parentSet) 
 				v.runs = append(v.runs, r)
 			}
 		}
-		if v.user && parents == nil {
+		if v.user && readUser {
 			if in.attr.format == btree {
 				v.source += ", attribute extent tree CRC, owner, child keys and sibling bounds checked"
 			}
