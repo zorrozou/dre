@@ -31,11 +31,11 @@ const (
 var _ f.MethodSelector = Driver{}
 
 func (Driver) Methods() []string {
-	return []string{"backup", "before-truncate", "current", "journal", "link-target", "no-log", "physical-inodes", "physical-search", "released", "residue", "residue-trim", "standard", "surviving-groups", "truncated", "user-xattr", "v4"}
+	return []string{"backup", "before-truncate", "current", "journal", "link-target", "no-log", "physical-inodes", "physical-search", "released", "residue", "residue-trim", "standard", "surviving-groups", "truncated", "user-xattr", "v4", "v4-primary"}
 }
 func (Driver) SelectMethods(names []string) (f.Driver, error) {
-	if len(names) == 1 && names[0] == "v4" {
-		return survivingDriver{Driver{methods: standard, backup: true, surviving: true, v4: true}}, nil
+	if len(names) == 1 && (names[0] == "v4" || names[0] == "v4-primary") {
+		return survivingDriver{Driver{methods: standard, backup: true, surviving: true, v4: true, v4Primary: names[0] == "v4-primary"}}, nil
 	}
 	if len(names) == 1 && names[0] == "truncated" {
 		return truncatedDriver{Driver{methods: standard, backup: true, surviving: true, truncated: true}}, nil

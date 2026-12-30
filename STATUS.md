@@ -759,3 +759,5 @@
 - [XF07r 按同一目录记录的实际依赖核对 XFS 失证范围](docs/verification/XF07-shared-evidence.md) 固定两种块大小下两件共用同一记录的情况。每卷 10 处冲突按原始证据撤回一件或两件，逐件核对其余内容与路径。
 
 - [XF07s 用 XFS 未链接链表核对已清空的文件](docs/verification/XF07-unlinked-buckets.md) 四份历史失败镜像各补回一件 6,119 字节原件。另重放四份含并发释放的合成卷。17 项冲突只撤回依赖失效记录的对象。
+
+- [XF06c.2e 在已知卷边界内按分配组位置核对 XFS V4](docs/verification/XF06-v4-primary.md) `--method v4-primary` 仅检查完整卷声明的槽位。模拟 16 TiB 的探测读取 20,973,568 字节。三份内核测试卷列清单的读量降约 85.7%，各自核实 30 件原件。

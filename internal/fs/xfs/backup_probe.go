@@ -165,11 +165,53 @@ func (cfg Driver) remainingGeometry(ctx context.Context, v f.Volume, m f.Member)
 	if len(v.Members()) != 1 {
 		return geometry{}, p, nil
 	}
+	var primaryDigest string
+	if cfg.v4Primary {
+		// This is an explicit, exact-volume mode. A primary with no
+		// matching adjacent AGF and AGI cannot even supply a stride.
+		if !cfg.v4 || !cfg.surviving || !cfg.backup || cfg.truncated {
+			return geometry{}, p, f.ErrRange
+		}
+		if m.Size < 1536 {
+			p.Reason = "too short for V4 group zero headers"
+			return geometry{}, p, nil
+		}
+		page, ok, err := f.Exact(ctx, m.View, 0, 512)
+		if err != nil {
+			return geometry{}, p, err
+		}
+		if !ok || string(page[:4]) != "XFSB" {
+			p.Reason = "v4-primary requires a readable primary superblock"
+			return geometry{}, p, nil
+		}
+		p.Matched = true
+		p.VolumeID = fmt.Sprintf("%x", page[32:48])
+		p.Reason = "XFS primary at the selected origin, unconfirmed V4 geometry"
+		g, h, checked, err := cfg.groupHeader(ctx, m, f.PageCandidate{Span: f.Span{Length: 512}, Bytes: page}, m.Size)
+		if err != nil {
+			return geometry{}, p, err
+		}
+		if !checked || h.Size != m.Size || h.Slot != 0 {
+			return stop("v4-primary requires a checked primary, both group zero headers and an exact volume length")
+		}
+		step := g.block * g.agblocks
+		if cfg.knownStride != 0 && cfg.knownStride != step {
+			return geometry{}, p, f.ErrCorrupt
+		}
+		cfg.knownStride = step
+		primaryDigest = fmt.Sprintf("%x", sha256.Sum256(h.Page))
+	}
 	rows, e := f.SurveyBackups(ctx, cfg, v, 65536)
 	if e != nil || len(rows) == 0 {
+		if e == nil && cfg.v4Primary {
+			return stop("declared V4 group headers could not be confirmed")
+		}
 		return geometry{}, p, e
 	}
 	if len(rows) != 1 {
+		if cfg.v4Primary {
+			return stop("conflicting declared XFS group layouts")
+		}
 		p.Reason = "conflicting or multiple XFS group layouts, cannot identify a single volume"
 		return geometry{}, p, nil
 	}
@@ -180,6 +222,11 @@ func (cfg Driver) remainingGeometry(ctx context.Context, v f.Volume, m f.Member)
 		return stop("require one exact XFS layout with two secondary groups and a permitted origin")
 	}
 	row := rows[0]
+	if cfg.v4Primary && (row.Primary == nil || row.Primary.PageSHA256 != primaryDigest ||
+		int64(row.Fields["groups"]) != int64(len(row.Copies))+1 ||
+		int64(row.Fields["blocks_per_group"])*row.BlockSize != cfg.knownStride) {
+		return stop("v4-primary requires every declared group header and a stable primary")
+	}
 	sector := int64(row.Fields["sector_size"])
 	// Check even the secondary slots that could not supply a pair. A
 	// checksummed conflicting layout is never outvoted by other groups.
@@ -238,6 +285,17 @@ func (cfg Driver) remainingGeometry(ctx context.Context, v f.Volume, m f.Member)
 	}
 	if g.block == 0 {
 		return stop(origin)
+	}
+	if cfg.v4Primary {
+		// Bind Prepare, Open and any resume to the same primary bytes.
+		b, ok, err := f.Exact(ctx, m.View, 0, g.sector)
+		if err != nil {
+			return geometry{}, p, err
+		}
+		if !rooted || !ok || fmt.Sprintf("%x", sha256.Sum256(b)) != primaryDigest {
+			return stop("changed V4 primary during group verification")
+		}
+		origin = fmt.Sprintf("checked primary SHA256 %s, declared slots only, no off-stride search", primaryDigest)
 	}
 	g.remaining = make([]bool, g.ags)
 	if rooted {
