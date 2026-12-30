@@ -25,6 +25,19 @@ case "$1" in
         ;;
 esac
 case "$1" in
+    xaliasgrowheld|xaliasgrowlast|xaliasblockgrowheld|xaliasblockgrowlast|\
+    xaliasgrowheld1k|xaliasgrowlast1k|xaliasblockgrowheld1k|xaliasblockgrowlast1k|\
+    xaliasgrowheld4k|xaliasgrowlast4k|xaliasblockgrowheld4k|xaliasblockgrowlast4k)
+        leaf_layout=4
+        held_alias=1
+        if [[ "$1" == xaliasblockgrow* ]]; then leaf_layout=5; fi
+        if [[ "$1" == *last* ]]; then held_alias=5; fi
+        case "$1" in
+            *1k) set -- xaliasblock1k ;;
+            *4k) set -- xaliasblock4k ;;
+            *) set -- xaliasblock ;;
+        esac
+        ;;
     xaliasleaflast|xaliasleaflast1k|xaliasleaflast4k)
         leaf_layout=1
         held_alias=5
@@ -202,11 +215,25 @@ if sys.argv[2].startswith("xalias"):
                 os.close(fd)
         for j in range(540):
             os.link(p/"d"/"current",p/"d"/f"fill-{j:04}")
-    elif sys.argv[4]=="1":
+    elif sys.argv[4] in ("1","4","5"):
+        def links(start,stop):
+            for base in ("d","archive"):
+                for j in range(start,stop):
+                    os.link(p/"d"/"current",p/base/(f"filler-entry-{j:02}-"+"x"*77))
+
         count=54
-        for base in ("d","archive"):
-            for j in range(count):
-                os.link(p/"d"/"current",p/base/(f"filler-entry-{j:02}-"+"x"*77))
+        # Force a committed short or one-block image before growing the
+        # same directory into a two-page leaf1 layout.
+        split=10 if sys.argv[4]=="5" else 0
+        links(0,split)
+        if sys.argv[4]!="1":
+            import ctypes
+            fd=os.open(p/"d",os.O_RDONLY|os.O_DIRECTORY)
+            try:
+                assert ctypes.CDLL(None).syncfs(fd)==0
+            finally:
+                os.close(fd)
+        links(split,count)
     elif sys.argv[2].startswith("xaliasblock"):
         for base in ("d","archive"):
             for j in range(12):

@@ -16,29 +16,32 @@ import (
 var _ f.Driver = Driver{}
 
 type scanner struct {
-	streams      atomic.Pointer[streamRemainder]
-	searchClaims *u.Index
-	physical     []uint64
-	oldHomes     []int64
-	splitChecked bool
-	splitSpace   *dataRelease
-	released     []releaseRange
-	rtUsage      *u.Index
-	methods      methodSet
-	usage        *u.Index
-	d            *disk
-	hist         map[uint64][]inode
-	chunks       []uint64
-	links        map[uint64][]f.Link
-	issues       []f.Finding
-	nameCost     int
-	leafHints    map[uint64][]f.Link
-	leafCost     int
-	leafStopped  bool
-	nodeStopped  bool
-	nodeWork     int
-	leafChanges  map[uint64]leafRetirement
-	backup       string
+	streams       atomic.Pointer[streamRemainder]
+	searchClaims  *u.Index
+	physical      []uint64
+	oldHomes      []int64
+	splitChecked  bool
+	splitSpace    *dataRelease
+	released      []releaseRange
+	rtUsage       *u.Index
+	methods       methodSet
+	usage         *u.Index
+	d             *disk
+	hist          map[uint64][]inode
+	chunks        []uint64
+	links         map[uint64][]f.Link
+	issues        []f.Finding
+	nameCost      int
+	leafHints     map[uint64][]f.Link
+	leafCost      int
+	leafStopped   bool
+	nodeStopped   bool
+	nodeWork      int
+	leafChanges   map[uint64]leafRetirement
+	grown         map[uint64]leafOrigin
+	growthCost    int
+	growthStopped bool
+	backup        string
 }
 
 func isolated(e error) bool {
