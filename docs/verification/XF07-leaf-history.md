@@ -2,6 +2,8 @@
 
 一个目录的条目分布在多页时，改名和最终删除可能只把索引与其中一页写入日志。恢复程序需要分别回答两件事。第一，哪些名字曾经指向这个文件。第二，文件槽已被清空时，有没有足够证据使用先前的物理映射。
 
+多张叶页由根索引组织时，见[多叶目录同提交复验](XF07-node-history.md)。
+
 ## 两条独立的判断路径
 
 1. [读取已提交的目录页](../../internal/fs/xfs/leaf_history.go)。只在相同日志记录中结合完整的 leaf1 索引、空闲表和真正记录的目录项。检查物理地址、文件系统标识、目录号、排序、失效项数、名字散列、偏移、末尾标记和父目录。每个已记录的数据页都要由索引项和带有完整边界标记的空闲区覆盖，核对三个最大空闲区。空闲区中间未写入日志的内容不需要读取。格式参考 Linux [XFS 目录布局](https://codebrowser.dev/linux/linux/fs/xfs/libxfs/xfs_da_format.h.html)、[目录空间检查](https://raw.githubusercontent.com/torvalds/linux/master/fs/xfs/libxfs/xfs_dir2_data.c)和[日志缓冲类型](https://codebrowser.dev/linux/linux/fs/xfs/libxfs/xfs_log_format.h.html)。
