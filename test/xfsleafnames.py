@@ -4,10 +4,20 @@ import re
 from pathlib import Path
 
 from xfsaliases import CURRENT,FORMER,PAYLOADS,check_report,compare,path_hint,references,saved,scope
-from xfsblockaliases import record
+from xfsblockaliases import operations,record
 from xfsdevices import create,listing,retained_case,require_lab,seal_xlog,spec,trial,write_at
 from xfsfinalnames import upgrade
 from xfsrefcount import read_at,reseal
+
+
+def header(buf, parent, *, index):
+    marker, offset = (bytes(8)+b"\x3d\xf1", 48) if index else (b"XDD3", 40)
+    # Require one actual payload start, not merely one matching prefix
+    # in the unfolded sectors or inside an unrelated operation.
+    hit, = [(i, stop) for i, stop in operations(buf)
+            if stop-i >= 64 and buf[i:i+len(marker)] == marker
+            and int.from_bytes(buf[i+offset:i+offset+8], "big") == parent]
+    return hit
 
 
 def faults(exe,root,doc,ids,got,split):
@@ -16,20 +26,16 @@ def faults(exe,root,doc,ids,got,split):
     order=int(re.search(r"log record ([0-9a-f]{16}),",link["reason"]).group(1),16)
     at,body,buf,word=record(image,order)
     parent=int(link["parent"])
-    hits=[i for i in range(512,len(buf)-64) if buf[i:i+4]==b"XDD3"
-          and int.from_bytes(buf[i+40:i+48],"big")==parent]
-    page,=hits
-    hits=[i for i in range(512,len(buf)-64) if buf[i:i+10]==bytes(8)+b"\x3d\xf1"
-          and int.from_bytes(buf[i+48:i+56],"big")==parent]
-    index,=hits
-    name=buf.index(b"plain",page)
+    page, data_end = header(buf, parent, index=False)
+    index, leaf_end = header(buf, parent, index=True)
+    name=buf.index(b"plain",page,data_end)
     assert buf[name-1]==5 and int.from_bytes(buf[name-9:name-1],"big")==ids["raw"]
     tag=name-9+24-2
     offset=int.from_bytes(buf[tag:tag+2],"big")
     assert 96<=offset<=4096-24 and offset%8==0
     count=int.from_bytes(buf[index+56:index+58],"big")
     assert 54<count<96
-    pos,=[x for x in range(index+64,index+64+8*count,8)
+    pos,=[x for x in range(index+64,min(index+64+8*count,leaf_end)-7,8)
           if int.from_bytes(buf[x+4:x+8],"big")==offset//8]
     # Change the leaf, a referenced entry, or a binding field. Recompute
     # the covering log record CRC so that this exercises the name checks.
@@ -91,16 +97,14 @@ def transition_faults(exe,root,doc,ids,got,witness,dependent):
     for stamp in (before,after):
         at,body,buf,word=record(image,stamp)
         seal=seal_xlog(body)
-        page,=[i for i in range(512,len(buf)-64) if buf[i:i+4]==b"XDD3"
-               and int.from_bytes(buf[i+40:i+48],"big")==parent]
-        index,=[i for i in range(512,len(buf)-64) if buf[i:i+10]==bytes(8)+b"\x3d\xf1"
-                and int.from_bytes(buf[i+48:i+56],"big")==parent]
+        page, _ = header(buf, parent, index=False)
+        index, leaf_end = header(buf, parent, index=True)
         count=int.from_bytes(buf[index+56:index+58],"big")
         assert 54<count<96
         # Change only the offset of a surviving entry on the page
         # that was not logged. No name bytes exist here to consult.
         slots={int.from_bytes(buf[x+4:x+8],"big"):x
-               for x in range(index+64,index+64+8*count,8)}
+               for x in range(index+64,min(index+64+8*count,leaf_end)-7,8)}
         slot=next(s for s in slots if 520<=s<1000 and (s^1) not in slots)
         for off in (page+47,index+55,slots[slot]+7):
             raw=bytearray(body)
@@ -162,8 +166,7 @@ def other_faults(exe,root,doc,ids,got):
         parent=int(link["parent"])
         order=int(re.search(r"log record ([0-9a-f]{16}),",link["reason"]).group(1),16)
         at,body,buf,word=record(image,order)
-        index,=[i for i in range(512,len(buf)-64) if buf[i:i+10]==bytes(8)+b"\x3d\xf1"
-                and int.from_bytes(buf[i+48:i+56],"big")==parent]
+        index, _ = header(buf, parent, index=True)
         raw=bytearray(body)
         raw[word(index+55)]^=1
         seal_xlog(body)(raw)

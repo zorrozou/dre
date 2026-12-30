@@ -618,3 +618,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [IO02d 索引缺口不一致时在读取镜像前拒绝复用](verification/IO02-index-gaps.md) 复验 `test/index_gaps.py` 和 `test/journal_stack.py`。检查 39 组拒绝、21 组对照和 93 组跨层核对。读前拒绝仅限普通文件且完整旧索引可核验。声明有变需重新枚举。
 
 [ET03s 按每笔提交核实 ext4 多页索引及解除链接后的正文](verification/ET03-open-leaves.md) 升级到 `ext4/40` 后重建受影响计划与索引。运行 `test/opened_leaves.py` 和原单页用例。限制 16 张外部页、512 个正文块。深度或分支变化时不能沿此路径推断。
+
+[XF07p 区分 XFS 日志中的有效操作与扇区填充](verification/XF07-log-boundaries.md) 运行 `test/xfspadding.py` 与 `test/xfsleafnames.py`。保留 10 项过渡、27 项冲突检查。只改造样及核验逻辑，无需重建恢复索引。
