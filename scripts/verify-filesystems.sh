@@ -13,6 +13,9 @@ trap 'rm -rf -- "$temp"' EXIT
 trap 'exit 1' INT TERM
 CGO_ENABLED=0 go build -trimpath -o "$temp/dre" ./cmd/dre
 sha256sum "$temp/dre"
+if [ -n "${DRE_ROLLBACK_PRIOR:-}" ]; then
+    python3 -B test/offline_switch.py --help >/dev/null
+fi
 CGO_ENABLED=0 go build -trimpath -o "$temp/buildprobe" ./test/buildprobe
 "$temp/buildprobe" "linux/$(go env GOHOSTARCH)" "$temp/dre"
 python3 test/selftest.py "$temp/dre"
@@ -291,6 +294,8 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     if [ -n "${DRE_ROLLBACK_PRIOR:-}" ]; then
         python3 test/offline_switch.py "$temp/dre" "$DRE_ROLLBACK_PRIOR" "${DRE_ROLLBACK_PIN:?}" \
             "${DRE_ROLLBACK_WORKER:?}" "${DRE_ROLLBACK_WORKER_PIN:?}"
+        python3 test/offline_switch.py "$temp/dre" "$DRE_ROLLBACK_PRIOR" "${DRE_ROLLBACK_PIN:?}" \
+            "${DRE_ROLLBACK_WORKER:?}" "${DRE_ROLLBACK_WORKER_PIN:?}" --empty-checkpoints
     fi
     DRE_RESTART_TEST="$temp/restart" python3 test/carve_thin.py "$temp/dre"
     nice -n 9 python3 test/large_image.py "$temp/dre"
