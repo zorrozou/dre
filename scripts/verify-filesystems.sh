@@ -175,6 +175,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 test/inode_window.py "$temp/dre"
     python3 test/directoryhistory.py "$temp/dre"
     python3 test/index_root.py "$temp/dre"
+    python3 test/index_nodes.py "$temp/dre"
     python3 test/index_history.py "$temp/dre"
     python3 test/index_empty.py "$temp/dre"
     python3 test/dirsequence.py "$temp/dre"
