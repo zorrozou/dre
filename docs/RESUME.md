@@ -612,3 +612,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF07o 核对带父指针 XFS 卷的用户属性与链接目标](verification/XF07-parent-streams.md) 升级到 `xfs/47` 后重新生成计划及索引。在指定实验机用 `test/xfs_parent_streams.py` 核对值、命名空间、按目录过滤、续跑。用户属性与链接目标必须分开建作业。
 
 [ET03r 取回解除链接后继续写入的 ext4 单叶索引文件](verification/ET03-open-leaf.md) 升级至 `ext4/38` 需重建计划和索引。用 `test/opened_leaf.py` 核对 15 个关闭前后对照。注意缺读整段日志会减少可核实对象数，不能退回当前索引地址。
+
+[ET04e 内部日志局部缺读时保留能连续核实的 ext4 提交](verification/ET04-retained.md) 升级到 `ext4/39` 后重建相关计划及索引。用 `test/journal_gaps.py` 对照 ext4/38。仅限有有效头位置的正常卸载内部日志。下一步核对缺盘阵列上精简映射的缺读传递。

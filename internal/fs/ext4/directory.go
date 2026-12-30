@@ -22,6 +22,7 @@ func validName(name string) bool { return !strings.ContainsAny(name, "/\\:\x00")
 type scanner struct {
 	inspectInline      func(directory, inode, []f.Span) error
 	scanAllocated      bool
+	retainedJournal    bool
 	leafEvidence       bool
 	tableJournal       []f.Run
 	backup             string

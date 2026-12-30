@@ -38,6 +38,7 @@ type history struct {
 	byBlock          map[uint64][]change
 	revoked          map[uint64]int
 	problem          string
+	missingChain     bool
 }
 
 func (s *scanner) openInternal(ctx context.Context, h *history) error {
@@ -66,7 +67,11 @@ func (s *scanner) openInternal(ctx context.Context, h *history) error {
 	if e != nil {
 		return e
 	}
-	h.index, e = jbd2.Scan(ctx, h.view, uuid, d.block, uint64(d.blocks))
+	read := jbd2.Scan
+	if s.retainedJournal {
+		read = jbd2.ScanRetained
+	}
+	h.index, e = read(ctx, h.view, uuid, d.block, uint64(d.blocks))
 	return e
 }
 
@@ -120,7 +125,9 @@ func (s *scanner) indexJournal(ctx context.Context, h *history) (*history, error
 	if e != nil {
 		return nil, e
 	}
-	if h.index.Rejected != 0 {
+	if h.index.Unreadable != 0 {
+		h.problem = h.index.Barrier
+	} else if h.index.Rejected != 0 {
 		h.problem = "journal transaction chain stopped: " + h.index.Barrier
 	}
 	s.history = h
@@ -191,6 +198,10 @@ func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, 
 	if e != nil {
 		if isolated(e) || errors.Is(e, jbd2.ErrUnsupported) {
 			s.history = &history{problem: "journal unavailable or unsupported"}
+			if s.retainedJournal && errors.Is(e, f.ErrGap) {
+				s.history.missingChain = true
+				s.history.problem = "unreadable internal journal, no verified transaction chain at the head"
+			}
 			h = s.history
 		} else {
 			return false, e
