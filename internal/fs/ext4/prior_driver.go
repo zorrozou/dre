@@ -16,7 +16,7 @@ import (
 
 type rawDriver struct {
 	leaves  bool
-	gzip    bool
+	format  priorFormat
 	options f.PriorOptions
 }
 
@@ -30,7 +30,7 @@ func (r rawDriver) WithPriorLayout(opts f.PriorOptions) (f.Driver, error) {
 	if b < 1024 || b > 65536 || b&(b-1) != 0 || opts.MaxRecord < 25 || opts.MaxCandidates < 1 || opts.MaxCandidates > 100000 {
 		return nil, f.ErrRange
 	}
-	if r.gzip && (opts.MaxExpanded < 1 || opts.Chain.MaxGaps != 0 || opts.Chain.MaxGapBytes != 0) {
+	if r.UsesPriorExpansion() && (opts.MaxExpanded < 1 || opts.Chain.MaxGaps != 0 || opts.Chain.MaxGapBytes != 0) {
 		return nil, f.ErrRange
 	}
 	r.options = opts
@@ -65,10 +65,11 @@ func (r rawDriver) Probe(ctx context.Context, v f.Volume) (f.Probe, error) {
 // A search is private to one Open. Reopening must reproduce the same
 // ordered candidates without relying on a live filesystem or cached pages.
 type rawSearch struct {
-	gzip                                                bool
+	format                                              priorFormat
 	expandLeft                                          int64
-	badGzip                                             int
-	shortGzip                                           gzipPrefixes
+	badArchive                                          int
+	shortArchive                                        physicalPrefixes
+	zipBudget                                           zipAllowance
 	survey                                              bool
 	positive                                            int
 	examples                                            []f.BlockExample
@@ -104,7 +105,8 @@ func (r rawDriver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, 
 		return nil, e
 	}
 	search := newRawSearch(v, m, p, r.options, layouts[0])
-	search.gzip = r.gzip
+	search.format = r.format
+	search.zipBudget = newZIPAllowance()
 	search.expandLeft = 4 << 30
 	if e = search.scanTrees(ctx, r.leaves); e != nil {
 		return nil, e
@@ -161,14 +163,18 @@ func (s *rawSearch) diagnostics() {
 	add("missing", "unavailable metadata page locations in authorized range", s.layout.missing)
 	add("rejected", "candidate roots failed tree checks", int64(s.invalid))
 	add("unknown", "possible envelopes reach an unreadable range", int64(s.unavailable))
-	if s.gzip {
-		add("limited", "possible gzip members reached a compressed or expanded byte limit", int64(s.limited))
-		add("rejected", "invalid gzip members or checksum failures", int64(s.badGzip))
-		for _, o := range s.objects {
-			s.shortGzip.cover(o.Runs)
+	if s.format == priorGZIP || s.format == priorZIP {
+		plural, detail, name := "gzip members", "invalid gzip members or checksum failures", "gzip"
+		if s.format == priorZIP {
+			plural, detail, name = "ZIP archives", "invalid or unverified ZIP archives", "ZIP"
 		}
-		add("truncated", "distinct gzip mapping prefixes without a verified continuation", int64(len(s.shortGzip)))
-		s.shortGzip = nil
+		add("limited", "possible "+plural+" reached a compressed or expanded byte limit", int64(s.limited))
+		add("rejected", detail, int64(s.badArchive))
+		for _, o := range s.objects {
+			s.shortArchive.cover(o.Runs)
+		}
+		add("truncated", "distinct "+name+" mapping prefixes without a verified continuation", int64(len(s.shortArchive)))
+		s.shortArchive = nil
 	} else {
 		add("limited", "mappings with a possible envelope beyond the requested record limit", int64(s.limited))
 	}
@@ -222,8 +228,12 @@ func (s *rawSearch) evaluate(ctx context.Context, m rawMapping) (bool, error) {
 		return false, f.ErrBudget
 	}
 	s.remaining -= size
-	if s.gzip {
-		return s.gzipPrefix(ctx, m, v, runs)
+	switch s.format {
+	case priorGZIP, priorZIP:
+		return s.archivePrefix(ctx, m, v, runs)
+	case priorLucene:
+	default:
+		return false, f.ErrCorrupt
 	}
 	if len(m.assumed) > 0 {
 		if s.options.Chain.MaxGaps == 0 {

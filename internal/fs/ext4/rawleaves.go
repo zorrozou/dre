@@ -111,7 +111,7 @@ func (s *rawSearch) scanLeaves(ctx context.Context) error {
 		}
 		// A checked first gzip member is self-delimiting. Appending another
 		// leaf cannot change its mapping and would repeat the inflation.
-		if found && s.gzip {
+		if found && s.format == priorGZIP {
 			return false, nil
 		}
 		// Inspect later compatible endings as well. An earlier endpoint is

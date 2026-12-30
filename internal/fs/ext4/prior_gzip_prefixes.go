@@ -12,9 +12,9 @@ import (
 // already coalesced and ordered from zero, so each next start also fixes
 // the previous length. Retain the end of the last run separately: a
 // validated prefix can end inside a longer coalesced data run.
-type gzipPrefixes map[[32]byte]int64
+type physicalPrefixes map[[32]byte]int64
 
-func extendGzipKey(prev [32]byte, r f.Run) [32]byte {
+func extendPriorKey(prev [32]byte, r f.Run) [32]byte {
 	var buf [48]byte
 	copy(buf[:], prev[:])
 	binary.LittleEndian.PutUint64(buf[32:], uint64(r.Offset))
@@ -31,28 +31,28 @@ func (s *rawSearch) rememberShort(runs []f.Run) error {
 		if r.State != f.Data {
 			return f.ErrCorrupt
 		}
-		key = extendGzipKey(key, r)
+		key = extendPriorKey(key, r)
 	}
-	if s.shortGzip == nil {
-		s.shortGzip = make(gzipPrefixes)
+	if s.shortArchive == nil {
+		s.shortArchive = make(physicalPrefixes)
 	}
-	if s.shortGzip[key] == 0 && len(s.shortGzip) >= maxObservedNodes {
+	if s.shortArchive[key] == 0 && len(s.shortArchive) >= maxObservedNodes {
 		return f.ErrBudget
 	}
-	s.shortGzip[key] = max(s.shortGzip[key], runs[len(runs)-1].End())
+	s.shortArchive[key] = max(s.shortArchive[key], runs[len(runs)-1].End())
 	return nil
 }
 
 // Remove only realized prefixes of checked results. A disjoint copy or
 // a changed run sharing the same header is still a separate observation.
 // A checksum error, missing range or exhausted budget is never cleared.
-func (p gzipPrefixes) cover(runs []f.Run) {
+func (p physicalPrefixes) cover(runs []f.Run) {
 	var key [32]byte
 	for _, r := range runs {
 		if len(p) == 0 || r.State != f.Data {
 			return
 		}
-		key = extendGzipKey(key, r)
+		key = extendPriorKey(key, r)
 		if end := p[key]; end != 0 && end <= r.End() {
 			delete(p, key)
 		}
