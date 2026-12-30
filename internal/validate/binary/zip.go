@@ -26,9 +26,19 @@ func zipField(v uint32, w uint64) bool { return v == math.MaxUint32 || uint64(v)
 // both the relative offsets and the physical end record to agree before
 // attributing any bytes in front of a scan hit to the candidate.
 func ZIP(ctx context.Context, v content.View, off int64, _ []int64, q c.Request) ([]validate.Match, error) {
+	return zipEnd(ctx, v, off, q, nil)
+}
+
+func zipEnd(ctx context.Context, v content.View, off int64, q c.Request, check *prefixZIPCheck) ([]validate.Match, error) {
 	s, e := window(ctx, v, off, q, "zip")
 	if e != nil {
 		return nil, e
+	}
+	if check != nil {
+		if off < 0 || q.MaxRecord <= off {
+			return nil, c.ErrRange
+		}
+		s.limit = min(s.limit, q.MaxRecord-off)
 	}
 	end, ok, e := s.read(0, 22)
 	if e != nil || !ok || !ZIPEndHeader(end) {
@@ -88,6 +98,17 @@ func ZIP(ctx context.Context, v content.View, off int64, _ []int64, q c.Request)
 	if count == 0 {
 		return result("structured", "single-volume empty ZIP end record and comment length, no payload checksum")
 	}
+	if check != nil {
+		// Require the discovered archive to start at logical zero. A
+		// valid nested ZIP in a stored member does not prove the parent.
+		if s.off != 0 {
+			return nil, nil
+		}
+		if back > check.limits.DirectoryWork {
+			return nil, c.ErrBudget
+		}
+		check.limits.DirectoryWork -= back
+	}
 	files, ok, e := s.zipDirectory(int64(pos), int64(sz), int(count))
 	if e != nil {
 		return nil, e
@@ -95,6 +116,22 @@ func ZIP(ctx context.Context, v content.View, off int64, _ []int64, q c.Request)
 	if !ok {
 		// Don't assign an arbitrary preceding region to a malformed trailer.
 		return []validate.Match{{End: off + 22, Codec: s.codec, Result: "unbounded", Reason: "ZIP directory and local records disagree or are incomplete"}}, nil
+	}
+	if check != nil {
+		// Reserve the sum of declared output up front. checkZIP separately
+		// enforces each size and stops at the first mismatched byte.
+		var total int64
+		for _, z := range files {
+			if z.plain > uint64(q.MaxExpanded-total) {
+				check.limited = true
+				return result("unbounded", "ZIP payloads exceed the expanded byte limit")
+			}
+			total += int64(z.plain)
+		}
+		if total > check.limits.Expanded {
+			return nil, c.ErrBudget
+		}
+		check.limits.Expanded -= total
 	}
 	state, why, e := s.checkZIP(files, q.MaxExpanded, nil)
 	if e != nil {

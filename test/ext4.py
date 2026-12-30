@@ -10,7 +10,7 @@ from acceptance import digest, run_job, cli
 
 
 # Pin the current driver independently from the binaries being compared.
-CURRENT_EXT4 = "36"
+CURRENT_EXT4 = "37"
 
 
 def tool(*args, data=None):

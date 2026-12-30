@@ -24,24 +24,24 @@ func TestGzipPrefixCoverage(t *testing.T) {
 	add(a, segment(4, 630, 2))
 	add(a, segment(4, 700, 2), c)
 	add(a, b, segment(6, 400, 2))
-	if len(s.shortGzip) != 5 {
-		t.Fatal(s.shortGzip)
+	if len(s.shortArchive) != 5 {
+		t.Fatal(s.shortArchive)
 	}
-	s.shortGzip.cover([]f.Run{a, b, c})
-	if len(s.shortGzip) != 2 {
-		t.Fatal("shared first run concealed a distinct later mapping", s.shortGzip)
+	s.shortArchive.cover([]f.Run{a, b, c})
+	if len(s.shortArchive) != 2 {
+		t.Fatal("shared first run concealed a distinct later mapping", s.shortArchive)
 	}
-	s.shortGzip.cover([]f.Run{a, segment(4, 630, 2)})
-	if len(s.shortGzip) != 1 {
-		t.Fatal(s.shortGzip)
+	s.shortArchive.cover([]f.Run{a, segment(4, 630, 2)})
+	if len(s.shortArchive) != 1 {
+		t.Fatal(s.shortArchive)
 	}
-	s.shortGzip.cover([]f.Run{a, segment(4, 700, 2), segment(6, 400, 5)})
-	if len(s.shortGzip) != 1 {
-		t.Fatal("shorter continuation", s.shortGzip)
+	s.shortArchive.cover([]f.Run{a, segment(4, 700, 2), segment(6, 400, 5)})
+	if len(s.shortArchive) != 1 {
+		t.Fatal("shorter continuation", s.shortArchive)
 	}
-	s.shortGzip.cover([]f.Run{a, segment(4, 700, 2), c})
-	if len(s.shortGzip) != 0 {
-		t.Fatal("unresolved complete prefix", s.shortGzip)
+	s.shortArchive.cover([]f.Run{a, segment(4, 700, 2), c})
+	if len(s.shortArchive) != 0 {
+		t.Fatal("unresolved complete prefix", s.shortArchive)
 	}
 	b.State = f.Zero
 	if s.rememberShort([]f.Run{a, b}) != f.ErrCorrupt || s.rememberShort(nil) != f.ErrCorrupt {
@@ -69,9 +69,9 @@ func FuzzGzipPrefixCoverage(fuzz *testing.F) {
 		if e := s.rememberShort(build(short, x)); e != nil {
 			t.Fatal(e)
 		}
-		s.shortGzip.cover(build(whole, y))
+		s.shortArchive.cover(build(whole, y))
 		match := len(short) <= len(whole) && string(short) == string(whole[:len(short)]) && (len(short) < len(whole) || x <= y)
-		if match != (len(s.shortGzip) == 0) {
+		if match != (len(s.shortArchive) == 0) {
 			t.Fatal("coverage mismatch", short, whole, x, y)
 		}
 	})
