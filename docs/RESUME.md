@@ -622,3 +622,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF07p 区分 XFS 日志中的有效操作与扇区填充](verification/XF07-log-boundaries.md) 运行 `test/xfspadding.py` 与 `test/xfsleafnames.py`。保留 10 项过渡、27 项冲突检查。只改造样及核验逻辑，无需重建恢复索引。
 
 [XF07q 核对 XFS 跨记录事务中恰好余下 12 字节的边界](verification/XF07-frame-tail.md) 升级到 `xfs/48` 后重建旧计划和索引。复跑 `TestLogHeaderRemainder` 和 `test/xfs_parent_streams.py`。本次不支持跨周期或外部日志的分段续接。
+
+[XF07r 按同一目录记录的实际依赖核对 XFS 失证范围](verification/XF07-shared-evidence.md) 用 `test/xfs_shared_names.py` 重建两份共用目录记录的镜像。保留 `test/xfsheldaliases.py` 普通时序。只改验证，不需要额外升级索引。
