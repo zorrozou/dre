@@ -179,6 +179,9 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 	if d.activeTail != 0 {
 		s.issues = append(s.issues, f.Finding{Check: "XFS log endpoint", Result: "incomplete", Reason: "committed external log without a final unmount, checking on-disk preimages without replay"})
 	}
+	if d.nodeLimit {
+		s.note(0, "historical node directory page budget reached")
+	}
 	if d.leafLimit {
 		s.note(0, "historical leaf directory page budget reached")
 	}

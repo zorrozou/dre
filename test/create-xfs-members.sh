@@ -15,6 +15,12 @@ fi
 held_alias=0
 leaf_layout=0
 case "$1" in
+    xaliasnode|xaliasnode1k|xaliasnode4k)
+        leaf_layout=2
+        set -- "${1/node/block}"
+        ;;
+esac
+case "$1" in
     xaliasleaflast|xaliasleaflast1k|xaliasleaflast4k)
         leaf_layout=1
         held_alias=5
@@ -182,7 +188,10 @@ if sys.argv[2].startswith("xalias"):
         with open(path,"rb") as f:
             assert f.read()==body
             print("DRE_ALIAS",key,os.fstat(f.fileno()).st_ino,length)
-    if sys.argv[4]=="1":
+    if sys.argv[4]=="2":
+        for j in range(540):
+            os.link(p/"d"/"current",p/"d"/f"fill-{j:04}")
+    elif sys.argv[4]=="1":
         count=54
         for base in ("d","archive"):
             for j in range(count):
