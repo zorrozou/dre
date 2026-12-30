@@ -7,7 +7,7 @@ umask 077
 mode=sparse
 if [ "$#" != 0 ]; then
     test "$#" = 1
-    case "$1" in dense|gzip) mode=$1 ;; *) exit 2 ;; esac
+    case "$1" in dense|gzip|zip) mode=$1 ;; *) exit 2 ;; esac
 fi
 test "$(id -u)" = 0
 test "$(uname -m)" = x86_64
@@ -57,7 +57,7 @@ import ctypes, fcntl, hashlib, json, os, struct, sys, zlib
 path = Path(sys.argv[1])/"lost"
 n, count = 4096, 1536
 name = b"BlockTreeTermsDict"
-stride = 1 if sys.argv[2] in ("dense", "gzip") else 2
+stride = 1 if sys.argv[2] in ("dense", "gzip", "zip") else 2
 data = bytearray(((count-1)*stride+1)*n-101)
 for i in range(count):
     start = stride*i*n
@@ -72,6 +72,27 @@ if sys.argv[2]=="gzip":
     data = gzip.compress(raw, compresslevel=6, mtime=0)
     assert n*(count-1)<len(data)<=n*count
     assert gzip.decompress(data)==raw
+if sys.argv[2]=="zip":
+    import io, zipfile
+    # Preserve both the local and central records. The end marker
+    # crosses a physical discontinuity between the final two extents.
+    def pack(blob):
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, "w") as z:
+            for name,body,method in [
+                ("tables/items.xml", b"<line>123</line>\n"*20000, zipfile.ZIP_DEFLATED),
+                ("evidence/raw.bin", blob, zipfile.ZIP_STORED),
+                ("version.txt", b"version 2\n", zipfile.ZIP_STORED)
+            ]:
+                z.writestr(zipfile.ZipInfo(name, (2024, 5, 3, 0, 0, 0)), body, compress_type=method)
+            z.comment = b"Verified inventory on a synthetic volume"
+        return output.getvalue()
+    at = n*(count-1)-2
+    size = at - pack(b"").rindex(b"PK\x05\x06")
+    data = pack(hashlib.shake_256(b"synthetic inventory bytes").digest(size))
+    assert data.rindex(b"PK\x05\x06") == at and n*(count-1)<len(data)<=n*count
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        assert z.testzip() is None
 with path.open("xb") as target:
     for i in range(count):
         start = stride*i*n
