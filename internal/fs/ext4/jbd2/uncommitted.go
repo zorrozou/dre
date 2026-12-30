@@ -21,7 +21,7 @@ type Uncommitted struct {
 // unused slots must all be zero. No commit is synthesized.
 func CheckUncommitted(ctx context.Context, v f.View, uuid []byte, block int64, blocks uint64) (Uncommitted, error) {
 	var out Uncommitted
-	_, e := scan(ctx, v, uuid, nil, block, blocks, &out)
+	_, e := scan(ctx, v, uuid, nil, block, blocks, &out, false)
 	if e != nil {
 		return Uncommitted{}, e
 	}

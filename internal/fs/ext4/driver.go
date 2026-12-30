@@ -75,6 +75,11 @@ func (cfg Driver) open(ctx context.Context, v f.Volume, p f.Probe, at int64) (f.
 		return s.openExpected(ctx, *cfg.target)
 	}
 	_, attached := journalMember(v)
+	// Only ordinary internal journal recovery may retain a checked
+	// suffix. Avoid mixing this evidence into detached or replay plans.
+	s.retainedJournal = !attached && !cfg.backup && !cfg.replay && !cfg.replayed &&
+		!cfg.leafEvidence && !cfg.scanAllocated && d.journalInode != 0 && d.journalUUID == ([16]byte{}) &&
+		cfg.methods&journalMethod != 0 && cfg.methods&aggressiveMethod == 0
 	if (attached || d.journalUUID != ([16]byte{})) && cfg.methods&(journalMethod|aggressiveMethod) != 0 {
 		h, e := s.journal(ctx)
 		if e != nil {
@@ -320,9 +325,29 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 			batch.Objects = append(batch.Objects, o)
 		}
 	}
+	if len(batch.Issues) < 128 && s.historyGap(batch.Objects) {
+		batch.Issues = append(batch.Issues, f.Finding{Check: "ext4 journal coverage", Result: "incomplete", Reason: s.history.problem})
+	}
 	batch.Done = pos >= d.inodes && s.methods&aggressiveMethod == 0
 	batch.Next = uint64(pos)
 	return batch, nil
 }
 
 func (Driver) Features() f.Features { return f.Features{Live: true, Deleted: true} }
+
+// Report missing coverage on the batches that used this journal.
+// Unrelated later batches must not depend on a previous Next call.
+func (s *scanner) historyGap(objects []f.Object) bool {
+	h := s.history
+	if !s.retainedJournal || h == nil || h.index.Unreadable == 0 && !h.missingChain {
+		return false
+	}
+	for _, o := range objects {
+		for _, n := range o.Evidence {
+			if n.Check == "journal" && n.Reason == h.problem {
+				return true
+			}
+		}
+	}
+	return false
+}
