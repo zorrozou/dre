@@ -763,3 +763,5 @@
 - [XF06c.2e 在已知卷边界内按分配组位置核对 XFS V4](docs/verification/XF06-v4-primary.md) `--method v4-primary` 仅检查完整卷声明的槽位。模拟 16 TiB 的探测读取 20,973,568 字节。三份内核测试卷列清单的读量降约 85.7%，各自核实 30 件原件。
 
 - [NT03f 从 NTFS 根目录核对缺失的名称线索](docs/verification/NT03-root-index.md) 显式 `--method root-index`。四种簇大小各核对 147 件原件、5 条名称线索。原有目录模式不增加读取。70 处异常只撤销依赖失效的线索。
+
+- [XF06c.2f 逐层核对 XFS V4 分配树与多记录日志事务](docs/verification/XF06-v4-trees.md) 两种次序的空闲树与 inode 树支持多层。三份内核卷各核对 30 件、210,880 字节，含 20 件删除项。多记录事务要求日志组可核对且首周期完整。

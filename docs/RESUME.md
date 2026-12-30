@@ -630,3 +630,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF06c.2e 在已知卷边界内按分配组位置核对 XFS V4](verification/XF06-v4-primary.md) `xfs/50` 需重建旧计划和索引。已知卷边界、主头和全部组头均可核对时可显式使用 `v4-primary`。未知起点、矛盾副本或组头缺失时保留完整调查。运行 `test/xfs_v4_primary.py` 与原版 `test/xfsv4.py`。
 
 [NT03f 从 NTFS 根目录核对缺失的名称线索](verification/NT03-root-index.md) `ntfs/17` 需重新出计划和索引。分别跑 `test/nt_root_index.py`、`test/nt_index_pages.py`、`test/nt_index.py`。注意名称只能提示，系统表必须经独立核对，根索引只能显式启用。
+
+[XF06c.2f 逐层核对 XFS V4 分配树与多记录日志事务](verification/XF06-v4-trees.md) `xfs/51` 需重建计划和索引。运行 `test/xfs_v4_trees.py`、`test/xfs_v4_primary.py` 及 `test/xfsv4.py`。仅扩大分配树和完整首周期事务范围，仍需限制 V4 文件映射和目录布局。

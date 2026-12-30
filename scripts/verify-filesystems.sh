@@ -330,6 +330,8 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
         DRE_RESTART_TEST="$temp/restart" python3 test/xfsv4.py "$temp/dre"
         CGO_ENABLED=0 go test -v -count=1 -run '^TestV4Primary' ./internal/fs/xfs
         DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_primary.py "$temp/dre"
+        CGO_ENABLED=0 go test -count=1 -v -run '^TestV4Trees' ./internal/fs/xfs
+        DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_trees.py "$temp/dre"
     else
         echo "XFS v4 checks skipped. Set DRE_XFS_V4=1 on a kernel and xfsprogs with legacy support."
     fi
