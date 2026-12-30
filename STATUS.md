@@ -791,3 +791,5 @@
 - [XF06c.2g 主卷头丢失时按有限位置识别 XFS V4](docs/verification/XF06-v4-secondary.md) 独立的 `v4-secondary` 只适用于边界已知的完整 V4 卷。主卷头已清零或不可读时，先尝试第 0 组残余组头，再按限定的组数候选寻找第 1 组。要求每个次级组都自证位置并复核摘要。
 
 - [XF06c.2h 对截短的 XFS V4 卷逐字节区分可读前缀和缺失尾部](docs/verification/XF06-v4-truncated.md) 只在 `v4-truncated` 下使用截短的 V4 输入。完整日志和至少两份独立次级证据同时满足后，按实际可读区间交付。18 次文件中间截断只给出可核对片段。
+
+- [XF07v 跨多个数据页核对 XFS V4 目录和旧名](docs/verification/XF07-v4-leaf-directory.md) `v4-owners` 的目录检查可联合核对由单独一张索引页指向的多个数据页。三种布局都有 204 个原始文件名，去掉日志后各保留 8 条旧名观察。

@@ -18,6 +18,7 @@ type (
 	DirectoryRelease    = c.DirectoryRelease
 	DirectoryReport     = c.DirectoryReport
 	DirectoryPage       = c.DirectoryPage
+	DirectoryLeaf       = c.DirectoryLeaf
 	DirectoryEntry      = c.DirectoryEntry
 	DirectorySlot       = c.DirectorySlot
 )
