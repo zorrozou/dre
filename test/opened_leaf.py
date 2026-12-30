@@ -84,13 +84,26 @@ def sample(what, k):
 
 def exercise(exe, prior, paths, what, k):
     kind, ids, b, held, later, truth, stages, page, spans, records, revoke = sample(what, k)
+    plain = compare_open(exe, prior, paths, what, kind, ids, b, held, later,
+                         truth, stages, spans, CHECK, "leaf")
+    conflict = len(plain) < len(truth)
+    print("leaf layout", kind, len(spans), len(records), int(bool(conflict)), flush=True)
+    print("ET03r exact", kind, len(truth["large"]), len(truth), sum(map(len, truth.values())), flush=True)
+    if what == "append":
+        controls(exe, kind, later, ids, b, stages, page, spans, records, revoke, truth)
+        if k == 2:
+            interruptions(exe, prior, later, plain)
+
+
+def compare_open(exe, prior, paths, what, kind, ids, b, held, later,
+                 truth, stages, spans, check, tag):
     key, closed = str(ids["large"]), str(ids["closed"])
     expected = sorted((str(ids[name]), 0, body) for name, body in truth.items())
     body = truth["large"]
     conflict = revoked(later, b, stages, ids["closed"])
     plain = [v for v in expected if not conflict or v[0] != closed]
     others = [v for v in plain if v[0] != key]
-    baseline = earlier(paths, kind, later, truth, tag="leaf")
+    baseline = earlier(paths, kind, later, truth, tag=tag)
     with TemporaryDirectory() as tmp:
         j = Pair(exe, Path(tmp), held)
         _, _, got = issue(j, (*DEFAULT, "--method", "orphan"))
@@ -103,7 +116,7 @@ def exercise(exe, prior, paths, what, k):
                 _, r, got = issue(j, opts)
                 assert sorted(got) == others and r["summary"]["status"] == "partial"
             assert j.src.read_bytes() == later
-        print("old leaf", kind, len(others), sum(len(v[2]) for v in others), flush=True)
+        print("old",tag, kind, len(others), sum(len(v[2]) for v in others), flush=True)
     with TemporaryDirectory() as tmp:
         j = Pair(exe, Path(tmp), later)
         for opts in (DEFAULT, (*JOURNAL, "--save-index")):
@@ -115,7 +128,7 @@ def exercise(exe, prior, paths, what, k):
             assert c["readable"] == len(body) and c["grade"] == "mapped"
             notes = {v["check"]: v for v in c["evidence"]}
             assert notes[PROOF]["result"] == "matched" and "2 version changes" in notes[PROOF]["reason"]
-            assert notes[CHECK]["result"] == "matched" and notes[CHECK]["reason"].startswith(f"{len(spans)} ")
+            assert notes[check]["result"] == "matched" and notes[check]["reason"].startswith(f"{len(spans)} ")
             assert notes["historical ownership"]["result"] == "unknown"
             assert notes["historical index"]["result"] == "resolved"
             assert ("intermediate extent versions" in notes) == (what == "reduce")
@@ -133,13 +146,8 @@ def exercise(exe, prior, paths, what, k):
         assert j.src.read_bytes() == later
     if baseline is not None:
         assert baseline <= set(truth)
-        print("leaf compared", kind, len(baseline), int(bool(conflict) and "closed" in baseline), flush=True)
-    print("leaf layout", kind, len(spans), len(records), int(bool(conflict)), flush=True)
-    print("ET03r exact", kind, len(body), len(expected), sum(map(len, truth.values())), flush=True)
-    if what == "append":
-        controls(exe, kind, later, ids, b, stages, page, spans, records, revoke, truth)
-        if k == 2:
-            interruptions(exe, prior, later, plain)
+        print(tag,"compared", kind, len(baseline), int(bool(conflict) and "closed" in baseline), flush=True)
+    return plain
 
 
 def controls(exe, kind, raw, ids, b, stages, page, spans, records, revoke, truth):
@@ -249,7 +257,7 @@ def controls(exe, kind, raw, ids, b, stages, page, spans, records, revoke, truth
     print("ET03r gaps", kind, 2, 2, 2, 1, flush=True)
 
 
-def interruptions(exe, prior, raw, plain):
+def interruptions(exe, prior, raw, plain, *, version="37", tag="ET03r", label="leaf"):
     with TemporaryDirectory() as tmp:
         root = Path(tmp)
         path = root/"frozen"
@@ -259,11 +267,11 @@ def interruptions(exe, prior, raw, plain):
         if prior:
             j = Job(exe, None, root/"upgrade", spec, JOURNAL)
             pairs = []
-            for binary, version in ((prior, "37"), (exe, CURRENT_EXT4)):
+            for binary, expected_version in ((prior, version), (exe, CURRENT_EXT4)):
                 j.exe = binary
                 p = j.plan("--list-only", "--save-index")
                 idx = j.call("run", p)["index_id"]
-                assert j.report(p)["filesystems"][0]["driver"] == dict(name="ext4", version=version)
+                assert j.report(p)["filesystems"][0]["driver"] == dict(name="ext4", version=expected_version)
                 pairs.append((p, idx))
             assert pairs[0][1] != pairs[1][1] and pairs[0][0]["id"] != pairs[1][0]["id"]
             for binary, (p, idx) in zip((exe, prior), pairs, strict=True):
@@ -271,7 +279,7 @@ def interruptions(exe, prior, raw, plain):
                 j.call("resume", p, fail=True)
                 j.call("run", j.plan("--from-index", idx), fail=True)
                 assert not list(j.out.iterdir())
-            print("open leaf upgrade", 37, CURRENT_EXT4, 4, flush=True)
+            print("open", label, "upgrade", version, CURRENT_EXT4, 4, flush=True)
         if worker := os.getenv("DRE_RESTART_TEST"):
             for point in ("filesystem-batch", "index-loaded", "published", "receipt"):
                 j = Job(exe, worker, root/point, spec, JOURNAL)
@@ -290,7 +298,7 @@ def interruptions(exe, prior, raw, plain):
                     current = outputs(j.output(p))
                     assert first is None or first == current
                     first = current
-            print("ET03r exits", 4, 8, flush=True)
+            print(tag, "exits", 4, 8, flush=True)
         assert path.read_bytes() == raw
 
 

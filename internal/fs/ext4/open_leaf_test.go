@@ -175,3 +175,9 @@ func FuzzOpenExtentLeaf(fz *testing.F) {
 		}
 	})
 }
+
+// Keep the original single-page test cases on the same tree reader.
+func leafRevision(v inode, b []byte, blocks int64) ([]editRun, error) {
+	tree, e := readEditTree(context.Background(), v, int64(len(b)), blocks, func(int64) ([]byte, uint64, error) { return b, 1, nil })
+	return tree.runs, e
+}
