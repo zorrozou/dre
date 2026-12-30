@@ -548,3 +548,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [BM02b 逐件核对两次导出，分开扫描方式和人工组装](verification/BM02-pairs.md) 以 `test/blind_pairs.py` 验证双份原始交接。逐项检查条件、得失、路径与误交付。两款商业工具的版本、许可和实际操作仍待单独核实。
 
 [ET08m 只用主卷头和独立 inode 解码 ext4 元数据](verification/ET08-detached.md) 以 `test/detached_inode.py` 对照整卷与独立记录。`--include-live` 明确允许可能在用的元数据。无校验布局另需 `--allow-unchecked`。不能用独立记录授权恢复。
+
+[ET08n 卷头缺失时按 Linux 布局解释单条记录](verification/ET08-raw-linux.md) 运行 `test/raw_inode.py`。无卷头的报告没有已核实的编号、校验或块单位。只有明确传统寻址时可另加 `--assume-classic`，不可据此读盘。

@@ -17,6 +17,17 @@ func (d *disk) inspectRoot(b []byte, flags uint32) *f.InodeMap {
 	case flags&extentFlag == 0 || !d.extentMaps:
 		return m
 	}
+	m = rootWords(b)
+	if m.Header != nil && !m.ClassifySlots(uint64(d.blocks)) {
+		return &f.InodeMap{State: "invalid_header"}
+	}
+	return m
+}
+
+// rootWords decodes the four bounded slots without accepting any address.
+// Only an inspected volume may classify these words against its geometry.
+func rootWords(b []byte) *f.InodeMap {
+	m := &f.InodeMap{}
 	h := &f.InodeMapHeader{Entries: u16(b, 42), Capacity: u16(b, 44), Depth: u16(b, 46), Generation: u32(b, 48)}
 	if u16(b, 40) != 0xf30a || !h.Valid() {
 		m.State = "invalid_header"
@@ -38,9 +49,6 @@ func (d *disk) inspectRoot(b []byte, flags uint32) *f.InodeMap {
 			s.Physical = uint64(u32(b, off+4)) | uint64(u16(b, off+8))<<32
 		}
 		m.Slots = append(m.Slots, s)
-	}
-	if !m.ClassifySlots(uint64(d.blocks)) {
-		return &f.InodeMap{State: "invalid_header"}
 	}
 	return m
 }

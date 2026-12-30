@@ -116,7 +116,7 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [ext4 记录详情](docs/verification/ET08-inode-details.md) 在编号检查时显式加 `--inode-details` 才报告 UID、GID、创建时间与块计量。
 
-只有主卷头与单条记录时，可用 [ext4-record](docs/verification/ET08-detached.md) 离线检查字段。位置与分配状态仍待核实。
+只有主卷头与单条记录时，可用 [ext4-record](docs/verification/ET08-detached.md) 离线检查字段。位置与分配状态仍待核实。 没有卷头时使用[单记录模式](docs/verification/ET08-raw-linux.md)，单独保留假设。
 
 [ext4 映射根](docs/verification/ET08-extent-slots.md)与[传统块指针](docs/verification/ET08-pointers.md)共用 `--inode-map`，只解释指定编号中的映射项。按声明和残留分列，不能当作内容恢复凭据。
 

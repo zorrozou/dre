@@ -2,6 +2,8 @@
 
 已从授权镜像采集到主卷头和一条 inode，但不能再打开整卷时，可以先复核记录。输入只包括本人已持有的元数据。仍持有原卷时优先按[编号检查](ET08-inodes.md)，才能另查表位置、位图及分配一致性。
 
+只有一条记录而没有卷头时另见[假设 Linux 布局](ET08-raw-linux.md)。
+
 ## 输入与输出
 
 Go 调用 `dre.DecodeExt4Record(superblock, record, dre.Ext4RecordOptions{Number: n, IncludeLive: true})`。命令行从标准输入读取连续的 1,024 字节主卷头和完整记录。卷头在原卷的偏移是 1,024 字节。样本文件本身从卷头起始，不含引导区。记录大小由卷头声明，必须精确吻合，不接受第二条记录或填充尾部。
