@@ -26,7 +26,7 @@ type Driver struct {
 	v4Primary   bool
 }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "51"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "52"} }
 
 var be = binary.BigEndian
 var le = binary.LittleEndian
