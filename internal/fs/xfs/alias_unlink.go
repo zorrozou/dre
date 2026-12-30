@@ -118,7 +118,7 @@ func (s *scanner) aliasUnlink(ctx context.Context, now inode, h []inode) (inode,
 			return none, nil, err
 		}
 	}
-	if proof == "" && len(s.links[now.number]) == 0 {
+	if proof == "" {
 		var err error
 		proof, err = s.leafProof(ctx, now, h)
 		if err != nil {

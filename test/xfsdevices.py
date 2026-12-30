@@ -14,7 +14,7 @@ from acceptance import cli
 from extmeta import crc
 from storage import MIB, storage_job
 
-CURRENT_XFS = "39"
+CURRENT_XFS = "40"
 LOG = 128*MIB
 SIZE = 1024*MIB
 
@@ -91,6 +91,9 @@ def create(root, mode):
         "xaliasgrow", "xaliasgrow1k", "xaliasgrow4k",
         "xaliasleaf", "xaliasleaf1k", "xaliasleaf4k",
         "xaliasleafheld", "xaliasleafheld1k", "xaliasleafheld4k",
+        "xaliasgrowheld", "xaliasgrowlast", "xaliasblockgrowheld", "xaliasblockgrowlast",
+        "xaliasgrowheld1k", "xaliasgrowlast1k", "xaliasblockgrowheld1k", "xaliasblockgrowlast1k",
+        "xaliasgrowheld4k", "xaliasgrowlast4k", "xaliasblockgrowheld4k", "xaliasblockgrowlast4k",
         "xaliasleaflast", "xaliasleaflast1k", "xaliasleaflast4k",
     )
     script = Path(__file__).with_name("create-xfs-members.sh")

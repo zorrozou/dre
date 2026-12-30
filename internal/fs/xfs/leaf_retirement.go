@@ -9,11 +9,14 @@ import (
 	"strconv"
 
 	f "github.com/zorrozou/dre/pkg/fsdriver"
+	"github.com/zorrozou/dre/pkg/names"
 )
 
 // This evidence is collected before presentation. It can never
 // contribute a physical extent or establish a path for the retired file.
 type leafRetirement struct {
+	parent                    uint64
+	initial                   string
 	before, changed, unlinked uint64
 	twoLinks                  bool
 	swap                      *leafSwap
@@ -21,7 +24,8 @@ type leafRetirement struct {
 
 type leafSwap struct {
 	parent, replacement uint64
-	target              string
+	target, source      string
+	fromCompact         bool
 }
 
 type leafImage struct {
@@ -176,10 +180,10 @@ func replacedLeaf(parent uint64, live map[string]uint64, frames []leafImage) (en
 	if oldest.stamp == before.stamp {
 		return none, leafRetirement{}
 	}
-	return entry{number: old, name: target, kind: 1}, leafRetirement{before: oldest.stamp, changed: before.stamp, unlinked: after.stamp, swap: &leafSwap{parent, newID, target}}
+	return entry{number: old, name: target, kind: 1}, leafRetirement{before: oldest.stamp, changed: before.stamp, unlinked: after.stamp, swap: &leafSwap{parent: parent, replacement: newID, target: target, source: source}}
 }
 
-func (s *scanner) recordLeafRetirement(ctx context.Context, in inode, rows []entry) error {
+func (s *scanner) recordLeafRetirement(ctx context.Context, in inode, rows []entry, prefix names.Path) error {
 	d := s.d
 	if s.methods == withoutLog || (!d.aliasRelease && !d.wideRelease) || !d.reflink || !d.ftype ||
 		d.v4 || d.external || d.secondary || d.detached() || d.activeTail != 0 || !d.cleanEndpoint ||
@@ -236,9 +240,19 @@ func (s *scanner) recordLeafRetirement(ctx context.Context, in inode, rows []ent
 	if len(images) < 3 {
 		return nil
 	}
+	compact, e := s.leafOrigins(ctx, in, prefix, h, images)
+	if e != nil && !isolated(e) {
+		return e
+	}
 	remember := func(r entry, w leafRetirement) {
 		if r.number == 0 || r.number == in.number || r.number == d.root || d.allocated(r.number) || !s.linkedBeforeRetirement(r, w.before, w.unlinked) {
 			return
+		}
+		w.parent, w.initial = in.number, r.name
+		if x := w.swap; x != nil {
+			first := images[len(images)-1]
+			x.fromCompact = w.before == first.stamp && uniqueAlias(compact, r.number) == x.target &&
+				uniqueAlias(compact, x.replacement) == x.source && uniqueAlias(first.first, x.replacement) == x.source
 		}
 		if s.leafChanges == nil {
 			s.leafChanges = make(map[uint64]leafRetirement)
@@ -298,6 +312,18 @@ func (w leafRetirement) proof(now inode, h []inode) string {
 func (s *scanner) leafProof(ctx context.Context, now inode, h []inode) (string, error) {
 	w := s.leafChanges[now.number]
 	x := w.swap
+	if len(s.links[now.number]) != 0 {
+		origin, ok := s.leafOriginFor(now.number, h, w)
+		if !ok {
+			return "", nil
+		}
+		if x != nil {
+			if !x.fromCompact || w.before != origin.expanded {
+				return "", nil
+			}
+			w.before = origin.compact
+		}
+	}
 	if x == nil {
 		return w.proof(now, h), nil
 	}

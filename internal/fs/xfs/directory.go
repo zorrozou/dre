@@ -382,7 +382,7 @@ func (s *scanner) names(ctx context.Context) error {
 			continue
 		}
 		if in.count > 1 && at.parent == d.root && in.number != d.root {
-			if err := s.recordLeafRetirement(ctx, in, rows); err != nil && !isolated(err) {
+			if err := s.recordLeafRetirement(ctx, in, rows, at.prefix); err != nil && !isolated(err) {
 				return err
 			}
 		}
