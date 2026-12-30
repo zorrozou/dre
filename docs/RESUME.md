@@ -512,3 +512,13 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF03i 从分散的 XFS 属性映射树恢复交错属性值](verification/XF03-attrbmap.md) `test/xfsattrbmap.py` 用系统读回结果和卸载后的独立物理映射核对。命名树和属性映射树按不同页身份检查。升级后重建 XFS 计划与索引。
 
 [XF03j 跨批次保留已核实的属性位置并在重开时重读](verification/XF03-attrreads.md) `test/xfsattrreads.py` 可传上一步 XFS 36 程序对照。核对实际读取、授权、索引取回和重开另读。读取减少量只计同一进程顺序遍历。
+
+[FC03e 中央目录丢失时逐条保留可核验的 ZIP 本地记录](verification/FC03-zip-entry.md) `test/zip_entry.py` 可传旧版对照。成果是本地头和原有编码字节，按原始记录摘要选取。需要完整 ZIP 时仍选 `--driver zip`。
+
+[FC03f 按实际解码终点和尾部描述符找回流式 ZIP 成员](verification/FC03-zip-stream.md) `test/zip_stream.py` 可传 `zip-entry/1` 程序。按解码位置检查 12、16、20、24 字节描述符。无确定边界的流式 STORE 暂不交付。
+
+[FC03g 在内存中核实并展开一条独立的 ZIP 记录](verification/FC03-zip-decode.md) 在 `pkg/filecheck` 运行 `TestZIPDecodeExamples`，以完整 ZIP 的读出内容核对拆下的本地记录。读取已交付文件时还须核对回执。单件与展开各不超过 64 MiB。
+
+[FC03h 从原作业的完整回执离线核对 ZIP 成员正文](verification/FC03-zip-receipt.md) 用 `test/zip_content.py` 核对授权、实物与两个摘要。源可离线，默认只返回说明与摘要。必须另加 `--include-data` 才返回 `data_base64`。
+
+[FC03i 按已知原件核对丢失目录的 XML 文档和 JAR 成员](verification/FC03-zip-documents.md) `test/zip_documents.py` 区分原始记录与正文。设置 `DRE_JARS` 可核对测试环境中已有的两份 JAR。名字和成员顺序由完好原件提供给评测端。

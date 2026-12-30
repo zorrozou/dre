@@ -94,6 +94,7 @@ var all = []Driver{
 	{Name: "class", Revision: "class/1", Header: bin.ClassMagic, ProbeSize: 10, Accept: bin.ClassHeader, Check: bin.JavaClass},
 	{Name: "macho", Revision: "macho/1", Header: "\xcf\xfa\xed\xfe", Alternatives: []string{"\xfe\xed\xfa\xcf", "\xce\xfa\xed\xfe", "\xfe\xed\xfa\xce", "\xca\xfe\xba\xbe", "\xca\xfe\xba\xbf"}, ProbeSize: 8, Accept: bin.MachHeader, Check: bin.Mach},
 	{Name: "text", Revision: "text/1", Blocks: plain.Blocks},
+	{Name: "zip-entry", Revision: "zip-entry/2", Header: bin.ZIPLocal, ProbeSize: 30, Accept: bin.ZIPEntryHeader, Check: bin.ZIPEntry},
 }
 
 func defaults() []Driver {

@@ -68,7 +68,7 @@ func TestAuditDuringRead(t *testing.T) {
 					t.Fatal(err)
 				}
 			}}
-			status, n, err := examine(x, dir, r, make([]byte, 127))
+			status, n, err := examine(x, dir, r, make([]byte, 127), nil)
 			if label == "cancel" {
 				if !errors.Is(err, context.Canceled) || n != 127 || status != "" {
 					t.Fatal(n, err, status)

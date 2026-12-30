@@ -645,3 +645,13 @@
 - [XF03i 从分散的 XFS 属性映射树恢复交错属性值](docs/verification/XF03-attrbmap.md) XFS 36 从三张交错分配的 V5 镜像取回 315 项用户属性、1,539,501 字节。保留两个文件的同名属性和独立短值，失去关键映射时隔离受影响的文件。
 
 - [XF03j 跨批次保留已核实的属性位置并在重开时重读](docs/verification/XF03-attrreads.md) 大属性列表分批读取，313 项少 430 次，185 项少 561 次。保留同一打开实例中尚未交付的描述，重新打开不沿用。
+
+- [FC03e 中央目录丢失时逐条保留可核验的 ZIP 本地记录](docs/verification/FC03-zip-entry.md) 显式 `--driver zip-entry`，两段去掉中央目录的归档找回 12 条本地记录、88,292 字节。包名、成员名和原始路径均不作为已核实证据。
+
+- [FC03f 按实际解码终点和尾部描述符找回流式 ZIP 成员](docs/verification/FC03-zip-stream.md) `zip-entry/2` 在大小后写的四种布局中由 0 条增至 16 条、133,036 字节。完整包及长度前置的同图结果另验。升级后重建该驱动的计划与索引。
+
+- [FC03g 在内存中核实并展开一条独立的 ZIP 记录](docs/verification/FC03-zip-decode.md) `filecheck.DecodeZIPEntry` 在单条记录通过长度、校验和及边界检查后返回明文。32 组独立对照、2,480,902 字节，96 份错边界无内容。
+
+- [FC03h 从原作业的完整回执离线核对 ZIP 成员正文](docs/verification/FC03-zip-receipt.md) `dre zip-content` 核对一条已交付的 ZIP 记录，按需返回内容。源镜像离线实测 36 件、292,458 字节明文，另 23 组参数或实物变化均无正文。
+
+- [FC03i 按已知原件核对丢失目录的 XML 文档和 JAR 成员](docs/verification/FC03-zip-documents.md) 两份合成 XML 包中取回 8 项，复核一段文字和一个单元格。两个 JAR 取回全部 96 个非空成员，其中 91 个类文件。保留成员证据，不作整包恢复结论。

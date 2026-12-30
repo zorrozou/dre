@@ -50,6 +50,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [ZIP 与 ZIP64](docs/verification/M3-zip.md) 用 `--driver zip`，按目录反推整个包的范围。STORE 和 DEFLATE 在预算内复核每个成员的 CRC。只交付原始归档。
 
+如果 ZIP 末尾丢失，单独选择 `--driver zip-entry` 查找[有可核验长度和校验值的成员](docs/verification/FC03-zip-entry.md)。[流式 DEFLATE](docs/verification/FC03-zip-stream.md) 也可在尾部复核长度。输出保留本地头、原有内容和存在的描述符，可能仍是压缩数据。原名和目录未知。两种驱动并用时可加 `--outer-only` 优先保留完整归档。
+
 [RPM 软件包](docs/verification/FC07-rpm.md) 用 `--driver rpm`，只核包头与存储正文摘要，不安装或执行内容。
 
 [PostgreSQL 堆页](docs/verification/FC07-pgheap.md) 用 `--driver pgheap`，每次确定单页，表归属和行可见性另需证据。
@@ -246,7 +248,7 @@ XFS 整组释放后，`--method released --allow-partial` 可显式提取有日�
 
 [任务诊断](docs/verification/RU03-diagnose.md) 用 `dre diagnose` 读取已保存的进度、停止原因和下一步建议。
 
-[离线交付复核](docs/verification/RU03-verify.md) 用 `dre verify` 校验现有输出与保存的回执。原始设备可以离线。
+[离线交付复核](docs/verification/RU03-verify.md) 用 `dre verify` 校验现有输出与保存的回执。原始设备可以离线。 对已完整交付的 `zip-entry`，可再用 [`dre zip-content`](docs/verification/FC03-zip-receipt.md)核对展开后的内容。默认只返回两种摘要和长度，正文需要单独选择。
 
 [限长预览](docs/verification/RU03-samples.md) 用 `--report-only --preview-budget N` 预先指定整单额度，再用 `dre preview` 批量取样。普通查询不显示正文。
 
