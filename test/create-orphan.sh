@@ -13,6 +13,10 @@ extra=()
 pair=0
 linked=0
 case "$1" in
+  leaf-append[124]k-trio)
+    linked=2
+    pair=1
+    set -- "${1%-trio}" ;;
   indirect-linked|indirect1k-linked|indirect2k-linked|double1k-linked|double2k-linked|double4k-linked|deep1k-linked|sparse2k-linked|legacy128-linked)
     linked=1
     pair=1
@@ -58,7 +62,7 @@ cleanup() {
     fsfreeze --unfreeze "$lab/m" 2>/dev/null || :
     umount "$lab/m" || return 1
   fi
-  rm -f -- "$lab/disk.img" "$lab/copy"
+  rm -f -- "$lab/disk.img" "$lab/copy" "$lab/linked"
   rmdir "$lab/m" "$lab"
 }
 trap cleanup EXIT
@@ -196,14 +200,16 @@ for name, n in [("stable", 5237), ("large", 161201), ("short", 65), ("empty", 0)
         held.append(p.open("r+b" if writable else "rb"))
     print(name, p.stat().st_ino)
 commit()
-def capture():
+def capture(name="copy"):
     subprocess.run(["fsfreeze", "--freeze", root], check=True)
     try:
-        shutil.copyfile(root.parent/"disk.img", root.parent/"copy")
+        shutil.copyfile(root.parent/"disk.img", root.parent/name)
     finally:
         subprocess.run(["fsfreeze", "--unfreeze", root], check=True)
 if sys.argv[3]=="1":
     capture()
+elif sys.argv[3]=="2":
+    capture("linked")
 (root/"closed").unlink()
 commit()
 for stream in held:
@@ -294,5 +300,6 @@ for stream in held:
 os.close(fd)
 PY
 umount "$lab/m"
+if [[ $linked = 2 ]]; then cat "$lab/linked"; fi
 cat "$lab/copy"
 if [[ $pair = 1 ]]; then cat "$lab/disk.img"; fi

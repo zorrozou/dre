@@ -299,7 +299,7 @@ func indexScopeError(p c.PlanSpec) error {
 	if p.HasCarvers() {
 		kind = "carving"
 	}
-	return fmt.Errorf("%w: incompatible %s index scope (volume, replay point or physical capture)", c.ErrIdentity, kind)
+	return fmt.Errorf("%w: incompatible %s index scope (volume, replay point, declared gaps or physical capture)", c.ErrIdentity, kind)
 }
 
 // A mismatch is terminal only if the complete previous index and its
