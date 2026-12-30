@@ -14,6 +14,14 @@ import (
 // established that the PV inputs have disjoint, injective backing mappings.
 // A name, LV UUID, or equal transaction number alone cannot do this.
 func CheckSeparate(ctx context.Context, inputs []string, proofs []c.LVMAssembly) error {
+	return CheckSeparateRows(ctx, inputs, proofs, nil)
+}
+
+// CheckSeparateRows additionally requires each claimed column on a
+// parity PV to own complete rows. A stripe is measured in the array's
+// address space, so include the offset of the PV data area. Partial
+// reads within a volume do not change its ownership of these rows.
+func CheckSeparateRows(ctx context.Context, inputs []string, proofs []c.LVMAssembly, rows map[string]int64) error {
 	if ctx == nil || len(proofs) < 2 || len(inputs) == 0 {
 		return c.ErrGrant
 	}
@@ -33,6 +41,11 @@ func CheckSeparate(ctx context.Context, inputs []string, proofs []c.LVMAssembly)
 			return c.ErrIdentity
 		}
 		remain[id] = true
+	}
+	for id, width := range rows {
+		if !remain[id] || width <= 0 {
+			return c.ErrGrant
+		}
 	}
 	physical := map[string]c.LVMPhysical{}
 	ids := map[string]bool{}
@@ -95,6 +108,9 @@ func CheckSeparate(ctx context.Context, inputs []string, proofs []c.LVMAssembly)
 				// Safe after the whole PV data area passed the overflow
 				// check and the column was bounded by that area.
 				off := pv.Start + col.Start*g.ExtentBytes
+				if width := rows[pv.Input]; width != 0 && (off%width != 0 || length%width != 0) {
+					return fmt.Errorf("%w: sibling LV column splits a parity row", c.ErrGrant)
+				}
 				claims[pv.Input] = append(claims[pv.Input], c.Span{Offset: off, Length: length})
 			}
 		}

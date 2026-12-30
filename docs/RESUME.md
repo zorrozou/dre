@@ -470,3 +470,15 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [JB02h 核对回放点切换与三种作业的中断恢复](verification/JB02-replay-isolation.md) `test/replay_isolation.py` 检查四盘物理偏移、三份索引的交叉选择、被中断作业和独立新分支共存。每次续跑都比较原件、版本、交付及后开的独立分支。
 
 [IO02b 提前拒绝与索引不一致的回放点](verification/IO02-replay-scope.md) `test/replay_scope.py` 比较文件和条带成员上的回放点。只有完整旧记录、计划及索引标识一致才允许提前拒绝。不同的方法、失效的索引和正确选择仍须核验当前输入。
+
+[JB02i 先查询已提交的恢复点](verification/JB02-replay-catalog.md) 用 `test/replay_catalog.py` 检查序号回绕、物理回绕、长日志、非连续结果和断点。查询不产生候选或可交付的授权。选定后以 `--replay-at` 另建计划，仍须核验来源与证据。
+
+[ET05c 核对两盘共同状态并列出外部日志提交](verification/ET05-external-window.md) `test/replay_device.py` 独立遍历内核日志并对照 12 组查询。先重验 23 个无窗口样本，再复验内部日志与干净外部日志。固定元数据必须存在共同提交，不能用回放后的版本证明配对。
+
+[ET05d 按外部日志提交恢复 ext4 文件](verification/ET05-external-replay.md) 升级至 `ext4/32` 后重建计划和索引。先用 `test/external_replay.py` 对照三种块大小、不同时间点、内联和重名地址。再核对不同版本的计划和索引双向互拒。
+
+[IT02c 在共享 RAID5/6 的独立逻辑卷上回放外置日志](verification/IT02-replay-raid.md) 同组 LV 的上游含 MD 时重建计划和索引。先跑 `test/replay_raid.py` 核对两时点、四种读取路径、共享校验行和额外的 73 字节缺口。
+
+[IT02d 共享阵列的日志替换与中断恢复](verification/IT02-replay-resume.md) 用 `DRE_RESTART_TEST` 运行 `test/replay_members.py`。分别比对保持来源时的回执与每个中断点，及来源变化后冻结的工单、发布物、索引。
+
+[IT02e 共享 RAID0 和 RAID10 上的外部日志回放](verification/IT02-replay-stripes.md) 含 MD 的同组 LV 再增加 `lvm-md-stripes/1`。重建这类计划和索引。先重跑 `test/replay_stripes.py` 的十组布局、八次拒绝、五组读取异常及原有校验行样本。

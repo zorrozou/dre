@@ -2,6 +2,8 @@
 
 [ext4/9 实现 b4b2c41](https://github.com/zorrozou/dre/commit/b4b2c41)　[绑定逻辑](../../internal/fs/ext4/external.go)　[日志扫描](../../internal/fs/ext4/jbd2/log.go)　[内核样本](../../test/create-extlog.sh)　[集成测试](../../test/extjournal.py)
 
+本文验证已干净关闭的日志。需要回放的卷请先[核对活动日志与原始数据盘](ET05-external-window.md)。
+
 ## 使用
 
 提供同一时间点的两份离线镜像。主卷称为 `data`。一个附件的角色必须是 `ext4-journal`，成员 ID 可自选。读取不使用盘面上遗留的设备号，运行时不挂载、不回放、不修改两个源。

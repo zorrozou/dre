@@ -603,3 +603,15 @@
 - [JB02h 核对回放点切换与三种作业的中断恢复](docs/verification/JB02-replay-isolation.md) 四个成员按 4 KiB 交错排列，恢复区偏移 513 字节。三个时点分别重扫、建索引和复用。九次过期或跨时点选择均拒绝。16 处中断期间另跑一个新时点，原作业各续跑两次。
 
 - [IO02b 提前拒绝与索引不一致的回放点](docs/verification/IO02-replay-scope.md) 同一文件系统和方法选错截止提交时，先验证旧任务与索引。八组冲突的输入读取从 536,870,912 字节、4,352 次降至 0。十组对照保持相同读量和调用数。
+
+- [JB02i 先查询已提交的恢复点](docs/verification/JB02-replay-catalog.md) `--method replay-points --list-only` 只列可选范围和最近 64 次提交的环位置与写入、撤销计数。三种块大小各从查询结果选择一次提交，分别交付两件，跨版本旧索引仍可用。
+
+- [ET05c 核对两盘共同状态并列出外部日志提交](docs/verification/ET05-external-window.md) 外置活动日志按两盘标识、环校验和原始元数据的共同提交核验。1、2、4 KiB 各核对四份目录。23 组异常均不提供窗口，包括同一文件系统不同提交的两组元数据混用。
+
+- [ET05d 按外部日志提交恢复 ext4 文件](docs/verification/ET05-external-replay.md) `ext4/32` 支持外部活动日志的已提交正文和内联文件。三种块大小各验证四个时点，最新时点交付三件共 47,966 字节。去掉一个块的日志依据后只允许明确的片段交付。
+
+- [IT02c 在共享 RAID5/6 的独立逻辑卷上回放外置日志](docs/verification/IT02-replay-raid.md) 新增完整校验行的隔离校验。两种健康和五种降级组合各恢复两个时点，共 35 件 442,106 字节，核对直接读取与 P、Q、P+Q 重组。
+
+- [IT02d 共享阵列的日志替换与中断恢复](docs/verification/IT02-replay-resume.md) 镜像和缺双盘 RAID6 共测 18 处中断和 36 次续跑。仅替换日志卷内容时，四组分别拦截三个旧任务和一个旧索引。
+
+- [IT02e 共享 RAID0 和 RAID10 上的外部日志回放](docs/verification/IT02-replay-stripes.md) 三种 RAID0 与七种 RAID10 组合交付 30 件共 479,660 字节，十次索引复用逐件核对。核验每个分区间的槽位旋转和各份副本地址。

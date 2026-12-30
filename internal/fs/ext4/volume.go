@@ -29,7 +29,7 @@ type Driver struct {
 	recoverGDT    bool
 }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "ext4", Version: "31"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "ext4", Version: "32"} }
 
 var le = binary.LittleEndian
 var castagnoli = crc32.MakeTable(crc32.Castagnoli)
@@ -160,14 +160,19 @@ func decodeState(b []byte, limit int64, allocationOnly, recovery, fast, replayed
 		// Some committed superblock images carry a previous filesystem error.
 		// Only the verified overlay can report it; never relax source admission.
 		recordedError := fast && replayed && u16(b, 58) == 3 && u32(b, 0x194) != 0
-		if !g.metadata || incompat&4 == 0 || g.journalInode != 8 || g.journalUUID != ([16]byte{}) || u32(b, 228) != 0 || (u16(b, 58)&3 != 1 && !recordedError) || (u32(b, 92)&0x400 != 0) != fast || u32(b, 100)&0x100 != 0 {
+		internal := g.journalInode == 8 && g.journalUUID == ([16]byte{}) && u32(b, 228) == 0
+		external := !fast && g.journalInode == 0 && g.journalUUID != ([16]byte{}) && u32(b, 228) != 0
+		if !g.metadata || incompat&4 == 0 || (!internal && !external) || (u16(b, 58)&3 != 1 && !recordedError) || (u32(b, 92)&0x400 != 0) != fast || u32(b, 100)&0x100 != 0 {
 			if fast {
 				return unsupported("requires checked ext4 metadata and a pending internal journal with fast commit")
 			}
-			return unsupported("requires checked ext4 metadata and a pending internal journal without fast commit")
+			return unsupported("requires checked ext4 metadata and a pending journal without fast commit")
 		}
 		incompat &^= 4
 		p.Reason = "ext4 internal journal requires explicit read-only recovery"
+		if external {
+			p.Reason = "ext4 external journal requires a separate verified device"
+		}
 	}
 	if incompat&^uint32(0x2|0x40|0x80|0x100|0x200|0x400|0x2000|0x4000|0x8000|0x10000|0x20000) != 0 {
 		return unsupported(fmt.Sprintf("incompatible flags %#x, including recovery-required or nonstandard layouts", incompat))

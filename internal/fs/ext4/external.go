@@ -20,10 +20,16 @@ var _ f.MultiDevice = Driver{}
 // filesystem. It does not have allocation groups of its own.
 func (Driver) AcceptAllocation(slot f.Slot) bool { return !slot.Missing && slot.Role != journalRole }
 
+// Keep orphan, fast-commit and expected-extent methods single-member.
+// An empty method mask is used by the isolated catalog only.
+func (cfg Driver) deviceReplay() bool {
+	return cfg.replay && !cfg.fastCommit && !cfg.backup && cfg.target == nil && (cfg.methods == journalMethod || cfg.methods == 0)
+}
+
 // Advertise the topology without opening a member. The host device number
 // s_journal_dev is never interpreted as a path or an index in this set.
 func (cfg Driver) ValidateMembers(slots []f.Slot) error {
-	if cfg.replay && len(slots) != 1 {
+	if cfg.replay && len(slots) != 1 && !cfg.deviceReplay() {
 		return f.ErrRange
 	}
 	if len(slots) < 1 || len(slots) > 2 {
@@ -76,7 +82,7 @@ func journalMember(v f.Volume) (f.Member, bool) {
 	return f.Member{}, false
 }
 
-func (s *scanner) attachJournal(ctx context.Context, h *history) (string, error) {
+func (s *scanner) mapJournalDevice(ctx context.Context, h *history) (string, error) {
 	d := s.d
 	m, ok := journalMember(s.vol)
 	if !ok || m.View == nil {
@@ -111,6 +117,20 @@ func (s *scanner) attachJournal(ctx context.Context, h *history) (string, error)
 	if e != nil {
 		return "", e
 	}
+	return "", nil
+}
+
+func (h *history) bindDevice(d *disk) {
+	h.external = h.mapping[0].Member
+	h.source = fmt.Sprintf("member %s, journal UUID %x and sole user %s verified", h.external, d.journalUUID, d.id)
+}
+
+func (s *scanner) attachJournal(ctx context.Context, h *history) (string, error) {
+	why, e := s.mapJournalDevice(ctx, h)
+	if e != nil || why != "" {
+		return why, e
+	}
+	d := s.d
 	fsID, e := hex.DecodeString(d.id)
 	if e != nil {
 		return "", e
@@ -128,8 +148,7 @@ func (s *scanner) attachJournal(ctx context.Context, h *history) (string, error)
 	case e != nil:
 		return "", e
 	}
-	h.external = m.ID
-	h.source = fmt.Sprintf("member %s, journal UUID %x and sole user %s verified", m.ID, d.journalUUID, d.id)
+	h.bindDevice(d)
 	return "", nil
 }
 
@@ -139,6 +158,13 @@ func (s *scanner) attachJournal(ctx context.Context, h *history) (string, error)
 // only this slot. Neighbouring inodes can have changed independently.
 func (h *history) terminalSlot(now inode, block int64, ch change, page []byte) f.Finding {
 	out := f.Finding{Check: "external terminal inode", Result: "conflict", Reason: "latest logged inode slot differs from data member"}
+	// In replay mode this compares with the selected overlay, not
+	// an independent on-disk witness. The latter is checked separately
+	// against the original volume by corroborate.
+	if h.pinned {
+		out.Check = "external replay inode"
+		out.Reason = "selected inode differs from the retained log"
+	}
 	if block <= 0 || now.loc < 0 || len(now.bytes) < 128 || int64(len(page)) != block || ch.order < 0 || ch.order >= len(h.index.Transactions) || ch.ref.Target != uint64(now.loc/block) {
 		return out
 	}
@@ -147,7 +173,11 @@ func (h *history) terminalSlot(now inode, block int64, ch change, page []byte) f
 		return out
 	}
 	out.Result = "matched"
-	out.Reason = fmt.Sprintf("inode %d, %d bytes at data member offset %d equal latest committed slot in transaction %d journal block %d", now.num, len(now.bytes), now.loc, h.index.Transactions[ch.order].Sequence, ch.ref.LogBlock)
+	where := "data member"
+	if h.pinned {
+		where = "selected view"
+	}
+	out.Reason = fmt.Sprintf("inode %d, %d bytes at %s offset %d equal latest committed slot in transaction %d journal block %d", now.num, len(now.bytes), where, now.loc, h.index.Transactions[ch.order].Sequence, ch.ref.LogBlock)
 	return out
 }
 

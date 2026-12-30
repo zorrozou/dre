@@ -117,6 +117,7 @@ func (f ScanFunc) Next(ctx context.Context, cursor uint64, limit int) (Batch, er
 }
 
 type Batch struct {
+	Replay  *ReplayWindow `json:"replay,omitempty"`
 	Objects []Object
 	Issues  []Finding
 	Next    uint64

@@ -22,6 +22,7 @@ func replayGeometry(ctx context.Context, m f.Member, fast, replayed bool) (geome
 }
 
 type replayState struct {
+	survey  bool
 	point   *uint32
 	journal []f.Span
 	window  *jbd2.FastWindow
@@ -63,7 +64,7 @@ func (d *disk) replayMapping(ctx context.Context) ([]f.Run, error) {
 	return runs, nil
 }
 
-// Map a payload only through the verified journal inode. Every block
+// Map a payload only through the verified journal mapping. Every block
 // must fit inside one real extent, including the escaped magic prefix.
 func logPhysical(runs []f.Run, position, size int64) (int64, error) {
 	k := sort.Search(len(runs), func(i int) bool { return runs[i].End() > position })
@@ -75,28 +76,60 @@ func logPhysical(runs []f.Run, position, size int64) (int64, error) {
 
 func (r *replayState) build(ctx context.Context, v f.Volume) error {
 	d := r.before
-	runs, e := d.replayMapping(ctx)
-	if e != nil {
-		return e
-	}
-	h := &history{mapping: runs, byBlock: map[uint64][]change{}, revoked: map[uint64]int{}}
-	h.view, e = v.Map("pending-jbd2", runs[len(runs)-1].End(), runs)
-	if e != nil {
-		return e
-	}
 	id, e := hex.DecodeString(d.id)
 	if e != nil {
 		return f.ErrCorrupt
 	}
+	h := &history{byBlock: map[uint64][]change{}, revoked: map[uint64]int{}}
 	var log jbd2.Active
-	if r.window == nil {
-		log, e = jbd2.ActiveLog(ctx, h.view, id, d.block, uint64(d.blocks))
+	if d.journalInode == 0 {
+		if r.window != nil || d.journalUUID == ([16]byte{}) {
+			return f.ErrCorrupt
+		}
+		why, err := (&scanner{d: d, vol: v}).mapJournalDevice(ctx, h)
+		if err != nil {
+			return err
+		}
+		if why != "" {
+			return fmt.Errorf("%s: %w", why, f.ErrCorrupt)
+		}
+		log, e = jbd2.ActiveExternal(ctx, h.view, d.journalUUID[:], id, d.block, uint64(d.blocks))
+		if e != nil {
+			return e
+		}
+		h.bindDevice(d)
+		if e = d.corroborate(ctx, h, log); e != nil {
+			return e
+		}
 	} else {
-		log, *r.window, e = jbd2.FastLog(ctx, h.view, id, d.block, uint64(d.blocks))
+		if len(v.Members()) != 1 {
+			return fmt.Errorf("internal journal with unexpected attachment: %w", f.ErrCorrupt)
+		}
+		h.mapping, e = d.replayMapping(ctx)
+		if e != nil {
+			return e
+		}
+		h.view, e = v.Map("pending-jbd2", h.mapping[len(h.mapping)-1].End(), h.mapping)
+		if e != nil {
+			return e
+		}
+		if r.window == nil {
+			log, e = jbd2.ActiveLog(ctx, h.view, id, d.block, uint64(d.blocks))
+		} else {
+			log, *r.window, e = jbd2.FastLog(ctx, h.view, id, d.block, uint64(d.blocks))
+		}
+		if e != nil {
+			return e
+		}
 	}
-	if e != nil {
-		return e
+	// Even a latest-state request against an independent device may
+	// only deliver committed payloads. Never substitute home data when
+	// the companion contains metadata only.
+	if h.external != "" && !r.survey && r.point == nil {
+		latest := log.Index.Transactions[0].Sequence
+		r.point = &latest
 	}
+	runs := h.mapping
 	head := log.Index.Head
 	var later []jbd2.Transaction
 	if r.point != nil {
@@ -110,6 +143,9 @@ func (r *replayState) build(ctx context.Context, v f.Volume) error {
 	r.log, r.h = log, h
 	protected := map[uint64]bool{}
 	for _, m := range runs {
+		if m.Member != d.member.ID {
+			continue
+		}
 		for i := int64(0); i < m.Length; i += d.block {
 			protected[uint64((m.Physical+i)/d.block)] = true
 		}
@@ -159,7 +195,7 @@ func (r *replayState) build(ctx context.Context, v f.Volume) error {
 			}
 			from := int64(w.Target) * d.block
 			why := fmt.Sprintf("read-only replay transaction %d tag %d target %d", tx.Sequence, w.LogBlock, w.Target)
-			row := f.Run{Span: f.Span{Offset: from, Length: d.block}, State: f.Data, Physical: at, Member: d.member.ID, Reason: why}
+			row := f.Run{Span: f.Span{Offset: from, Length: d.block}, State: f.Data, Physical: at, Member: runs[0].Member, Reason: why}
 			if w.Escaped {
 				mark := row
 				mark.Length = 4
@@ -239,12 +275,19 @@ func (r *replayState) check(ctx context.Context, d *disk) error {
 			}
 		}
 	}
-	again, e := d.replayMapping(ctx)
-	if e != nil {
-		return e
-	}
-	if !slices.Equal(again, r.h.mapping) {
-		return fmt.Errorf("journal mapping changed: %w", f.ErrCorrupt)
+	if r.h.external != "" {
+		if r.log.Epoch || r.point == nil || d.journalInode != 0 || d.journalUUID != old.journalUUID || d.member.ID == r.h.external {
+			return f.ErrCorrupt
+		}
+	} else {
+		again, e := d.replayMapping(ctx)
+		if e != nil {
+			return e
+		}
+		if !slices.Equal(again, r.h.mapping) {
+			return fmt.Errorf("journal mapping changed: %w", f.ErrCorrupt)
+		}
+
 	}
 	if r.log.Epoch {
 		// Before using history across a mount boundary, every latest retained
@@ -285,15 +328,15 @@ func (r *replayState) check(ctx context.Context, d *disk) error {
 }
 
 func (cfg Driver) openReplay(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error) {
-	if cfg.backup || len(v.Members()) != 1 || cfg.methods == 0 {
+	if cfg.backup || len(v.Members()) != 1 && !cfg.deviceReplay() || cfg.methods == 0 {
 		return nil, f.ErrRange
 	}
-	src, e := v.Single()
+	src, e := dataMember(v)
 	if e != nil {
 		return nil, e
 	}
 	stop := func(stage string, e error) (f.Scanner, error) {
-		if e != nil && !isolated(e) && !errors.Is(e, jbd2.ErrUnsupported) {
+		if e != nil && !isolated(e) && !errors.Is(e, jbd2.ErrUnsupported) && !errors.Is(e, jbd2.ErrOwner) {
 			return nil, e
 		}
 		if e != nil {
@@ -329,7 +372,14 @@ func (cfg Driver) openReplay(ctx context.Context, v f.Volume, p f.Probe) (f.Scan
 	if _, e = s.indexJournal(ctx, r.h); e != nil {
 		return stop("allocation history", e)
 	}
-	why, e := s.secondaryReady(ctx)
+	var why string
+	if r.h.external == "" {
+		why, e = s.secondaryReady(ctx)
+	} else {
+		// No journal inode exists on this volume. The companion header
+		// and its single user were checked before constructing the overlay.
+		why, e = s.checkRoot(ctx, 2)
+	}
 	if e != nil || why != "" {
 		return stop("replayed root: "+why, e)
 	}
@@ -348,6 +398,9 @@ func (cfg Driver) openReplay(ctx context.Context, v f.Volume, p f.Probe) (f.Scan
 	// request, may claim journal storage. Historical tag references
 	// already have their own verified mappings to those bytes.
 	for _, run := range r.h.mapping {
+		if run.Member != d.member.ID {
+			continue
+		}
 		for i := int64(0); i < run.Length; i += d.block {
 			d.reservedBlocks[(run.Physical+i)/d.block] = true
 		}
@@ -395,9 +448,12 @@ func (r *replayState) project(source f.Scanner) f.Scanner {
 		}
 		for i := range batch.Objects {
 			o := &batch.Objects[i]
-			o.Runs, e = r.overlay.Translate(ctx, o.Runs)
+			o.Runs, e = r.translate(ctx, o)
 			if e != nil {
 				return f.Batch{}, e
+			}
+			if r.h.external != "" && !slices.ContainsFunc(o.Evidence, func(a f.Finding) bool { return a.Check == "external journal" && a.Result == "bound" }) {
+				o.Evidence = append(o.Evidence, f.Finding{Check: "external journal", Result: "bound", Reason: r.h.source})
 			}
 			o.Evidence = append(o.Evidence, r.proof)
 			if r.point != nil {
