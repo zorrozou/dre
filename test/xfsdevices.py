@@ -14,7 +14,7 @@ from acceptance import cli
 from extmeta import crc
 from storage import MIB, storage_job
 
-CURRENT_XFS = "40"
+CURRENT_XFS = "41"
 LOG = 128*MIB
 SIZE = 1024*MIB
 
@@ -74,6 +74,7 @@ def create(root, mode):
         "log", "clean", "rt", "both", "mixed",
         "span", "released", "ordinary", "interleaved", "xstaged",
         "xstageedges", "xstagedall", "xreserve", "xdeferred", "xphys", "xphysmulti",
+        "xexchange","xexchange1k","xexchange4k",
         "xcut", "xcutmix", "xcutreuse", "xattr", "xattr1k",
         "xattrmany", "xleaf", "xleaf1k", "xleaf4k", "xnode", "xnode1k", "xnode4k", "xnodedeep1k", "xbma", "xbma1k", "xbma4k", "xlinks",
         "xlinks1k", "xlinks4k", "xalias", "xalias1k", "xalias4k",
@@ -107,6 +108,10 @@ def create(root, mode):
                             "/bin/bash","-s","--",mode],input=script.read_bytes(),
                            stdout=f,stderr=subprocess.PIPE,timeout=120)
         assert p.returncode==0,p.stderr[-500:]
+        if mode.startswith("xexchange"):
+            observations=[row.split(b" ",1)[1] for row in p.stderr.splitlines() if row.startswith(b"DRE_EXCHANGE ")]
+            assert len(observations)==11
+            (root/"exchange").write_bytes(b"\n".join(observations)+b"\n")
         if mode.startswith("xalias"):
             rows=[row for row in p.stderr.splitlines() if row.startswith(b"DRE_ALIAS ")]
             assert len(rows)==5

@@ -163,7 +163,7 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 		s.issues = append(s.issues, f.Finding{Check: check, Result: "incomplete", Reason: "requires primary V5 with complete internal log and clean terminal unmount"})
 		return s, nil
 	}
-	if cfg.methods == currentOnly && (e != nil || !d.cleanEndpoint) {
+	if cfg.methods == currentOnly && (e != nil || !d.cleanEndpoint || d.exchange && (d.logHead == 0 || d.activeTail != 0)) {
 		s.chunks = nil
 		s.issues = append(s.issues, f.Finding{Check: "XFS current stage", Result: "incomplete", Reason: "current version requires a verified terminal unmount; no objects selected"})
 		return s, nil
@@ -345,6 +345,12 @@ func (s *scanner) file(ctx context.Context, in inode, free, pending bool) (f.Obj
 		if discarded != 0 {
 			o.Evidence = append(o.Evidence, f.Finding{Check: "post-deletion reuse", Result: "conflict", Reason: fmt.Sprintf("%d bytes withheld due to a later claim by a different XFS object", discarded)})
 		}
+	}
+	if s.d.exchange {
+		if s.methods != currentOnly || free || pending || !s.d.cleanEndpoint || s.d.activeTail != 0 || s.d.logHead == 0 {
+			return o, f.ErrCorrupt
+		}
+		o.Evidence = append(o.Evidence, f.Finding{Check: "XFS range exchange", Result: "current", Reason: "exchange feature present, clean internal log endpoint; current mapping only, exchange history unknown"})
 	}
 	if note, ok := s.d.ownerFinding(in, free, runs); ok {
 		o.Evidence = append(o.Evidence, note)
