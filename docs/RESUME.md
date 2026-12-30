@@ -550,3 +550,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET08m 只用主卷头和独立 inode 解码 ext4 元数据](verification/ET08-detached.md) 以 `test/detached_inode.py` 对照整卷与独立记录。`--include-live` 明确允许可能在用的元数据。无校验布局另需 `--allow-unchecked`。不能用独立记录授权恢复。
 
 [ET08n 卷头缺失时按 Linux 布局解释单条记录](verification/ET08-raw-linux.md) 运行 `test/raw_inode.py`。无卷头的报告没有已核实的编号、校验或块单位。只有明确传统寻址时可另加 `--assume-classic`，不可据此读盘。
+
+[ET08o 按已知偏移或组内表位置选取一条 inode](verification/ET08-window.md) 执行 `test/inode_window.py`。`--window-start` 与 `--byte-offset` 都相对卷起点。组表模式要求该组的表首块。禁止把手工位置当成经卷头和描述符核实的地址。
