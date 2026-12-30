@@ -46,25 +46,31 @@ func (m *carveMask) allocation(area c.Span, segments []c.AllocationSegment) erro
 
 // Keep the entire allocation unit containing an identified file tail.
 // A deleted extent may already be free in the current allocation table.
+func (m *carveMask) claim(member string, offset, length, block, origin int64) error {
+	if block <= 0 || origin < 0 {
+		return c.ErrCorrupt
+	}
+	size := m.view.Read.Length
+	if member != "data" || offset < origin || !(c.Span{Length: size}).Contains(c.Span{Offset: offset, Length: length}) {
+		return c.ErrCorrupt
+	}
+	first := offset - (offset-origin)%block
+	end := offset + length
+	if rem := (end - origin) % block; rem != 0 {
+		end += min(size-end, block-rem)
+	}
+	if len(m.claims) >= 1<<20 {
+		return c.ErrBudget
+	}
+	m.claims = append(m.claims, c.Span{Offset: first + m.view.Read.Offset, Length: end - first})
+	return nil
+}
 func (m *carveMask) mapped(ctx context.Context, objects []c.Object, block, origin int64) error {
 	if block <= 0 {
 		return c.ErrCorrupt
 	}
-	size := m.view.Read.Length
 	add := func(member string, offset, length int64) error {
-		if member != "data" || offset < origin || !(c.Span{Length: size}).Contains(c.Span{Offset: offset, Length: length}) {
-			return c.ErrCorrupt
-		}
-		first := offset - (offset-origin)%block
-		end := offset + length
-		if rem := (end - origin) % block; rem != 0 {
-			end += min(size-end, block-rem)
-		}
-		if len(m.claims) >= 1<<20 {
-			return c.ErrBudget
-		}
-		m.claims = append(m.claims, c.Span{Offset: first + m.view.Read.Offset, Length: end - first})
-		return nil
+		return m.claim(member, offset, length, block, origin)
 	}
 	for i := range objects {
 		if e := ctx.Err(); e != nil {
@@ -110,6 +116,25 @@ func (m *carveMask) claimMap(ctx context.Context, d u.Provider, v f.Volume, p f.
 	if scanner == nil {
 		return c.ErrCorrupt
 	}
+	guard, only := d.(u.CarveGuard)
+	if only {
+		var failed error
+		e = guard.CarveClaims(ctx, scanner, func(w f.Span) error {
+			if failed == nil {
+				failed = ctx.Err()
+			}
+			if failed == nil {
+				failed = m.claim("data", w.Offset, w.Length, p.BlockSize, origin)
+			}
+			return failed
+		})
+		if failed != nil {
+			return failed
+		}
+		if e != nil {
+			return e
+		}
+	}
 	var cursor uint64
 	for count := 0; count < 1<<20; count++ {
 		if e = ctx.Err(); e != nil {
@@ -123,7 +148,7 @@ func (m *carveMask) claimMap(ctx context.Context, d u.Provider, v f.Volume, p f.
 		if e != nil {
 			return e
 		}
-		if len(batch.Issues) > 0 {
+		if len(batch.Issues) > 0 || only && len(batch.Objects) != 0 {
 			return c.ErrIdentity
 		}
 		if e = m.mapped(ctx, batch.Objects, p.BlockSize, origin); e != nil {
@@ -177,10 +202,20 @@ func (x *run) carveSpace(fs []driver.Filesystem, verify bool) error {
 	st := x.state
 	report := &st.Report
 	enabled := st.Plan.Request.FreeCarvesOnly
+	guard := false
+	if len(fs) == 1 {
+		_, guard = fs[0].Driver.(u.CarveGuard)
+		if guard && (!enabled || len(report.Filesystems) != 1 || report.Filesystems[0].Objects != 0 || report.Filesystems[0].Replay != nil) {
+			return c.ErrCorrupt
+		}
+	}
 	view := x.view.Descriptor()
 	start, end := view.Read.End(), view.Read.Offset
 	for i := range report.Candidates {
 		a := &report.Candidates[i]
+		if guard && a.File != nil {
+			return c.ErrCorrupt
+		}
 		if !enabled || a.File != nil {
 			if a.CarveSpace != nil {
 				return c.ErrCorrupt

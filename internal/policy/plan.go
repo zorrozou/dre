@@ -407,6 +407,11 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 			}
 		}
 	}
+	for _, entry := range filesystems {
+		if _, only := entry.Driver.(usage.CarveGuard); only && (!q.FreeCarvesOnly || len(q.Methods) != 1 || q.IncludeLive || len(q.ObjectIDs) != 0 || q.Directory != "" || q.ExpectedFile != nil || q.ReplayAt != "" || len(q.StreamFormats) > 0) {
+			return p, fmt.Errorf("%w: method supplies only exclusions for free-carves-only", c.ErrGrant)
+		}
+	}
 	if q.InspectAllocation.Valid() {
 		if len(filesystems) != 1 || len(drivers) != 0 {
 			return p, c.ErrGrant

@@ -22,6 +22,17 @@ type Provider interface {
 	Allocation(context.Context, f.Volume, f.Probe, Query, func(Observation) error) error
 }
 
+// CarveGuard is a filesystem method that supplies exclusions only. A
+// guard cannot publish objects or opt out of the normal allocation test.
+// Open must check its evidence, reporting any missing proof as an issue,
+// even when none of the caller's carving candidates have been accepted.
+// CarveClaims emits whole or partial allocation units on the data member
+// from that same scanner, independently of the caller's output filters.
+type CarveGuard interface {
+	Provider
+	CarveClaims(context.Context, f.Scanner, func(f.Span) error) error
+}
+
 // InspectionMethod is optional. An explicitly selected recovery method
 // must opt into metadata-only allocation queries. Do not inherit permission
 // from an embedded driver or use the method's answer for generic carving.

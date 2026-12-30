@@ -34,6 +34,10 @@ func decodeV2(b []byte, n uint64, o binary.ByteOrder) (inode, error) {
 	return in, nil
 }
 
+func sameV4Core(a, b []byte) bool {
+	return len(a) == 96 && len(b) == 96 && bytes.Equal(a[:30], b[:30]) && bytes.Equal(a[32:], b[32:]) && int(u16(a, 30)) == int(u16(b, 30))+1
+}
+
 // Match the terminal record for the exact slot. For a V2 inode the
 // flush counter on disk must be one flush ahead of this record. Do not
 // infer equality across a wrap or borrow fork bytes from another record.
@@ -44,7 +48,7 @@ func (d *disk) v4Terminal(in inode) (inode, error) {
 	}
 	last := versions[0]
 	a, b := in.v2core, last.v2core
-	if last.number != in.number || last.lsn == 0 || len(a) != 96 || len(b) != 96 || !bytes.Equal(a[:30], b[:30]) || !bytes.Equal(a[32:], b[32:]) || int(u16(a, 30)) != int(u16(b, 30))+1 {
+	if last.number != in.number || last.lsn == 0 || !sameV4Core(a, b) {
 		return inode{}, f.ErrCorrupt
 	}
 	if len(versions) > 1 && versions[1].lsn >= last.lsn {
