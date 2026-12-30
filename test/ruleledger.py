@@ -231,7 +231,7 @@ def exercise(exe, fc, standalone, oracle):
 # Deliberately separate a group with some evidence from full option parity.
 # The benchmark rows have no licensed blind-run results.
 GROUPS = {
-    "E01": ("ET03-open-fragments", "核对间接页及删除名字后的内联、单段、多段和稀疏写入。ET03l、ET03m 各 72 件，ET03n 与 [ET03o](ET03-filled-reservations.md) 各 48 件，[ET03p](ET03-partial-reservation.md) 与 [ET03q](ET03-staged-reservation.md) 各 72 件，均按各自样本交付。[ET03r](ET03-open-leaf.md) 增加 15 组外置索引页的同卷比较。ET03k 中旧工具命中的一件带撤销记录的原件仍需外部摘要"),
+    "E01": ("ET03-open-fragments", "核对间接页及删除名字后的内联、单段、多段和稀疏写入。ET03l、ET03m 各 72 件，ET03n 与 [ET03o](ET03-filled-reservations.md) 各 48 件，[ET03p](ET03-partial-reservation.md) 与 [ET03q](ET03-staged-reservation.md) 各 72 件，均按各自样本交付。[ET03r](ET03-open-leaf.md)和[ET03s](ET03-open-leaves.md)分别增加 15 组单页与多页索引的同卷比较。ET03k 中旧工具命中的一件带撤销记录的原件仍需外部摘要"),
     "E02": ("M3-usage", "对照覆盖、撤销、空提交和保留策略下的同一版本"),
     "E03": ("M3-fast-commit", "外部日志和不同格式的只读回放仍需逐路径比较"),
     "E04": ("M3-prior-orphan", "补齐新旧布局组合、不同占用状态与错误几何"),

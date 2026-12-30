@@ -97,9 +97,9 @@ func (o *closedOrphan) confirmData(live, now inode) bool {
 		!sameUnlinkedFile(live, o.revisions[len(o.revisions)-1].in) {
 		return false
 	}
-	if editLeafRoot(live) {
-		// A cleared one-leaf index has no live entries or depth. The
-		// inactive slot is corroboration only, never a source of addresses.
+	if editTreeRoot(live) {
+		// A cleared extent index has no live entries or depth. The
+		// inactive area is corroboration only, never a source of addresses.
 		if !bytes.Equal(now.bytes[52:100], o.last.bytes[52:100]) {
 			return false
 		}
@@ -138,8 +138,8 @@ func (o *closedOrphan) confirmData(live, now inode) bool {
 // (including later extensions or dropped suffixes) at every transaction,
 // with an exact bitmap whenever the set of owned blocks changes.
 func (o *closedOrphan) verifyOpenBlocks(ctx context.Context, d *disk, h *history, live inode, order int) error {
-	if editLeafRoot(live) {
-		return o.verifyOpenLeaf(ctx, d, h, live, order)
+	if editTreeRoot(live) {
+		return o.verifyOpenTree(ctx, d, h, live, order)
 	}
 	if o.fragmented(live) {
 		return o.verifyFragmented(ctx, d, h, live, order)

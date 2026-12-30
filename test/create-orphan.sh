@@ -23,15 +23,18 @@ case "$1" in
     set -- "${1%-linked}" ;;
 esac
 case "$1" in
+  leaves-data[124]k-pair|leaves-grow[124]k-pair|leaves-append[124]k-pair|leaves-shrink[124]k-pair|leaves-reduce[124]k-pair)
+    pair=1
+    set -- "${1%-pair}" ;;
   staged-tree[124]k-pair|staged-early[124]k-pair|staged-late[124]k-pair|staged-head[124]k-pair|staged-back[124]k-pair|staged-short[124]k-pair|staged-sparse[124]k-pair|staged-join[124]k-pair|staged-finish[124]k-pair|slice-first[124]k-pair|slice-last[124]k-pair|slice-inner[124]k-pair|slice-short[124]k-pair|slice-sparse[124]k-pair|slice-front[124]k-pair|reserve-left[124]k-pair|reserve-tail[124]k-pair|reserve-middle[124]k-pair|reserve-apart[124]k-pair|fill-left[124]k-pair|fill-tail[124]k-pair|fill-middle[124]k-pair|fill-apart[124]k-pair|edge-front[124]k-pair|edge-tail[124]k-pair|edge-both[124]k-pair|edge-many[124]k-pair|edge-inset[124]k-pair|edge-head[124]k-pair|hole-data[124]k-pair|hole-grow[124]k-pair|hole-append[124]k-pair|hole-shrink[124]k-pair|hole-reduce[124]k-pair|hole-skip[124]k-pair|leaf-data[124]k-pair|leaf-grow[124]k-pair|leaf-append[124]k-pair|leaf-shrink[124]k-pair|leaf-reduce[124]k-pair|multi-data[124]k-pair|multi-grow[124]k-pair|multi-append[124]k-pair|multi-reduce[124]k-pair|multi-shrink[124]k-pair|data[124]k-pair|grow[124]k-pair|append[124]k-pair|reduce[124]k-pair|shrink[124]k-pair|edited1k-pair|edited2k-pair|edited4k-pair|file-pair|chain-pair|inline-pair|indirect-pair|indirect1k-pair|indirect2k-pair|double1k-pair|double2k-pair|double4k-pair|deep1k-pair|sparse2k-pair|held1k-pair|held2k-pair|held4k-pair)
     pair=1
     set -- "${1%-pair}" ;;
 esac
 case "$1" in
   file) flags=orphan_file ;;
-  staged-tree1k|staged-early1k|staged-late1k|staged-head1k|staged-back1k|staged-short1k|staged-sparse1k|staged-join1k|staged-finish1k|slice-first1k|slice-last1k|slice-inner1k|slice-short1k|slice-sparse1k|slice-front1k|reserve-left1k|reserve-tail1k|reserve-middle1k|reserve-apart1k|fill-left1k|fill-tail1k|fill-middle1k|fill-apart1k|edge-front1k|edge-tail1k|edge-both1k|edge-many1k|edge-inset1k|edge-head1k|hole-data1k|hole-grow1k|hole-append1k|hole-shrink1k|hole-reduce1k|hole-skip1k|data1k|grow1k|append1k|reduce1k|shrink1k|leaf-data1k|leaf-grow1k|leaf-append1k|leaf-shrink1k|leaf-reduce1k|multi-data1k|multi-grow1k|multi-append1k|multi-reduce1k|multi-shrink1k) block=1024; flags=orphan_file ;;
-  staged-tree2k|staged-early2k|staged-late2k|staged-head2k|staged-back2k|staged-short2k|staged-sparse2k|staged-join2k|staged-finish2k|slice-first2k|slice-last2k|slice-inner2k|slice-short2k|slice-sparse2k|slice-front2k|reserve-left2k|reserve-tail2k|reserve-middle2k|reserve-apart2k|fill-left2k|fill-tail2k|fill-middle2k|fill-apart2k|edge-front2k|edge-tail2k|edge-both2k|edge-many2k|edge-inset2k|edge-head2k|hole-data2k|hole-grow2k|hole-append2k|hole-shrink2k|hole-reduce2k|hole-skip2k|data2k|grow2k|append2k|reduce2k|shrink2k|leaf-data2k|leaf-grow2k|leaf-append2k|leaf-shrink2k|leaf-reduce2k|multi-data2k|multi-grow2k|multi-append2k|multi-reduce2k|multi-shrink2k) block=2048; flags=^orphan_file ;;
-  staged-tree4k|staged-early4k|staged-late4k|staged-head4k|staged-back4k|staged-short4k|staged-sparse4k|staged-join4k|staged-finish4k|slice-first4k|slice-last4k|slice-inner4k|slice-short4k|slice-sparse4k|slice-front4k|reserve-left4k|reserve-tail4k|reserve-middle4k|reserve-apart4k|fill-left4k|fill-tail4k|fill-middle4k|fill-apart4k|edge-front4k|edge-tail4k|edge-both4k|edge-many4k|edge-inset4k|edge-head4k|hole-data4k|hole-grow4k|hole-append4k|hole-shrink4k|hole-reduce4k|hole-skip4k|data4k|grow4k|append4k|reduce4k|shrink4k|leaf-data4k|leaf-grow4k|leaf-append4k|leaf-shrink4k|leaf-reduce4k|multi-data4k|multi-grow4k|multi-append4k|multi-reduce4k|multi-shrink4k) block=4096; flags=orphan_file ;;
+  leaves-data1k|leaves-grow1k|leaves-append1k|leaves-shrink1k|leaves-reduce1k|staged-tree1k|staged-early1k|staged-late1k|staged-head1k|staged-back1k|staged-short1k|staged-sparse1k|staged-join1k|staged-finish1k|slice-first1k|slice-last1k|slice-inner1k|slice-short1k|slice-sparse1k|slice-front1k|reserve-left1k|reserve-tail1k|reserve-middle1k|reserve-apart1k|fill-left1k|fill-tail1k|fill-middle1k|fill-apart1k|edge-front1k|edge-tail1k|edge-both1k|edge-many1k|edge-inset1k|edge-head1k|hole-data1k|hole-grow1k|hole-append1k|hole-shrink1k|hole-reduce1k|hole-skip1k|data1k|grow1k|append1k|reduce1k|shrink1k|leaf-data1k|leaf-grow1k|leaf-append1k|leaf-shrink1k|leaf-reduce1k|multi-data1k|multi-grow1k|multi-append1k|multi-reduce1k|multi-shrink1k) block=1024; flags=orphan_file ;;
+  leaves-data2k|leaves-grow2k|leaves-append2k|leaves-shrink2k|leaves-reduce2k|staged-tree2k|staged-early2k|staged-late2k|staged-head2k|staged-back2k|staged-short2k|staged-sparse2k|staged-join2k|staged-finish2k|slice-first2k|slice-last2k|slice-inner2k|slice-short2k|slice-sparse2k|slice-front2k|reserve-left2k|reserve-tail2k|reserve-middle2k|reserve-apart2k|fill-left2k|fill-tail2k|fill-middle2k|fill-apart2k|edge-front2k|edge-tail2k|edge-both2k|edge-many2k|edge-inset2k|edge-head2k|hole-data2k|hole-grow2k|hole-append2k|hole-shrink2k|hole-reduce2k|hole-skip2k|data2k|grow2k|append2k|reduce2k|shrink2k|leaf-data2k|leaf-grow2k|leaf-append2k|leaf-shrink2k|leaf-reduce2k|multi-data2k|multi-grow2k|multi-append2k|multi-reduce2k|multi-shrink2k) block=2048; flags=^orphan_file ;;
+  leaves-data4k|leaves-grow4k|leaves-append4k|leaves-shrink4k|leaves-reduce4k|staged-tree4k|staged-early4k|staged-late4k|staged-head4k|staged-back4k|staged-short4k|staged-sparse4k|staged-join4k|staged-finish4k|slice-first4k|slice-last4k|slice-inner4k|slice-short4k|slice-sparse4k|slice-front4k|reserve-left4k|reserve-tail4k|reserve-middle4k|reserve-apart4k|fill-left4k|fill-tail4k|fill-middle4k|fill-apart4k|edge-front4k|edge-tail4k|edge-both4k|edge-many4k|edge-inset4k|edge-head4k|hole-data4k|hole-grow4k|hole-append4k|hole-shrink4k|hole-reduce4k|hole-skip4k|data4k|grow4k|append4k|reduce4k|shrink4k|leaf-data4k|leaf-grow4k|leaf-append4k|leaf-shrink4k|leaf-reduce4k|multi-data4k|multi-grow4k|multi-append4k|multi-reduce4k|multi-shrink4k) block=4096; flags=orphan_file ;;
   edited1k) block=1024; flags=orphan_file,inline_data ;;
   edited2k) block=2048; flags=^orphan_file,inline_data ;;
   edited4k) flags=orphan_file,inline_data ;;
@@ -92,18 +95,25 @@ def commit():
     if lib.syncfs(fd):
         raise OSError(ctypes.get_errno(), "syncfs")
 held = []
-leaf = sys.argv[2].startswith("leaf-")
+leaves = sys.argv[2].startswith("leaves-")
+leaf = leaves or sys.argv[2].startswith("leaf-")
 multi = leaf or sys.argv[2].startswith("multi-")
 holes = sys.argv[2].startswith("hole-")
 fill = sys.argv[2].startswith("fill-")
 staged = sys.argv[2].startswith("staged-")
 sliced = sys.argv[2].startswith("slice-")
 edge = fill or staged or sliced or sys.argv[2].startswith(("edge-","reserve-"))
-operation = sys.argv[2][:-2].removeprefix("leaf-").removeprefix("multi-").removeprefix("hole-")
+operation = sys.argv[2][:-2].removeprefix("leaf-").removeprefix("leaves-").removeprefix("multi-").removeprefix("hole-")
 if fill:
     operation=operation.replace("fill-","reserve-",1)
 block_change = edge or operation in ("data","grow","append","reduce","shrink","skip")
-for name, n in [("stable", 5237), ("large", 161201), ("short", 65), ("empty", 0), ("closed", 3431)]:
+initial_size = 161201
+if leaves:
+    unit = os.statvfs(root).f_bsize
+    cap = (unit-12)//12
+    total = min(476, 2*cap+36)
+    initial_size = total*unit-77
+for name, n in [("stable", 5237), ("large", initial_size), ("short", 65), ("empty", 0), ("closed", 3431)]:
     p = root/name
     if sys.argv[2].startswith("held") and name=="stable":
         n=os.statvfs(root).f_bsize
@@ -164,7 +174,10 @@ for name, n in [("stable", 5237), ("large", 161201), ("short", 65), ("empty", 0)
         unit = os.statvfs(root).f_bsize
         ends = [0, 8*unit, 19*unit, n]
         order = (2, 0, 1)
-        if leaf:
+        if leaves:
+            ends = [i*unit for i in range(total)] + [n]
+            order = [*range(0,total,2), *range(1,total,2)]
+        elif leaf:
             ends = [i*3*unit for i in range(10)] + [n]
             order = (9, 0, 4, 7, 2, 6, 1, 5, 8, 3)
         with p.open("xb") as out, (root/"keep").open("xb") as other:
@@ -248,7 +261,7 @@ if block_change:
         sequence={"staged-early":(1,3,4),"staged-late":(1,2,3)}.get(window,(1,2,3,4))
     for seq in sequence:
         time.sleep(0.02)
-        length=161201+step*seq
+        length=initial_size+step*seq
         data=hashlib.shake_256(b"write"+bytes([seq])).digest(length)
         if edge:
             if staged:
