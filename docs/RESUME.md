@@ -620,3 +620,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET03s 按每笔提交核实 ext4 多页索引及解除链接后的正文](verification/ET03-open-leaves.md) 升级到 `ext4/40` 后重建受影响计划与索引。运行 `test/opened_leaves.py` 和原单页用例。限制 16 张外部页、512 个正文块。深度或分支变化时不能沿此路径推断。
 
 [XF07p 区分 XFS 日志中的有效操作与扇区填充](verification/XF07-log-boundaries.md) 运行 `test/xfspadding.py` 与 `test/xfsleafnames.py`。保留 10 项过渡、27 项冲突检查。只改造样及核验逻辑，无需重建恢复索引。
+
+[XF07q 核对 XFS 跨记录事务中恰好余下 12 字节的边界](verification/XF07-frame-tail.md) 升级到 `xfs/48` 后重建旧计划和索引。复跑 `TestLogHeaderRemainder` 和 `test/xfs_parent_streams.py`。本次不支持跨周期或外部日志的分段续接。
