@@ -39,6 +39,24 @@ def versions(exe,work,ids,paths,*options,fail=False):
     return a
 
 
+def compare_brief(exe, work, ids, paths, *args):
+    complete = versions(exe, work, ids, paths, *args)
+    brief = versions(exe, work, ids, paths, *args, "--brief")
+    assert not brief.get("items") and not complete.get("hits")
+    assert {k:v for k,v in complete.items() if k!="items"} == {k:v for k,v in brief.items() if k!="hits"}
+    keys = [item["job_id"] for item in complete["sources"]]
+    for source, hit in zip(complete.get("items", []), brief.get("hits", []), strict=True):
+        row = dict(source)
+        row["source"] = keys.index(row.pop("job_id"))
+        stream = row.pop("key").get("stream")
+        if stream:
+            row["stream"] = stream
+        row.pop("file", None)
+        row.pop("sha256", None)
+        assert row == hit, (row, hit)
+    return complete
+
+
 def prepare(root):
     before,after,old,new=ext_images(root)
     aliases=root/"aliases.img"
@@ -147,6 +165,53 @@ def suite(exe,root):
     for opts in (("--summary","--offset",0),("--limit",65),("--driver",""),("--offset",-1),("--limit",-1)):
         ask(*opts,fail=True)
         denied+=1
+    # RU03i. All original images and export roots are now absent.
+    find = lambda *opts: ask(*opts, keys=pinned, select=[])
+    exact = ask(select=[PATH], keys=pinned)
+    assert find("--name", "report", "--directory", "docs") == exact
+    assert find("--contains", "EPO", "--suffix", "RT", "--directory", "docs", "--ignore-case") == exact
+    assert find("--contains", "epo", "--directory", "docs2") == ask(select=[SIBLING], keys=pinned)
+    assert find("--name", "REPORT")["rows"] == 0
+    assert find("--name", "REPORT", "--ignore-case", "--directory", "DOCS")["rows"] == 0
+    assert find("--name", "*port")["rows"] == 0
+    assert find("--contains", "docs")["rows"] == 0
+    assert find("--name", "separate") == ask(select=[COPY],keys=pinned)
+    assert find("--suffix", "ink") == ask(select=[ALIAS],keys=pinned)
+    for cursor in (0, 2, 4, 6, 8):
+        compare_brief(exe, work, pinned, [], "--name", "report", "--offset", cursor, "--limit", 2)
+    assert compare_brief(exe, work, pinned, paths) == all_rows
+    known = find("--name", "report")
+    assert known["rows"] == 6 and known["whole"] == 4 and known["contents"] == 2
+    assert [r["paths"] for r in known["items"]] == [[PATH]]*4+[[PATH,SIBLING],[PATH]]
+    assert not find("--name", "report", "--status", "deleted")["rows"]
+    assert not find("--name", "report", "--max-size", 0)["rows"]
+    assert not find("--name", "report", "--max-size", len(old)-1)["rows"]
+    assert find("--name", "report", "--min-size", len(old), "--max-size", len(old)) == known
+    assert find("--name", "report", "--summary") == {k:v for k,v in known.items() if k!="items"}
+    for width in (1,2,5,64):
+        parts = []
+        while True:
+            page = find("--name", "report", "--limit", width, "--offset", len(parts))
+            assert page["rows"] == len(known["items"]) and page["sources"] == known["sources"]
+            parts.extend(page["items"])
+            if not page.get("next"):
+                break
+            assert page["next"] == len(parts) < known["rows"]
+        assert parts == known["items"]
+    denied_find = [
+        ("--ignore-case",), ("--name", ""), ("--name", "a/b"), ("--name", "."),
+        ("--directory", "docs/.."), ("--directory", "/docs"), ("--suffix", ":data"),
+        ("--name", "r", "--contains", "r"), ("--name", "r", "--suffix", "r"),
+        ("--name", "report", "--object", "123"), ("--path", PATH, "--min-size", 1),
+        ("--min-size", -1), ("--max-size", -1), ("--min-size", 2, "--max-size", 1),
+        ("--min-size", 0, "--min-size", 1), ("--suffix", "a", "--suffix", "b"),
+        ("--max-size", 1<<63), ("--contains", "q"*4097), ("--name", "report", "--limit", 65),
+        ("--suffix", "port", "--summary", "--offset", 0)]
+    for opts in denied_find:
+        ask(*opts, keys=pinned, select=[], fail=True)
+    ask("--name","report",keys=[pinned[0],ids[1]+"@"+pinned[0].split("@")[1]],select=[],fail=True)
+    print("RU03i offline",len(ids),known["rows"],known["whole"],known["contents"],
+          "blocked",len(denied_find)+1,flush=True)
     assert snapshot(work)==saved
     print("SN01a eight views",all_rows["rows"],all_rows["whole"],all_rows["contents"],"and",denied,"denials",flush=True)
 
@@ -238,8 +303,60 @@ def verify_driver(job,p,report,driver,originals):
         assert got==expected and not got.intersection(recovered)
         recovered.update(got)
     assert recovered==ids
+    verify_search(job,p,report,driver,refs,exact)
     print("SN02b FS05",driver,len(objects),len(recovered),flush=True)
 
+
+
+def verify_search(job, plan, report, driver, refs, exact):
+    """RU03j. Resolve every confirmed name and stream against independent contents."""
+    sizes = {item["candidate_id"]:item["logical"]["length"] for item in report["receipts"]}
+    digest = {item["candidate_id"]:item["sha256"] for item in report["receipts"]}
+    common = ("--driver", driver, "--status", "live")
+    page = versions(job.exe, job.work, [plan["id"]], [], *common, "--min-size", 0, "--summary")
+    assert page["whole"] == len(exact) and not page.get("items")
+    sealed = plan["id"]+"@"+page["sources"][0]["snapshot"]
+    saved = job.preserve(plan)
+    compare_brief(job.exe, job.work, [sealed], [], *common, "--min-size", 0, "--limit", 64)
+    queries = 0
+    objects = {x["id"]:x["file"]["key"].get("stream","") for x in report["candidates"] if x["id"] in exact}
+    assert set(objects) == set(exact)
+    for ident, names in sorted(exact.items()):
+        stream, size = objects[ident], sizes[ident]
+        for path in names:
+            directory, _, name = path.rpartition("/")
+            query = [*common, "--name", name, "--stream="+stream, "--min-size", size, "--max-size", size]
+            if directory:
+                query += ["--directory", directory]
+            result = versions(job.exe, job.work, [sealed], [], *query, "--limit", 64)
+            assert not result.get("next") and result["whole"] > 0
+            matched = {}
+            for row in result["items"]:
+                key = row["candidate_id"]
+                assert row["size"] == size and row["key"].get("stream", "") == stream
+                assert not row.get("paths_truncated") and not row.get("name_unconfirmed")
+                assert all(p.split("/")[-1] == name and (not directory or p.startswith(directory+"/"))
+                           for p in row["paths"])
+                if not row["delivery"]["whole"]:
+                    continue
+                assert key not in matched and digest[key] == row["sha256"]
+                for alias in row["paths"]:
+                    assert refs[alias, stream] == row["sha256"]
+                matched[key] = set(row["paths"])
+            expected = {}
+            for key, paths in exact.items():
+                if objects[key] != stream or sizes[key] != size:
+                    continue
+                group = {p for p in paths if p.split("/")[-1] == name and
+                         (not directory or p.startswith(directory+"/"))}
+                if group:
+                    expected[key] = group
+            assert matched == expected and path in matched[ident], (driver, path, matched, expected)
+            queries += 1
+    assert queries == len(refs)
+    assert not versions(job.exe, job.work, [sealed], [], *common, "--suffix", ".outside-fixture")["rows"]
+    assert saved == job.preserve(plan)
+    print("RU03j driver",driver,"aliases",queries,"candidates",len(exact),"bytes",sum(sizes[x] for x in exact),flush=True)
 
 
 def modes(exe,root):

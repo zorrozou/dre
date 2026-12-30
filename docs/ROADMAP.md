@@ -122,7 +122,7 @@ FS05 统一执行[六项标准](FS_ACCEPTANCE.md)。驱动开发、公共层迭�
 | OS01 Linux 只读设备接入 | IO01 EN01 PL01 | `internal/platform/linux` · 读取设备身份、扇区和容量，查询占用与底层映射，目标盘安全写出 | 实机独立测试盘验证权限、同盘拒绝、对齐和短读。源盘摘要不变 |
 | OS02 Windows 原始盘与目标文件名 | IO01 EN01 PL01 | `internal/platform/windows` · 只读打开离线盘、对齐与卷盘映射，适配保留名、大小写及无覆盖写出 | 实机核对 512 B 和 4 KiB 设备条件，不同盘符同源必须拒绝。非法名称保留原始证据 |
 | OS03 macOS 只读设备与稀疏读取 | IO01 EN01 PL01 | `internal/platform/darwin` · 查询设备身份和容量，隔离平台稀疏跳读与任务锁语义 | 开启与关闭跳读结果一致，签名跨洞不漏。独立设备、来源变化和锁冲突实机验证 |
-| RU03 完成查询、预览和诊断接口 | RU01 RU02 CA01 | [按选择查询及分词对照](verification/RU03-selected.md) · `pkg/dre + internal/report` · 能力查询、布局、筛选、分页、限长预览、复核、诊断、自检、结构化摘要和 CLI 入口 | 相同请求在库与 CLI 输出等价。预览受范围限制，未经许可不读正文，不执行恢复文件 |
+| RU03 完成查询、预览和诊断接口 | RU01 RU02 CA01 | [按选择查询及分词对照](verification/RU03-selected.md)、[跨任务名称和大小查询](verification/RU03-find.md) · `pkg/dre + internal/report` · 能力查询、布局、筛选、分页、限长预览、复核、诊断、自检、结构化摘要和 CLI 入口 | 相同请求在库与 CLI 输出等价。预览受范围限制，未经许可不读正文，不执行恢复文件 |
 | SN01 查找快照内仍存在的文件 | ET01 XF01 NT02 RU02 PL01 | `internal/fs + internal/engine` · 三个文件系统按目录遍历历史视图，存活文件提取与误删扫描分开提交 | 用普通卷模拟多份历史视图。同目录同名改写后能取回旧版，越权目录无交付 |
 | SN02 分开核验快照与当前卷 | SN01 LV03 LV05 RU03 | [精简快照范围验证](verification/SN02-thin-scope.md)与[传统快照逐次核对](verification/SN02-classic-scope.md)。`internal/resolve + internal/report` · 列出历史视图、版本差异、候选依据及授权内交付路径 | 传统和精简快照分别提取可访问文件，保留同号异文、同文异件与硬链接。快照取回单列 |
 | JB02 重开与故障恢复 | JB01 EX01 MP02 RU03 | `internal/job + tests/restart` · 按来源、布局、规则、授权与[分段指纹](verification/JB02-batch-index.md)判断[新视图的重算范围](verification/JB02-index-refresh.md)，核对[精简快照与缺口补回](verification/JB02-thin-refresh.md)及[同次读取更新](verification/JB02-stream-refresh.md)，[分别计量 CPU 和读量](verification/JB02-refresh-profile.md)，[列出可选提交](verification/JB02-replay-catalog.md)并[核对回放分支和断点](verification/JB02-replay-isolation.md)，继续验证跨分支的局部重算 | 扫描、导出、建链、列表、发布后回执前五处中断，重开两次与全量结果一致 |
@@ -138,6 +138,6 @@ FS05 统一执行[六项标准](FS_ACCEPTANCE.md)。驱动开发、公共层迭�
 | --- | --- | --- | --- |
 | BM01 先留出商业工具盲测对照 | QA03 QA04 EN01 | [五项子场景与分档演练](verification/BM01-holdout.md)。`lab/benchmark` · 记录两款产品实际版本与授权能力，冻结 B01 至 B05 的输入、参数、盲评答案及原始结果 | 相同镜像、目标和硬件。默认、深扫、自动识别、人工参数分开。无法导出时不计完整恢复 |
 | BM02 逐件比较两款商业工具 | BM01 IT04 | `tests/benchmark` · 分别对照 UFS Explorer Professional Recovery 与 R-Studio Technician，列出每场景差异 | 所有已核实正确的目标对象、路径、流、版本和可用区间均保留。误归属与误报完整不增加 |
-| BM03 度量工具复用收益 | RU03 IT01 | [首次、追问与续跑同图对照](verification/BM03-reuse.md) 已固定共同验收。 `tests/reuse` · 同模型、同样本和同目标下对照临时脚本与 DRE，记录首次恢复、补充摘要和中断续跑 | 统一统计输入输出 token、缓存命中、工具调用、人工步骤、耗时和物理读取。质量不同的结果不合并计算节省 |
+| BM03 度量工具复用收益 | RU03 IT01 | [首次、追问与续跑同图对照](verification/BM03-reuse.md) 已固定共同验收。[按名字查找](verification/RU03-brief.md)另计工具各页回复。 `tests/reuse` · 同模型、同样本和同目标下对照临时脚本与 DRE，记录首次恢复、补充摘要和中断续跑 | 统一统计输入输出 token、缓存命中、工具调用、人工步骤、耗时和物理读取。质量不同的结果不合并计算节省 |
 | GA01 核查独立发行包与回退 | IT04 | [离线构建及依赖清单](verification/GA01-build.md)。`release/verify` · 三平台纯 Go 构建、依赖许可证和规则版本清单，干净环境冒烟，旧工具与任务记录回退说明 | CGO 关闭，无需外部恢复程序、解释器或 C 解析库。每个声明平台有实际运行证据 |
 | GA02 提交首版发布评审 | GA01 BM02 BM03 | `release/evidence` · 复查远端基线、规则、设备矩阵、用例、事故级差异、成本和遗留限制，形成签核材料 | 全部必测项已执行，零安全违规、静默漏扫和正确结果退步。出现差异先修复重测，评审通过与实际发布分开 |

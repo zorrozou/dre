@@ -25,7 +25,9 @@ def compare(exe,root):
         a=versions(exe,work,jobs,select,"--object","14",*args)
         assert a.get("unplaced",0)==sum(s.get("unplaced",0) for s in a["sources"])
         return a
+    from versions import compare_brief
     a=lookup()
+    assert compare_brief(exe,work,ids,[],"--object","14")==a
     assert (a["rows"],a["whole"],a["contents"],a["snapshot_live"],a["unplaced"])==(6,5,4,3,2)
     assert [s.get("unplaced",0) for s in a["sources"]]==[0]*4+[1]*2
     rows=a["items"]

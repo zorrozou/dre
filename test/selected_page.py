@@ -170,6 +170,11 @@ def filesystems(exe):
             assert selected[0]["coalesced"] and not selected[0]["receipts"]
             assert selected[1]["whole"] == (not review)
             assert rows(exe, ref, ONLY, "--driver", "ext4")[0] == []
+            # The mixed index retained this filesystem row for correlation.
+            # A name search must stay inside the explicit selection.
+            from versions import versions
+            assert not versions(exe, j.work, [plan["id"]], [], "--min-size", 0)["rows"]
+            assert versions(exe, j.work, [source["summary"]["job_id"]], [], "--min-size", 0)["rows"] == 1
         # Ordinary filesystem selection already removes other candidates.
         j = Job(exe, None, root/"fs", spec, ("--driver", "ext4"))
         obj = primary["file"]["key"]["object"]
