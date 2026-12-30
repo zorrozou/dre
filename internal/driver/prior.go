@@ -27,7 +27,8 @@ func BindPrior(systems []Filesystem, q c.Request) error {
 			return fmt.Errorf("%w: select one historical method and a prior block size for recovery", c.ErrGrant)
 		}
 		options := f.PriorOptions{BlockSize: q.PriorBlockSize, MaxRecord: q.MaxRecord, MaxCandidates: q.Budget.Candidates}
-		if UsesPriorExpansion(entry.Driver) {
+		expands := UsesPriorExpansion(entry.Driver)
+		if expands {
 			options.MaxExpanded = q.MaxExpanded
 		}
 		if a := q.PriorChain; a != nil {
@@ -41,7 +42,7 @@ func BindPrior(systems []Filesystem, q c.Request) error {
 		if err != nil {
 			return err
 		}
-		if d == nil || d.Spec() != entry.Spec || UsesPriorExpansion(d) != UsesPriorExpansion(entry.Driver) {
+		if d == nil || d.Spec() != entry.Spec || UsesPriorExpansion(d) != expands {
 			return c.ErrIdentity
 		}
 		_, oldMulti := entry.Driver.(f.MultiDevice)
