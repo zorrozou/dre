@@ -689,3 +689,5 @@
 - [ET08p 区分 ext4 索引根与普通目录页](docs/verification/ET08-index-root.md) ext4/34 在三种块大小上消除索引根误报。每卷 245 条关系保持不变。24 次损坏或缺口都没有给目标文件签发目录范围。
 
 - [ET08q 在多叶索引下核对被删除的子目录名](docs/verification/ET08-index-history.md) 三个实际制卷样本各新增三个原名，245 → 248 条关系。四成员条带与直接读取对应。只用于目录报告。
+
+- [XF03k 按 XFS 分步释放证据取回共享块两侧的数据和改名文件](docs/verification/XF03-shared-retirement.md) 修复 IT03c 偶发少件。两份视图新找回共享文件两端各 128 KiB。删除视图还可交付改名文件 137,189 字节。50 项故障分别扣留受影响对象。

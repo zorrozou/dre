@@ -25,7 +25,7 @@ type Driver struct {
 	v4          bool
 }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "38"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "39"} }
 
 var be = binary.BigEndian
 var le = binary.LittleEndian
@@ -191,7 +191,7 @@ func (cfg Driver) decodeSB(b []byte, limit int64, secondary bool) (geometry, f.P
 		g.ftype = u32(b, 200)&0x200 != 0
 	}
 	g.sparse = feature&2 != 0
-	// Only the split unlink path uses this profile. The released-chunk
+	// Split unlink and related retirement paths use this profile. The released-chunk
 	// and physical search methods still require their own layouts.
 	g.aliasRelease = !g.v4 && g.reflink && g.sector == 512 && g.inodeSize == 512 &&
 		u32(b, 212)&^uint32(15) == 0 && (g.block == 4096 || g.narrowCluster())

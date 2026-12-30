@@ -31,9 +31,9 @@ def body(name):
     return shake_256(name.encode()).digest(2*PE+6117)
 
 
-def fixture():
+def fixture(*, held=False):
     refs = {}
-    raw = kernel_image("xfs-timeline", refs)
+    raw = kernel_image("xfs-timeline-held" if held else "xfs-timeline", refs)
     assert len(raw) == 3*LENGTH
     assert refs["prior-report"] == refs["later-report"]
     order = ("prior", "later", "base")
@@ -159,7 +159,7 @@ def select(exe, root, spec, name, truths, objects):
     print("IT03c scope", name, len(current), sum(map(len, current)), 3, 2, flush=True)
 
 
-def resume(exe, root, spec, report, parts):
+def resume(exe, root, spec, report, parts, *, tag="IT03c"):
     worker = os.getenv("DRE_RESTART_TEST")
     if not worker:
         return
@@ -177,7 +177,7 @@ def resume(exe, root, spec, report, parts):
             same_report(current, report)
             assert job.files(plan, current) == parts
             assert job.preserve(src) == saved
-    print("IT03c exits", len(stages), len(parts), sum(map(len, parts)), flush=True)
+    print(tag, "exits", len(stages), len(parts), sum(map(len, parts)), flush=True)
 
 
 def exercise(exe, root, image, truths, name, pool, blocks, level, layout, chunk, mode, reference, cache):

@@ -556,3 +556,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET08p 区分 ext4 索引根与普通目录页](verification/ET08-index-root.md) 运行 `test/index_root.py`。升级到 ext4/34 后重建计划和索引。目录根与普通叶页分别验算。已释放的三个子目录名仍需独立历史证据。
 
 [ET08q 在多叶索引下核对被删除的子目录名](verification/ET08-index-history.md) 先读 ET08p，再运行 `test/index_history.py`。重建 `+directory-history/4` 计划。当前仅校验最近三次提交内根直接连接叶页的完整布局。原名不能用于授权导出。
+
+[XF03k 按 XFS 分步释放证据取回共享块两侧的数据和改名文件](verification/XF03-shared-retirement.md) 先重建 xfs/39 计划和索引，再用 `test/xfs_shared_retire.py` 强制分开提交。交付已删共享文件两端须显式允许部分结果。保留 IT03c 自然调度测试。不得用克隆或另一个时间点填补中间段。

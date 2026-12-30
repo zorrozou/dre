@@ -23,6 +23,7 @@ type inode struct {
 	attributeCount     uint32
 	releaseMapped      bool
 	coreOnly           bool
+	linkedCore         bool
 	forkBlocks         uint64
 	frames             uint16
 	realtime           bool
