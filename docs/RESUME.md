@@ -552,3 +552,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET08n 卷头缺失时按 Linux 布局解释单条记录](verification/ET08-raw-linux.md) 运行 `test/raw_inode.py`。无卷头的报告没有已核实的编号、校验或块单位。只有明确传统寻址时可另加 `--assume-classic`，不可据此读盘。
 
 [ET08o 按已知偏移或组内表位置选取一条 inode](verification/ET08-window.md) 执行 `test/inode_window.py`。`--window-start` 与 `--byte-offset` 都相对卷起点。组表模式要求该组的表首块。禁止把手工位置当成经卷头和描述符核实的地址。
+
+[ET08p 区分 ext4 索引根与普通目录页](verification/ET08-index-root.md) 运行 `test/index_root.py`。升级到 ext4/34 后重建计划和索引。目录根与普通叶页分别验算。已释放的三个子目录名仍需独立历史证据。

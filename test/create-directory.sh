@@ -7,7 +7,7 @@ test "$(id -u)" = 0
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 test "$#" = 2
 case "$1" in 1024|2048|4096) ;; *) exit 2 ;; esac
-case "$2" in small|indexed|legacy|inline|inline-old|inline-large|slots|sequence|rename-again|later|sequence-gap|tandem|window|interval|between16|between17|child-change|parent-change) ;; *) exit 2 ;; esac
+case "$2" in small|indexed|parent-index|legacy|inline|inline-old|inline-large|slots|sequence|rename-again|later|sequence-gap|tandem|window|interval|between16|between17|child-change|parent-change) ;; *) exit 2 ;; esac
 lab=$(mktemp -d /tmp/dre-dirs.XXXXXXXX)
 mkdir "$lab/m"
 cleanup(){
@@ -33,7 +33,7 @@ mkfs.ext4 -F -q -b "$1" "${inode_args[@]}" -O "$features" -E lazy_itable_init=0,
 # otherwise add another transaction between the two parent pages.
 layout=loop,noatime,nosuid,nodev,noexec,nodiscard
 case "$2" in
-    small|indexed|sequence|rename-again|later|sequence-gap|tandem|window|interval|between16|between17|child-change|parent-change) layout=$layout,nodelalloc,commit=60 ;;
+    small|indexed|parent-index|sequence|rename-again|later|sequence-gap|tandem|window|interval|between16|between17|child-change|parent-change) layout=$layout,nodelalloc,commit=60 ;;
 esac
 mount -t ext4 -o "$layout" "$img" "$lab/m"
 mountpoint -q "$lab/m"
@@ -73,6 +73,23 @@ def commit():
             raise OSError(ctypes.get_errno(), "syncfs")
     finally:
         os.close(fd)
+
+
+if sys.argv[2] == "parent-index":
+    add(b"archive")
+    for i in range(240):
+        add(b"archive/keep-%04d.bin" % i, b"ok-%04d" % i)
+    commit()
+    for i in range(3):
+        add(b"archive/removed-%d" % i)
+        add(b"archive/removed-%d/member.dat" % i, b"content-%d" % i)
+    commit()
+    print("DRE_TRUTH", json.dumps(rows), flush=True)
+    for i in range(3):
+        os.unlink(b"archive/removed-%d/member.dat" % i)
+        os.rmdir(b"archive/removed-%d" % i)
+    commit()
+    sys.exit(0)
 
 
 if sys.argv[2] in ("sequence", "rename-again", "later", "sequence-gap", "tandem", "window", "interval", "between16", "between17", "child-change", "parent-change"):

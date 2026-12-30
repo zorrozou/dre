@@ -178,6 +178,16 @@ func (s *scanner) readDirectory(ctx context.Context, parent directory, in inode,
 		}
 		if !ok {
 			s.issue(in.num, "directory block missing")
+			if off == 0 && in.flags&0x1000 != 0 {
+				return nil
+			}
+			continue
+		}
+		if off == 0 && in.flags&0x1000 != 0 {
+			if !s.d.validIndexRoot(b, in, parent.parent) {
+				s.issue(in.num, "invalid directory index root")
+				return nil
+			}
 			continue
 		}
 		if s.d.metadata {
