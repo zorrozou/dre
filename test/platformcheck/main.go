@@ -32,7 +32,8 @@ type observation struct {
 }
 
 func main() {
-	path := flag.String("bundle", "", "synthetic FS05 archive")
+	storage := flag.Bool("storage", false, "sealed storage replay suite instead of FS05")
+	path := flag.String("bundle", "", "synthetic archive")
 	pin := flag.String("sha256", "", "independently recorded digest")
 	work := flag.String("work", "", "existing private lab directory")
 	flag.Parse()
@@ -40,7 +41,13 @@ func main() {
 		flag.Usage()
 		os.Exit(2)
 	}
-	result, err := check(context.Background(), *path, *pin, *work)
+	var result any
+	var err error
+	if *storage {
+		result, err = checkStorage(context.Background(), *path, *pin, *work)
+	} else {
+		result, err = check(context.Background(), *path, *pin, *work)
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

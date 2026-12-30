@@ -655,3 +655,9 @@
 - [FC03h 从原作业的完整回执离线核对 ZIP 成员正文](docs/verification/FC03-zip-receipt.md) `dre zip-content` 核对一条已交付的 ZIP 记录，按需返回内容。源镜像离线实测 36 件、292,458 字节明文，另 23 组参数或实物变化均无正文。
 
 - [FC03i 按已知原件核对丢失目录的 XML 文档和 JAR 成员](docs/verification/FC03-zip-documents.md) 两份合成 XML 包中取回 8 项，复核一段文字和一个单元格。两个 JAR 取回全部 96 个非空成员，其中 91 个类文件。保留成员证据，不作整包恢复结论。
+
+- [IT04b 用同一组阵列镜像核对重组字节与交付范围](docs/verification/IT04-storage.md) 35 组 MD 合成阵列中有 8 组含缺口。独立对照 1,193,400 字节，确认 41 份输出。Linux 两次重放一致，Windows 和 macOS 待实机运行。
+
+- [IT04c 区分 LVM2 当前读零、快照旧数据与不可读区间](docs/verification/IT04-lvm.md) 20 组 LVM2 离线重放，确认 655,360 字节逻辑零与 393,276 字节缺失。Linux 各两轮均核对 22 份输出。
+
+- [IT04d 对照同一份缺盘阵列、精简快照和四类文件交付](docs/verification/IT04-thin-stack.md) S45 的 12 组测试分别核对缺一盘、同条带再缺 73 字节及允许片段。完整 270,716 字节与原件一致。按已知原件统计部分可用 270,424 字节。
