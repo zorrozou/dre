@@ -518,3 +518,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC03f 按实际解码终点和尾部描述符找回流式 ZIP 成员](verification/FC03-zip-stream.md) `test/zip_stream.py` 可传 `zip-entry/1` 程序。按解码位置检查 12、16、20、24 字节描述符。无确定边界的流式 STORE 暂不交付。
 
 [FC03g 在内存中核实并展开一条独立的 ZIP 记录](verification/FC03-zip-decode.md) 在 `pkg/filecheck` 运行 `TestZIPDecodeExamples`，以完整 ZIP 的读出内容核对拆下的本地记录。读取已交付文件时还须核对回执。单件与展开各不超过 64 MiB。
+
+[FC03h 从原作业的完整回执离线核对 ZIP 成员正文](verification/FC03-zip-receipt.md) 用 `test/zip_content.py` 核对授权、实物与两个摘要。源可离线，默认只返回说明与摘要。必须另加 `--include-data` 才返回 `data_base64`。

@@ -18,6 +18,10 @@ import (
 // not upgrade the evidence for a candidate or claim a coherent snapshot
 // of an independently writable directory.
 func Verify(ctx context.Context, p c.PlanSpec, g c.Grant, opt Options) (Result, error) {
+	return review(ctx, p, g, opt, nil)
+}
+
+func review(ctx context.Context, p c.PlanSpec, g c.Grant, opt Options, target *zipSelection) (Result, error) {
 	var empty Result
 	if e := ctx.Err(); e != nil {
 		return empty, e
@@ -91,6 +95,16 @@ func Verify(ctx context.Context, p c.PlanSpec, g c.Grant, opt Options) (Result, 
 		return empty, c.ErrCorrupt
 	}
 	result := Result{JobID: p.ID, Snapshot: seal, Total: total, TotalBytes: planned, Offset: opt.Offset, ByKind: map[string]int{}, Issues: map[string]int{}}
+	var capture []byte
+	if target != nil {
+		offset, err := target.prepare(ctx, r, opt.MaxBytes)
+		if err != nil {
+			return empty, err
+		}
+		opt.Offset = offset
+		result.Offset = offset
+		capture = target.raw
+	}
 	if total == 0 {
 		result.Status = "no_receipts"
 		return result, nil
@@ -145,7 +159,7 @@ scan:
 					kind = "fragment"
 				}
 			}
-			state, read, err := examine(ctx, dir, rec, buf)
+			state, read, err := examine(ctx, dir, rec, buf, capture)
 			if err != nil {
 				return empty, err
 			}
