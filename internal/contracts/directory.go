@@ -34,10 +34,35 @@ type DirectoryPage struct {
 	Checksum   string `json:"checksum"`
 }
 
+// A DirectoryIndexNode is an unchanged, journaled ext4 interior page.
+// Logical and Leaves are block numbers within the directory. Offsets
+// locate the present and journal copies in the selected logical member.
+type DirectoryIndexNode struct {
+	Logical    uint32   `json:"logical"`
+	HomeOffset int64    `json:"home_offset"`
+	Offset     int64    `json:"offset"`
+	LogBlock   uint32   `json:"log_block"`
+	Sequence   uint32   `json:"sequence"`
+	Leaves     []uint32 `json:"leaves"`
+}
+
+// DirectoryIndexTree supplies the complete one-level routing table.
+// A flat root does not carry an interior table.
+type DirectoryIndexTree struct {
+	Nodes []DirectoryIndexNode `json:"nodes"`
+}
+
+const (
+	MaxDirectoryIndexBlocks = 1024
+	MaxDirectoryIndexNodes  = 16
+)
+
 // DirectoryIndexProof ties one old leaf to the verified active index
 // and its logged root. LogicalLeaf is one-based. Offsets are relative
 // to the same logical member as the journal page.
 type DirectoryIndexProof struct {
+	Interior    *DirectoryIndexTree `json:"interior,omitempty"`
+	LogicalNode uint32              `json:"logical_node,omitempty"`
 	// EmptyBefore counts verified empty transactions between the layout
 	// commit and the old names. EmptyTail counts those after removal.
 	// DirectoryJournal.VerifiedBetween covers the pair itself.

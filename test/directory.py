@@ -20,7 +20,7 @@ def make(size, kind):
     run = subprocess.run(["sudo", "-n", "unshare", "--mount", "--propagation", "private",
                           "/bin/bash", "-s", "--", str(size), kind], input=path.read_bytes(),
                          capture_output=True, timeout=90, check=True)
-    assert len(run.stdout) == 64*MIB
+    assert len(run.stdout) == (128 if kind == "parent-node-history" and size == 4096 else 64)*MIB
     rows = json.loads(run.stderr.split(b"DRE_TRUTH ")[1].splitlines()[0])
     truth = {(str(n), str(parent), bytes.fromhex(raw)) for n, parent, raw, _ in rows}
     count = 513 if kind == "indexed" else 12
@@ -28,6 +28,9 @@ def make(size, kind):
         count = 29003
     if kind == "parent-index":
         count = 247
+    if kind == "parent-node-history":
+        links = {1024: 700, 2048: 2100, 4096: 7400}[size]
+        count = 9+links+(links+255)//256
     if kind == "parent-nodes":
         count = 3+{1024: 700, 2048: 2100, 4096: 7400}[size]
     if kind in ("sequence", "tandem", "later", "rename-again", "sequence-gap", "window", "interval", "between16", "between17", "child-change", "parent-change"):

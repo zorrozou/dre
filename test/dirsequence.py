@@ -20,7 +20,7 @@ def check(exe, size, kind, expected, previous=None, legacy=None):
     wanted = {v for v in targets if int(v[2][-1:]) in expected}
     local, _ = exercise(exe, raw)
     assert not identity(local) & targets
-    report, (stats, tree) = exercise(exe, raw, HISTORY, browse=True, retry=True, history_version=5)
+    report, (stats, tree) = exercise(exe, raw, HISTORY, browse=True, retry=True, history_version=6)
     got = releases(report)
     assert len(got) == len(wanted) and identity(report) == identity(local) | wanted, (size, kind, got, report.get("issues"))
     assert report["status"] == ("completed" if len(wanted) == 3 else "partial")

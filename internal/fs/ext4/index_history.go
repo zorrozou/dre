@@ -9,7 +9,7 @@ import (
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
 
-const maxIndexBlocks = 64
+const maxIndexBlocks = f.MaxDirectoryIndexBlocks
 const maxIndexRows = 32768
 
 // A complete view can rule out a move to a different leaf. Keep full rows
@@ -192,11 +192,15 @@ func (l *directoryLog) indexHistory(root int, want map[uint32]int, pages map[int
 	}
 
 	var proof f.DirectoryIndexProof
+	var routes []uint32
 	var pairs []indexPair
 	before, after := newIndexNames(), newIndexNames()
 	for logical, block := range blocks {
 		if e = l.ctx.Err(); e != nil {
 			return e
+		}
+		if logical > 0 && routes[logical] == uint32(logical) {
+			continue
 		}
 		home, ok := pages[block]
 		if !ok {
@@ -225,7 +229,7 @@ func (l *directoryLog) indexHistory(root int, want map[uint32]int, pages map[int
 			return f.ErrCorrupt
 		}
 		if logical == 0 {
-			if old.data[30] != 0 || !d.validIndexRoot(old.data, old.record, uint32(up)) || !bytes.Equal(old.data, next.data) || old.at != next.at {
+			if !bytes.Equal(old.data, next.data) || old.at != next.at || old.base != next.base || old.logBlock != next.logBlock {
 				return f.ErrCorrupt
 			}
 			if old.at != slots[2] && old.at != slots[1] {
@@ -235,6 +239,10 @@ func (l *directoryLog) indexHistory(root int, want map[uint32]int, pages map[int
 				RootPage: root, RootOffset: old.base, RootLogBlock: old.logBlock,
 				RootSequence: tx[old.at].Sequence, LeafCount: uint32(len(blocks) - 1),
 				EmptyBefore: uint32(slots[2] - slots[1] - 1), EmptyTail: uint32(slots[0]),
+			}
+			routes, e = l.indexBranches(old, uint32(up), blocks, base, slots, records, &proof)
+			if e != nil {
+				return e
 			}
 			continue
 		}
@@ -253,6 +261,7 @@ func (l *directoryLog) indexHistory(root int, want map[uint32]int, pages map[int
 			return f.ErrGap
 		}
 		proof.LogicalLeaf = uint32(logical)
+		proof.LogicalNode = routes[logical]
 		pairs = append(pairs, indexPair{home, old, next, proof})
 	}
 	if uint32(before.directories)+2 != uint32(records[1].links) || uint32(after.directories)+2 != uint32(records[0].links) || before.directories <= after.directories {

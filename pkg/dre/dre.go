@@ -36,6 +36,8 @@ type (
 	PriorAssessment       = c.PriorAssessment
 	PriorSegment          = c.PriorSegment
 	DirectoryIndexProof   = c.DirectoryIndexProof
+	DirectoryIndexNode    = c.DirectoryIndexNode
+	DirectoryIndexTree    = c.DirectoryIndexTree
 	DirectoryJournal      = c.DirectoryJournal
 	DirectoryRelease      = c.DirectoryRelease
 	InodeReport           = c.InodeReport
