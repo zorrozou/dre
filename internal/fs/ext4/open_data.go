@@ -10,11 +10,13 @@ import (
 // Extent data itself need not be journalled. Prove only which allocation
 // covered the final observed size. The caller still checks current ownership,
 // later reuse, gaps and authorization when mapping and exporting those bytes.
-func editCore(v inode) bool {
+func editCore(v inode) bool { return editHeader(v, 0) }
+
+func editHeader(v inode, level uint16) bool {
 	b := v.bytes
 	return v.kind == modeFile && v.flags == extentFlag && len(b) >= 160 && u16(b, 128) >= 32 && int(u16(b, 128)) <= len(b)-128 &&
 		u32(b, 104) == 0 && u16(b, 118) == 0 && u16(b, 116) == 0 && u16(b, 40) == 0xf30a &&
-		u16(b, 44) == 4 && u16(b, 46) == 0 && u32(b, 48) == 0
+		u16(b, 44) == 4 && u16(b, 46) == level && u32(b, 48) == 0
 }
 
 // The root contains one written extent beginning at logical byte zero.
@@ -29,7 +31,7 @@ func editSpan(v inode, block int64) (start, count int64, ok bool) {
 }
 
 func (o *closedOrphan) blockProgress(a, b inode) bool {
-	if !editCore(a) || !editCore(b) || !sameEditIdentity(a, b) || a.links != 0 || b.links != 0 || a.dtime != b.dtime {
+	if !sameEditForm(a, b) || !sameEditIdentity(a, b) || a.links != 0 || b.links != 0 || a.dtime != b.dtime {
 		return false
 	}
 	x, y := changeCounter(a.bytes), changeCounter(b.bytes)
@@ -88,14 +90,20 @@ func (o *closedOrphan) observeData(now, older inode, order int) bool {
 }
 
 func (o *closedOrphan) confirmData(live, now inode) bool {
-	if len(o.revisions) < 2 || !editCore(live) || !editCore(now) || !editCore(o.last) ||
+	if len(o.revisions) < 2 || !sameEditForm(live, o.last) || !editCore(now) ||
 		live.links == 0 || now.links != 0 || now.size != 0 || now.dtime == 0 ||
 		!sameEditIdentity(live, now) || u16(now.bytes, 42) != 0 || u32(now.bytes, 28) != 0 ||
 		changeCounter(now.bytes) != changeCounter(o.last.bytes) ||
 		!sameUnlinkedFile(live, o.revisions[len(o.revisions)-1].in) {
 		return false
 	}
-	if o.fragmented(live) {
+	if editLeafRoot(live) {
+		// A cleared one-leaf index has no live entries or depth. The
+		// inactive slot is corroboration only, never a source of addresses.
+		if !bytes.Equal(now.bytes[52:100], o.last.bytes[52:100]) {
+			return false
+		}
+	} else if o.fragmented(live) {
 		if !o.clearedRoots(now) {
 			return false
 		}
@@ -106,7 +114,7 @@ func (o *closedOrphan) confirmData(live, now inode) bool {
 	growth, shrink := false, false
 	for i := len(o.revisions) - 1; i >= 0; i-- {
 		v := o.revisions[i].in
-		if !editCore(v) || !sameEditIdentity(live, v) || v.links != 0 {
+		if !sameEditForm(live, v) || !sameEditIdentity(live, v) || v.links != 0 {
 			return false
 		}
 		if sameUnlinkedFile(prev, v) {
@@ -130,6 +138,9 @@ func (o *closedOrphan) confirmData(live, now inode) bool {
 // (including later extensions or dropped suffixes) at every transaction,
 // with an exact bitmap whenever the set of owned blocks changes.
 func (o *closedOrphan) verifyOpenBlocks(ctx context.Context, d *disk, h *history, live inode, order int) error {
+	if editLeafRoot(live) {
+		return o.verifyOpenLeaf(ctx, d, h, live, order)
+	}
 	if o.fragmented(live) {
 		return o.verifyFragmented(ctx, d, h, live, order)
 	}

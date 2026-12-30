@@ -19,6 +19,7 @@ const maxCloseReads = 1 << 14
 type closedOrphan struct {
 	blockSize               int64
 	reads                   int
+	leafRuns                int
 	revisions               []openRevision
 	edits                   int
 	last                    inode
