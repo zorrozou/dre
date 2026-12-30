@@ -97,6 +97,13 @@ func (d *disk) readParents(ctx context.Context, in inode) (parentSet, error) {
 	if !d.parents || in.attr == nil || !d.streamHome(in.number) {
 		return nil, f.ErrGap
 	}
+	if in.attr.format == extents || in.attr.format == btree {
+		set := parentSet{}
+		if _, e := d.leafAttributes(ctx, in, set); e != nil {
+			return nil, e
+		}
+		return set, nil
+	}
 	attrs, e := d.shortAttributes(*in.attr)
 	if e != nil {
 		return nil, e

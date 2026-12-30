@@ -14,7 +14,7 @@ from acceptance import cli
 from extmeta import crc
 from storage import MIB, storage_job
 
-CURRENT_XFS = "45"
+CURRENT_XFS = "46"
 LOG = 128*MIB
 SIZE = 1024*MIB
 
@@ -75,6 +75,7 @@ def create(root, mode):
         "span", "released", "ordinary", "interleaved", "xstaged",
         "xstageedges", "xstagedall", "xreserve", "xdeferred", "xphys", "xphysmulti",
         "xparent","xparent1k","xparent4k",
+        "xparenttree","xparenttree1k","xparenttree4k",
         "xexchange","xexchange1k","xexchange4k",
         "xcut", "xcutmix", "xcutreuse", "xattr", "xattr1k",
         "xattrmany", "xleaf", "xleaf1k", "xleaf4k", "xnode", "xnode1k", "xnode4k", "xnodedeep1k", "xbma", "xbma1k", "xbma4k", "xlinks",

@@ -24,7 +24,7 @@ func (d *disk) attrOwned(ino uint64, logical, physical int64) bool {
 func (d *disk) attrClaim(ino uint64, logical, physical int64, tree bool) bool {
 	id, local := physical/d.agblocks, physical%d.agblocks
 	g := &d.groups[id]
-	if !g.filesOK || !g.spaceOK || g.mapUnknown || g.refUnknown {
+	if !g.filesOK || !g.spaceOK || g.mapUnknown || g.refUnknown || d.parents && (g.mapConflict || g.refConflict) {
 		return false
 	}
 	if free, e := g.unused(local); e != nil || free {
@@ -108,6 +108,14 @@ func (d *disk) attrBlocks(ctx context.Context, in inode) (map[int64]int64, error
 		}
 	}
 	sort.Slice(physical, func(i, j int) bool { return physical[i] < physical[j] })
+	// A short-form directory has no physical data extents. Its local
+	// entries and parent are verified by dirEntries before traversal.
+	if d.parents && in.mode == directory && in.format == local {
+		if in.count != 0 || in.size < 0 || in.size > int64(len(in.body)) {
+			return nil, f.ErrCorrupt
+		}
+		return blocks, nil
+	}
 	body, e := d.forkAvoid(ctx, in, claimed)
 	if e != nil {
 		return nil, e
@@ -133,8 +141,16 @@ func attrNameKey(name []byte) uint32 {
 	return h
 }
 
+// Parent references never become user streams. Retain only a
+// bounded copy, without pinning the leaf and unrelated values.
+type parentAttribute struct {
+	name  string
+	value [12]byte
+}
+
 type attrEntry struct {
 	userValue
+	parent *parentAttribute
 	remote int64
 	user   bool
 }
@@ -223,7 +239,19 @@ func (d *disk) attrLeafPage(b []byte, ino uint64, pos int64, next, prior uint32,
 		count += padded
 		name := b[start : start+length]
 		id := string([]byte{ns}) + string(name)
-		if seen[id] || bytes.IndexByte(name, 0) >= 0 || attrNameKey(name) != key {
+		hash := attrNameKey(name)
+		if ns == 8 && d.parents {
+			if ent.remote != 0 || ent.size != 12 {
+				return nil, f.ErrCorrupt
+			}
+			val := b[start+length : start+length+12]
+			// Same component, different parents: the directory inode
+			// participates in both lookup and uniqueness, not its generation.
+			id += string(val[:8])
+			hash ^= u32(val, 0) ^ u32(val, 4)
+			ent.parent = &parentAttribute{name: string(name), value: [12]byte(val)}
+		}
+		if seen[id] || bytes.IndexByte(name, 0) >= 0 || hash != key {
 			return nil, f.ErrCorrupt
 		}
 		seen[id] = true
@@ -267,6 +295,13 @@ func (d *disk) valueBlock(ctx context.Context, ino uint64, physical int64, w f.S
 }
 
 func (d *disk) leafUser(ctx context.Context, in inode) ([]userValue, error) {
+	return d.leafAttributes(ctx, in, nil)
+}
+
+// With a non-nil parent set, validate the full tree and remote space
+// accounting without fetching external attribute payloads. A set is
+// usable only after the entire walk has succeeded.
+func (d *disk) leafAttributes(ctx context.Context, in inode, parents parentSet) ([]userValue, error) {
 	blocks, e := d.attrBlocks(ctx, in)
 	if e != nil {
 		return nil, e
@@ -284,11 +319,19 @@ func (d *disk) leafUser(ctx context.Context, in inode) ([]userValue, error) {
 	if e != nil {
 		return nil, e
 	}
-	out := make([]userValue, 0, len(entries))
+	var out []userValue
+	if parents == nil {
+		out = make([]userValue, 0, len(entries))
+	}
 	payload := d.block - remoteHeader
 	for _, v := range entries {
 		if e := ctx.Err(); e != nil {
 			return nil, e
+		}
+		if parents != nil && v.parent != nil {
+			if e := parents.add([]byte(v.parent.name), v.parent.value[:]); e != nil {
+				return nil, e
+			}
 		}
 		if v.remote != 0 {
 			v.source += ", readable external payloads checked by block CRC, identity and logical range"
@@ -299,7 +342,7 @@ func (d *disk) leafUser(ctx context.Context, in inode) ([]userValue, error) {
 					return nil, f.ErrCorrupt
 				}
 				delete(blocks, logical)
-				if !v.user {
+				if !v.user || parents != nil {
 					continue
 				}
 				r, e := d.valueBlock(ctx, in.number, block, f.Span{Offset: off, Length: min(payload, v.size-off)})
@@ -309,7 +352,7 @@ func (d *disk) leafUser(ctx context.Context, in inode) ([]userValue, error) {
 				v.runs = append(v.runs, r)
 			}
 		}
-		if v.user {
+		if v.user && parents == nil {
 			if in.attr.format == btree {
 				v.source += ", attribute extent tree CRC, owner, child keys and sibling bounds checked"
 			}
