@@ -19,6 +19,7 @@ type nodeWrite struct {
 	kind uint16
 }
 type nodeJournal struct {
+	buckets                    bucketLog
 	writes                     []nodeWrite // newest first
 	invalid, complete, limited bool
 }
@@ -38,6 +39,7 @@ func (d *disk) recordNodeWrites(r logRecord) {
 			j.writes = nil
 			return
 		}
+		j.buckets.observe(d, r, span, parts)
 		j.writes = append(j.writes, nodeWrite{r.lsn, span, le.Uint16(parts[0][4:])})
 	}
 }

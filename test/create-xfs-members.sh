@@ -14,6 +14,18 @@ if [ "$1" = xdeferred ]; then
 fi
 held_alias=0
 leaf_layout=0
+# Hold only the renamed inode through its unlink. Match the ordinary
+# and growing node fixtures except for its separate clear and close.
+case "$1" in
+    xaliasnodeheld|xaliasnodeheld1k|xaliasnodeheld4k)
+        held_alias=1
+        set -- "${1/nodeheld/node}"
+        ;;
+    xaliasgrownodeheld|xaliasgrownodeheld1k|xaliasgrownodeheld4k)
+        held_alias=1
+        set -- "${1/nodeheld/}"
+        ;;
+esac
 case "$1" in
     xaliasgrow|xaliasgrow1k|xaliasgrow4k)
         leaf_layout=3
