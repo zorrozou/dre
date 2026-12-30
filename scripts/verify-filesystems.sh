@@ -88,6 +88,7 @@ DRE_RESTART_TEST="$temp/restart" python3 test/prior_zip.py "$temp/dre"
 CGO_ENABLED=0 go test -count=1 -run '^(TestDeclaredScope|TestPriorExpansionContract)$' ./pkg/dre ./internal/driver
 echo "ET07g capabilities 2 14"
 DRE_RESTART_TEST="$temp/restart" python3 test/blockprobe.py "$temp/dre"
+DRE_RESTART_TEST="$temp/restart" python3 test/probe_formats.py "$temp/dre"
 python3 test/restart.py "$temp/dre" "$temp/restart"
 DRE_RESTART_TEST="$temp/restart" python3 test/picture_index.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/discovery_index.py "$temp/dre"

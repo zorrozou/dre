@@ -23,7 +23,7 @@ TinyFS 是教学格式，盘面由测试代码独立写入。它没有注册到�
 | 打开时已枚举完整、有上限的对象清单 | [fsdriver.ObjectList](OBJECT_LIST.md) 和[外部示例](../examples/objectlist/objectlist_test.go) | 冻结顺序和诊断，按对象序号续扫。仍需逐次读盘时，自行实现 Scanner |
 | 探测成本高，准备首次打开时不想重扫 | [fsdriver.PreparedDriver](PREPARED.md) 及[独立示例](../examples/prepared/prepared_test.go) | 在相同作业和视图中复用位置。支持从普通 Open 恢复，重放结果逐批一致 |
 | 已知多个卷头位置，计数器和坐标各不相同 | [fsdriver.CheckGeometry](GEOMETRY.md) 及[独立示例](../examples/geometry/geometry_test.go) | 本地核对格式与校验，再比较身份及稳定参数。单独核实根和版本 |
-| 只想比较不同历史块长的证据 | [fsdriver.BlockProber](BLOCK_PROBE.md) 及[独立示例](../examples/blockprobe/blockprobe_test.go) | 提供允许的尺寸和独立验证规则。通用层检查覆盖范围、预算和页指纹，按候选集合判断 |
+| 只想比较不同历史块长的证据 | [fsdriver.BlockProber](BLOCK_PROBE.md) 及[独立示例](../examples/blockprobe/blockprobe_test.go) | 提供允许的尺寸和独立验证规则。可选实现 `BlockFormatProber` 声明多种证据。通用层检查覆盖范围、预算和页指纹，按候选集合判断 |
 | 要在缺少原卷头的输入中枚举几种可能的页长 | [fsdriver.WalkPages](PAGES.md) 和[独立例子](../examples/pages/pages_test.go) | 先确定历史起点和范围。命中还要交给驱动核实页内结构、地址、身份和关联 |
 | 文件碎片、多个来源或解压后的内容需要格式验证 | [filecheck.Scan](STREAMS.md) 和[独立示例](../examples/streams/streams_test.go) | 驱动负责映射，通用检查器处理单个逻辑视图的匹配、缺口和多解。引擎可按计划执行 |
 | 连续或分片存储的 XXH64 校验 | [fsdriver.NewXXH64](../pkg/fsdriver/xxh64.go) 和[独立示例](../examples/checksums/xxh64_test.go) | 先确认数据完整，按格式提供种子。`Sum64` 是数值，`Sum` 追加大端字节。小端字段需先读成数值再比较 |

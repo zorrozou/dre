@@ -186,6 +186,10 @@ def main(binary):
             flags.append("directory_inspection")
         if record.get("probe_backups"):
             flags.append("backup_probe")
+        if record["name"]=="ext4":
+            assert record["probe_block_formats"]==["gzip","lucene","zip"]
+        else:
+            assert "probe_block_formats" not in record
         if record.get("probe_block_sizes"):
             assert record["probe_block_sizes"]==sorted(set(record["probe_block_sizes"]))
             flags.append("block_probe")

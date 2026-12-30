@@ -14,6 +14,7 @@ type DriverInfo struct {
 	InodeDetails        bool               `json:"inode_details,omitempty"`
 	InodeInspection     bool               `json:"inode_inspection,omitempty"`
 	ProbeBackups        bool               `json:"probe_backups,omitempty"`
+	ProbeBlockFormats   []string           `json:"probe_block_formats,omitempty"`
 	ProbeBlockSizes     []int64            `json:"probe_block_sizes,omitempty"`
 	Methods             []string           `json:"methods,omitempty"`
 	DirectoryHistory    bool               `json:"directory_history,omitempty"`
@@ -45,6 +46,10 @@ func (e *Engine) Describe() ([]DriverInfo, error) {
 		info := DriverInfo{Name: entry.Spec.Name, Version: entry.Spec.Version, Kind: "filesystem"}
 		_, info.ProbeBackups = entry.Driver.(fsdriver.BackupProber)
 		info.ProbeBlockSizes, err = entry.BlockSizes()
+		if err != nil {
+			return nil, err
+		}
+		info.ProbeBlockFormats, err = entry.BlockFormats()
 		if err != nil {
 			return nil, err
 		}

@@ -261,6 +261,13 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			return nil
 		})
 		fs.BoolVar(&q.ProbeBackups, "probe-backups", false, "inventory independently checked volume headers, without opening files")
+		fs.Func("probe-block-format", "evidence format for --probe-block-sizes (repeatable, ext4 default lucene)", func(name string) error {
+			if name == "" || len(name) > 48 || len(q.ProbeBlockFormats) >= 16 {
+				return dre.ErrRange
+			}
+			q.ProbeBlockFormats = append(q.ProbeBlockFormats, name)
+			return nil
+		})
 		fs.Func("probe-block-sizes", "comma-separated historical sizes to check without recovery", func(raw string) error { return parseBlockSizes(raw, &q.ProbeBlockSizes) })
 		chainFlags(fs, &q)
 		fs.StringVar(&q.PriorVolume, "prior-volume", "", "historical volume identity, requires a reformatted-volume method")

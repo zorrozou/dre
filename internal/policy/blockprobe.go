@@ -10,6 +10,13 @@ import (
 )
 
 func normalizeProbe(q *c.Request, systems []driver.Filesystem, carvers int, hasMembers bool) error {
+	if len(q.ProbeBlockFormats) > 0 {
+		if q.ProbeBackups || len(q.ProbeBlockSizes) == 0 {
+			return fmt.Errorf("%w: format selection requires a block size survey", c.ErrGrant)
+		}
+	} else {
+		q.ProbeBlockFormats = nil
+	}
 	if !q.ProbeBackups && len(q.ProbeBlockSizes) == 0 {
 		q.ProbeBlockSizes = nil
 		return nil
@@ -47,6 +54,23 @@ func normalizeProbe(q *c.Request, systems []driver.Filesystem, carvers int, hasM
 		if b > q.Read.Length || !slices.Contains(supported, b) || i > 0 && b == sizes[i-1] {
 			return c.ErrRange
 		}
+	}
+	if len(q.ProbeBlockFormats) != 0 {
+		supported, err := systems[0].BlockFormats()
+		if err != nil {
+			return err
+		}
+		if len(q.ProbeBlockFormats) > len(supported) {
+			return c.ErrGrant
+		}
+		names := slices.Clone(q.ProbeBlockFormats)
+		slices.Sort(names)
+		for i, name := range names {
+			if i > 0 && name == names[i-1] || !slices.Contains(supported, name) {
+				return fmt.Errorf("%w: invalid or repeated block survey format", c.ErrGrant)
+			}
+		}
+		q.ProbeBlockFormats = names
 	}
 	q.ProbeBlockSizes = sizes
 	return nil
