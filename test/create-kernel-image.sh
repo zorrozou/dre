@@ -12,7 +12,7 @@ case "$1" in
   ntfs-names-512|ntfs-names-1024|ntfs-names-2048|ntfs-names-4096) size=64M ;;
   ntfs-mixed-512|ntfs-mixed-1024|ntfs-mixed-2048|ntfs-mixed-4096) size=48M ;;
   ntfs|ntfs-history|ntfs-lz|ntfs-list|ntfs-list-deleted|ntfs-copy-8192|ntfs-copy-16384|ntfs-copy-32768|ntfs-copy-65536) size=64M ;;
-  xfs-timeline|xfs-timeline-held|xfs-timeline-empty|xfs|xfs-payload|xfs-payload-gone|xfs-tree|xfs-join|xfs-reuse|xfs-groups|xfs-groups-v4) size=384M ;;
+  xfs-empty-control|xfs-empty-held|xfs-empty-reset|xfs-timeline|xfs-timeline-held|xfs-timeline-empty|xfs|xfs-payload|xfs-payload-gone|xfs-tree|xfs-join|xfs-reuse|xfs-groups|xfs-groups-v4) size=384M ;;
   xfs-small|xfs-large|xfs-groups-small|xfs-groups-large|xfs-groups-v4-small|xfs-groups-v4-large|xfs-groups-dense) size=387M ;;
   *) exit 2 ;;
 esac
@@ -53,6 +53,56 @@ case "$1" in
     mkfs.ext4 -F -q -U 01234567-89ab-cdef-1234-56789abcde01 -b 4096 \
         -E lazy_itable_init=0,lazy_journal_init=0 "$lab/disk.img" >&2
     mount -t ext4 -o loop,nosuid,nodev,noexec,nodiscard,noatime "$lab/disk.img" "$lab/m" ;;
+  xfs-empty-control|xfs-empty-held|xfs-empty-reset)
+    mkfs.xfs -f -q -b size=4096 -m crc=1,reflink=1 -d agcount=4 "$lab/disk.img" >&2
+    mount -t xfs -o loop,nosuid,nodev,noexec,noatime,nodiscard "$lab/disk.img" "$lab/m"
+    verify_fixture_mount
+    python3 -I - "$lab/m" "$1" >&2 <<'PY'
+from pathlib import Path
+import os, sys, subprocess, json
+d=Path(sys.argv[1])/"controls"
+d.mkdir()
+def flush():
+    subprocess.run(["sync","-f",d],check=True)
+for prefix in ("live","gone"):
+    for name,size in (("empty",0),("sparse",1),("holes",65577),("cut",0),("changed",131095),("mixed",12837)):
+        path=d/(prefix+"-"+name)
+        with path.open("xb") as f:
+            if name in ("cut","changed"):
+                f.write(b"before"*2048)
+                f.flush()
+                os.fsync(f.fileno())
+                flush()
+                os.ftruncate(f.fileno(),0)
+                os.fsync(f.fileno())
+                flush()
+            os.ftruncate(f.fileno(),size)
+            if name=="mixed":
+                assert os.pwrite(f.fileno(),b"current",8192)==7
+            os.fsync(f.fileno())
+        flush()
+        value=path.read_bytes()
+        assert value==(bytes(8192)+b"current"+bytes(size-8199) if name=="mixed" else bytes(size))
+        if name!="mixed":
+            assert path.stat().st_blocks==0
+        print("DRE-MAP",path.name,json.dumps(path.stat().st_ino),flush=True)
+for path in sorted(d.glob("gone-*")):
+    if sys.argv[2]=="xfs-empty-control":
+        path.unlink()
+        flush()
+        continue
+    with path.open("r+b") as stream:
+        path.unlink()
+        flush()
+        if sys.argv[2]=="xfs-empty-reset":
+            os.ftruncate(stream.fileno(),0)
+            os.fsync(stream.fileno())
+            flush()
+    flush()
+PY
+    umount "$lab/m"
+    cat "$lab/disk.img"
+    exit 0 ;;
   xfs-timeline|xfs-timeline-held|xfs-timeline-empty)
     mkfs.xfs -f -q -b size=4096 -m crc=1,reflink=1 -d agcount=4 "$lab/disk.img" >&2
     for stage in prior later base; do

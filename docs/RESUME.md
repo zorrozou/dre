@@ -598,3 +598,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF07l 核对 XFS 区间交换后的现存文件](verification/XF07-exchange.md) 升级至 `xfs/41` 后重建计划与索引。运行 `test/xfs_exchange.py`，另传上版程序可复核拒绝混用。未验证交换历史、未完成交换或组合特性时不要推断旧版内容。
 
 [XF03l 核对 XFS 释放前重复出现的空记录](verification/XF03-empty-checkpoints.md) 升级至 `xfs/42` 后重建计划和索引。执行 `test/xfs_repeated_clear.py` 和 `test/xfsthin_stack.py --empty-checkpoints`。原 IT03c、IT03e 保留独立覆盖。失败时按验证记录留存三份合成镜像及对象标识。
+
+[XF03m 区分 XFS 已删稀疏文件的逻辑空洞和丢失区间](verification/XF03-sparse-retirement.md) 重建含 `xfs/43` 的计划和索引。用 `test/xfs_sparse_retire.py` 检查稀疏正文、目录选择、已删对象、旧计划及缺口。需要原长度和完整的区间依据，不能从当前空闲状态推断零。
