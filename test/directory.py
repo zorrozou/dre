@@ -26,6 +26,8 @@ def make(size, kind):
     count = 513 if kind == "indexed" else 12
     if kind == "parent-index":
         count = 247
+    if kind == "parent-nodes":
+        count = 3+{1024: 700, 2048: 2100, 4096: 7400}[size]
     if kind in ("sequence", "tandem", "later", "rename-again", "sequence-gap", "window", "interval", "between16", "between17", "child-change", "parent-change"):
         count = 8
     assert len(truth) == count

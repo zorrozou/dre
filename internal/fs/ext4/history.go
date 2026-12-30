@@ -14,8 +14,9 @@ import (
 )
 
 type dirLocation struct {
-	dir  directory
-	seed uint32
+	dir   directory
+	seed  uint32
+	index indexRole
 }
 type change struct {
 	ref   jbd2.Reference
@@ -154,7 +155,7 @@ func (s *scanner) oldLinks(ctx context.Context, h *history, in inode, order int)
 	tx := h.index.Transactions[order]
 	for _, ref := range tx.Blocks {
 		loc, found := s.directories[ref.Target]
-		if !found || h.blocked(ref.Target, order) {
+		if !found || loc.index != unindexed && loc.index != indexLeaf || h.blocked(ref.Target, order) {
 			continue
 		}
 		b, _, e := h.read(ctx, ref, s.d.block)

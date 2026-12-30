@@ -7,7 +7,7 @@ test "$(id -u)" = 0
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 test "$#" = 2
 case "$1" in 1024|2048|4096) ;; *) exit 2 ;; esac
-case "$2" in small|indexed|parent-index|legacy|inline|inline-old|inline-large|slots|sequence|rename-again|later|sequence-gap|tandem|window|interval|between16|between17|child-change|parent-change) ;; *) exit 2 ;; esac
+case "$2" in small|indexed|parent-index|parent-nodes|legacy|inline|inline-old|inline-large|slots|sequence|rename-again|later|sequence-gap|tandem|window|interval|between16|between17|child-change|parent-change) ;; *) exit 2 ;; esac
 lab=$(mktemp -d /tmp/dre-dirs.XXXXXXXX)
 mkdir "$lab/m"
 cleanup(){
@@ -29,13 +29,13 @@ case "$2" in
 esac
 if test "$2" = inline-large; then inode_args=(-I 512); fi
 extra=
-if test "$2" = parent-index; then extra=,hash_seed=5394c347-6479-46cc-ad5e-6cde591a3abd; fi
+if test "$2" = parent-index || test "$2" = parent-nodes; then extra=,hash_seed=5394c347-6479-46cc-ad5e-6cde591a3abd; fi
 mkfs.ext4 -F -q -b "$1" "${inode_args[@]}" -O "$features" -E lazy_itable_init=0,lazy_journal_init=0"$extra" "$img" >&2
 # This pair tests adjacent commits. A deferred data allocation can
 # otherwise add another transaction between the two parent pages.
 layout=loop,noatime,nosuid,nodev,noexec,nodiscard
 case "$2" in
-    small|indexed|parent-index|sequence|rename-again|later|sequence-gap|tandem|window|interval|between16|between17|child-change|parent-change) layout=$layout,nodelalloc,commit=60 ;;
+    small|indexed|parent-index|parent-nodes|sequence|rename-again|later|sequence-gap|tandem|window|interval|between16|between17|child-change|parent-change) layout=$layout,nodelalloc,commit=60 ;;
 esac
 mount -t ext4 -o "$layout" "$img" "$lab/m"
 mountpoint -q "$lab/m"
@@ -75,6 +75,25 @@ def commit():
             raise OSError(ctypes.get_errno(), "syncfs")
     finally:
         os.close(fd)
+
+
+if sys.argv[2] == "parent-nodes":
+    size = os.statvfs(".").f_bsize
+    count = {1024: 700, 2048: 2100, 4096: 7400}[size]
+    add(b"other.bin", b"outside")
+    add(b"archive")
+    add(b"archive/keep-0143.bin", b"ok-0143")
+    for i in range(count):
+        path = b"archive/key-%05d-" % i + b"x"*210
+        if i % 256 == 0:
+            anchor = path
+            add(path, b"registered-%05d" % i)
+        else:
+            os.link(anchor, path)
+            remember(path)
+    commit()
+    print("DRE_TRUTH", json.dumps(rows), flush=True)
+    sys.exit(0)
 
 
 if sys.argv[2] == "parent-index":
