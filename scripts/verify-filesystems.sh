@@ -158,6 +158,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 test/blind_roundtrip.py "$temp/dre"
     python3 test/blind_dre.py "$temp/dre"
     python3 test/blind_judge.py "$temp/dre"
+    python3 test/blind_pairs.py "$temp/dre"
     python3 test/indexed.py "$temp/dre"
     python3 test/selectfiles.py "$temp/dre"
     python3 test/tree.py "$temp/dre"

@@ -137,7 +137,7 @@ FS05 统一执行[六项标准](FS_ACCEPTANCE.md)。驱动开发、公共层迭�
 | 编号与任务 | 直接前置 | 模块与交付物 | 验收条件 |
 | --- | --- | --- | --- |
 | BM01 先留出商业工具盲测对照 | QA03 QA04 EN01 | [五项子场景与分档演练](verification/BM01-holdout.md)及[实物封存](verification/BM01-exports.md)。`lab/benchmark` · 记录两款产品实际版本与授权能力，冻结 B01 至 B05 的输入、参数、盲评答案及原始结果 | 相同镜像、目标和硬件。默认、深扫、自动识别、人工参数分开。无法导出时不计完整恢复 |
-| BM02 逐件比较两款商业工具 | BM01 IT04 | [逐件评分](verification/BM02-scores.md)。`tests/benchmark` · 分别对照 UFS Explorer Professional Recovery 与 R-Studio Technician，列出每场景差异 | 所有已核实正确的目标对象、路径、流、版本和可用区间均保留。误归属与误报完整不增加 |
+| BM02 逐件比较两款商业工具 | BM01 IT04 | [逐件评分](verification/BM02-scores.md)及[同图逐件对照](verification/BM02-pairs.md)。`tests/benchmark` · 分别对照 UFS Explorer Professional Recovery 与 R-Studio Technician，列出每场景差异 | 所有已核实正确的目标对象、路径、流、版本和可用区间均保留。误归属与误报完整不增加 |
 | BM03 度量工具复用收益 | RU03 IT01 | [首次、追问与续跑同图对照](verification/BM03-reuse.md) 已固定共同验收。[按名字查找](verification/RU03-brief.md)另计工具各页回复。 `tests/reuse` · 同模型、同样本和同目标下对照临时脚本与 DRE，记录首次恢复、补充摘要和中断续跑 | 统一统计输入输出 token、缓存命中、工具调用、人工步骤、耗时和物理读取。质量不同的结果不合并计算节省 |
 | GA01 核查独立发行包与回退 | IT04 | [离线构建及依赖清单](verification/GA01-build.md)。`release/verify` · 三平台纯 Go 构建、依赖许可证和规则版本清单，干净环境冒烟，旧工具与任务记录回退说明 | CGO 关闭，无需外部恢复程序、解释器或 C 解析库。每个声明平台有实际运行证据 |
 | GA02 提交首版发布评审 | GA01 BM02 BM03 | `release/evidence` · 复查远端基线、规则、设备矩阵、用例、事故级差异、成本和遗留限制，形成签核材料 | 全部必测项已执行，零安全违规、静默漏扫和正确结果退步。出现差异先修复重测，评审通过与实际发布分开 |

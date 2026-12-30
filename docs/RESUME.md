@@ -544,3 +544,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [BM01b 独立封存五类任务的原始记录与交付实物](verification/BM01-exports.md) 不要动用未开封的留样。在专用实验环境用 `test/blind_dre.py` 重新制样演练。输入、实物和答案各自保存摘要，按实际扫描及组装方式分开。
 
 [BM02a 按原件位置、路径依据和交付状态分别评分](verification/BM02-scores.md) 在专用实验环境运行 `test/blind_judge.py`。评估一批结果用 `test/blind_score.py` 加输入目录、输入摘要、答案摘要、实物目录与封存摘要。未核准保管过程的结果不能用于正式盲评。
+
+[BM02b 逐件核对两次导出，分开扫描方式和人工组装](verification/BM02-pairs.md) 以 `test/blind_pairs.py` 验证双份原始交接。逐项检查条件、得失、路径与误交付。两款商业工具的版本、许可和实际操作仍待单独核实。
