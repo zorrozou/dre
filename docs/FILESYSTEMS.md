@@ -72,6 +72,7 @@
 | `gif` | `gif/1` | carver | — | [多帧与扩展数据块](verification/M3-images.md) |
 | `zip` | `zip/1` | carver | — | [单卷 ZIP、ZIP64、成员大小和 CRC](verification/M3-zip.md) |
 | `zip-entry` | `zip-entry/2` | carver | — | [无中央目录的独立本地记录](verification/FC03-zip-entry.md)、[后写大小的 DEFLATE](verification/FC03-zip-stream.md) |
+| `cfb` | `cfb/1` | carver | — | [复合文档扇区、目录及流](verification/FC03-cfb.md)，不核验工作簿内容 |
 | `pdf` | `pdf/1` | carver | — | [交叉引用、线性化和增量版本](verification/M3-pdf.md) |
 | `elf` | `elf/1` | carver | — | [ELF 32 和 64 位](verification/M3-elf.md) |
 | `pe` | `pe/1` | carver | — | [PE32 和 PE32+](verification/M3-pe.md) |
