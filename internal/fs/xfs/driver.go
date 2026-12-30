@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"sync/atomic"
 
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 	u "github.com/zorrozou/dre/pkg/usage"
@@ -15,6 +16,7 @@ import (
 var _ f.Driver = Driver{}
 
 type scanner struct {
+	streams      atomic.Pointer[streamRemainder]
 	searchClaims *u.Index
 	physical     []uint64
 	oldHomes     []int64

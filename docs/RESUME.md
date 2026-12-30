@@ -510,3 +510,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF03h 校验 XFS 多叶索引后找回用户属性](verification/XF03-attrtree.md) `test/xfsattrtree.py` 检验一层或两层名字索引、分裂后带空洞的属性页、同层双向指针与外置值。`--method user-xattr` 须单独指定并允许存活文件。
 
 [XF03i 从分散的 XFS 属性映射树恢复交错属性值](verification/XF03-attrbmap.md) `test/xfsattrbmap.py` 用系统读回结果和卸载后的独立物理映射核对。命名树和属性映射树按不同页身份检查。升级后重建 XFS 计划与索引。
+
+[XF03j 跨批次保留已核实的属性位置并在重开时重读](verification/XF03-attrreads.md) `test/xfsattrreads.py` 可传上一步 XFS 36 程序对照。核对实际读取、授权、索引取回和重开另读。读取减少量只计同一进程顺序遍历。
