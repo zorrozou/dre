@@ -19,6 +19,7 @@ type v4OwnerRun struct {
 // inode tree, even far from the subject of a query, precludes a complete
 // cross-check. Keep this opt-in pass separate from local free indexes.
 type v4Census struct {
+	observe                         func(uint64, []byte) error
 	d                               *disk
 	claims                          [][]v4OwnerRun
 	n                               int
@@ -187,8 +188,14 @@ func (a *v4Census) scan(ctx context.Context) (string, error) {
 			for j := 0; j < 64; j++ {
 				start := int64(j) * d.inodeSize
 				n := first + uint64(j)
-				if e = a.slot(ctx, n, raw[start:start+d.inodeSize], ch.free&(1<<j) != 0); e != nil {
+				record := raw[start : start+d.inodeSize]
+				if e = a.slot(ctx, n, record, ch.free&(1<<j) != 0); e != nil {
 					return fmt.Sprintf("AG %d inode %d has unavailable, contradictory or unsupported ownership", id, n), e
+				}
+				if a.observe != nil && u16(record, 2)&0xf000 == directory {
+					if err := a.observe(n, record); err != nil {
+						return "directory observation limit", err
+					}
 				}
 			}
 		}
@@ -254,6 +261,9 @@ func (a *v4Census) balance(ctx context.Context) (string, error) {
 }
 
 func (d *disk) checkV4Owners(ctx context.Context) (string, error) {
+	return d.visitV4Owners(ctx, nil)
+}
+func (d *disk) visitV4Owners(ctx context.Context, observe func(uint64, []byte) error) (string, error) {
 	b := d.v4OwnerSB
 	if err := ctx.Err(); err != nil {
 		return "", err
@@ -261,7 +271,7 @@ func (d *disk) checkV4Owners(ctx context.Context) (string, error) {
 	if !d.v4 || !d.v4Lazy || int64(len(d.groups)) != d.ags || int64(len(d.remaining)) != d.ags || len(b) < 256 || d.external || d.rtBlocks != 0 {
 		return "requires a complete V4 data device with lazy counters", f.ErrCorrupt
 	}
-	a := v4Census{d: d, claims: make([][]v4OwnerRun, d.ags), rbm: u64(b, 64), rsum: u64(b, 72)}
+	a := v4Census{d: d, observe: observe, claims: make([][]v4OwnerRun, d.ags), rbm: u64(b, 64), rsum: u64(b, 72)}
 	if u64(b, 56) != d.root || a.rbm == a.rsum || a.rbm == d.root || a.rsum == d.root || u16(b, 176) != 0 {
 		return "ambiguous root or internal inode identity", f.ErrCorrupt
 	}

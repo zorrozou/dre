@@ -282,7 +282,7 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		if len(q.Drivers) != 1 || len(filesystems) != 1 || len(drivers) != 0 || len(graph.Companions(root)) != 0 ||
 			q.RawBlockSize != 0 || q.InspectAllocation != (c.Span{}) || q.InspectMD || q.InspectLVM || q.LayoutOnly || q.FindVolumes ||
 			q.OuterOnly || q.Directory != "" || q.AllowPartial || q.ListOnly || q.SaveIndex || q.FromIndex != "" ||
-			q.Selecting() || len(q.MatchSHA256) != 0 || len(q.Methods) != 0 || len(q.StreamFormats) != 0 || q.ExpectedFile != nil ||
+			q.Selecting() || len(q.MatchSHA256) != 0 || len(q.Methods) != 0 && (!q.InspectDirectories || q.InodeInspection() || q.DirectoryHistory || len(q.Methods) != 1) || len(q.StreamFormats) != 0 || q.ExpectedFile != nil ||
 			q.PriorVolume != "" || q.PriorChain != nil || q.PriorBlockSize != 0 || q.CurrentDriver != "" || q.ProbeBackups || len(q.ProbeBlockSizes) != 0 {
 			return p, fmt.Errorf("%w: inspection needs a separate metadata grant and exactly one filesystem", c.ErrGrant)
 		}
@@ -305,8 +305,6 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 			if _, ok := filesystems[0].Driver.(f.InodeInspector); !ok {
 				return p, fmt.Errorf("%w: driver does not inspect inodes", c.ErrGrant)
 			}
-		} else if _, ok := filesystems[0].Driver.(f.DirectoryInspector); !ok {
-			return p, fmt.Errorf("%w: driver does not inspect directories", c.ErrGrant)
 		}
 	}
 	if q.Budget.ScanSeconds < 0 || q.Budget.ScanSeconds > int64((1<<63-1)/1_000_000_000) {
@@ -405,6 +403,11 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 					return p, fmt.Errorf("%w: %s method requires explicit live selection", c.ErrGrant, entry.Spec.Name)
 				}
 			}
+		}
+	}
+	if q.InspectDirectories {
+		if _, ok := f.ForDirectoryInspection(filesystems[0].Driver, len(q.Methods) > 0); !ok {
+			return p, fmt.Errorf("%w: driver does not inspect directories", c.ErrGrant)
 		}
 	}
 	for _, entry := range filesystems {
@@ -684,6 +687,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	}
 	if q.InspectDirectories {
 		p.Algorithm += "+directory/2"
+		if len(q.Methods) > 0 {
+			p.Algorithm += "+directory-slots/1"
+		}
 		if q.DirectoryHistory {
 			p.Algorithm += "+directory-history/6"
 		}

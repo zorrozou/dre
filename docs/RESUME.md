@@ -640,3 +640,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC07a.2 在 XFS V4 卷上按当前占用和历史认领排除雕刻候选](verification/FC07-v4-free.md) `xfs/54` 重建旧计划和索引。运行 `test/xfs_v4_free.py` 和 `test/freecarves.py`。`v4-free` 不列目录或输出文件系统对象。它需要完整首周期日志和全卷归属证明，缺证时保持未知。
 
 [XF07t 核对 XFS V4 块目录和旧名所在的合并空槽](verification/XF07-v4-block.md) `xfs/55` 重建旧计划和索引。复跑 `test/xfs_v4_directory.py`，核实当前目录、相邻日志版本、旧记录、编号代次和选择范围。该能力只对 `v4-owners` 生效。
+
+[XF07u 无可用日志时单独查询 XFS V4 目录线索](verification/XF07-v4-slots.md) `xfs/56` 重建旧计划和索引。复跑 `test/xfs_v4_catalog.py`、`test/xfs_v4_directory.py`、原 ext4 目录回归及外部示例。槽记录不提供关联代次或数据出口，仍需另案核对内容。

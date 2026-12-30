@@ -47,6 +47,16 @@ func (d *disk) parseV4Directory(ctx context.Context, buf *history.Buffer, raw []
 		}
 		return b, nil
 	}
+	return d.walkV4Directory(ctx, read, owner, parent)
+}
+
+// The same structural checks apply to a current, unlogged page in
+// inspection mode. Only parseV4Directory can support a recovery link.
+func (d *disk) walkV4Directory(ctx context.Context, read func(int64, int64) ([]byte, error), owner, parent uint64) (v4Directory, error) {
+	var none v4Directory
+	if d.dirBlock < 512 || d.dirBlock > 65536 || d.dirBlock%8 != 0 {
+		return none, f.ErrCorrupt
+	}
 	h, e := read(0, 16)
 	if e != nil {
 		return none, e

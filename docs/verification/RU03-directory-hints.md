@@ -1,6 +1,6 @@
 # RU03l　离线按原始名字、编号或证据筛选目录诊断树
 
-已做过[目录诊断](ET08-directories.md)，后来只记起文件叫 `member.dat`。可以直接在保存的作业上查，原卷与输出均可离线。
+已做过 [ext4 目录诊断](ET08-directories.md)或 [XFS V4 目录观察](XF07-v4-slots.md)，后来只记起文件叫 `member.dat`。可以直接在保存的作业上查，原卷与输出均可离线。
 
 ```sh
 dre query --work "$WORK" --job "$ID" --directory-tree --hint-name member.dat
@@ -21,7 +21,7 @@ dre query --work "$WORK" --job "$ID" --directory-tree --hint-name-source generat
 | `--hint-name` | 单个 UTF-8 文件名或目录名的原始字节，区分大小写，不做 Unicode 规范化 |
 | `--hint-name-hex` | 单个原名的十六进制字节，允许大小写，适用于非 UTF-8。两个名字参数只能选一个 |
 | `--hint-object`、`--hint-parent` | 行上的对象编号与直接父编号。不能把别处的同名项当成同一对象 |
-| `--hint-kind` | `directory` 或 `file` |
+| `--hint-kind` | `directory`、`file` 或 `unknown`，未记录类型的残留名计入 `unknown_names` |
 | `--hint-state` | 目录页用 `active`、`released`。单独的目录项用 `allocated`、`deleted` |
 | `--hint-name-source` | `root`、`observed`、`generated`、`conflict` |
 | `--hint-evidence` | 至少一条直接支持该行的记录来自 `row`、`slack` 或 `journal`。祖先的日志证据不算该行的来源 |
