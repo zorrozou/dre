@@ -540,3 +540,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [NT05k 从大簇 NTFS 镜像核对卷位图记录](verification/NT05-bitmap-mirror.md) 升级后重建计划、索引。单独选择 `bitmap-mirror` 核对卷位图记录 6，主引导缺失时可另加 `backup-boot`。运行 `test/ntbitmap_mirror.py`，可选第二参数为 15 版 CLI。
 
 [NT05l 缺盘阵列中的 NTFS 卷位图镜像与删除文件](verification/NT05-bitmap-array.md) 用 `test/ntbitmap_array.py` 对照 4 个不同簇大小的 NTFS 内核删除样本。核对交付时按候选和偏移比较，不能把物理分段当成多份文件。
+
+[BM01b 独立封存五类任务的原始记录与交付实物](verification/BM01-exports.md) 不要动用未开封的留样。在专用实验环境用 `test/blind_dre.py` 重新制样演练。输入、实物和答案各自保存摘要，按实际扫描及组装方式分开。
