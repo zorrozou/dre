@@ -22,6 +22,7 @@ func validName(name string) bool { return !strings.ContainsAny(name, "/\\:\x00")
 type scanner struct {
 	inspectInline      func(directory, inode, []f.Span) error
 	scanAllocated      bool
+	retainedJournal    bool
 	leafEvidence       bool
 	tableJournal       []f.Run
 	backup             string
@@ -157,42 +158,88 @@ func (s *scanner) readDirectory(ctx context.Context, parent directory, in inode,
 	if e != nil {
 		return e
 	}
+	aliased := false
+	role := unindexed
+	if in.flags&0x1000 != 0 {
+		role = indexUnverified
+	}
 	for _, r := range runs {
 		if r.State == f.Data {
 			for off := int64(0); off+s.d.block <= r.Length; off += s.d.block {
 				if len(s.directories) > 1<<19 {
 					return f.ErrBudget
 				}
-				s.directories[uint64((r.Physical+off)/s.d.block)] = dirLocation{dir: parent, seed: in.seed}
+				block := uint64((r.Physical + off) / s.d.block)
+				if _, exists := s.directories[block]; exists && role == indexUnverified {
+					aliased = true
+					continue
+				}
+				s.directories[block] = dirLocation{dir: parent, seed: in.seed, index: role}
 			}
 		}
+	}
+	if aliased {
+		s.issue(in.num, "overlapping indexed directory blocks")
+		return nil
 	}
 	view, e := s.vol.Map("directory", in.size, runs)
 	if e != nil {
 		return e
 	}
+	var roles []indexRole
 	for off := int64(0); off < in.size; off += s.d.block {
+		if roles != nil && roles[off/s.d.block] == indexNode {
+			continue
+		}
 		b, ok, e := f.Exact(ctx, view, off, s.d.block)
 		if e != nil {
 			return e
 		}
 		if !ok {
 			s.issue(in.num, "directory block missing")
+			if off == 0 && in.flags&0x1000 != 0 {
+				return nil
+			}
+			continue
+		}
+		if off == 0 && in.flags&0x1000 != 0 {
+			roles, e = s.d.indexLayout(b, in, parent.parent, func(id uint32) ([]byte, error) {
+				node, ok, e := f.Exact(ctx, view, int64(id)*s.d.block, s.d.block)
+				if e != nil {
+					return nil, e
+				}
+				if !ok {
+					return nil, f.ErrGap
+				}
+				return node, nil
+			})
+			if e != nil {
+				if !isolated(e) {
+					return e
+				}
+				s.issue(in.num, "invalid or incomplete directory index")
+				return nil
+			}
+			s.markIndex(runs, roles)
 			continue
 		}
 		if s.d.metadata {
 			tail := b[len(b)-12:]
-			if u32(tail, 0) != 0 || u16(tail, 4) != 12 || tail[7] != 0xde {
-				// Indexed directory roots and intermediate blocks carry hash nodes.
-				// The actual leaf blocks can still be checked independently.
-				if in.flags&0x1000 == 0 {
-					s.issue(in.num, "no directory checksum trailer")
-				}
+			if !dirTail(b) {
+				s.issue(in.num, "no directory checksum trailer")
 				continue
 			}
 			b = b[:len(b)-12]
 			if rawCRC(in.seed, b) != u32(tail, 8) {
 				s.issue(in.num, "directory checksum mismatch")
+				continue
+			}
+		}
+		if roles != nil {
+			v := &dirSurvey{d: s.d}
+			_, _, root := v.dots(b)
+			if root || v.rows(b, -1) != nil {
+				s.issue(in.num, "damaged indexed leaf")
 				continue
 			}
 		}

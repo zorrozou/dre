@@ -11,8 +11,8 @@ case "$1" in
   ext4|ext4-payload|ext4-reuse|ext4-sparse1|ext4-sparse2|ext4-sparse4|ext4-all|ext4-ends|ext4-seed|ext4-narrow) size=48M ;;
   ntfs-names-512|ntfs-names-1024|ntfs-names-2048|ntfs-names-4096) size=64M ;;
   ntfs-mixed-512|ntfs-mixed-1024|ntfs-mixed-2048|ntfs-mixed-4096) size=48M ;;
-  ntfs|ntfs-history|ntfs-lz|ntfs-list|ntfs-list-deleted) size=64M ;;
-  xfs-timeline|xfs|xfs-payload|xfs-payload-gone|xfs-tree|xfs-join|xfs-reuse|xfs-groups|xfs-groups-v4) size=384M ;;
+  ntfs|ntfs-history|ntfs-lz|ntfs-list|ntfs-list-deleted|ntfs-copy-8192|ntfs-copy-16384|ntfs-copy-32768|ntfs-copy-65536) size=64M ;;
+  xfs-empty-control|xfs-empty-held|xfs-empty-reset|xfs-timeline|xfs-timeline-held|xfs-timeline-empty|xfs|xfs-payload|xfs-payload-gone|xfs-tree|xfs-join|xfs-reuse|xfs-groups|xfs-groups-v4) size=384M ;;
   xfs-small|xfs-large|xfs-groups-small|xfs-groups-large|xfs-groups-v4-small|xfs-groups-v4-large|xfs-groups-dense) size=387M ;;
   *) exit 2 ;;
 esac
@@ -53,12 +53,62 @@ case "$1" in
     mkfs.ext4 -F -q -U 01234567-89ab-cdef-1234-56789abcde01 -b 4096 \
         -E lazy_itable_init=0,lazy_journal_init=0 "$lab/disk.img" >&2
     mount -t ext4 -o loop,nosuid,nodev,noexec,nodiscard,noatime "$lab/disk.img" "$lab/m" ;;
-  xfs-timeline)
+  xfs-empty-control|xfs-empty-held|xfs-empty-reset)
+    mkfs.xfs -f -q -b size=4096 -m crc=1,reflink=1 -d agcount=4 "$lab/disk.img" >&2
+    mount -t xfs -o loop,nosuid,nodev,noexec,noatime,nodiscard "$lab/disk.img" "$lab/m"
+    verify_fixture_mount
+    python3 -I - "$lab/m" "$1" >&2 <<'PY'
+from pathlib import Path
+import os, sys, subprocess, json
+d=Path(sys.argv[1])/"controls"
+d.mkdir()
+def flush():
+    subprocess.run(["sync","-f",d],check=True)
+for prefix in ("live","gone"):
+    for name,size in (("empty",0),("sparse",1),("holes",65577),("cut",0),("changed",131095),("mixed",12837)):
+        path=d/(prefix+"-"+name)
+        with path.open("xb") as f:
+            if name in ("cut","changed"):
+                f.write(b"before"*2048)
+                f.flush()
+                os.fsync(f.fileno())
+                flush()
+                os.ftruncate(f.fileno(),0)
+                os.fsync(f.fileno())
+                flush()
+            os.ftruncate(f.fileno(),size)
+            if name=="mixed":
+                assert os.pwrite(f.fileno(),b"current",8192)==7
+            os.fsync(f.fileno())
+        flush()
+        value=path.read_bytes()
+        assert value==(bytes(8192)+b"current"+bytes(size-8199) if name=="mixed" else bytes(size))
+        if name!="mixed":
+            assert path.stat().st_blocks==0
+        print("DRE-MAP",path.name,json.dumps(path.stat().st_ino),flush=True)
+for path in sorted(d.glob("gone-*")):
+    if sys.argv[2]=="xfs-empty-control":
+        path.unlink()
+        flush()
+        continue
+    with path.open("r+b") as stream:
+        path.unlink()
+        flush()
+        if sys.argv[2]=="xfs-empty-reset":
+            os.ftruncate(stream.fileno(),0)
+            os.fsync(stream.fileno())
+            flush()
+    flush()
+PY
+    umount "$lab/m"
+    cat "$lab/disk.img"
+    exit 0 ;;
+  xfs-timeline|xfs-timeline-held|xfs-timeline-empty)
     mkfs.xfs -f -q -b size=4096 -m crc=1,reflink=1 -d agcount=4 "$lab/disk.img" >&2
     for stage in prior later base; do
       mount -t xfs -o loop,nosuid,nodev,noexec,noatime,nodiscard "$lab/disk.img" "$lab/m"
       verify_fixture_mount
-      python3 -I - "$lab/m" "$stage" >&2 <<'PY'
+      python3 -I - "$lab/m" "$stage" "$1" >&2 <<'PY'
 import ctypes
 from hashlib import shake_256
 import json
@@ -125,8 +175,37 @@ else:
 commit()
 report("report", primary.stat().st_ino)
 if stage == "later":
-    primary.unlink()
-    shared.unlink()
+    if sys.argv[3] in ("xfs-timeline-held","xfs-timeline-empty"):
+        with primary.open("r+b") as old:
+            primary.unlink()
+            commit()
+            os.ftruncate(old.fileno(), 0)
+            os.fsync(old.fileno())
+            commit()
+            if sys.argv[3]=="xfs-timeline-empty":
+                # Deliberately create a second metadata-only checkpoint
+                # while the unlinked file is still open and empty.
+                os.utime(old.fileno(),ns=(1900000000123456789,1900000000123456789))
+                os.fsync(old.fileno())
+                commit()
+        # Force separate unlink, clear and retirement transactions.
+        # Keep the middle clone openable and unchanged in every view.
+        commit()
+        with shared.open("r+b") as held:
+            shared.unlink()
+            commit()
+            os.ftruncate(held.fileno(), 0)
+            os.fsync(held.fileno())
+            commit()
+            if sys.argv[3]=="xfs-timeline-empty":
+                # Deliberately create a second metadata-only checkpoint
+                # while the unlinked file is still open and empty.
+                os.utime(held.fileno(),ns=(1900000000123456789,1900000000123456789))
+                os.fsync(held.fileno())
+                commit()
+    else:
+        primary.unlink()
+        shared.unlink()
     commit()
 commit()
 os.close(fd)
@@ -237,8 +316,10 @@ PY
     ntfscat "$lab/disk.img" /prior | cmp - "$lab/payload"
     ntfscluster -F /prior "$lab/disk.img" >&2
     mount -t ntfs3 -o loop,nosuid,nodev,noexec,noatime "$lab/disk.img" "$lab/m" ;;
-  ntfs|ntfs-history|ntfs-list|ntfs-list-deleted)
-    mkntfs -Q -F -s 512 -c 4096 -p 0 -H 255 -S 63 -L DRE "$lab/disk.img" >&2
+  ntfs|ntfs-history|ntfs-list|ntfs-list-deleted|ntfs-copy-*)
+    cluster=4096
+    if [[ $1 == ntfs-copy-* ]]; then cluster=${1#ntfs-copy-}; fi
+    mkntfs -Q -F -s 512 -c "$cluster" -p 0 -H 255 -S 63 -L DRE "$lab/disk.img" >&2
     mount -t ntfs3 -o loop,nosuid,nodev,noexec,noatime "$lab/disk.img" "$lab/m" ;;
 esac
 mountpoint -q "$lab/m"
@@ -520,7 +601,7 @@ if sys.argv[2] == "xfs":
 b.unlink()
 c.unlink()
 commit()
-if sys.argv[2] == "ntfs":
+if sys.argv[2] == "ntfs" or sys.argv[2].startswith("ntfs-copy-"):
     os.link(folder / "alive", folder / "active-link")
     commit()
 os.close(fd)

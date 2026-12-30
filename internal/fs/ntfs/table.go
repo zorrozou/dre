@@ -24,7 +24,6 @@ type tableChain struct {
 	packed         int
 	bitmapLinks    int
 	bitmapSegments int
-	detail         string
 }
 
 // A packed extension is still one FILE record with one sequence and
@@ -142,7 +141,11 @@ func (d *disk) tableList(ctx context.Context, root record) ([]listEntry, []f.Run
 	if err != nil {
 		return nil, nil, err
 	}
-	view, err := d.v.Map("mft-attribute-list", a.size, viewRuns)
+	id := "mft-attribute-list"
+	if root.number == 6 {
+		id = "volume-attribute-list"
+	}
+	view, err := d.v.Map(id, a.size, viewRuns)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -359,6 +362,6 @@ func (d *disk) confirmTable(ctx context.Context) error {
 	if e != nil {
 		return e
 	}
-	d.chain.detail = proof
+	d.systemDetail = proof
 	return nil
 }

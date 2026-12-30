@@ -56,11 +56,16 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre query --work DIR --job PLAN_ID --jsonl [--selected-only] [--driver NAME] [--grade NAME] [--offset N] [--limit N] [--snapshot CHECKSUM]
   dre query --work DIR --job CURRENT_ID --compare PRIOR_ID [--summary | --offset N --limit N]
   dre query --work DIR --job PLAN_ID --directory-tree [--summary | --offset N --limit N]
+            [--hint-name NAME | --hint-name-hex HEX] [--hint-object ID] [--hint-parent ID]
+            [--hint-kind KIND] [--hint-state STATE] [--hint-name-source ORIGIN] [--hint-evidence TYPE]
   dre query --work DIR --job PLAN_ID --tree [--directory PATH | --unplaced] [--driver NAME] [--object ID] [--offset N] [--limit N]
   dre explain --work DIR --job PLAN_ID --candidate ID
   dre versions --work DIR --job ID[@CHECKSUM] [--job ...] (--path PATH [--path ...] | --object ID [--volume ID] [--generation ID] [--path PATH ...]) [--driver NAME] [--stream NAME] [--status live|deleted|historical] [--summary | [--brief] [--offset N --limit N]]
   dre versions --work DIR --job ID[@CHECKSUM] [--job ...] [--directory PATH] [--name NAME | --contains TEXT | --suffix ENDING] [--ignore-case] [--min-size N] [--max-size N] [--driver NAME] [--stream NAME] [--status STATUS] [--summary | [--brief] [--offset N --limit N]]
   dre diagnose --work DIR --job PLAN_ID [--snapshot CHECKSUM]
+  dre ext4-record --raw-linux --include-live --window-start N --inode-size N (--byte-offset N | --inode N --block-size N --inodes-per-group N --inode-table-block N [--group N]) < fragment.bin
+  dre ext4-record --raw-linux --include-live [--inode-details] [--inode-map [--assume-classic]] [--sample-sha256 HEX] < record.bin
+  dre ext4-record --inode N --include-live [--inode-details] [--inode-map] [--allow-unchecked] [--sample-sha256 HEX] < sample.bin
   dre zip-content --plan FILE --approve PLAN_ID --snapshot CHECKSUM --candidate ID --max-record N --max-expanded N [--include-data]
   dre verify --plan FILE --approve PLAN_ID --snapshot CHECKSUM [--offset N --limit N --max-bytes N --details]
   dre preview --plan FILE --approve PLAN_ID --snapshot CHECKSUM --take ID@START:LENGTH [--take ...]
@@ -195,7 +200,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			Drivers   []string         `json:"drivers"`
 			Commands  []string         `json:"commands"`
 			Profiles  []dre.DriverInfo `json:"profiles,omitempty"`
-		}{dre.Schema, dre.Algorithm, dre.Sources(), dre.Drivers(), []string{"plan", "run", "resume", "query", "explain", "preview", "verify", "diagnose", "versions", "zip-content"}, profiles})
+		}{dre.Schema, dre.Algorithm, dre.Sources(), dre.Drivers(), []string{"plan", "run", "resume", "query", "explain", "preview", "verify", "diagnose", "versions", "zip-content", "ext4-record"}, profiles})
 	case "plan":
 		var q dre.Request
 		var ruleFiles, streamFiles []string
@@ -256,6 +261,13 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			return nil
 		})
 		fs.BoolVar(&q.ProbeBackups, "probe-backups", false, "inventory independently checked volume headers, without opening files")
+		fs.Func("probe-block-format", "evidence format for --probe-block-sizes (repeatable, ext4 default lucene)", func(name string) error {
+			if name == "" || len(name) > 48 || len(q.ProbeBlockFormats) >= 16 {
+				return dre.ErrRange
+			}
+			q.ProbeBlockFormats = append(q.ProbeBlockFormats, name)
+			return nil
+		})
 		fs.Func("probe-block-sizes", "comma-separated historical sizes to check without recovery", func(raw string) error { return parseBlockSizes(raw, &q.ProbeBlockSizes) })
 		chainFlags(fs, &q)
 		fs.StringVar(&q.PriorVolume, "prior-volume", "", "historical volume identity, requires a reformatted-volume method")
@@ -504,6 +516,8 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		}
 		enc.SetIndent("", "")
 		return enc.Encode(report)
+	case "ext4-record":
+		return ext4Record(ctx, fs, parse, enc, os.Stdin)
 	case "zip-content":
 		return zipContent(ctx, fs, parse, enc)
 	case "verify":
@@ -685,6 +699,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			})
 			seal := fs.String("snapshot", "", "pin a JSONL or receipt page to a saved checkpoint checksum")
 			prior := fs.String("compare", "", "compare committed deliveries against an earlier job")
+			hints := directoryHints(fs)
 			directoryTree := fs.Bool("directory-tree", false, "show directory inspection hints only, never confirmed export paths")
 			tree := fs.Bool("tree", false, "browse a page of confirmed paths in the saved report")
 			var q dre.TreeQuery
@@ -699,6 +714,11 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			}
 			used := map[string]bool{}
 			fs.Visit(func(f *flag.Flag) { used[f.Name] = true })
+			if *hints == (dre.DirectoryHintFilter{}) {
+				hints = nil
+			} else if !*directoryTree {
+				return errors.New("directory hints require --directory-tree")
+			}
 			if used["receipt-sha256"] {
 				for name := range used {
 					switch name {
@@ -752,7 +772,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 				if comparing || *tree || q.Unplaced || q.Directory != "" || q.Driver != "" || q.Object != "" {
 					return errors.New("directory evidence cannot use recovery filters")
 				}
-				page, e := dre.QueryDirectoryTree(ctx, *work, *id, dre.DirectoryTreeQuery{Offset: q.Offset, Limit: q.Limit, Summary: *summary})
+				page, e := dre.QueryDirectoryTree(ctx, *work, *id, dre.DirectoryTreeQuery{Filter: hints, Offset: q.Offset, Limit: q.Limit, Summary: *summary})
 				if e != nil {
 					return e
 				}

@@ -8,6 +8,7 @@ from shutil import copytree
 import re
 import stat
 import sys
+from time import monotonic_ns
 from tempfile import TemporaryDirectory
 
 from acceptance import cli
@@ -50,13 +51,14 @@ def load_inputs(public, pin):
     return index["cases"]
 
 
-def run(exe, public, pin, dest):
+def run(exe, public, pin, dest, *, observe=None):
     # Do not read a target digest, offset, device slot, or original name.
     cases = load_inputs(public, pin)
     binary = measure(exe)
     dest.mkdir(mode=0o700)
     outcome = []
     for case in cases:
+        started = monotonic_ns()
         name = case["case"]
         inputs = [dict(id="disk"+str(i), path=str(public/item["name"]))
                   for i, item in enumerate(case["inputs"])]
@@ -95,7 +97,8 @@ def run(exe, public, pin, dest):
         rows = []
         receipts = report.get("receipts") or []
         objects = {v["id"]:v for v in report["candidates"] or []}
-        for a, data in zip(receipts, j.files(p, report), strict=True):
+        files = j.files(p, report)
+        for a, data in zip(receipts, files, strict=True):
             obj = objects[a["candidate_id"]]
             row = stamp(data)
             if name in ("B03","B05"):
@@ -114,6 +117,8 @@ def run(exe, public, pin, dest):
             else:
                 assert not report.get("coverage")
             evidence.update(source=state["source_digest"], rebuilt=(report.get("coverage") or {}).get("rebuilt",0))
+        if observe is not None:
+            observe(name, p, report, rows, evidence, files, monotonic_ns()-started)
         j.call("resume", p)
         same = j.report(p)
         assert same["receipts"] == report["receipts"] and same["candidates"] == report["candidates"]

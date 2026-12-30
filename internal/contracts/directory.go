@@ -34,10 +34,53 @@ type DirectoryPage struct {
 	Checksum   string `json:"checksum"`
 }
 
+// A DirectoryIndexNode is an unchanged, journaled ext4 interior page.
+// Logical and Leaves are block numbers within the directory. Offsets
+// locate the present and journal copies in the selected logical member.
+type DirectoryIndexNode struct {
+	Logical    uint32   `json:"logical"`
+	HomeOffset int64    `json:"home_offset"`
+	Offset     int64    `json:"offset"`
+	LogBlock   uint32   `json:"log_block"`
+	Sequence   uint32   `json:"sequence"`
+	Leaves     []uint32 `json:"leaves"`
+}
+
+// DirectoryIndexTree supplies the complete one-level routing table.
+// A flat root does not carry an interior table.
+type DirectoryIndexTree struct {
+	Nodes []DirectoryIndexNode `json:"nodes"`
+}
+
+const (
+	MaxDirectoryIndexBlocks = 1024
+	MaxDirectoryIndexNodes  = 16
+)
+
+// DirectoryIndexProof ties one old leaf to the verified active index
+// and its logged root. LogicalLeaf is one-based. Offsets are relative
+// to the same logical member as the journal page.
+type DirectoryIndexProof struct {
+	Interior    *DirectoryIndexTree `json:"interior,omitempty"`
+	LogicalNode uint32              `json:"logical_node,omitempty"`
+	// EmptyBefore counts verified empty transactions between the layout
+	// commit and the old names. EmptyTail counts those after removal.
+	// DirectoryJournal.VerifiedBetween covers the pair itself.
+	EmptyBefore  uint32 `json:"empty_before,omitempty"`
+	EmptyTail    uint32 `json:"empty_tail,omitempty"`
+	RootPage     int    `json:"root_page"`
+	RootOffset   int64  `json:"root_offset"`
+	RootSequence uint32 `json:"root_sequence"`
+	RootLogBlock uint32 `json:"root_log_block"`
+	LeafCount    uint32 `json:"leaf_count"`
+	LogicalLeaf  uint32 `json:"logical_leaf"`
+}
+
 // DirectoryJournal identifies the old parent page and its replacement.
 // The page span is the source copy, HomePage references a current page,
 // and AfterOffset locates the removal in the same logical member.
 type DirectoryJournal struct {
+	Index *DirectoryIndexProof `json:"index,omitempty"`
 	// VerifiedBetween counts intervening commits checked for continuity.
 	// It is zero for adjacent observations.
 	VerifiedBetween uint32 `json:"verified_between,omitempty"`

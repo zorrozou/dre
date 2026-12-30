@@ -69,6 +69,11 @@ func (s *scanner) targetValues(ctx context.Context, n uint64) ([]f.Object, error
 		finding.Reason += fmt.Sprintf(", %d unverified bytes withheld", missing)
 	}
 	obj.Evidence = []f.Finding{finding}
+	if d.parents {
+		if e := s.confirmParentLinks(ctx, in, &obj); e != nil {
+			return nil, e
+		}
+	}
 	return []f.Object{obj}, nil
 }
 

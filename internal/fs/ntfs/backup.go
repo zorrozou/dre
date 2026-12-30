@@ -11,19 +11,23 @@ import (
 
 // Keep the alternate bootstrap opt-in. In particular, never give an
 // allocation consumer evidence from a possible remnant of an older volume.
-type tailDriver struct{ directoryPages bool }
+type tailDriver struct{ directoryPages, bitmapMirror bool }
 
 var _ f.MethodSelector = Driver{}
 
-func (Driver) Methods() []string { return []string{"backup-boot", "directory-index", "standard"} }
+func (Driver) Methods() []string {
+	return []string{"backup-boot", "bitmap-mirror", "directory-index", "standard"}
+}
 func (Driver) SelectMethods(names []string) (f.Driver, error) {
 	if len(names) == 0 {
 		return nil, f.ErrRange
 	}
-	var primary, tail, pages bool
+	var primary, tail, pages, mirror bool
 	for _, s := range names {
 		switch {
-		case s == "standard" && !primary && !tail:
+		case s == "bitmap-mirror" && !primary && !mirror:
+			mirror = true
+		case s == "standard" && !primary && !tail && !mirror:
 			primary = true
 		case s == "backup-boot" && !primary && !tail:
 			tail = true
@@ -34,7 +38,10 @@ func (Driver) SelectMethods(names []string) (f.Driver, error) {
 		}
 	}
 	if tail {
-		return tailDriver{directoryPages: pages}, nil
+		return tailDriver{directoryPages: pages, bitmapMirror: mirror}, nil
+	}
+	if mirror {
+		return bitmapMirrorDriver{directoryPages: pages}, nil
 	}
 	return Driver{directoryPages: pages}, nil
 }
@@ -189,20 +196,17 @@ func (op tailDriver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner
 	if actual != p || !p.Matched || p.Unsupported != "" {
 		return nil, f.ErrCorrupt
 	}
-	d, e := bootstrap(ctx, v, m, g)
+	d, e := bootstrap(ctx, v, m, g, op.bitmapMirror)
 	if e != nil {
 		return nil, e
 	}
-	var detail string
-	if d.chain != nil {
-		detail = d.chain.detail
-	} else {
-		detail, e = d.confirmSystem(ctx)
+	if d.systemDetail == "" {
+		d.systemDetail, e = d.confirmSystem(ctx)
 		if e != nil {
 			return nil, e
 		}
 	}
-	d.alternate = p.Reason + ", " + detail
+	d.alternate = p.Reason + ", " + d.systemDetail
 	if e = d.directories(ctx, op.directoryPages); e != nil {
 		return nil, e
 	}

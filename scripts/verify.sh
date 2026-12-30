@@ -12,6 +12,7 @@ trap 'rm -rf -- "$temp"' EXIT
 trap 'exit 1' INT TERM
 go version
 python3 --version
+python3 -B test/offline_switch.py --help >/dev/null
 gofmt -l . > "$temp/format"
 if [ -s "$temp/format" ]; then cat "$temp/format" >&2; exit 1; fi
 go vet ./...
@@ -76,6 +77,7 @@ fi
 python3 test/build_matrix.py "$temp/matrix"
 cmp "$temp/dre" "$temp/matrix/dre-linux-amd64"
 python3 test/build_copies.py "$temp/matrix"
+python3 test/bundle_roundtrip.py "$temp/matrix"
 for platform in linux/arm64 darwin/arm64 darwin/amd64 windows/amd64
 do
     GOOS=${platform%/*} GOARCH=${platform#*/} CGO_ENABLED=0 go build -trimpath -o "$temp/dre-${platform%/*}-${platform#*/}" ./cmd/dre

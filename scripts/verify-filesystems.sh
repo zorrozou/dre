@@ -13,6 +13,9 @@ trap 'rm -rf -- "$temp"' EXIT
 trap 'exit 1' INT TERM
 CGO_ENABLED=0 go build -trimpath -o "$temp/dre" ./cmd/dre
 sha256sum "$temp/dre"
+if [ -n "${DRE_ROLLBACK_PRIOR:-}" ]; then
+    python3 -B test/offline_switch.py --help >/dev/null
+fi
 CGO_ENABLED=0 go build -trimpath -o "$temp/buildprobe" ./test/buildprobe
 "$temp/buildprobe" "linux/$(go env GOHOSTARCH)" "$temp/dre"
 python3 test/selftest.py "$temp/dre"
@@ -83,7 +86,12 @@ python3 test/geometry.py
 DRE_RESTART_TEST="$temp/restart" python3 test/rawtree.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/rawleaves.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/rawgaps.py "$temp/dre"
+DRE_RESTART_TEST="$temp/restart" python3 test/prior_gzip.py "$temp/dre"
+DRE_RESTART_TEST="$temp/restart" python3 test/prior_zip.py "$temp/dre"
+CGO_ENABLED=0 go test -count=1 -run '^(TestDeclaredScope|TestPriorExpansionContract)$' ./pkg/dre ./internal/driver
+echo "ET07g capabilities 2 14"
 DRE_RESTART_TEST="$temp/restart" python3 test/blockprobe.py "$temp/dre"
+DRE_RESTART_TEST="$temp/restart" python3 test/probe_formats.py "$temp/dre"
 python3 test/restart.py "$temp/dre" "$temp/restart"
 DRE_RESTART_TEST="$temp/restart" python3 test/picture_index.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/discovery_index.py "$temp/dre"
@@ -98,6 +106,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 test/capture_md.py "$temp/dre"
     python3 test/capture_snapshots.py "$temp/dre"
     python3 test/capture_scope.py "$temp/dre"
+    python3 test/index_gaps.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/search_shards.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/batch_index.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/refresh_index.py "$temp/dre"
@@ -139,6 +148,10 @@ DRE_RESTART_TEST="$temp/restart" python3 test/nttable.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/ntexternal.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/nttable_bitmap.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/nttable_packed.py "$temp/dre"
+DRE_RESTART_TEST="$temp/restart" python3 test/ntvolume_bitmap.py "$temp/dre"
+python3 test/ntvolume_usage.py "$temp/dre"
+DRE_RESTART_TEST="$temp/restart" python3 test/ntbitmap_mirror.py "$temp/dre"
+python3 test/ntbitmap_array.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/nt_index.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/nt_index_pages.py "$temp/dre"
 if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
@@ -152,6 +165,9 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 test/storage_lvm_roundtrip.py "$temp/dre" "$temp/platformcheck"
     python3 test/storage_stack_roundtrip.py "$temp/dre" "$temp/platformcheck"
     python3 test/blind_roundtrip.py "$temp/dre"
+    python3 test/blind_dre.py "$temp/dre"
+    python3 test/blind_judge.py "$temp/dre"
+    python3 test/blind_pairs.py "$temp/dre"
     python3 test/indexed.py "$temp/dre"
     python3 test/selectfiles.py "$temp/dre"
     python3 test/tree.py "$temp/dre"
@@ -163,7 +179,22 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 test/inode_details.py "$temp/dre"
     python3 test/inode_map.py "$temp/dre"
     python3 test/inode_pointers.py "$temp/dre"
+    python3 test/detached_inode.py "$temp/dre"
+    python3 test/raw_inode.py "$temp/dre"
+    python3 test/inode_window.py "$temp/dre"
     python3 test/directoryhistory.py "$temp/dre"
+    python3 test/index_root.py "$temp/dre"
+    python3 test/index_nodes.py "$temp/dre"
+    python3 test/index_deep.py "$temp/dre"
+    python3 test/index_history.py "$temp/dre"
+    python3 test/index_empty.py "$temp/dre"
+    python3 test/index_branches.py "$temp/dre"
+    python3 test/index_reads.py "$temp/dre"
+    python3 test/directory_hints.py "$temp/dre"
+    python3 test/prior_gzip_linux.py "$temp/dre"
+    python3 test/prior_zip_linux.py "$temp/dre"
+    python3 test/probe_archives_linux.py "$temp/dre"
+    python3 test/hint_tokens.py "$temp/dre" --bytes-only
     python3 test/dirsequence.py "$temp/dre"
     python3 test/dirintervals.py "$temp/dre"
     python3 test/fat.py "$temp/dre"
@@ -179,6 +210,9 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 test/opened_inline.py "$temp/dre"
     python3 test/opened_data.py "$temp/dre"
     python3 test/opened_fragments.py "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/opened_leaf.py "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/journal_gaps.py "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/opened_leaves.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/opened_sparse.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/opened_edges.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/opened_reservations.py "$temp/dre"
@@ -250,11 +284,27 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 test/classic_scope.py "$temp/dre"
     python3 test/classic_stack.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/thin_stack.py "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/journal_stack.py "$temp/dre"
     python3 test/index_volume.py "$temp/dre"
     python3 test/replay_scope.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/ntthin_stack.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/nttable_pairs.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsthin_stack.py "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/xfs_shared_retire.py "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/xfsthin_stack.py "$temp/dre" --split-retirement
+    DRE_RESTART_TEST="$temp/restart" python3 test/xfs_repeated_clear.py "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/xfs_sparse_retire.py "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/xfs_repair.py "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/xfs_parent.py "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/xfs_parent_tree.py "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/xfs_parent_streams.py "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/xfsthin_stack.py "$temp/dre" --empty-checkpoints
+    if [ -n "${DRE_ROLLBACK_PRIOR:-}" ]; then
+        python3 test/offline_switch.py "$temp/dre" "$DRE_ROLLBACK_PRIOR" "${DRE_ROLLBACK_PIN:?}" \
+            "${DRE_ROLLBACK_WORKER:?}" "${DRE_ROLLBACK_WORKER_PIN:?}"
+        python3 test/offline_switch.py "$temp/dre" "$DRE_ROLLBACK_PRIOR" "${DRE_ROLLBACK_PIN:?}" \
+            "${DRE_ROLLBACK_WORKER:?}" "${DRE_ROLLBACK_WORKER_PIN:?}" --empty-checkpoints
+    fi
     DRE_RESTART_TEST="$temp/restart" python3 test/carve_thin.py "$temp/dre"
     nice -n 9 python3 test/large_image.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" nice -n 9 python3 test/scan_hash.py "$temp/dre"
@@ -276,6 +326,8 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     DRE_RESTART_TEST="$temp/restart" python3 test/xfstruncated.py "$temp/dre"
     if [ "${DRE_XFS_V4:-}" = 1 ]; then
         DRE_RESTART_TEST="$temp/restart" python3 test/xfsv4.py "$temp/dre"
+        CGO_ENABLED=0 go test -v -count=1 -run '^TestV4Primary' ./internal/fs/xfs
+        DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_primary.py "$temp/dre"
     else
         echo "XFS v4 checks skipped. Set DRE_XFS_V4=1 on a kernel and xfsprogs with legacy support."
     fi
@@ -308,10 +360,16 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsaliases.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsblockaliases.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsheldaliases.py "$temp/dre"
+    python3 test/xfs_shared_names.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsfinalnames.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsleafnames.py "$temp/dre"
+    python3 test/xfspadding.py "$temp/dre"
+    CGO_ENABLED=0 go test -count=1 -v -run '^TestLogHeaderRemainder$' ./internal/fs/xfs
+    DRE_RESTART_TEST="$temp/restart" python3 test/xfs_leaf_growth.py "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/xfs_exchange.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsdirnode.py "$temp/dre"
     python3 test/xfsnode_updates.py "$temp/dre"
+    python3 test/xfs_unlinked_bucket.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsclearhistory.py "$temp/dre"
     python3 test/join.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/freecarves.py "$temp/dre"

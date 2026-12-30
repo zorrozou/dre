@@ -16,6 +16,7 @@ import (
 // Inspect only choices that can be compared without consulting the
 // current member contents. Matching choices never authorize reuse.
 type indexChoice struct {
+	gaps               indexGaps
 	lv                 *c.LVMOptions
 	method, point      string
 	capture            []c.CaptureMatch
@@ -28,6 +29,7 @@ func indexSelection(p c.PlanSpec) indexChoice {
 	if p.Placement != "" || q.Device || len(p.Filesystems) == 0 && !p.HasCarvers() {
 		return choice
 	}
+	choice.gaps = declaredGaps(q, p.HasCarvers())
 	if g := q.Storage; g != nil {
 		for _, m := range g.Members {
 			if m.Device {
@@ -67,9 +69,11 @@ func indexSelection(p c.PlanSpec) indexChoice {
 	return choice
 }
 
-func (a indexChoice) eligible() bool { return a.lv != nil || a.method != "" || a.captureOK }
+func (a indexChoice) eligible() bool {
+	return a.lv != nil || a.method != "" || a.captureOK || a.gaps.read.Valid()
+}
 func (a indexChoice) conflicts(b indexChoice) bool {
-	return a.lv != nil && b.lv != nil && *a.lv != *b.lv ||
+	return a.gaps.conflicts(b.gaps) || a.lv != nil && b.lv != nil && *a.lv != *b.lv ||
 		a.method != "" && a.method == b.method && a.point != b.point ||
 		a.captureOK && b.captureOK && a.carving == b.carving && !slices.Equal(a.capture, b.capture)
 }
@@ -133,7 +137,7 @@ func (s *Store) differentSelection(id string, choice indexChoice) bool {
 	return ok && p.ID == id && choice.conflicts(indexSelection(p))
 }
 
-// ConflictingIndex checks volume, replay and physical capture selections.
+// ConflictingIndex checks volume, replay, declared gaps and capture selections.
 // The caller must verify the index seal before declining a request. On a
 // possible match the usual checks still verify the record and image.
 // Never use paths from an old record for a member read.

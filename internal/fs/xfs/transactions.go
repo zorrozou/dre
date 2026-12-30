@@ -66,7 +66,14 @@ func (a *logAssembly) accept(ctx context.Context, d *disk, frame logFrame) (logR
 			uint64(frame.sector)+uint64(frame.length) != uint64(next.sector) {
 			return no, false, f.ErrCorrupt
 		}
-		if frame.used != 32768-512 || frame.trailing < 0 || frame.trailing >= 12 || last&txMore != 0 && frame.trailing != 0 {
+		if frame.used != 32768-512 || frame.trailing < 0 || frame.trailing > 12 || last&txMore != 0 && frame.trailing != 0 {
+			return no, false, f.ErrGap
+		}
+		// Exactly one operation header may fit with no room for its
+		// data. Only bridge two whole regions here. The tail is outside
+		// the declared operations, even if it resembles another header.
+		if frame.trailing == 12 && (last != 0 && last != txPrevious|txEnd ||
+			len(frame.ops[len(frame.ops)-1].data) == 0 || next.ops[0].flags != 0 || len(next.ops[0].data) == 0) {
 			return no, false, f.ErrGap
 		}
 		if (last&txMore != 0) != (next.ops[0].flags&txPrevious != 0) {

@@ -15,8 +15,20 @@ func (s Filesystem) Methods() ([]string, error) {
 	if !ok {
 		return nil, nil
 	}
-	a := sel.Methods()
-	if len(a) == 0 || len(a) > 64 {
+	return checkedNames(sel.Methods(), 64)
+}
+
+// BlockFormats is exposed only by a driver that also supports a size survey.
+func (s Filesystem) BlockFormats() ([]string, error) {
+	p, ok := s.Driver.(fs.BlockFormatProber)
+	if !ok {
+		return nil, nil
+	}
+	return checkedNames(p.BlockFormats(), 16)
+}
+
+func checkedNames(a []string, limit int) ([]string, error) {
+	if len(a) == 0 || len(a) > limit {
 		return nil, c.ErrCorrupt
 	}
 	a = slices.Clone(a)

@@ -130,10 +130,23 @@ func (d *disk) releaseItem(b []byte, parts int, lsn uint64) error {
 // The log item's home cluster must agree independently of its core.
 // A two-region core update records no data mapping. It can constrain
 // the allocation timeline, but it cannot prove an extent by itself.
-func releasedItem(header []byte, parts int, offset int64, in inode) (mapped, coreOnly bool) {
+func releaseSlot(header []byte, offset int64, in inode) bool {
 	if len(header) != 56 || le.Uint16(header[8:]) != 0 || int(le.Uint16(header[10:])) != len(in.body) ||
 		le.Uint32(header[48:]) != 32 || offset < 0 || le.Uint64(header[40:]) != uint64(offset/512)&^31 ||
 		uint64(le.Uint32(header[52:])) != uint64(offset)%(32*512) {
+		return false
+	}
+	return true
+}
+
+// A linked core update contains no mapping bytes. Record its type
+// separately so existing unlink and directory logic cannot use it.
+func linkedCoreItem(header []byte, parts int, offset int64, in inode) bool {
+	return in.mode == regular && in.links > 0 && in.format == extents && in.size > 0 && in.count == 1 && in.forkBlocks > 0 && len(in.body) == 0 && parts == 2 && releaseSlot(header, offset, in) && le.Uint32(header[4:]) == 1
+}
+
+func releasedItem(header []byte, parts int, offset int64, in inode) (mapped, coreOnly bool) {
+	if !releaseSlot(header, offset, in) {
 		return false, false
 	}
 	fields := le.Uint32(header[4:])

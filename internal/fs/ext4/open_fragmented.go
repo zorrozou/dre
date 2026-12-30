@@ -198,8 +198,18 @@ func (m editLayout) groups(ctx context.Context, d *disk) ([]editGroup, error) {
 	if d.bpg <= 0 || m.n < 1 || m.n > len(m.runs) || m.blocks > maxOrphanBlocks {
 		return nil, f.ErrCorrupt
 	}
+	return groupEdits(ctx, d, m.runs[:m.n])
+}
+
+func groupEdits(ctx context.Context, d *disk, runs []editRun) ([]editGroup, error) {
+	if d.bpg <= 0 || len(runs) == 0 {
+		return nil, f.ErrCorrupt
+	}
 	var out []editGroup
-	for _, r := range m.runs[:m.n] {
+	for _, r := range runs {
+		if r.count <= 0 || r.count > maxOrphanBlocks {
+			return nil, f.ErrCorrupt
+		}
 		if r.start < d.first || r.start > d.blocks-r.count {
 			return nil, f.ErrCorrupt
 		}

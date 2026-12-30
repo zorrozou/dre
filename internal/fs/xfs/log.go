@@ -151,6 +151,7 @@ func (d *disk) logItems(r logRecord, tx uint32, regions [][]byte) (logRecord, er
 			if d.releases != nil || d.plainRelease || d.wideRelease || d.aliasRelease {
 				core.forkBlocks = le.Uint64(regions[i+1][64:])
 				core.releaseMapped, core.coreOnly = releasedItem(header, parts, off, core)
+				core.linkedCore = linkedCoreItem(header, parts, off, core)
 			}
 			r.inodes = append(r.inodes, core)
 		}
@@ -378,6 +379,29 @@ func (d *disk) walkLog(ctx context.Context, visit func(logRecord) error) (map[ui
 	return history, nil
 }
 
+// A linked empty file and a sparse file with no data extents are both
+// possible. But a fork-free checkpoint after an unlinked nonempty file
+// of this same incarnation cannot establish either original. Look only
+// through adjacent empty checkpoints. A prior linked file could have
+// been deliberately truncated before unlinking.
+func followsUnlinkedData(in inode, earlier []inode) bool {
+	if in.count != 0 || len(in.body) != 0 {
+		return false
+	}
+	limit := in.lsn
+	for _, v := range earlier {
+		if v.number != in.number || v.gen != in.gen || v.birth != in.birth ||
+			v.mode != regular || v.format != extents || v.lsn == 0 || v.lsn >= limit {
+			return false
+		}
+		if v.size != 0 || v.count != 0 || len(v.body) != 0 {
+			return v.links == 0 && v.size > 0 && (v.count > 0 || in.links != 0 || in.size != v.size)
+		}
+		limit = v.lsn
+	}
+	return false
+}
+
 // Require a free inode proven by the allocation tree, its own checkpointed
 // deletion, and the immediately preceding incarnation. Never pick a different
 // generation simply because its file name or data still looks plausible.
@@ -392,7 +416,7 @@ func previous(now inode, list []inode) (inode, bool) {
 	limit := retired.lsn
 	var latest inode
 	truncated := false
-	for _, in := range list[1:] {
+	for i, in := range list[1:] {
 		if in.number != now.number || in.lsn == 0 || in.lsn >= limit || in.gen+1 != now.gen || in.birth != now.birth || in.mode != regular || in.format != extents {
 			return inode{}, false
 		}
@@ -415,6 +439,9 @@ func previous(now inode, list []inode) (inode, bool) {
 		}
 		if in.size != 0 && in.count > 0 && len(in.body) == 0 {
 			continue
+		}
+		if followsUnlinkedData(in, list[i+2:]) {
+			return inode{}, false
 		}
 		return in, true
 	}

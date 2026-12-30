@@ -23,9 +23,10 @@ type Driver struct {
 	knownStride int64
 	truncated   bool
 	v4          bool
+	v4Primary   bool
 }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "38"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "50"} }
 
 var be = binary.BigEndian
 var le = binary.LittleEndian
@@ -45,6 +46,9 @@ func checked(b []byte, pos int) bool {
 func pow2(n int64) bool { return n > 0 && n&(n-1) == 0 }
 
 type geometry struct {
+	parents      bool
+	needsRepair  bool
+	exchange     bool
 	plainRelease bool
 	wideRelease  bool
 	aliasRelease bool
@@ -108,7 +112,11 @@ func (cfg Driver) primarySB(ctx context.Context, m f.Member) (geometry, f.Probe,
 			b = full
 		}
 	}
-	return cfg.decodeSB(b, m.Size, false)
+	g, p, e := cfg.decodeSB(b, m.Size, false)
+	if e == nil && p.Matched && p.Unsupported == "" && g.parents {
+		p.Unsupported, e = g.parentCopies(ctx, m, b)
+	}
+	return g, p, e
 }
 
 func decodeSB(b []byte, limit int64, secondary bool) (geometry, f.Probe, error) {
@@ -177,7 +185,23 @@ func (cfg Driver) decodeSB(b []byte, limit int64, secondary bool) (geometry, f.P
 		return bad("unsupported directory unit")
 	}
 	feature := u32(b, 216)
-	if feature&^uint32(0x3f) != 0 || u32(b, 220) != 0 || b[126] != 0 && (!secondary || b[126] != 1) {
+	g.needsRepair = !g.v4 && feature&sbNeedsRepair != 0
+	if g.needsRepair && (secondary || cfg.backup || cfg.surviving || cfg.truncated || !cfg.methods.permitsRepairHints()) {
+		return bad("XFS NEEDSREPAIR: this method requires an intact primary and consistent metadata")
+	}
+	// Only current on-disk mappings are understood on exchange-enabled
+	// volumes. No pre-exchange, partially committed or deleted version
+	// is inferred from the log by this path.
+	g.exchange = feature&0x40 != 0
+	g.parents = feature&0x80 != 0
+	current := cfg.methods == currentOnly || g.parents && (cfg.methods == linkTargets || cfg.methods == userAttributes)
+	if g.exchange && (secondary || !current || g.v4 || g.needsRepair || feature&1 == 0) {
+		return bad("XFS range exchange requires a current-only method and an intact V5 primary")
+	}
+	if g.parents && (secondary || !current || g.v4 || g.needsRepair || feature&1 == 0 || cfg.backup || cfg.surviving || cfg.truncated) {
+		return bad("XFS parent pointers require a current-only method and an intact V5 primary")
+	}
+	if feature&^uint32(0xff) != 0 || u32(b, 220) != 0 || b[126] != 0 && (!secondary || b[126] != 1) {
 		return bad("unknown incompatible features or incomplete format")
 	}
 	// This release proof understands FINOBT and INOBTCNT, not
@@ -191,7 +215,7 @@ func (cfg Driver) decodeSB(b []byte, limit int64, secondary bool) (geometry, f.P
 		g.ftype = u32(b, 200)&0x200 != 0
 	}
 	g.sparse = feature&2 != 0
-	// Only the split unlink path uses this profile. The released-chunk
+	// Split unlink and related retirement paths use this profile. The released-chunk
 	// and physical search methods still require their own layouts.
 	g.aliasRelease = !g.v4 && g.reflink && g.sector == 512 && g.inodeSize == 512 &&
 		u32(b, 212)&^uint32(15) == 0 && (g.block == 4096 || g.narrowCluster())
@@ -224,6 +248,24 @@ func (cfg Driver) decodeSB(b []byte, limit int64, secondary bool) (geometry, f.P
 	}
 	p.BlockSize = g.block
 	p.Reason = "XFS v5 with valid CRC32C and bounded allocation groups"
+	if g.needsRepair {
+		p.Reason = repairFinding().Reason
+	}
+	if g.exchange {
+		if g.rtBlocks != 0 || g.external || !g.rmap || !g.reflink || u32(b, 212)&^uint32(15) != 0 {
+			return bad("XFS range exchange requires an internal log, reverse mapping and reference counts on a data-only volume")
+		}
+		p.Reason = "exchange-enabled XFS v5 primary; only current files after verified clean unmount"
+	}
+	if g.parents {
+		if g.rtBlocks != 0 || g.external || !g.rmap || !g.reflink || u32(b, 212)&^uint32(15) != 0 || g.ags < 3 || u16(b, 176) != 0 || u32(b, 208) != 0 {
+			return bad("XFS parent pointers require at least three data groups, internal log, reverse mapping and reference counts")
+		}
+		p.Reason = "XFS v5 parent pointers, checked geometry, current objects after clean unmount"
+		if g.exchange {
+			p.Reason += ", exchange enabled"
+		}
+	}
 	if g.v4 {
 		if g.external || g.rtBlocks != 0 || g.ags < 3 {
 			return bad("V4 requires internal log and three data groups")

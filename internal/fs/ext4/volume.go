@@ -29,7 +29,7 @@ type Driver struct {
 	recoverGDT    bool
 }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "ext4", Version: "33"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "ext4", Version: "40"} }
 
 var le = binary.LittleEndian
 var castagnoli = crc32.MakeTable(crc32.Castagnoli)
@@ -58,7 +58,7 @@ type geometry struct {
 	id                                                                              string
 	block, blocks, first, bpg, ipg, inodes, inodeSize, firstInode, descSize, groups int64
 	seed                                                                            uint32
-	metadata, filetype, inlineData                                                  bool
+	metadata, filetype, inlineData, largeDir                                        bool
 	reserved                                                                        []uint32
 }
 type group struct {
@@ -209,6 +209,7 @@ func decodeState(b []byte, limit int64, allocationOnly, recovery, fast, replayed
 	g.block = 1024 << u32(b, 24)
 	p.BlockSize = g.block
 	g.filetype = incompat&2 != 0
+	g.largeDir = incompat&0x4000 != 0
 	g.inlineData = incompat&0x8000 != 0
 	g.blocks = int64(u32(b, 4))
 	g.descSize = 32

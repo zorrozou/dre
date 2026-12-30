@@ -27,6 +27,14 @@ import (
 const MaxCandidates = 100000
 const DefaultCandidates = 4096
 
+const priorExpansionVersion = "prior-expansion/1"
+
+// PriorExpansionBound is evaluated on the current approved plan. The
+// old index does not decide whether to enforce a discovery constraint.
+func PriorExpansionBound(p c.PlanSpec) bool {
+	return p.Request.PriorBlockSize > 0 && slices.Contains(strings.Split(p.Algorithm, "+"), priorExpansionVersion)
+}
+
 // ReportVersion must stay last when rebuilding a compatible file index.
 const ReportVersion = "+report-only/1"
 
@@ -583,10 +591,17 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		p.Algorithm += "+backup-survey/1"
 	}
 	if len(q.ProbeBlockSizes) > 0 {
-		p.Algorithm += "+block-probe/1"
+		if len(q.ProbeBlockFormats) > 0 {
+			p.Algorithm += "+block-probe/2"
+		} else {
+			p.Algorithm += "+block-probe/1"
+		}
 	}
 	if q.PriorBlockSize > 0 {
 		p.Algorithm += "+prior-layout/2"
+		if len(filesystems) == 1 && driver.UsesPriorExpansion(filesystems[0].Driver) {
+			p.Algorithm += "+" + priorExpansionVersion
+		}
 		if q.PriorChain != nil {
 			p.Algorithm += "+prior-chains/1"
 		}
@@ -665,7 +680,7 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if q.InspectDirectories {
 		p.Algorithm += "+directory/2"
 		if q.DirectoryHistory {
-			p.Algorithm += "+directory-history/3"
+			p.Algorithm += "+directory-history/6"
 		}
 	}
 	if q.InspectAllocation.Valid() {

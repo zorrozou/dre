@@ -229,10 +229,7 @@ func directoryIndex(b []byte, seed uint32, metadata bool) bool {
 	}
 	// A converted directory can retain bytes of a former directory tail.
 	// Include the stored reserved field. Zero only the checksum itself.
-	var zeros [4]byte
-	sum := rawCRC(seed, b[:32+count*8])
-	sum = rawCRC(sum, b[len(b)-8:len(b)-4])
-	return rawCRC(sum, zeros[:]) == u32(b, len(b)-4)
+	return indexChecksum(b, 32+count*8, seed)
 }
 
 func (s *dirSurvey) dots(b []byte) (uint32, uint32, bool) {
@@ -326,7 +323,7 @@ func (s *dirSurvey) acceptRoot(no int64, b []byte, in inode, parent uint32, acti
 	}
 	kind := "root"
 	if int(u16(b, 16)) == len(b)-12 && u32(b, 24) == 0 && b[29] == 8 {
-		if !directoryIndex(b, in.seed, s.d.metadata) {
+		if !directoryIndex(b, in.seed, s.d.metadata) || active && !s.d.validIndexRoot(b, in, parent) {
 			s.issue("invalid directory index at block %d", no)
 			return nil
 		}
@@ -372,6 +369,9 @@ func (s *dirSurvey) active(vol f.Volume) error {
 			return e
 		}
 		loc := scan.directories[uint64(n)]
+		if loc.index == indexUnverified || loc.index == indexNode {
+			continue
+		}
 		in, used, e := s.inode(loc.dir.num)
 		if e != nil && !isolated(e) {
 			return e
@@ -389,6 +389,10 @@ func (s *dirSurvey) active(vol f.Volume) error {
 			continue
 		}
 		if id, parent, ok := s.dots(b); ok {
+			if loc.index == indexLeaf {
+				s.issue("unexpected root in indexed leaf at block %d", n)
+				continue
+			}
 			if id != in.num || parent != loc.dir.parent {
 				s.issue("active directory references conflict at block %d", n)
 				continue
@@ -399,10 +403,6 @@ func (s *dirSurvey) active(vol f.Volume) error {
 			continue
 		}
 		if s.d.metadata && !checkedLeaf(b, in.seed) {
-			// Interior htree pages have no file entries.
-			if u32(b, 0) == 0 && int(u16(b, 4)) == len(b) && in.flags&0x1000 != 0 {
-				continue
-			}
 			s.issue("active leaf checksum mismatch at block %d", n)
 			continue
 		}

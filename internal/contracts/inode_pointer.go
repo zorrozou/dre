@@ -50,6 +50,22 @@ func (m *InodeMap) ClassifyPointers(g *InodeGeometry, row *InodeObservation) boo
 		return p == g.Superblock.Offset/g.BlockSize || p == row.Descriptor.Offset/g.BlockSize ||
 			p == row.BitmapByte.Offset/g.BlockSize || p >= table && p-table < width
 	}
+	return m.classifyAddresses(g, fields, metadata)
+}
+
+// ClassifyDetachedPointers checks only declarations in supplied bytes.
+// No table or bitmap was observed. Apart from the known primary header,
+// physical collisions with volume metadata remain unresolved.
+func (m *InodeMap) ClassifyDetachedPointers(g *InodeGeometry, fields *InodeFields) bool {
+	if m == nil || m.Header != nil || m.Slots != nil || len(m.Pointers) != 15 ||
+		!g.CanInspectPointers(fields) || fields.Size < 0 || g.Blocks <= 0 || g.BlockSize < 1024 || g.BlockSize > 65536 ||
+		g.BlockSize&(g.BlockSize-1) != 0 || g.InodeSize > g.BlockSize {
+		return false
+	}
+	return m.classifyAddresses(g, fields, func(p int64) bool { return p == 1024/g.BlockSize })
+}
+
+func (m *InodeMap) classifyAddresses(g *InodeGeometry, fields *InodeFields, metadata func(int64) bool) bool {
 	per := uint64(g.BlockSize / 4)
 	size := uint64(0)
 	if fields.Size > 0 {

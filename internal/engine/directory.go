@@ -18,6 +18,99 @@ import (
 	"github.com/zorrozou/dre/pkg/names"
 )
 
+// Each logical leaf belongs to one complete, bounded directory view.
+// All its published witnesses must agree on root, generation and epoch.
+// Source copies must be disjoint from inventory and journal endpoints.
+func validDirectoryIndexes(r *c.DirectoryReport, w c.Span, seen map[int64]bool) bool {
+	type snapshot struct {
+		root        c.DirectoryIndexProof
+		at, release uint32
+	}
+	type counts struct{ roots, leaves int }
+	inv := make(map[string]counts)
+	logs := make(map[uint32]bool)
+	for _, p := range r.Pages {
+		if j := p.Journal; j != nil && j.LogBlock != 0 {
+			if logs[j.LogBlock] {
+				return false
+			}
+			logs[j.LogBlock] = true
+		}
+		if p.State != "active" || p.InodeRecord != nil || p.Journal != nil || p.Checksum != "passed" {
+			continue
+		}
+		count := inv[p.Owner]
+		switch p.Kind {
+		case "index-root", "root":
+			count.roots++
+		case "leaf":
+			count.leaves++
+		default:
+			continue
+		}
+		inv[p.Owner] = count
+	}
+	roots := make(map[string]snapshot)
+	leafs := make(map[int]bool)
+	logical := make(map[[2]int]bool)
+	for i, p := range r.Pages {
+		j := p.Journal
+		if j == nil {
+			continue
+		}
+		home := r.Pages[j.HomePage]
+		x := j.Index
+		if x == nil {
+			if home.Kind != "root" || home.Parent == "" {
+				return false
+			}
+			continue
+		}
+		// The layout, old names and removals share one bounded window.
+		// Sequence subtraction is modular. Sum in uint64 to reject overflow.
+		empty := uint64(j.VerifiedBetween) + uint64(x.EmptyBefore) + uint64(x.EmptyTail)
+		if empty > 16 || j.Sequence != x.RootSequence && j.Sequence-x.RootSequence != 1+x.EmptyBefore {
+			return false
+		}
+		if home.Kind != "leaf" || home.Parent != "" || x.RootPage < 0 || x.RootPage >= i || x.RootLogBlock == 0 ||
+			j.LogBlock == 0 || j.LogBlock == x.RootLogBlock ||
+			x.RootOffset%r.BlockSize != 0 || !w.Contains(c.Span{Offset: x.RootOffset, Length: r.BlockSize}) {
+			return false
+		}
+		if checked := inv[p.Owner]; checked.roots != 1 || checked.leaves != int(x.LeafCount) {
+			return false
+		}
+		root := r.Pages[x.RootPage]
+		if root.Kind != "index-root" || root.Parent == "" || root.Owner != p.Owner || root.Generation != p.Generation || root.State != "active" || root.Checksum != "passed" || root.InodeRecord != nil || root.Journal != nil {
+			return false
+		}
+		k := [2]int{x.RootPage, int(x.LogicalLeaf)}
+		if logical[k] || leafs[j.HomePage] {
+			return false
+		}
+		logical[k], leafs[j.HomePage] = true, true
+		s := snapshot{*x, j.Sequence, j.ReleaseSequence}
+		s.root.LogicalLeaf = 0
+		s.root.LogicalNode = 0
+		prev, ok := roots[p.Owner]
+		if !validIndexRoutes(x, j, r.BlockSize, w, seen, logs, !ok) {
+			return false
+		}
+		if ok {
+			if !reflect.DeepEqual(prev, s) {
+				return false
+			}
+		} else {
+			if seen[x.RootOffset] {
+				return false
+			}
+			roots[p.Owner] = s
+			seen[x.RootOffset] = true
+		}
+	}
+	return true
+}
+
 func validDirectoryReport(r *c.DirectoryReport, w c.Span, options f.DirectoryOptions, history bool) bool {
 	if r.Status != "completed" && r.Status != "partial" || r.Uninitialized < 0 || r.Scanned < 0 || r.Unreadable < 0 || r.Suppressed < 0 || r.Unmatched < 0 || len(r.Issues) > 96 || len(r.Pages)+len(r.Entries) > options.Limit {
 		return false
@@ -83,6 +176,9 @@ func validDirectoryReport(r *c.DirectoryReport, w c.Span, options f.DirectoryOpt
 			seen[j.AfterOffset] = true
 			pending[i] = true
 		}
+	}
+	if history && !validDirectoryIndexes(r, w, seen) {
+		return false
 	}
 	rows := make(map[int64]bool)
 	for _, entry := range r.Entries {

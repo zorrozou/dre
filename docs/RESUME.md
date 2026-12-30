@@ -532,3 +532,99 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF07i 从 XFS 多叶目录取回同一提交中的历史名称](verification/XF07-node-history.md) 运行 `test/xfsdirnode.py` 对照 540 个填充硬链接、非 UTF-8 名称及同名替换。历史名字不提供目录权限。升级需重建 XFS 计划与索引。
 
 [XF07j 从 XFS 多叶目录的连续提交中补回后续改名线索](verification/XF07-node-updates.md) 先核对 `test/xfsnode_updates.py` 的目录扩展、连续更新和 15 项单独损坏，再按 `test/xfsdirnode.py` 复核原名与交付。升级需要重新生成 XFS 计划和索引。
+
+[NT05i 从分散的 NTFS 卷位图记录恢复文件](verification/NT05-volume-bitmap.md) 用 `test/ntvolume_bitmap.py` 复核卷分配位图、主文件表记录位图和大簇镜像。外置列表新占用删除数据时保留其余片段，位图记为空闲不证明原件仍在。
+
+[NT05j 逐簇核对分段 NTFS 卷位图与删除位置](verification/NT05-volume-usage.md) 先用 `test/ntvolume_usage.py` 复核卷位图。只把 14 版可执行文件作为可选第二个参数。查询结果分别核对当前占用与历史记录，保持目录和交付为空。
+
+[NT05k 从大簇 NTFS 镜像核对卷位图记录](verification/NT05-bitmap-mirror.md) 升级后重建计划、索引。单独选择 `bitmap-mirror` 核对卷位图记录 6，主引导缺失时可另加 `backup-boot`。运行 `test/ntbitmap_mirror.py`，可选第二参数为 15 版 CLI。
+
+[NT05l 缺盘阵列中的 NTFS 卷位图镜像与删除文件](verification/NT05-bitmap-array.md) 用 `test/ntbitmap_array.py` 对照 4 个不同簇大小的 NTFS 内核删除样本。核对交付时按候选和偏移比较，不能把物理分段当成多份文件。
+
+[BM01b 独立封存五类任务的原始记录与交付实物](verification/BM01-exports.md) 不要动用未开封的留样。在专用实验环境用 `test/blind_dre.py` 重新制样演练。输入、实物和答案各自保存摘要，按实际扫描及组装方式分开。
+
+[BM02a 按原件位置、路径依据和交付状态分别评分](verification/BM02-scores.md) 在专用实验环境运行 `test/blind_judge.py`。评估一批结果用 `test/blind_score.py` 加输入目录、输入摘要、答案摘要、实物目录与封存摘要。未核准保管过程的结果不能用于正式盲评。
+
+[BM02b 逐件核对两次导出，分开扫描方式和人工组装](verification/BM02-pairs.md) 以 `test/blind_pairs.py` 验证双份原始交接。逐项检查条件、得失、路径与误交付。两款商业工具的版本、许可和实际操作仍待单独核实。
+
+[ET08m 只用主卷头和独立 inode 解码 ext4 元数据](verification/ET08-detached.md) 以 `test/detached_inode.py` 对照整卷与独立记录。`--include-live` 明确允许可能在用的元数据。无校验布局另需 `--allow-unchecked`。不能用独立记录授权恢复。
+
+[ET08n 卷头缺失时按 Linux 布局解释单条记录](verification/ET08-raw-linux.md) 运行 `test/raw_inode.py`。无卷头的报告没有已核实的编号、校验或块单位。只有明确传统寻址时可另加 `--assume-classic`，不可据此读盘。
+
+[ET08o 按已知偏移或组内表位置选取一条 inode](verification/ET08-window.md) 执行 `test/inode_window.py`。`--window-start` 与 `--byte-offset` 都相对卷起点。组表模式要求该组的表首块。禁止把手工位置当成经卷头和描述符核实的地址。
+
+[ET08p 区分 ext4 索引根与普通目录页](verification/ET08-index-root.md) 运行 `test/index_root.py`。升级到 ext4/34 后重建计划和索引。目录根与普通叶页分别验算。已释放的三个子目录名仍需独立历史证据。
+
+[ET08q 在多叶索引下核对被删除的子目录名](verification/ET08-index-history.md) 先读 ET08p，再运行 `test/index_history.py`。重建 `+directory-history/4` 计划。当前仅校验最近三次提交内根直接连接叶页的完整布局。原名不能用于授权导出。
+
+[XF03k 按 XFS 分步释放证据取回共享块两侧的数据和改名文件](verification/XF03-shared-retirement.md) 先重建 xfs/39 计划和索引，再用 `test/xfs_shared_retire.py` 强制分开提交。交付已删共享文件两端须显式允许部分结果。保留 IT03c 自然调度测试。不得用克隆或另一个时间点填补中间段。
+
+[IT03e 在缺盘阵列的三个精简卷时间点核对 XFS 分步删除](verification/IT03-split-retirement.md) 按 `test/xfsthin_stack.py --split-retirement` 另测分步释放。检查 37 个完整读取跟踪、三种目录选择、两侧独立缺口和六处中断。原 IT03c 路径仍需独立运行。
+
+[GA01b 离线核验五个目标的单程序实验包](verification/GA01-bundles.md) 先按 GA01a 生成并记录构建清单摘要。`test/lab_bundles.py make` 生成五个独立测试包，`check` 同时核实目标、清单与包摘要，不解包也不执行。对外发布仍待许可复核、原生实测和签核。
+
+[GA01c 保留原作业并用已核对的旧程序恢复六种中断](verification/GA01-rollback.md) 用 `test/offline_switch.py` 在指定实验机重建回退场景。先确认前版程序、退出测试工具与各自记录摘要。旧作业只让旧版接手。实际在线切换、其他平台及旧工具兼容性仍须另验。
+
+[ET08r 核实 ext4 索引目录历史中的空提交](verification/ET08-index-empty.md) 重建 `+directory-history/5` 计划。按 `test/index_empty.py` 核对三个位置的空提交和总上限，再跑 `test/index_history.py` 及原目录用例。未核实的记录仍保留代号。
+
+[ET08s 逐层核对 ext4 活动目录索引和可交付路径](verification/ET08-index-nodes.md) 重建 ext4 计划及索引。在指定实验机运行 `test/index_nodes.py`，可用上一版作为第二个参数。分开核对目录选择、编号选择、缺读位置和回执。旧目录名的日志取证范围单独计算。
+
+[ET08t 用内核创建的两层索引核对 29,002 个文件路径](verification/ET08-index-deep.md) `test/index_deep.py` 核对全部现存文件路径和关联对象。只查页时省略当前名称，另以列表检查文件。中间页、叶页、区段树分开计数。
+
+[XF07k 核对 XFS 目录扩展前后的同一文件及分步释放](verification/XF07-leaf-growth.md) 重建含 XFS 的计划和索引。运行 `test/xfs_leaf_growth.py`，可加 `--previous` 配对 xfs/39。先核对目录扩展前后同名同编号和文件代次，再核对映射及释放。XF07h 的原用例仍须独立通过。
+
+[ET08u 核实 ext4 多层索引中的历史子目录名](verification/ET08-index-branches.md) 使用 `test/index_branches.py` 对照第 5 版，核对中间页、叶页、子目录记录和有效提交。换用 `+directory-history/6` 时重建带历史检查的计划。
+
+[ET08v 减少 ext4 大目录的重复核验读取](verification/ET08-index-reads.md) 运行 `test/index_reads.py` 并传入 ET08u 程序对照总读取量及完整报告。特别保留 4 MiB 日志下证据不足的样本。
+
+[RU03l 离线按原始名字、编号或证据筛选目录诊断树](verification/RU03-directory-hints.md) 运行 `test/directory_hints.py`，另传前版程序可核对未筛选回复的兼容性。筛选只作用于诊断作业，不能作为恢复授权。
+
+[BM03b 实测离线目录筛选减少的回复量](verification/BM03-directory-replies.md) 用 `test/hint_tokens.py --bytes-only` 验证 15 项答案，再用固定版本的离线分词器跑 45 项计量。属于回复量实测，模型调用与人力成本仍待另行验证。
+
+[ET07e 按残留 ext4 映射找回碎片 GZIP 首成员](verification/ET07-gzip.md) 在测试机运行 `test/prior_gzip.py`，同时传旧程序和续跑辅助程序。比对七档块长、重叠记录、同内容不同位置及解压阈值两侧的索引。
+
+[ET07f 核对内核写入和删除的 1,536 段压缩文件](verification/ET07-gzip-kernel.md) 在隔离实验机启用私有挂载造样，运行 `test/prior_gzip_linux.py` 检查 1,536 个位置和 5 张叶的摘要。
+
+[ET07g 核对历史方法清单和参数绑定前后的声明](verification/ET07-prior-binding.md) 先运行 `TestDeclaredScope` 和 `TestPriorExpansionContract`，同时复核新旧两类方法及相同对象返回的情况。ET07f 检查点曾因旧清单中止，须用修订后的源码树跑完整回归。
+
+[ET07h 从分散的 ext4 区段核实 ZIP 原始归档](verification/ET07-zip.md) 用 `test/prior_zip.py` 对照七档布局，特别核对相同数据两种合法结尾及遮断后续的三种情况。ext4/37 需重建计划及索引。
+
+[ET07i 逐段核对内核删除后的 ZIP 及其三个成员](verification/ET07-zip-kernel.md) 在隔离测试机启用私有挂载造样，运行 `test/prior_zip_linux.py` 及 `test/prior_gzip_linux.py` 复核独立映射。
+
+[ET07j 用多种内容证据只读比较旧卷块长](verification/ET07-format-survey.md) 在隔离实验机运行 `test/probe_formats.py`，核对旧版默认报告、逐格式合计和各自单独运行的结果、缺页和断点。显式探测使用 +block-probe/2，旧默认保留第 1 版。
+
+[ET07k 用删除后的实际卷和独立驱动核对块长判断](verification/ET07-survey-kernel.md) 在指定实验机运行 `test/probe_archives_linux.py` 和 `scripts/verify-driver.sh`。只留叶的数据须先独立确认块长，探测不会自动交付。
+
+[XF07l 核对 XFS 区间交换后的现存文件](verification/XF07-exchange.md) 升级至 `xfs/41` 后重建计划与索引。运行 `test/xfs_exchange.py`，另传上版程序可复核拒绝混用。未验证交换历史、未完成交换或组合特性时不要推断旧版内容。
+
+[XF03l 核对 XFS 释放前重复出现的空记录](verification/XF03-empty-checkpoints.md) 升级至 `xfs/42` 后重建计划和索引。执行 `test/xfs_repeated_clear.py` 和 `test/xfsthin_stack.py --empty-checkpoints`。原 IT03c、IT03e 保留独立覆盖。失败时按验证记录留存三份合成镜像及对象标识。
+
+[XF03m 区分 XFS 已删稀疏文件的逻辑空洞和丢失区间](verification/XF03-sparse-retirement.md) 重建含 `xfs/43` 的计划和索引。用 `test/xfs_sparse_retire.py` 检查稀疏正文、目录选择、已删对象、旧计划及缺口。需要原长度和完整的区间依据，不能从当前空闲状态推断零。
+
+[XF03n 区分 XFS 待修复卷的内容与路径可信度](verification/XF03-repair.md) 升级到 `xfs/44` 后重建计划和索引。用 `test/xfs_repair.py` 复验标记、范围和新旧版本。卷有 NEEDSREPAIR 时，按对象或整卷授权取回独立可读内容，结合原件核对。
+
+[GA01d 在重复清空后验证离线切换和旧作业恢复](verification/GA01-checkpoints.md) 使用 `test/offline_switch.py --empty-checkpoints` 追加复验。沿用 GA01c 的旧版程序、退出工具和各自摘要。实际发布和服务回退尚待验证。
+
+[XF07m 逐条核对 XFS 现存路径和父目录指针](verification/XF07-parent.md) 使用 `--method current --include-live`。按 `test/xfs_parent.py` 检查三种布局和逐条授权。xfs/45 仅验证受支持的内联记录，升级重建 XFS 计划和索引。
+
+[XF07n 从独立属性块和索引树核对 XFS 父目录](verification/XF07-parent-trees.md) 升级到 `xfs/46` 后重建计划和索引。用 `test/xfs_parent_tree.py` 核对父目录记录、属性页边界和反向归属。多级或其他布局仍需独立验收。
+
+[XF07o 核对带父指针 XFS 卷的用户属性与链接目标](verification/XF07-parent-streams.md) 升级到 `xfs/47` 后重新生成计划及索引。在指定实验机用 `test/xfs_parent_streams.py` 核对值、命名空间、按目录过滤、续跑。用户属性与链接目标必须分开建作业。
+
+[ET03r 取回解除链接后继续写入的 ext4 单叶索引文件](verification/ET03-open-leaf.md) 升级至 `ext4/38` 需重建计划和索引。用 `test/opened_leaf.py` 核对 15 个关闭前后对照。注意缺读整段日志会减少可核实对象数，不能退回当前索引地址。
+
+[ET04e 内部日志局部缺读时保留能连续核实的 ext4 提交](verification/ET04-retained.md) 升级到 `ext4/39` 后重建相关计划及索引。用 `test/journal_gaps.py` 对照 ext4/38。仅限有有效头位置的正常卸载内部日志。下一步核对缺盘阵列上精简映射的缺读传递。
+
+[IO02d 索引缺口不一致时在读取镜像前拒绝复用](verification/IO02-index-gaps.md) 复验 `test/index_gaps.py` 和 `test/journal_stack.py`。检查 39 组拒绝、21 组对照和 93 组跨层核对。读前拒绝仅限普通文件且完整旧索引可核验。声明有变需重新枚举。
+
+[ET03s 按每笔提交核实 ext4 多页索引及解除链接后的正文](verification/ET03-open-leaves.md) 升级到 `ext4/40` 后重建受影响计划与索引。运行 `test/opened_leaves.py` 和原单页用例。限制 16 张外部页、512 个正文块。深度或分支变化时不能沿此路径推断。
+
+[XF07p 区分 XFS 日志中的有效操作与扇区填充](verification/XF07-log-boundaries.md) 运行 `test/xfspadding.py` 与 `test/xfsleafnames.py`。保留 10 项过渡、27 项冲突检查。只改造样及核验逻辑，无需重建恢复索引。
+
+[XF07q 核对 XFS 跨记录事务中恰好余下 12 字节的边界](verification/XF07-frame-tail.md) 升级到 `xfs/48` 后重建旧计划和索引。复跑 `TestLogHeaderRemainder` 和 `test/xfs_parent_streams.py`。本次不支持跨周期或外部日志的分段续接。
+
+[XF07r 按同一目录记录的实际依赖核对 XFS 失证范围](verification/XF07-shared-evidence.md) 用 `test/xfs_shared_names.py` 重建两份共用目录记录的镜像。保留 `test/xfsheldaliases.py` 普通时序。只改验证，不需要额外升级索引。
+
+[XF07s 用 XFS 未链接链表核对已清空的文件](verification/XF07-unlinked-buckets.md) `xfs/49` 需重建旧计划和索引。复跑 `test/xfs_unlinked_bucket.py` 以及多叶目录故障用例。继续保留同名冲突、槽位重用和证据缺失时的限制。
+
+[XF06c.2e 在已知卷边界内按分配组位置核对 XFS V4](verification/XF06-v4-primary.md) `xfs/50` 需重建旧计划和索引。已知卷边界、主头和全部组头均可核对时可显式使用 `v4-primary`。未知起点、矛盾副本或组头缺失时保留完整调查。运行 `test/xfs_v4_primary.py` 与原版 `test/xfsv4.py`。

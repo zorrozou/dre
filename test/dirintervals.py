@@ -19,7 +19,7 @@ def natural(exe, size, kind, expected, span, previous=None):
     wanted = {v for v in planned if int(v[2][-1:]) in expected}
     assert len(planned) == 3
     plain, _ = exercise(exe, raw)
-    report, (stats, paths) = exercise(exe, raw, HISTORY, browse=True, retry=True, history_version=3)
+    report, (stats, paths) = exercise(exe, raw, HISTORY, browse=True, retry=True, history_version=6)
     assert identity(plain).isdisjoint(planned)
     assert identity(report) == identity(plain) | wanted, (kind, releases(report), report.get("issues"))
     assert stats["generated"] == 3-len(wanted)
@@ -121,7 +121,7 @@ def faults(exe, raw, plain, report):
     print("ET08l faults", len(seen), flush=True)
 
 
-def upgrade(before, current, raw):
+def upgrade(before, current, raw, prior_version=2):
     with TemporaryDirectory() as tmp:
         root = Path(tmp)
         src, work, out = root/"disk", root/"job", root/"out"
@@ -132,7 +132,7 @@ def upgrade(before, current, raw):
         args = ["--driver", "ext4", "--inspect-directories", "--source", src, "--work", work, "--output", out]
         assert cli(before, "plan", *args) == cli(current, "plan", *args)
         plans = []
-        for exe, version in ((before, 2), (current, 3)):
+        for exe, version in ((before, prior_version), (current, 6)):
             p = cli(exe, "plan", *args, HISTORY)
             assert f"+directory-history/{version}" in p["algorithm"]
             spec = root/f"plan{version}"

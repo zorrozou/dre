@@ -18,6 +18,9 @@ type disk struct {
 	v                  f.Volume
 	mftRuns            []f.Run
 	chain              *tableChain
+	volumeMap          *volumeBitmap
+	bitmapSub          *bitmapReplacement
+	systemDetail       string
 	table              f.View
 	count              int64
 	records, allocated bitmap
@@ -37,6 +40,9 @@ type disk struct {
 func (d *disk) read(ctx context.Context, n int64) (record, error) {
 	if n < 0 || n >= d.count {
 		return record{}, f.ErrRange
+	}
+	if n == 6 && d.bitmapSub != nil {
+		return d.bitmapSub.item, ctx.Err()
 	}
 	b, ok, e := f.Exact(ctx, d.table, n*d.recordSize, d.recordSize)
 	if e != nil {
@@ -71,16 +77,22 @@ func (d *disk) metadata(r record, kind uint32, id string) (f.View, error) {
 	return d.v.Map(id, a.size, runs)
 }
 func (op Driver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error) {
-	d, e := openTables(ctx, v, p)
+	return openPrimary(ctx, v, p, op.directoryPages, false)
+}
+func openPrimary(ctx context.Context, v f.Volume, p f.Probe, pages, mirrorBitmap bool) (f.Scanner, error) {
+	d, e := primaryTables(ctx, v, p, mirrorBitmap)
 	if e != nil {
 		return nil, e
 	}
-	if e = d.directories(ctx, op.directoryPages); e != nil {
+	if e = d.directories(ctx, pages); e != nil {
 		return nil, e
 	}
 	return d, nil
 }
 func openTables(ctx context.Context, v f.Volume, p f.Probe) (*disk, error) {
+	return primaryTables(ctx, v, p, false)
+}
+func primaryTables(ctx context.Context, v f.Volume, p f.Probe, mirrorBitmap bool) (*disk, error) {
 	m, e := v.Single()
 	if e != nil {
 		return nil, e
@@ -92,9 +104,9 @@ func openTables(ctx context.Context, v f.Volume, p f.Probe) (*disk, error) {
 	if !probe.Matched || p != probe || probe.Unsupported != "" {
 		return nil, f.ErrCorrupt
 	}
-	return bootstrap(ctx, v, m, g)
+	return bootstrap(ctx, v, m, g, mirrorBitmap)
 }
-func bootstrap(ctx context.Context, v f.Volume, m f.Member, g geometry) (*disk, error) {
+func bootstrap(ctx context.Context, v f.Volume, m f.Member, g geometry, mirrorBitmap bool) (*disk, error) {
 	d := &disk{geometry: g, m: m, v: v, parents: map[uint64]record{}, hints: map[ref][]name{}}
 	var root record
 	for _, off := range []int64{g.mft, g.mirror} {
@@ -157,9 +169,22 @@ func bootstrap(ctx context.Context, v f.Volume, m f.Member, g geometry) (*disk, 
 	if d.records.view.Descriptor().Read.Length < (d.count+7)/8 {
 		return nil, f.ErrCorrupt
 	}
+	if mirrorBitmap {
+		d.bitmapSub, e = d.mirroredBitmap(ctx)
+		if e != nil {
+			return nil, e
+		}
+	}
 	alloc, e := d.read(ctx, 6)
 	if e != nil {
 		return nil, e
+	}
+	if !alloc.unlisted() {
+		d.volumeMap, e = d.linkedVolume(ctx, alloc)
+		if e != nil {
+			return nil, e
+		}
+		alloc = d.volumeMap.root
 	}
 	d.allocated.view, e = d.metadata(alloc, dataAttr, "cluster-bitmap")
 	if e != nil {
@@ -170,6 +195,11 @@ func bootstrap(ctx context.Context, v f.Volume, m f.Member, g geometry) (*disk, 
 	}
 	if d.chain != nil {
 		if e = d.confirmTable(ctx); e != nil {
+			return nil, e
+		}
+	} else if d.volumeMap != nil || d.bitmapSub != nil {
+		d.systemDetail, e = d.confirmSystem(ctx)
+		if e != nil {
 			return nil, e
 		}
 	}
@@ -191,6 +221,9 @@ func (d *disk) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, err
 	}
 	if cursor == 0 && d.alternate != "" {
 		batch.Issues = append(batch.Issues, f.Finding{Check: "NTFS backup boot", Result: "incomplete", Reason: d.alternate})
+	}
+	if cursor == 0 && d.bitmapSub != nil {
+		batch.Issues = append(batch.Issues, f.Finding{Check: "NTFS bitmap mirror", Result: "incomplete", Reason: d.bitmapSub.reason})
 	}
 	if cursor == 0 && d.unknownMetadata > 0 {
 		batch.Issues = append(batch.Issues, f.Finding{Check: "NTFS metadata coverage", Result: "incomplete", Reason: fmt.Sprintf("%d system records or metadata mappings could not be checked", d.unknownMetadata)})
@@ -316,6 +349,12 @@ func (d *disk) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, err
 					proof = append(proof, f.Finding{Check: "MFT record bitmap", Result: "corroborated",
 						Reason: fmt.Sprintf("bitmap segments %d, linked records %d, complete allocation checked", d.chain.bitmapSegments, d.chain.bitmapLinks)})
 				}
+			}
+			if d.bitmapSub != nil {
+				proof = append(proof, f.Finding{Check: "NTFS bitmap mirror", Result: "corroborated", Reason: d.bitmapSub.reason + ", " + d.systemDetail})
+			}
+			if d.volumeMap != nil {
+				proof = append(proof, f.Finding{Check: "NTFS volume bitmap", Result: "corroborated", Reason: d.volumeMap.evidence()})
 			}
 			if d.alternate != "" {
 				proof = append(proof, f.Finding{Check: "NTFS backup boot", Result: "corroborated", Reason: d.alternate})

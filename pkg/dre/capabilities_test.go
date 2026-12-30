@@ -36,10 +36,13 @@ func TestDeclaredScope(t *testing.T) {
 		}
 		switch v.Name {
 		case "ext4":
+			if !slices.Equal(v.ProbeBlockFormats, []string{"gzip", "lucene", "zip"}) {
+				t.Fatal(v)
+			}
 			if !slices.Equal(v.ProbeBlockSizes, []int64{1024, 2048, 4096, 8192, 16384, 32768, 65536}) {
 				t.Fatal(v)
 			}
-			if !slices.Equal(v.Methods, []string{"aggressive", "backup", "backup-gdt", "fast-commit", "journal", "normal", "orphan", "prior-journal", "prior-orphan", "prior-orphan-home", "prior-orphan-log", "prior-unmount", "raw-leaves", "raw-tree", "replay", "replay-empty", "replay-journal", "replay-orphan", "replay-points"}) {
+			if !slices.Equal(v.Methods, []string{"aggressive", "backup", "backup-gdt", "fast-commit", "journal", "normal", "orphan", "prior-journal", "prior-orphan", "prior-orphan-home", "prior-orphan-log", "prior-unmount", "raw-gzip-leaves", "raw-gzip-tree", "raw-leaves", "raw-tree", "raw-zip-leaves", "raw-zip-tree", "replay", "replay-empty", "replay-journal", "replay-orphan", "replay-points"}) {
 				t.Fatal(v)
 			}
 		case "btrfs":
@@ -71,7 +74,7 @@ func TestDeclaredScope(t *testing.T) {
 				t.Fatal(v)
 			}
 		case "ntfs":
-			if !v.Locate || !v.Features.Live || !v.Features.Deleted || !slices.Equal(v.Methods, []string{"backup-boot", "directory-index", "standard"}) || !slices.Equal(v.Features.Codecs, []string{"lznt1"}) {
+			if !v.Locate || !v.Features.Live || !v.Features.Deleted || !slices.Equal(v.Methods, []string{"backup-boot", "bitmap-mirror", "directory-index", "standard"}) || !slices.Equal(v.Features.Codecs, []string{"lznt1"}) {
 				t.Fatal(v)
 			}
 		case "overlay":

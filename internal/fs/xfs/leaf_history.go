@@ -416,8 +416,11 @@ func (s *scanner) appendLeafHints(base []f.Link, id uint64) []f.Link {
 			break
 		}
 		seen := false
-		for _, v := range base {
+		for i, v := range base {
 			if v.Path == hint.Path && v.Original == hint.Original {
+				if o := s.grown[id]; o.matches(v) && o.matches(hint) {
+					base[i].Reason = hint.Reason + fmt.Sprintf(", also recorded before directory growth at %016x", o.compact)
+				}
 				seen = true
 				break
 			}

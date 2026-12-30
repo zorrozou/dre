@@ -13,7 +13,7 @@ from restart import Job as Restart, compare
 from selectfiles import Job
 from storage import striped
 
-CURRENT_NTFS = "14"
+CURRENT_NTFS = "16"
 MODE=("--method","backup-boot")
 ALL=(*MODE,"--include-live")
 
@@ -194,14 +194,18 @@ def integrity(exe, raw, original):
 
 
 def reopen(exe, raw, values, worker):
+    replay(exe, erased(raw, 4), values, worker, ALL, "NT05b")
+
+
+def replay(exe, raw, values, worker, options, tag):
     from restart import snapshot
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        spec = striped(root, erased(raw, 4), 1 << 20, 4)
+        spec = striped(root, raw, 1 << 20, 4)
         hashes = [digest(Path(item["path"]).read_bytes()) for item in spec["members"]]
         control = None
         for stage in ("run", "probe", "filesystem-batch", "validated", "writing", "published", "receipt", "index-ready"):
-            job = Restart(exe, worker, root/stage, spec, ("--driver", "ntfs", *ALL))
+            job = Restart(exe, worker, root/stage, spec, ("--driver", "ntfs", *options))
             plan = job.plan("--save-index")
             if stage == "run":
                 job.call("run", plan)
@@ -224,7 +228,7 @@ def reopen(exe, raw, values, worker):
         assert job.report(exhausted)["summary"]["status"] == "budget_exhausted"
         assert not job.output(exhausted).exists()
         assert hashes == [digest(Path(item["path"]).read_bytes()) for item in spec["members"]]
-    print("NT05b four input members, 7 process exits, two resumes, stable outputs, budget and source digests passed", flush=True)
+    print(tag, "four input members, 7 process exits, two resumes, stable outputs, budget and source digests passed", flush=True)
 
 
 def versions(exe, previous, raw, values, worker, previous_version="5"):

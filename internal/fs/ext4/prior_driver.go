@@ -16,6 +16,7 @@ import (
 
 type rawDriver struct {
 	leaves  bool
+	format  priorFormat
 	options f.PriorOptions
 }
 
@@ -27,6 +28,9 @@ func (rawDriver) Spec() f.Spec { return Driver{}.Spec() }
 func (r rawDriver) WithPriorLayout(opts f.PriorOptions) (f.Driver, error) {
 	b := opts.BlockSize
 	if b < 1024 || b > 65536 || b&(b-1) != 0 || opts.MaxRecord < 25 || opts.MaxCandidates < 1 || opts.MaxCandidates > 100000 {
+		return nil, f.ErrRange
+	}
+	if r.UsesPriorExpansion() && (opts.MaxExpanded < 1 || opts.Chain.MaxGaps != 0 || opts.Chain.MaxGapBytes != 0) {
 		return nil, f.ErrRange
 	}
 	r.options = opts
@@ -61,7 +65,14 @@ func (r rawDriver) Probe(ctx context.Context, v f.Volume) (f.Probe, error) {
 // A search is private to one Open. Reopening must reproduce the same
 // ordered candidates without relying on a live filesystem or cached pages.
 type rawSearch struct {
+	format priorFormat
+
+	badArchive                                          int
+	shortArchive                                        physicalPrefixes
+	archiveBudget                                       archiveAllowance
 	survey                                              bool
+	formats                                             []f.BlockFormatEvidence
+	selected                                            int
 	positive                                            int
 	examples                                            []f.BlockExample
 	anchors                                             map[int64]map[int]bool
@@ -96,6 +107,9 @@ func (r rawDriver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, 
 		return nil, e
 	}
 	search := newRawSearch(v, m, p, r.options, layouts[0])
+	search.format = r.format
+	search.archiveBudget = newArchiveAllowance()
+
 	if e = search.scanTrees(ctx, r.leaves); e != nil {
 		return nil, e
 	}
@@ -128,14 +142,25 @@ func (s *rawSearch) scanTrees(ctx context.Context, separateLeaves bool) error {
 		if e != nil {
 			return e
 		}
+		before := len(s.objects)
 		found, e := s.evaluate(ctx, m)
 		if e != nil {
 			return e
 		}
 		if s.survey && found {
 			s.positive++
+			name := ""
+			if len(s.formats) != 0 {
+				if s.selected < 0 || s.selected >= len(s.formats) {
+					return f.ErrCorrupt
+				}
+				row := &s.formats[s.selected]
+				name = row.Format
+				row.CheckedRoots++
+				row.Hits += len(s.objects) - before
+			}
 			if len(s.examples) < 8 {
-				s.examples = append(s.examples, f.BlockExample{Offset: id * s.layout.block, PageSHA256: fmt.Sprintf("%x", s.layout.nodes[id].fingerprint)})
+				s.examples = append(s.examples, f.BlockExample{Format: name, Offset: id * s.layout.block, PageSHA256: fmt.Sprintf("%x", s.layout.nodes[id].fingerprint)})
 			}
 		}
 	}
@@ -151,7 +176,21 @@ func (s *rawSearch) diagnostics() {
 	add("missing", "unavailable metadata page locations in authorized range", s.layout.missing)
 	add("rejected", "candidate roots failed tree checks", int64(s.invalid))
 	add("unknown", "possible envelopes reach an unreadable range", int64(s.unavailable))
-	add("limited", "mappings with a possible envelope beyond the requested record limit", int64(s.limited))
+	if s.format == priorGZIP || s.format == priorZIP {
+		plural, detail, name := "gzip members", "invalid gzip members or checksum failures", "gzip"
+		if s.format == priorZIP {
+			plural, detail, name = "ZIP archives", "invalid or unverified ZIP archives", "ZIP"
+		}
+		add("limited", "possible "+plural+" reached a compressed or expanded byte limit", int64(s.limited))
+		add("rejected", detail, int64(s.badArchive))
+		for _, o := range s.objects {
+			s.shortArchive.cover(o.Runs)
+		}
+		add("truncated", "distinct "+name+" mapping prefixes without a verified continuation", int64(len(s.shortArchive)))
+		s.shortArchive = nil
+	} else {
+		add("limited", "mappings with a possible envelope beyond the requested record limit", int64(s.limited))
+	}
 	add("ambiguous", "mappings with multiple matching endings, independent digest required", int64(s.ambiguous))
 }
 
@@ -170,7 +209,7 @@ func (s *rawSearch) Next(ctx context.Context, cursor uint64, limit int) (f.Batch
 	return result, nil
 }
 
-// Only a Lucene envelope at logical offset zero can establish a candidate
+// Only the selected format at logical offset zero can establish a candidate
 // prefix. Internal matches cannot promote an unrelated orphan tree. A second
 // valid ending remains a separate ambiguity, never a longest-prefix guess.
 func (s *rawSearch) evaluate(ctx context.Context, m rawMapping) (bool, error) {
@@ -195,13 +234,39 @@ func (s *rawSearch) evaluate(ctx context.Context, m rawMapping) (bool, error) {
 		s.unavailable++
 		return false, nil
 	}
-	if string(first) != "\x3f\xd7\x6c\x17" {
+	if len(s.formats) > 0 {
+		if !s.survey {
+			return false, f.ErrCorrupt
+		}
+		s.selected = -1
+		for i, v := range s.formats {
+			var known bool
+			s.format, known = surveyFormat(v.Format)
+			if !known {
+				return false, f.ErrCorrupt
+			}
+			if s.starts(first) {
+				s.selected = i
+				break
+			}
+		}
+		if s.selected < 0 {
+			return false, nil
+		}
+	} else if !s.starts(first) {
 		return false, nil
 	}
 	if size > s.remaining {
 		return false, f.ErrBudget
 	}
 	s.remaining -= size
+	switch s.format {
+	case priorGZIP, priorZIP:
+		return s.archivePrefix(ctx, m, v, runs)
+	case priorLucene:
+	default:
+		return false, f.ErrCorrupt
+	}
 	if len(m.assumed) > 0 {
 		if s.options.Chain.MaxGaps == 0 {
 			return false, f.ErrCorrupt
@@ -270,7 +335,8 @@ func (s *rawSearch) accept(m rawMapping, runs []f.Run, hit filecheck.Record, inc
 		obj := f.Object{Key: f.Key{Volume: s.probe.VolumeID, Object: fmt.Sprintf("extent-%x", key)}, Status: f.Historical, Size: hit.Region.Length, Runs: runs}
 		obj.Evidence = []f.Finding{
 			{Check: "prior extent mapping", Result: "structural", Reason: fmt.Sprintf("prior block size %d, logical offset 0, mapping SHA-256 %x", s.layout.block, key)},
-			{Check: "Lucene envelope", Result: "passed", Reason: fmt.Sprintf("CRC32 through the footer header, checked prefix %d bytes, codec hex %s, version %d, extension hint %s", hit.Region.Length, hit.Header.NameHex, hit.Header.Version, hit.Header.ExtensionHint)},
+
+			s.prefixEvidence(hit),
 			{Check: "identity", Result: "unknown", Reason: "no authenticated inode, generation, original length, path, allocation history or inode-seeded metadata checksum"},
 		}
 		for _, r := range runs {

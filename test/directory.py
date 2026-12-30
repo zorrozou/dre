@@ -20,10 +20,19 @@ def make(size, kind):
     run = subprocess.run(["sudo", "-n", "unshare", "--mount", "--propagation", "private",
                           "/bin/bash", "-s", "--", str(size), kind], input=path.read_bytes(),
                          capture_output=True, timeout=90, check=True)
-    assert len(run.stdout) == 64*MIB
+    assert len(run.stdout) == (128 if kind == "parent-node-history" and size == 4096 else 64)*MIB
     rows = json.loads(run.stderr.split(b"DRE_TRUTH ")[1].splitlines()[0])
     truth = {(str(n), str(parent), bytes.fromhex(raw)) for n, parent, raw, _ in rows}
     count = 513 if kind == "indexed" else 12
+    if kind == "parent-deep":
+        count = 29003
+    if kind == "parent-index":
+        count = 247
+    if kind in ("parent-node-history", "parent-history-wrapped"):
+        links = {1024: 700, 2048: 2100, 4096: 7400}[size]
+        count = 9+links+(links+255)//256
+    if kind == "parent-nodes":
+        count = 3+{1024: 700, 2048: 2100, 4096: 7400}[size]
     if kind in ("sequence", "tandem", "later", "rename-again", "sequence-gap", "window", "interval", "between16", "between17", "child-change", "parent-change"):
         count = 8
     assert len(truth) == count
@@ -82,7 +91,7 @@ def tree(exe, ref, report):
 
 
 def exercise(exe, raw, *extra, live=True, browse=False, members=False, retry=False, fail=False,
-             history_version=None):
+             history_version=None, measurements=None):
     with TemporaryDirectory() as t:
         base = Path(t)
         root, work, out, plan = (base/p for p in ("src", "work", "out", "plan"))
@@ -116,6 +125,8 @@ def exercise(exe, raw, *extra, live=True, browse=False, members=False, retry=Fal
         assert not list(out.iterdir())
         if fail:
             return
+        if measurements is not None:
+            measurements.append(result["read_bytes"])
         assert not any(result[k] for k in ("candidates", "delivered", "written"))
         ref = ["--work", work, "--job", p["id"]]
         report = cli(exe, "query", *ref)

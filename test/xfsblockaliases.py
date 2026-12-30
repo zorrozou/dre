@@ -8,6 +8,25 @@ from xfssearch import log_extent
 from xfsrefcount import read_at
 
 
+def operations(buf):
+    # Fixture log records contain a single transaction. The sector
+    # padding can still contain an older, internally consistent header.
+    assert len(buf) >= 524 and buf[:4] == bytes.fromhex("feedbabe")
+    n = int.from_bytes(buf[40:44], "big")
+    assert 0 < n <= (len(buf)-512)//12
+    pos = 512
+    tx = buf[pos:pos+4]
+    out = []
+    for _ in range(n):
+        assert pos+12 <= len(buf) and buf[pos:pos+4] == tx and buf[pos+8] == 0x69
+        size = int.from_bytes(buf[pos+4:pos+8], "big")
+        start = pos+12
+        pos = start+size
+        assert pos <= len(buf)
+        out.append((start, pos))
+    return out
+
+
 def record(image,order,*,block=4096):
     # The test writer used a first-cycle internal log with 512 byte sectors.
     assert order>>32==1
@@ -29,7 +48,10 @@ def record(image,order,*,block=4096):
     for p in range(512,len(body),512):
         for i in range(p,p+4):
             unfolded[i]=body[word(i)]
-    return at,body,unfolded,word
+    # Retain the entire raw record for checksum repair and restoration.
+    # Expose only declared operations to the fault location searches.
+    end = operations(unfolded)[-1][1]
+    return at,body,unfolded[:end],word
 
 
 def dependencies(image,ids,got):

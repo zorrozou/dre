@@ -283,6 +283,7 @@ func (s *scanner) detached(ctx context.Context) ([]subdir, error) {
 }
 
 type subdir struct {
+	incoming       parentEdge
 	number, parent uint64
 	prefix         names.Path
 	depth          int
@@ -291,6 +292,9 @@ type subdir struct {
 func (s *scanner) names(ctx context.Context) error {
 	d := s.d
 	queue := []subdir{{number: d.root, parent: d.root}}
+	if d.parents {
+		s.parentEdges = make(map[uint64][]parentEdge)
+	}
 	if d.detached() {
 		var e error
 		queue, e = s.detached(ctx)
@@ -325,6 +329,16 @@ func (s *scanner) names(ctx context.Context) error {
 		if in.mode != directory || in.links == 0 {
 			s.note(at.number, "invalid directory inode")
 			continue
+		}
+		trusted := true
+		if d.parents {
+			trusted, e = d.checkParentDir(ctx, in, at.incoming)
+			if e != nil {
+				return e
+			}
+			if !trusted {
+				s.note(at.number, "unconfirmed directory parent, descendant paths remain hints")
+			}
 		}
 		rows, e := d.dirEntries(ctx, in, at.parent)
 		if e != nil {
@@ -368,21 +382,25 @@ func (s *scanner) names(ctx context.Context) error {
 				if at.depth >= 128 || len(queue) > 1<<17 {
 					return f.ErrBudget
 				}
-				queue = append(queue, subdir{r.number, in.number, name, at.depth + 1})
+				queue = append(queue, subdir{number: r.number, parent: in.number, prefix: name, depth: at.depth + 1, incoming: edgeFor(r, in, trusted)})
 			case 1, 7:
 				if (s.methods == linkTargets) != (kind == 7) {
 					continue
 				}
+				start := len(s.links[r.number])
 				if e = s.link(r, name, in.number, 0); e != nil {
 					return e
 				}
+				if d.parents && len(s.links[r.number]) > start {
+					s.parentEdges[r.number] = append(s.parentEdges[r.number], edgeFor(r, in, trusted))
+				}
 			}
 		}
-		if s.methods == linkTargets {
+		if d.parents || s.methods == linkTargets {
 			continue
 		}
 		if in.count > 1 && at.parent == d.root && in.number != d.root {
-			if err := s.recordLeafRetirement(ctx, in, rows); err != nil && !isolated(err) {
+			if err := s.recordLeafRetirement(ctx, in, rows, at.prefix); err != nil && !isolated(err) {
 				return err
 			}
 		}

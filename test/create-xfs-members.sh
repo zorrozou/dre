@@ -14,6 +14,18 @@ if [ "$1" = xdeferred ]; then
 fi
 held_alias=0
 leaf_layout=0
+# Hold only the renamed inode through its unlink. Match the ordinary
+# and growing node fixtures except for its separate clear and close.
+case "$1" in
+    xaliasnodeheld|xaliasnodeheld1k|xaliasnodeheld4k)
+        held_alias=1
+        set -- "${1/nodeheld/node}"
+        ;;
+    xaliasgrownodeheld|xaliasgrownodeheld1k|xaliasgrownodeheld4k)
+        held_alias=1
+        set -- "${1/nodeheld/}"
+        ;;
+esac
 case "$1" in
     xaliasgrow|xaliasgrow1k|xaliasgrow4k)
         leaf_layout=3
@@ -25,6 +37,19 @@ case "$1" in
         ;;
 esac
 case "$1" in
+    xaliasgrowheld|xaliasgrowlast|xaliasblockgrowheld|xaliasblockgrowlast|\
+    xaliasgrowheld1k|xaliasgrowlast1k|xaliasblockgrowheld1k|xaliasblockgrowlast1k|\
+    xaliasgrowheld4k|xaliasgrowlast4k|xaliasblockgrowheld4k|xaliasblockgrowlast4k)
+        leaf_layout=4
+        held_alias=1
+        if [[ "$1" == xaliasblockgrow* ]]; then leaf_layout=5; fi
+        if [[ "$1" == *last* ]]; then held_alias=5; fi
+        case "$1" in
+            *1k) set -- xaliasblock1k ;;
+            *4k) set -- xaliasblock4k ;;
+            *) set -- xaliasblock ;;
+        esac
+        ;;
     xaliasleaflast|xaliasleaflast1k|xaliasleaflast4k)
         leaf_layout=1
         held_alias=5
@@ -75,6 +100,8 @@ case "$1" in
         ;;
 esac
 case "$1" in
+    xparent|xparent1k|xparent4k|xparenttree|xparenttree1k|xparenttree4k|xparenttreeextra|xparenttreeextra1k|xparenttreeextra4k) mode=parents ;;
+    xexchange|xexchange1k|xexchange4k) mode=exchange ;;
     log|clean|rt|both|mixed|ordinary) mode=$1 ;;
     interleaved|xstaged|xstageedges|xstagedall|xreserve|xphys|xphysmulti|xcut|xcutmix|xcutreuse) mode=ordinary ;;
     refsmall|refdeep|ref1k|refremoved|rmap1k|rmap4k|rmapgone|rmapalias|xattr|xattr1k|xattrmany|xleaf|xleaf1k|xleaf4k|xnode|xnode1k|xnode4k|xnodedeep1k|xbma|xbma1k|xbma4k|xlinks|xlinks1k|xlinks4k|xalias|xalias1k|xalias4k|xaliasblock|xaliasblock1k|xaliasblock4k) mode=refcount ;;
@@ -132,7 +159,23 @@ make_image() {
 }
 make_image data 1G
 options=(nosuid nodev noexec nodiscard noatime)
-if [ "$mode" = refcount ]; then
+if [ "$mode" = parents ]; then
+    flags+=(-m rmapbt=1,reflink=1,metadir=0 -n parent=1)
+    case "$1" in
+        xparent|xparenttree|xparenttreeextra) flags+=(-b size=4096 -s size=512 -i exchange=0) ;;
+        xparent1k|xparenttree1k|xparenttreeextra1k) flags+=(-b size=1024 -s size=512 -i size=512,sparse=0,exchange=0) ;;
+        xparent4k|xparenttree4k|xparenttreeextra4k) flags+=(-b size=4096 -s size=4096 -i exchange=1) ;;
+        *) exit 2 ;;
+    esac
+elif [ "$mode" = exchange ]; then
+    flags+=(-m rmapbt=1,reflink=1,metadir=0 -n parent=0 -i exchange=1)
+    case "$1" in
+        xexchange) flags+=(-b size=4096 -s size=512) ;;
+        xexchange1k) flags+=(-b size=1024 -s size=512 -i size=512,sparse=0) ;;
+        xexchange4k) flags+=(-b size=4096 -s size=4096) ;;
+        *) exit 2 ;;
+    esac
+elif [ "$mode" = refcount ]; then
     if [ "$1" = rmap1k ]; then
         flags+=(-m rmapbt=1,reflink=1 -b size=1024 -s size=512 -i size=512,sparse=0)
     elif [ "$1" = rmap4k ] || [ "$1" = rmapgone ] || [ "$1" = rmapalias ] || [ "$1" = xattr ] || [ "$1" = xattrmany ] || [ "$1" = xleaf ] || [ "$1" = xnode ] || [ "$1" = xbma ] || [ "$1" = xlinks ] || [ "$1" = xalias ] || [ "$1" = xaliasblock ]; then
@@ -162,6 +205,140 @@ for i in "${!devices[@]}"; do owned "$i"; done
 mkfs.xfs -q -f "${flags[@]}" "${devices[0]}" >&2
 mount -t xfs -o "$(IFS=,; echo "${options[*]}")" "${devices[0]}" "$mp"
 private_mount
+if [ "$mode" = parents ]; then
+    python3 -I - "$mp" "$1" >&2 <<'PY'
+import hashlib, json, os, sys
+from pathlib import Path
+
+base = Path(sys.argv[1])
+paths = (".", "left", "right", "left/sub")
+for name in paths[1:]:
+    (base/name).mkdir()
+def create(name, n):
+    path = base/name
+    body = hashlib.shake_256(name.encode()).digest(n)
+    with path.open("xb") as f:
+        f.write(body)
+        f.flush()
+        os.fsync(f.fileno())
+    return path
+a = create("left/invoice", 23657)
+os.link(a, base/"right/invoice")
+os.link(a, base/"left/second")
+os.setxattr(a, "user.invoice", b"x"*12)
+create("left/sub/draft", 35481).rename(base/"left/sub/readme")
+create("right/keep", 16495)
+create("left/direct", 9021)
+create("root", 513)
+create("right/move", 6791).rename(base/"left/sub/moved")
+create("right/removed", 12387).unlink()
+os.symlink("../left/direct", base/"right/symlink")
+if sys.argv[2].startswith("xparenttree"):
+    for name, count in (("left", 2), ("left/sub", 48), ("left/invoice", 66),
+                        ("left/sub/readme", 2)):
+        path = base/name
+        for n in range(count):
+            key = f"user.key{n:03}"
+            data = hashlib.shake_256((name+key).encode()).digest(190)
+            os.setxattr(path, key, data)
+            assert os.getxattr(path, key) == data
+        if name in ("left/invoice", "left/sub/readme"):
+            data = hashlib.shake_256((name+"payload").encode()).digest(7683)
+            os.setxattr(path, "user.payload", data)
+            assert os.getxattr(path, "user.payload") == data
+if sys.argv[2].startswith("xparenttreeextra"):
+    long = b"../" + b"deep/"*195 + b"tail-\xff"
+    os.symlink(long, os.fsencode(base/"left/sub/long"))
+    os.link(base/"left/sub/long", base/"right/remote", follow_symlinks=False)
+    for name in ("right/symlink", "left/sub/long", "right/remote"):
+        link = base/name
+        data = os.readlink(os.fsencode(link))
+        assert data == (b"../left/direct" if name == "right/symlink" else long)
+        info = link.lstat()
+        print("DRE_PARENT_TARGET", json.dumps({"path": name, "ino": info.st_ino,
+              "links": info.st_nlink, "sha256": hashlib.sha256(data).hexdigest()}))
+for name in (*paths,"left/invoice","left/second","right/invoice","left/sub/readme",
+             "right/keep","left/direct","root","left/sub/moved"):
+    p = base/name
+    st = p.stat()
+    print("DRE_PARENT", json.dumps({"path":name,"ino":st.st_ino,"links":st.st_nlink,
+          "sha256":hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() else ""}))
+PY
+    private_mount
+    sync -f "$mp"
+    release_all
+    cat "${images[0]}"
+    exit 0
+fi
+if [ "$mode" = exchange ]; then
+    python3 -I - "$mp" >&2 <<'PY'
+import fcntl, hashlib, json, os, struct, subprocess, sys
+from pathlib import Path
+
+assert os.uname().machine=="x86_64"
+root=Path(sys.argv[1])
+d=root/"work"
+d.mkdir()
+unit=4096
+def readmap(path,stage):
+    body=path.read_bytes()
+    info=path.stat()
+    arr=bytearray(32+64*56)
+    struct.pack_into("=QQIIII",arr,0,0,len(body),1,0,64,0)
+    with path.open("rb") as src:
+        fcntl.ioctl(src.fileno(),0xc020660b,arr,True)
+    count=struct.unpack_from("=I",arr,20)[0]
+    assert 1<=count<64
+    extents=[]
+    at=0
+    for i in range(count):
+        pos=32+i*56
+        logical,physical,n=struct.unpack_from("=QQQ",arr,pos)
+        flags=struct.unpack_from("=I",arr,pos+40)[0]
+        assert logical==at and physical+n<=1<<30 and 0<n<=len(body)-at
+        assert flags==int(i==count-1)
+        extents.append([logical,physical,n])
+        at+=n
+    assert at==len(body)
+    print("DRE_EXCHANGE",json.dumps(dict(name=path.name,ino=info.st_ino,stage=stage,
+          extent=extents,digest=hashlib.sha256(body).hexdigest())),flush=True)
+
+truth={}
+for key,blocks in (("alpha",19),("beta",21),("gamma",9),("delta",9),("kept",5),("removed",7)):
+    path=d/key
+    b=hashlib.shake_256(("pair-"+key).encode()).digest(blocks*unit)
+    truth[key]=bytearray(b)
+    with path.open("xb") as out:
+        out.write(b)
+        out.flush()
+        os.fsync(out.fileno())
+    readmap(path,"before")
+os.link(d/"alpha",root/"alias")
+def exchange(source,destination,start,target,count):
+    lo,at,n=start*unit,target*unit,count*unit
+    a,b=truth[source],truth[destination]
+    assert lo+n<=len(a) and at+n<=len(b)
+    subprocess.run(["xfs_io","-c",f"exchangerange -f -s {lo} -d {at} -l {n} {source}",
+                    destination],cwd=d,check=True,timeout=20)
+    a[lo:lo+n],b[at:at+n]=b[at:at+n],a[lo:lo+n]
+    assert (d/source).read_bytes()==a and (d/destination).read_bytes()==b
+exchange("alpha","beta",1,4,5)
+exchange("gamma","delta",0,0,9)
+exchange("beta","alpha",13,14,2)
+(d/"removed").unlink()
+del truth["removed"]
+for key,expected in truth.items():
+    path=d/key
+    assert path.read_bytes()==expected
+    readmap(path,"after")
+assert os.path.samefile(root/"alias",d/"alpha")
+PY
+    private_mount
+    sync -f "$mp"
+    release_all
+    cat "${images[0]}"
+    exit 0
+fi
 if [ "$mode" = rt ] || [ "$mode" = both ] || [ "$mode" = mixed ]; then
     mkdir "$mp/rt"
     xfs_io -c 'chattr +t' "$mp/rt" >&2
@@ -202,11 +379,25 @@ if sys.argv[2].startswith("xalias"):
                 os.close(fd)
         for j in range(540):
             os.link(p/"d"/"current",p/"d"/f"fill-{j:04}")
-    elif sys.argv[4]=="1":
+    elif sys.argv[4] in ("1","4","5"):
+        def links(start,stop):
+            for base in ("d","archive"):
+                for j in range(start,stop):
+                    os.link(p/"d"/"current",p/base/(f"filler-entry-{j:02}-"+"x"*77))
+
         count=54
-        for base in ("d","archive"):
-            for j in range(count):
-                os.link(p/"d"/"current",p/base/(f"filler-entry-{j:02}-"+"x"*77))
+        # Force a committed short or one-block image before growing the
+        # same directory into a two-page leaf1 layout.
+        split=10 if sys.argv[4]=="5" else 0
+        links(0,split)
+        if sys.argv[4]!="1":
+            import ctypes
+            fd=os.open(p/"d",os.O_RDONLY|os.O_DIRECTORY)
+            try:
+                assert ctypes.CDLL(None).syncfs(fd)==0
+            finally:
+                os.close(fd)
+        links(split,count)
     elif sys.argv[2].startswith("xaliasblock"):
         for base in ("d","archive"):
             for j in range(12):

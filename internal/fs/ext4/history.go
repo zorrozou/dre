@@ -14,8 +14,9 @@ import (
 )
 
 type dirLocation struct {
-	dir  directory
-	seed uint32
+	dir   directory
+	seed  uint32
+	index indexRole
 }
 type change struct {
 	ref   jbd2.Reference
@@ -37,6 +38,7 @@ type history struct {
 	byBlock          map[uint64][]change
 	revoked          map[uint64]int
 	problem          string
+	missingChain     bool
 }
 
 func (s *scanner) openInternal(ctx context.Context, h *history) error {
@@ -65,7 +67,11 @@ func (s *scanner) openInternal(ctx context.Context, h *history) error {
 	if e != nil {
 		return e
 	}
-	h.index, e = jbd2.Scan(ctx, h.view, uuid, d.block, uint64(d.blocks))
+	read := jbd2.Scan
+	if s.retainedJournal {
+		read = jbd2.ScanRetained
+	}
+	h.index, e = read(ctx, h.view, uuid, d.block, uint64(d.blocks))
 	return e
 }
 
@@ -119,7 +125,9 @@ func (s *scanner) indexJournal(ctx context.Context, h *history) (*history, error
 	if e != nil {
 		return nil, e
 	}
-	if h.index.Rejected != 0 {
+	if h.index.Unreadable != 0 {
+		h.problem = h.index.Barrier
+	} else if h.index.Rejected != 0 {
 		h.problem = "journal transaction chain stopped: " + h.index.Barrier
 	}
 	s.history = h
@@ -154,7 +162,7 @@ func (s *scanner) oldLinks(ctx context.Context, h *history, in inode, order int)
 	tx := h.index.Transactions[order]
 	for _, ref := range tx.Blocks {
 		loc, found := s.directories[ref.Target]
-		if !found || h.blocked(ref.Target, order) {
+		if !found || loc.index != unindexed && loc.index != indexLeaf || h.blocked(ref.Target, order) {
 			continue
 		}
 		b, _, e := h.read(ctx, ref, s.d.block)
@@ -190,6 +198,10 @@ func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, 
 	if e != nil {
 		if isolated(e) || errors.Is(e, jbd2.ErrUnsupported) {
 			s.history = &history{problem: "journal unavailable or unsupported"}
+			if s.retainedJournal && errors.Is(e, f.ErrGap) {
+				s.history.missingChain = true
+				s.history.problem = "unreadable internal journal, no verified transaction chain at the head"
+			}
 			h = s.history
 		} else {
 			return false, e
@@ -302,7 +314,11 @@ func (s *scanner) restore(ctx context.Context, now inode, obj *f.Object) (bool, 
 				if layout, ok := readEditLayout(held.last, d.block); ok && layout.end() > layout.blocks {
 					obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-unlink interior holes", Result: "matched", Reason: fmt.Sprintf("%d full sparse blocks bounded by written extents in the final committed root; missing data is not a hole", layout.end()-layout.blocks)})
 				}
-				if held.fragmented(old) {
+				if held.indexPages > 1 {
+					obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-unlink extent tree", Result: "matched", Reason: fmt.Sprintf("%d final written extents, %d index pages and depth %d, inode-seeded checksums, fixed split points and physical prefixes verified at every retained update, all index pages revoked at close", held.leafRuns, held.indexPages, u16(held.last.bytes, 46))})
+				} else if held.leafRuns > 0 {
+					obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-unlink extent leaf", Result: "matched", Reason: fmt.Sprintf("%d final written extents, inode-seeded leaf, allocation and physical prefixes checked across every retained update, index revoked at close and excluded from content", held.leafRuns)})
+				} else if held.fragmented(old) {
 					obj.Evidence = append(obj.Evidence, f.Finding{Check: "post-unlink extent layout", Result: "matched", Reason: fmt.Sprintf("%d final allocated extents with consistent physical prefixes and per-group allocation and release bitmaps", u16(held.last.bytes, 42))})
 				}
 				if grouped, decrease := held.groupedChange(); grouped && !decrease {

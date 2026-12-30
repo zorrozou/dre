@@ -97,7 +97,7 @@ func (s *rawSearch) scanLeaves(ctx context.Context) error {
 				s.unavailable++
 				return false, nil
 			}
-			if string(b) != "\x3f\xd7\x6c\x17" {
+			if !s.starts(b) {
 				return false, nil
 			}
 		}
@@ -105,8 +105,14 @@ func (s *rawSearch) scanLeaves(ctx context.Context) error {
 		if err != nil {
 			return false, err
 		}
-		if _, err = s.evaluate(ctx, m); err != nil {
+		found, err := s.evaluate(ctx, m)
+		if err != nil {
 			return false, err
+		}
+		// A checked first gzip member is self-delimiting. Appending another
+		// leaf cannot change its mapping and would repeat the inflation.
+		if found && s.format == priorGZIP {
+			return false, nil
 		}
 		// Inspect later compatible endings as well. An earlier endpoint is
 		// not evidence that the remainder cannot contain a second footer.

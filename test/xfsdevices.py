@@ -14,7 +14,7 @@ from acceptance import cli
 from extmeta import crc
 from storage import MIB, storage_job
 
-CURRENT_XFS = "38"
+CURRENT_XFS = "50"
 LOG = 128*MIB
 SIZE = 1024*MIB
 
@@ -54,7 +54,7 @@ def save_case(directory,mode,root):
     assert directory.is_absolute() and directory.is_dir() and not directory.is_symlink()
     assert directory.stat().st_uid==os.geteuid() and directory.stat().st_mode&0o077==0
     target=Path(tempfile.mkdtemp(dir=directory,prefix=mode+"-"))
-    for name in ("aliases","positions","image"):
+    for name in ("aliases","positions","parents","targets","exchange","image"):
         src=root/name
         if name!="image" and not src.exists():continue
         assert src.is_file() and not src.is_symlink()
@@ -74,6 +74,10 @@ def create(root, mode):
         "log", "clean", "rt", "both", "mixed",
         "span", "released", "ordinary", "interleaved", "xstaged",
         "xstageedges", "xstagedall", "xreserve", "xdeferred", "xphys", "xphysmulti",
+        "xparent","xparent1k","xparent4k",
+        "xparenttree","xparenttree1k","xparenttree4k",
+        "xparenttreeextra","xparenttreeextra1k","xparenttreeextra4k",
+        "xexchange","xexchange1k","xexchange4k",
         "xcut", "xcutmix", "xcutreuse", "xattr", "xattr1k",
         "xattrmany", "xleaf", "xleaf1k", "xleaf4k", "xnode", "xnode1k", "xnode4k", "xnodedeep1k", "xbma", "xbma1k", "xbma4k", "xlinks",
         "xlinks1k", "xlinks4k", "xalias", "xalias1k", "xalias4k",
@@ -89,8 +93,13 @@ def create(root, mode):
         "xaliasagainlast", "xaliasagainlast4k",
         "xaliasnode", "xaliasnode1k", "xaliasnode4k",
         "xaliasgrow", "xaliasgrow1k", "xaliasgrow4k",
+        "xaliasnodeheld", "xaliasnodeheld1k", "xaliasnodeheld4k",
+        "xaliasgrownodeheld", "xaliasgrownodeheld1k", "xaliasgrownodeheld4k",
         "xaliasleaf", "xaliasleaf1k", "xaliasleaf4k",
         "xaliasleafheld", "xaliasleafheld1k", "xaliasleafheld4k",
+        "xaliasgrowheld", "xaliasgrowlast", "xaliasblockgrowheld", "xaliasblockgrowlast",
+        "xaliasgrowheld1k", "xaliasgrowlast1k", "xaliasblockgrowheld1k", "xaliasblockgrowlast1k",
+        "xaliasgrowheld4k", "xaliasgrowlast4k", "xaliasblockgrowheld4k", "xaliasblockgrowlast4k",
         "xaliasleaflast", "xaliasleaflast1k", "xaliasleaflast4k",
     )
     script = Path(__file__).with_name("create-xfs-members.sh")
@@ -104,6 +113,18 @@ def create(root, mode):
                             "/bin/bash","-s","--",mode],input=script.read_bytes(),
                            stdout=f,stderr=subprocess.PIPE,timeout=120)
         assert p.returncode==0,p.stderr[-500:]
+        if mode.startswith("xparent"):
+            observations = [row.split(b" ", 1)[1] for row in p.stderr.splitlines() if row.startswith(b"DRE_PARENT ")]
+            assert len(observations) == 12
+            (root/"parents").write_bytes(b"\n".join(observations)+b"\n")
+        if mode.startswith("xparenttreeextra"):
+            targets = [row.split(b" ", 1)[1] for row in p.stderr.splitlines() if row.startswith(b"DRE_PARENT_TARGET ")]
+            assert len(targets) == 3
+            (root/"targets").write_bytes(b"\n".join(targets)+b"\n")
+        if mode.startswith("xexchange"):
+            observations=[row.split(b" ",1)[1] for row in p.stderr.splitlines() if row.startswith(b"DRE_EXCHANGE ")]
+            assert len(observations)==11
+            (root/"exchange").write_bytes(b"\n".join(observations)+b"\n")
         if mode.startswith("xalias"):
             rows=[row for row in p.stderr.splitlines() if row.startswith(b"DRE_ALIAS ")]
             assert len(rows)==5

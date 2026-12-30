@@ -38,6 +38,9 @@ func classifyBlocks(ctx context.Context, options f.BlockOptions, size int64, row
 			row.CheckedBytes < 0 || row.Hits > 0 && row.CheckedBytes == 0 || row.Basis == "" || !f.ValidText(row.Basis, 1024) || len(row.Examples) != min(8, row.CheckedRoots) {
 			return nil, c.ErrCorrupt
 		}
+		if !validFormatCounts(options.Formats, row) {
+			return nil, c.ErrCorrupt
+		}
 		if row.Hits > available {
 			return nil, c.ErrBudget
 		}
@@ -126,11 +129,19 @@ func (x *run) probeBlocks() error {
 			return e
 		}
 		opts := f.BlockOptions{Sizes: slices.Clone(q.ProbeBlockSizes), MaxCandidates: q.Budget.Candidates, MaxRecord: q.MaxRecord}
+		if len(q.ProbeBlockFormats) > 0 {
+			if _, ok := driver.(f.BlockFormatProber); !ok {
+				return c.ErrIdentity
+			}
+			opts.Formats = slices.Clone(q.ProbeBlockFormats)
+			opts.MaxExpanded = q.MaxExpanded
+		}
 		rows, e = driver.ProbeBlocks(x.ctx, v, opts)
 		if e != nil {
 			return e
 		}
 		opts.Sizes = q.ProbeBlockSizes
+		opts.Formats = q.ProbeBlockFormats
 		complete := len(x.losses) == 0 && (r.Layout == nil || r.Layout.Status == "consistent")
 		decision, e = classifyBlocks(x.ctx, opts, x.view.Descriptor().Read.Length, rows, complete)
 		if e != nil {
@@ -142,6 +153,7 @@ func (x *run) probeBlocks() error {
 		rows = slices.Clone(rows)
 		for i := range rows {
 			rows[i].Examples = slices.Clone(rows[i].Examples)
+			rows[i].Formats = slices.Clone(rows[i].Formats)
 		}
 	}
 	if e := x.ctx.Err(); e != nil {
@@ -171,4 +183,45 @@ func (x *run) probeBlocks() error {
 	}
 	st.Phase = "done"
 	return x.save("done")
+}
+
+// Count one format for each matched root, even when several roots
+// describe a single mapping. Do not let samples overstate any count.
+func validFormatCounts(requested []string, row c.BlockEvidence) bool {
+	if len(row.Formats) != len(requested) || len(requested) > 16 {
+		return false
+	}
+	if len(requested) == 0 {
+		for _, p := range row.Examples {
+			if p.Format != "" {
+				return false
+			}
+		}
+		return true
+	}
+	roots, hits := row.CheckedRoots, row.Hits
+	for i, x := range row.Formats {
+		if x.Format == "" || x.Format != requested[i] || i > 0 && x.Format <= requested[i-1] ||
+			x.CheckedRoots < 0 || x.CheckedRoots > roots || x.Hits < 0 || x.Hits > hits ||
+			(x.CheckedRoots == 0) != (x.Hits == 0) {
+			return false
+		}
+		roots -= x.CheckedRoots
+		hits -= x.Hits
+	}
+	if roots != 0 || hits != 0 {
+		return false
+	}
+	var observed [16]int
+	for _, p := range row.Examples {
+		i, ok := slices.BinarySearch(requested, p.Format)
+		if !ok {
+			return false
+		}
+		observed[i]++
+		if observed[i] > row.Formats[i].CheckedRoots {
+			return false
+		}
+	}
+	return true
 }

@@ -46,6 +46,7 @@ type Transaction struct {
 type Index struct {
 	Transactions []Transaction // newest to oldest
 	Rejected     int
+	Unreadable   int
 	Barrier      string
 	Head         uint32
 }
@@ -59,6 +60,7 @@ type group struct {
 	bad     bool
 }
 type log struct {
+	gaps                        *gapSurvey
 	ctx                         context.Context
 	view                        f.View
 	block                       int64
@@ -80,6 +82,9 @@ func (l *log) read(i uint32) ([]byte, error) {
 		return nil, e
 	}
 	if !ok {
+		if l.gaps != nil {
+			l.gaps.missing(i)
+		}
 		return nil, f.ErrGap
 	}
 	return b, nil
@@ -213,7 +218,7 @@ func assemble(id uint32, g *group) (Transaction, bool) {
 // Scan accepts an internal journal with no pending recovery. Transaction age
 // uses modular subtraction bounded by the ring, including sequence wrap.
 func Scan(ctx context.Context, v f.View, uuid []byte, blockSize int64, deviceBlocks uint64) (Index, error) {
-	return scan(ctx, v, uuid, nil, blockSize, deviceBlocks, nil)
+	return scan(ctx, v, uuid, nil, blockSize, deviceBlocks, nil, false)
 }
 
 func ownerOK(owner, uuid []byte) bool {
@@ -239,10 +244,10 @@ func ScanExternal(ctx context.Context, v f.View, uuid, owner []byte, blockSize i
 	if !ownerOK(owner, uuid) {
 		return Index{}, ErrOwner
 	}
-	return scan(ctx, v, uuid, owner, blockSize, deviceBlocks, nil)
+	return scan(ctx, v, uuid, owner, blockSize, deviceBlocks, nil, false)
 }
 
-func scan(ctx context.Context, v f.View, uuid, owner []byte, blockSize int64, deviceBlocks uint64, open *Uncommitted) (Index, error) {
+func scan(ctx context.Context, v f.View, uuid, owner []byte, blockSize int64, deviceBlocks uint64, open *Uncommitted, retained bool) (Index, error) {
 	var idx Index
 	if v == nil || len(uuid) != 16 || blockSize < 1024 || blockSize > 65536 || deviceBlocks == 0 {
 		return idx, f.ErrRange
@@ -287,16 +292,25 @@ func scan(ctx context.Context, v f.View, uuid, owner []byte, blockSize int64, de
 	if idx.Head != 0 && (idx.Head < l.first || idx.Head >= l.last) {
 		return idx, f.ErrCorrupt
 	}
+	if retained && owner == nil && open == nil && idx.Head != 0 {
+		l.gaps = &gapSurvey{pages: make([]gapPage, l.last)}
+	}
 	groups := map[uint32]*group{}
 	var order []uint32
 	// Limit amplified reads on corrupt rings. Each valid data block is tagged once.
 	inspected := uint64(0)
 	for i := l.first; i < l.last; i++ {
 		b, e := l.read(i)
+		if l.gaps != nil && errors.Is(e, f.ErrGap) {
+			continue
+		}
 		if e != nil {
 			return idx, e
 		}
 		if get(b, 0) != magic {
+			if l.gaps != nil && get(b, 0) == 0 && bytes.Equal(b, emptyJournalBlock[:len(b)]) {
+				l.gaps.pages[i].zero = true
+			}
 			continue
 		}
 		id := get(b, 8)
@@ -314,12 +328,16 @@ func scan(ctx context.Context, v f.View, uuid, owner []byte, blockSize int64, de
 		if inspected > uint64(l.last)*4 {
 			return idx, f.ErrBudget
 		}
-		if errors.Is(e, f.ErrCorrupt) {
+		if errors.Is(e, f.ErrCorrupt) || l.gaps != nil && errors.Is(e, f.ErrGap) {
 			g.bad = true
 			continue
 		}
 		if e != nil {
 			return idx, e
+		}
+		if l.gaps != nil && r.kind == 2 {
+			l.gaps.pages[i].commit = true
+			l.gaps.pages[i].sequence = id
 		}
 		g.records = append(g.records, r)
 	}
@@ -392,6 +410,9 @@ func scan(ctx context.Context, v f.View, uuid, owner []byte, blockSize int64, de
 	}
 	if idx.Barrier != "" {
 		idx.Rejected++
+	}
+	if l.gaps != nil && l.gaps.count != 0 {
+		return l.gaps.retain(&l, idx)
 	}
 	return idx, nil
 }

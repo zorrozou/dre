@@ -16,29 +16,33 @@ import (
 var _ f.Driver = Driver{}
 
 type scanner struct {
-	streams      atomic.Pointer[streamRemainder]
-	searchClaims *u.Index
-	physical     []uint64
-	oldHomes     []int64
-	splitChecked bool
-	splitSpace   *dataRelease
-	released     []releaseRange
-	rtUsage      *u.Index
-	methods      methodSet
-	usage        *u.Index
-	d            *disk
-	hist         map[uint64][]inode
-	chunks       []uint64
-	links        map[uint64][]f.Link
-	issues       []f.Finding
-	nameCost     int
-	leafHints    map[uint64][]f.Link
-	leafCost     int
-	leafStopped  bool
-	nodeStopped  bool
-	nodeWork     int
-	leafChanges  map[uint64]leafRetirement
-	backup       string
+	parentEdges   map[uint64][]parentEdge
+	streams       atomic.Pointer[streamRemainder]
+	searchClaims  *u.Index
+	physical      []uint64
+	oldHomes      []int64
+	splitChecked  bool
+	splitSpace    *dataRelease
+	released      []releaseRange
+	rtUsage       *u.Index
+	methods       methodSet
+	usage         *u.Index
+	d             *disk
+	hist          map[uint64][]inode
+	chunks        []uint64
+	links         map[uint64][]f.Link
+	issues        []f.Finding
+	nameCost      int
+	leafHints     map[uint64][]f.Link
+	leafCost      int
+	leafStopped   bool
+	nodeStopped   bool
+	nodeWork      int
+	leafChanges   map[uint64]leafRetirement
+	grown         map[uint64]leafOrigin
+	growthCost    int
+	growthStopped bool
+	backup        string
 }
 
 func isolated(e error) bool {
@@ -99,6 +103,9 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 	}
 	d.streamMode = cfg.methods & (userAttributes | linkTargets)
 	s := &scanner{d: d, links: make(map[uint64][]f.Link), methods: cfg.methods}
+	if g.needsRepair {
+		s.issues = append(s.issues, repairFinding())
+	}
 	if cfg.backup {
 		s.backup = p.Reason
 		d.secondary = true
@@ -151,7 +158,7 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 		s.issues = append(s.issues, f.Finding{Check: "XFS physical search", Result: "incomplete", Reason: "inconsistent log structure, withholding detached inodes"})
 		return s, nil
 	}
-	if d.streamMode != 0 && (e != nil || !d.cleanEndpoint || d.logHead == 0 || d.external || d.secondary || d.v4 || d.rtBlocks != 0) {
+	if d.streamMode != 0 && (e != nil || !d.cleanEndpoint || d.logHead == 0 || d.parents && d.activeTail != 0 || d.external || d.secondary || d.v4 || d.rtBlocks != 0) {
 		s.chunks = nil
 		check := "XFS user attribute"
 		if cfg.methods == linkTargets {
@@ -160,7 +167,7 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 		s.issues = append(s.issues, f.Finding{Check: check, Result: "incomplete", Reason: "requires primary V5 with complete internal log and clean terminal unmount"})
 		return s, nil
 	}
-	if cfg.methods == currentOnly && (e != nil || !d.cleanEndpoint) {
+	if cfg.methods == currentOnly && (e != nil || !d.cleanEndpoint || (d.exchange || d.parents) && (d.logHead == 0 || d.activeTail != 0)) {
 		s.chunks = nil
 		s.issues = append(s.issues, f.Finding{Check: "XFS current stage", Result: "incomplete", Reason: "current version requires a verified terminal unmount; no objects selected"})
 		return s, nil
@@ -343,10 +350,30 @@ func (s *scanner) file(ctx context.Context, in inode, free, pending bool) (f.Obj
 			o.Evidence = append(o.Evidence, f.Finding{Check: "post-deletion reuse", Result: "conflict", Reason: fmt.Sprintf("%d bytes withheld due to a later claim by a different XFS object", discarded)})
 		}
 	}
+	if s.d.parents {
+		if s.methods != currentOnly || free || pending || !s.d.cleanEndpoint || s.d.activeTail != 0 || s.d.logHead == 0 {
+			return f.Object{}, f.ErrCorrupt
+		}
+		if err := s.confirmParentLinks(ctx, in, &o); err != nil {
+			return f.Object{}, err
+		}
+	}
+	if s.d.exchange {
+		if s.methods != currentOnly || free || pending || !s.d.cleanEndpoint || s.d.activeTail != 0 || s.d.logHead == 0 {
+			return o, f.ErrCorrupt
+		}
+		o.Evidence = append(o.Evidence, f.Finding{Check: "XFS range exchange", Result: "current", Reason: "exchange feature present, clean internal log endpoint; current mapping only, exchange history unknown"})
+	}
 	if note, ok := s.d.ownerFinding(in, free, runs); ok {
 		o.Evidence = append(o.Evidence, note)
 	}
 	o.Runs = runs
+	if s.d.needsRepair {
+		if s.d.secondary || !s.methods.permitsRepairHints() {
+			return f.Object{}, f.ErrCorrupt
+		}
+		markRepair(&o)
+	}
 	return o, nil
 }
 
@@ -457,6 +484,24 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 		var transition *f.Finding
 		if free {
 			old, ok := previous(in, s.hist[n])
+			// The general predecessor may still report a positive
+			// link count in the very commit that removed its last
+			// name. Do not bypass sparse-file checks in that case.
+			if ok && d.canCheckRetirement() && old.links > 0 && old.count > 0 &&
+				old.size > 0 && old.forkBlocks < uint64((old.size-1)/d.block+1) {
+				conflict, err := s.sparseNameGone(ctx, old.number, old.lsn, false)
+				if err != nil {
+					return b, err
+				}
+				if conflict {
+					note(n, "sole recorded name removed in a sparse checkpoint still reporting links")
+					continue
+				}
+			}
+			if ok && s.ambiguousFinalCore(s.hist[n], s.links[n]) {
+				note(n, "last recorded name disappeared while an unmapped core still reported one link")
+				continue
+			}
 			if !ok {
 				old, transition, e = s.splitUnlink(ctx, in, s.hist[n])
 				if e == nil && transition == nil {
@@ -464,6 +509,15 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 				}
 				if e == nil && transition == nil {
 					old, transition, e = d.beforeRelease(ctx, in, s.hist[n])
+				}
+				if e == nil && transition == nil {
+					old, transition, e = s.sharedRetirement(ctx, in, s.hist[n])
+				}
+				if e == nil && transition == nil {
+					old, transition, e = s.retiredAliases(ctx, in, s.hist[n])
+				}
+				if e == nil && transition == nil {
+					old, transition, e = s.sparseRetirement(ctx, in, s.hist[n])
 				}
 				if e != nil {
 					return b, e
@@ -515,6 +569,9 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 			// Historical secondary copies may omit internal inode numbers.
 			note(n, "unnamed live inode on secondary geometry withheld")
 			continue
+		}
+		if d.parents && (uint64(len(o.Links)) != uint64(in.links) || slices.ContainsFunc(o.Links, func(l f.Link) bool { return !l.Proven })) {
+			note(n, "some or all parent pointers unavailable or inconsistent, unconfirmed links remain hints")
 		}
 		b.Objects = append(b.Objects, o)
 	}
