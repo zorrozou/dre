@@ -14,7 +14,6 @@ type volumeBitmap struct {
 	root                     record
 	listRuns                 []f.Run
 	segments, links, mirrors int
-	detail                   string
 }
 
 func (b *volumeBitmap) evidence() string {
@@ -106,7 +105,7 @@ func (d *disk) confirmVolumeSlot(ctx context.Context, r record, b *volumeBitmap)
 	}
 	// With a large cluster, the mirror can cover record 6 and even
 	// extension records. Compare the entire restored logical record.
-	if r.number < uint64(d.cluster/d.recordSize) {
+	if r.number < uint64(d.cluster/d.recordSize) && !(r.number == 6 && d.bitmapSub != nil) {
 		other, e := d.mirrorRecord(ctx, int64(r.number))
 		if e != nil {
 			return e

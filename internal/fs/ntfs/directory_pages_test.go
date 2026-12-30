@@ -58,6 +58,13 @@ func TestIndexPageMethods(t *testing.T) {
 	}{
 		{[]string{"standard"}, Driver{}},
 		{[]string{"backup-boot"}, tailDriver{}},
+		{[]string{"bitmap-mirror"}, bitmapMirrorDriver{}},
+		{[]string{"directory-index", "bitmap-mirror"}, bitmapMirrorDriver{directoryPages: true}},
+		{[]string{"bitmap-mirror", "backup-boot"}, tailDriver{bitmapMirror: true}},
+		{[]string{"backup-boot", "bitmap-mirror", "directory-index"}, tailDriver{bitmapMirror: true, directoryPages: true}},
+		{[]string{"bitmap-mirror", "bitmap-mirror"}, nil},
+		{[]string{"standard", "bitmap-mirror"}, nil},
+		{[]string{"bitmap-mirror", "standard"}, nil},
 		{[]string{"directory-index"}, Driver{directoryPages: true}},
 		{[]string{"directory-index", "standard"}, Driver{directoryPages: true}},
 		{[]string{"backup-boot", "directory-index"}, tailDriver{directoryPages: true}},
