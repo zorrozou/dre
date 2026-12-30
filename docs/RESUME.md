@@ -592,3 +592,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET07i 逐段核对内核删除后的 ZIP 及其三个成员](verification/ET07-zip-kernel.md) 在隔离测试机启用私有挂载造样，运行 `test/prior_zip_linux.py` 及 `test/prior_gzip_linux.py` 复核独立映射。
 
 [ET07j 用多种内容证据只读比较旧卷块长](verification/ET07-format-survey.md) 在隔离实验机运行 `test/probe_formats.py`，核对旧版默认报告、逐格式合计和各自单独运行的结果、缺页和断点。显式探测使用 +block-probe/2，旧默认保留第 1 版。
+
+[ET07k 用删除后的实际卷和独立驱动核对块长判断](verification/ET07-survey-kernel.md) 在指定实验机运行 `test/probe_archives_linux.py` 和 `scripts/verify-driver.sh`。只留叶的数据须先独立确认块长，探测不会自动交付。

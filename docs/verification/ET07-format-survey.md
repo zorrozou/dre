@@ -33,6 +33,8 @@ dre query --work "$WORK" --job "$PLAN_ID"
 
 同一环境每档、每种格式的结果分别相等。少读 21,135,744 字节，约 62.9%。表内为任务的 `read_bytes`，包括源核对和逻辑校验需要的重复访问。只反映这一组样本的读取请求。实际存储流量、耗时和模型 token 需要分别实测。
 
+另见[真实分配状态及仓库外示例](ET07-survey-kernel.md)。
+
 ## 复核
 
 在指定实验机执行 `DRE_RESTART_TEST=<续跑辅助程序> python3 test/probe_formats.py <新程序> [旧程序]`。
