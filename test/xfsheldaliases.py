@@ -3,21 +3,35 @@ import argparse
 from pathlib import Path
 
 from xfsaliases import PAYLOADS, check_report, compare, references, saved, scope
-from xfsblockaliases import record
+from xfsblockaliases import dependencies, record
 from xfsdevices import retained_case, create, require_lab, seal_xlog, spec, trial, write_at
 from xfsrefcount import read_at, reseal
 
 
 def conflicts(exe, root, doc, ids, full, block):
     image = root/"image"
-    others = sorted(v for k, v in PAYLOADS.items() if k != "raw")
+    # Establish dependencies before the first mutation. A split
+    # retirement with a blank fork can borrow the very same directory
+    # image for the independently verified same-name replacement.
+    needs = dependencies(image, ids, full)
+    assert "raw" in needs
+    target, = full["replace"]["file"]["links"]
+    swap = target["name_change"]
+    assert swap["kind"] == "reassigned" and target["path"] == "d/target"
+    assert all(h["parent"] == target["parent"] for h in full["raw"]["file"]["links"])
 
-    def change(where, old, new):
+    def change(where, old, new, missing):
+        expected = set(PAYLOADS) - missing
         try:
             write_at(image, where, new)
             r, got = trial(exe, root, doc, "--include-live")
-            assert sorted(got) == others
-            assert {int(c["file"]["key"]["object"]) for c in r["candidates"]} == set(ids.values())-{ids["raw"]}
+            seen = check_report(r, got, ids, expected, padded=True)
+            assert len(r["candidates"]) == len(seen) == len(expected)
+            for k in expected:
+                for field in ("id", "content", "grade", "disposition", "readable"):
+                    assert seen[k][field] == full[k][field], (k, field)
+                for field in ("key", "status", "runs", "size", "links"):
+                    assert seen[k]["file"][field] == full[k]["file"][field], (k, field)
         finally:
             write_at(image, where, old)
 
@@ -29,12 +43,13 @@ def conflicts(exe, root, doc, ids, full, block):
         row = bytearray(slot)
         row[offset] ^= 1
         reseal(row, 100)
-        change(where, slot, row)
+        change(where, slot, row, {"raw"})
 
     # Change each directory observation independently, retaining a valid
     # transaction checksum. Derive both record positions from the history.
     links = full["raw"]["file"]["links"]
     assert len(links) == 2
+    shared = 0
     for link in links:
         mark = link["name_change"]
         name = b"plain" if mark["kind"] == "last_unlink" else b"raw-\xff"
@@ -46,10 +61,19 @@ def conflicts(exe, root, doc, ids, full, block):
         for i, value in enumerate(ids["active"].to_bytes(8, "big")):
             raw[word(pos-9+i)] = value
         seal_xlog(body)(raw)
-        change(at, body, raw)
+        missing = {"raw"}
+        # Only the earlier observation can also be the post-rename image
+        # of d/target. A separately recorded later change to d/plain
+        # cannot retroactively break that earlier comparison.
+        if "replace" in needs and mark["observed"] == swap["changed"]:
+            assert mark["kind"] == "removed_while_linked"
+            missing.add("replace")
+            shared += 1
+        change(at, body, raw, missing)
     r, got = trial(exe, root, doc, "--include-live")
     assert check_report(r, got, ids, PAYLOADS, padded=True) == full
     print("XF07e conflicts", ids["raw"], 8, 2, len(got), flush=True)
+    return shared
 
 
 def run(exe, root, mode, previous, tools):
