@@ -104,6 +104,9 @@ func (d *disk) leafBuffer(lsn uint64, pos int64, kind uint16) (*history.Buffer, 
 	if d.dirLimit || d.leafLimit {
 		return nil, f.ErrGap
 	}
+	if _, conflict := d.nodePages[k]; conflict {
+		return nil, f.ErrCorrupt
+	}
 	if _, conflict := d.dirPages[k]; conflict {
 		return nil, f.ErrCorrupt
 	}
@@ -229,6 +232,14 @@ func (d *disk) leafNames(ctx context.Context, old inode, parent uint64, pages []
 	if err != nil {
 		return nil, err
 	}
+	return d.loggedLeafEntries(ctx, old, parent, pages, tail[:len(tail)-4], index, stale, capture, false, nil)
+}
+
+func (d *disk) loggedLeafEntries(ctx context.Context, old inode, parent uint64, pages []int64, tail, index []byte, stale int64, capture map[uint32]uint32, complete bool, w *dirPagesAt) ([]entry, error) {
+	if len(tail) != len(pages)*2 || len(index)%8 != 0 || len(index) < 16 {
+		return nil, f.ErrCorrupt
+	}
+	var err error
 	data := make([]*history.Buffer, len(pages))
 	used := make([][]bool, len(pages))
 	for i, pos := range pages {
@@ -236,12 +247,12 @@ func (d *disk) leafNames(ctx context.Context, old inode, parent uint64, pages []
 		if int64(best) > d.dirBlock-64 || best%8 != 0 {
 			return nil, f.ErrCorrupt
 		}
-		data[i], err = d.leafBuffer(old.lsn, pos, leafDataType)
+		data[i], err = d.leafBuffer(w.stamp(pos, old.lsn), pos, leafDataType)
 		if err != nil {
 			return nil, err
 		}
 		if data[i] == nil {
-			if i == 0 {
+			if i == 0 || complete {
 				return nil, f.ErrGap
 			}
 			continue
@@ -305,7 +316,7 @@ func (d *disk) leafNames(ctx context.Context, old inode, parent uint64, pages []
 			if capture != nil && r.kind != 1 {
 				return nil, f.ErrCorrupt
 			}
-			if r.kind == 1 {
+			if r.kind == 1 && w.observed(idx, pages[page], old.lsn) {
 				rows = append(rows, r)
 			}
 		}
@@ -339,20 +350,27 @@ func (s *scanner) collectLeafHints(ctx context.Context, old inode, parent uint64
 		return nil
 	}
 	pages, leaf, err := d.leafPositions(ctx, old)
+	kind := "leaf1"
+	var rows []entry
+	if err == nil {
+		rows, err = d.leafNames(ctx, old, parent, pages, leaf, nil)
+	} else if isolated(err) && len(d.nodePages) > 0 {
+		rows, err = d.nodeNames(ctx, old, parent)
+		kind = "node"
+	}
 	if err != nil {
 		if isolated(err) {
 			return nil
 		}
 		return err
 	}
-	rows, err := d.leafNames(ctx, old, parent, pages, leaf, nil)
-	if err != nil {
-		if isolated(err) {
-			return nil
-		}
-		return err
-	}
+	return s.rememberNames(ctx, old, prefix, rows, kind)
+}
+func (s *scanner) rememberNames(ctx context.Context, old inode, prefix names.Path, rows []entry, kind string) error {
 	for _, r := range rows {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if !s.linkedBeforeRetirement(r, old.lsn, old.lsn+1) {
 			continue
 		}
@@ -384,7 +402,7 @@ func (s *scanner) collectLeafHints(ctx context.Context, old inode, parent uint64
 			return nil
 		}
 		s.leafCost += cost
-		why := fmt.Sprintf("XFS leaf1 index and data in log record %016x, historical name hint only, ancestors not proven", old.lsn)
+		why := fmt.Sprintf("XFS %s index and data in log record %016x, historical name hint only, ancestors not proven", kind, old.lsn)
 		s.leafHints[r.number] = append(hints, f.Named(f.Link{Parent: strconv.FormatUint(old.number, 10), Visibility: f.Deleted, Reason: why}, name))
 	}
 	return nil

@@ -3,6 +3,7 @@ package xfs
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"github.com/zorrozou/dre/pkg/names"
 	"strconv"
@@ -465,6 +466,14 @@ func (s *scanner) names(ctx context.Context) error {
 						}
 					}
 				}
+			}
+		}
+		if err := s.collectNodeUpdates(ctx, in, at.parent, at.prefix); err != nil {
+			if errors.Is(err, f.ErrBudget) {
+				s.nodeStopped = true
+				s.note(0, "historical node update budget reached")
+			} else if !isolated(err) {
+				return err
 			}
 		}
 	}

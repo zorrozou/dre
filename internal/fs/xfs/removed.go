@@ -67,7 +67,7 @@ func (d *disk) rememberDirectories(ctx context.Context, r logRecord) error {
 		h := regions[0]
 		sector := le.Uint64(h[8:])
 		kind := le.Uint16(h[4:]) >> 11
-		if kind != 10 && kind != leafDataType && kind != leafIndexType || sector > math.MaxInt64/512 {
+		if kind < 10 || kind > dirNodeType || sector > math.MaxInt64/512 {
 			continue
 		}
 		pos := int64(sector) * 512
@@ -75,6 +75,12 @@ func (d *disk) rememberDirectories(ctx context.Context, r logRecord) error {
 			continue
 		}
 		k := dirVersion{r.lsn, pos}
+		if kind == dirFreeType || kind == dirLeafNType || kind == dirNodeType {
+			if e := d.rememberNode(ctx, k, kind, regions); e != nil {
+				return e
+			}
+			continue
+		}
 		if kind != 10 {
 			if e := d.rememberLeaf(ctx, k, kind, regions); e != nil {
 				return e
