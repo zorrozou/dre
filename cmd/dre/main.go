@@ -48,7 +48,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre plan --storage MEMBERS.json --work DIR --output DIR --inspect-md [--member-partitions [--sector-size N]]
   dre plan --source IMAGE --work DIR --driver ext4 [--inspect-geometry] [--inspect-inode NUMBER ...] [--include-live] [--inode-details] [--inode-map]
   dre plan --storage MEMBERS.json --work DIR --output DIR --inspect-lvm [--member-partitions [--sector-size N]] [--lvm-history] [--lvm-backup INPUT_ID]
-  dre plan --storage GRAPH.json --work DIR --output DIR [--read START:LENGTH] [--driver NAME] [--member-sha256 ID=HEX] [--source-read-bps N] [--member-read-bps ID=N]
+  dre plan --storage GRAPH.json --work DIR --output DIR [--read START:LENGTH] [--driver NAME] [--member-sha256 ID=HEX] [--verify-capture] [--source-read-bps N] [--member-read-bps ID=N]
   dre run --plan FILE --approve PLAN_ID
   dre resume --plan FILE --approve PLAN_ID
   dre query --work DIR --job PLAN_ID [--summary | --stats]
@@ -284,6 +284,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		fs.Int64Var(&q.PreviewBudget, "preview-budget", 0, "total bytes released by explicit preview calls for this report-only job (1 to 65536)")
 		fs.BoolVar(&q.ReportOnly, "report-only", false, "validate content and estimate output, never create recovery files or take an output path")
 		fs.BoolVar(&q.ListOnly, "list-only", false, "enumerate filesystem metadata, no content validation or export")
+		fs.BoolVar(&q.VerifyCapture, "verify-capture", false, "authorize hashing every present physical member read window before assembly, in addition to the logical read scope")
 		fs.Func("member-sha256", "verify a whole logical input before scanning (repeatable, data=HEX or attachment-ID=HEX)", func(s string) error {
 			id, v, ok := strings.Cut(s, "=")
 			if !ok || id == "" || v == "" {

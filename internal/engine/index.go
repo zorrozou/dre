@@ -289,6 +289,14 @@ func (x *run) fromIndex() (c.Report, error) {
 	return c.Report{Filesystems: r.Filesystems, Candidates: r.Candidates}, nil
 }
 
+func indexScopeError(p c.PlanSpec) error {
+	kind := "filesystem"
+	if p.HasCarvers() {
+		kind = "carving"
+	}
+	return fmt.Errorf("%w: incompatible %s index scope (volume, replay point or physical capture)", c.ErrIdentity, kind)
+}
+
 // A mismatch is terminal only if the complete previous index and its
 // exact identifier agree. A match here never authorizes reusing an index.
 func conflictingIndexScope(p c.PlanSpec) bool {

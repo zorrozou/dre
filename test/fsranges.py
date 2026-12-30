@@ -178,6 +178,9 @@ def check(parent, spec, logical, validate):
             bodies = validate(job, good, report)
             amounts.append(evidence(data, bounds, report, bodies))
             if not i:
+                from capture_quality import verify_capture
+                args = [v for k, h in pins.items() for v in ("--member-sha256", k+"="+h)]
+                verify_capture(job, report, data, bounds, logical, args, validate)
                 # Keep the real report and the verified output fixed. Even
                 # identical bytes at other addresses must fail the audit
                 # before any read from an out-of-scope address.

@@ -26,13 +26,14 @@ type Storage struct {
 }
 
 type MemberSpec struct {
-	Device       bool   `json:"device,omitempty"`
-	ID           string `json:"id"`
-	Role         string `json:"role,omitempty"`
-	Path         string `json:"path,omitempty"`
-	Read         Span   `json:"read,omitzero"`
-	Gaps         []Span `json:"gaps,omitempty"`
-	MissingBytes int64  `json:"missing_bytes,omitempty"`
+	Capture      *CaptureDigest `json:"capture,omitempty"`
+	Device       bool           `json:"device,omitempty"`
+	ID           string         `json:"id"`
+	Role         string         `json:"role,omitempty"`
+	Path         string         `json:"path,omitempty"`
+	Read         Span           `json:"read,omitzero"`
+	Gaps         []Span         `json:"gaps,omitempty"`
+	MissingBytes int64          `json:"missing_bytes,omitempty"`
 }
 
 // LayerSpec uses named inputs in the specified order. Slice offsets refer to

@@ -490,3 +490,13 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [NT05g 恢复主文件表和记录位图共用扩展记录的 NTFS 文件](verification/NT05-packed-records.md) 运行 `test/nttable_packed.py`。核对普通记录、命名流、删除、备用引导和中断续跑。共享记录的两个属性必须各有唯一实例号，不能放宽到包含未知属性的记录。
 
 [NT05h 在缺盘阵列的两份精简快照中核实分段 NTFS 记录位图](verification/NT05-split-pairs.md) `test/nttable_pairs.py` 比较独立原件、普通镜像与 MD 上的两个薄快照。单列完整、错选卷、高位记录、位图字节、共享记录和无关分支的缺口。两个级别共中断 10 次并续跑 20 次。
+
+[MP01g 按独立采集清单核对物理成员](verification/MP01-capture.md) 物理窗口必须显式填写，核对范围可能大于上层选区。先审阅清单，再一次批准计划。`test/capture.py` 检查跨批次、来源重复、组合索引与中断。报告 `capture_matches` 只说明字节与清单相符。
+
+[QA06b 逐驱动验收采集范围和交付依据](verification/QA06-captures.md) 在 FS05 的双副本区间用例中逐个启用采集核对，包含 Btrfs 和联合视图附件。先验证当前逻辑和物理摘要、来源位置、输出字节，再换错摘要、替换批次或去掉清单并请求复用索引。
+
+[MP01h 核对缺盘阵列到逻辑卷的采集依据](verification/MP01-capture-md.md) 执行 `test/capture_md.py`。检查阵列清单、卷组清单及最终交付三个作业各自的物理开销。按元数据中的盘位核对，不按输入路径排序推断。
+
+[MP01i 实测快照物理校验的额外读取范围](verification/MP01-capture-snapshots.md) 执行 `test/capture_snapshots.py`。每个作业对照逻辑摘要与整段物理核对。逐字节验证范围和读取次数，并以同路径、不同核对选项的计划测试授权隔离。
+
+[IO02c 提前拒绝采集清单不一致的索引](verification/IO02-capture-scope.md) 执行 `test/capture_scope.py`。确认清单冲突及索引封存记录后才能零读拒绝。摘要匹配不能代替完整检查。普通文件索引的复用和跨批次签名增量更新分别验收。

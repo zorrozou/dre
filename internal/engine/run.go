@@ -225,7 +225,7 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 			return empty, err
 		}
 		if st.IndexStopped() {
-			return st.Report, fmt.Errorf("%w: volume or replay point differs from index", c.ErrIdentity)
+			return st.Report, indexScopeError(p)
 		}
 		if inspect != nil {
 			if e := inspect.bind(st, seal); e != nil {
@@ -239,7 +239,7 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 				return empty, err
 			}
 			blocked := job.IndexStop(p).Report
-			why := fmt.Errorf("%w: volume or replay point differs from index", c.ErrIdentity)
+			why := indexScopeError(p)
 			if e := s.SaveIndexStop(p); e != nil {
 				blocked.Summary.StopSaveFailed = true
 				return blocked, errors.Join(why, e)
@@ -288,6 +288,9 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 				runErr = inspect.recordFailure(s, p.ID, meter.ReadBytes(), runErr)
 			}
 		}()
+	}
+	if err = verifyCapture(ctx, p.Request, f, meter, st, resume); err != nil {
+		return empty, err
 	}
 	resolver := &graph.Resolver{Context: ctx}
 	v, err := graph.Open(p, f, meter, resolver)

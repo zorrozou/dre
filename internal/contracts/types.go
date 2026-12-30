@@ -113,6 +113,7 @@ type Budget struct {
 	Candidates      int   `json:"candidates,omitempty"`
 }
 type Request struct {
+	VerifyCapture      bool               `json:"verify_capture,omitempty"`
 	InodeMap           bool               `json:"inode_map,omitempty"`
 	InodeDetails       bool               `json:"inode_details,omitempty"`
 	InspectGeometry    bool               `json:"inspect_geometry,omitempty"`
@@ -401,6 +402,7 @@ type Summary struct {
 	ReusedMarkers        int   `json:"reused_markers,omitempty"`
 }
 type Report struct {
+	CaptureMatches  []CaptureMatch     `json:"capture_matches,omitempty"`
 	Inodes          *InodeReport       `json:"inode_inspection,omitempty"`
 	Trimmed         []Receipt          `json:"trimmed,omitempty"`
 	Directories     *DirectoryReport   `json:"directories,omitempty"`
