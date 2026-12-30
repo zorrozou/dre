@@ -472,3 +472,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [IO02b 提前拒绝与索引不一致的回放点](verification/IO02-replay-scope.md) `test/replay_scope.py` 比较文件和条带成员上的回放点。只有完整旧记录、计划及索引标识一致才允许提前拒绝。不同的方法、失效的索引和正确选择仍须核验当前输入。
 
 [JB02i 先查询已提交的恢复点](verification/JB02-replay-catalog.md) 用 `test/replay_catalog.py` 检查序号回绕、物理回绕、长日志、非连续结果和断点。查询不产生候选或可交付的授权。选定后以 `--replay-at` 另建计划，仍须核验来源与证据。
+
+[ET05c 核对两盘共同状态并列出外部日志提交](verification/ET05-external-window.md) `test/replay_device.py` 独立遍历内核日志并对照 12 组查询。先重验 23 个无窗口样本，再复验内部日志与干净外部日志。固定元数据必须存在共同提交，不能用回放后的版本证明配对。

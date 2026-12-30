@@ -8,6 +8,7 @@ test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 test "$#" = 1
 case "$1" in
     1024|2048|4096) bs=$1 ;;
+    pending-1024|pending-2048|pending-4096) bs=${1#pending-} ;;
     names) bs=1024 ;;
     epochs|remount) bs=4096 ;;
     *) exit 2 ;;
@@ -45,7 +46,9 @@ dev=$(losetup --find --show --nooverlap "$log")
 owned
 mkfs.ext4 -q -F -b "$bs" -I 512 -O inline_data,^orphan_file -E lazy_itable_init=0 -J "device=$dev" "$data" >&2
 owned
-mount -t ext4 -o loop,nosuid,nodev,noexec,nodiscard,noatime,journal_checksum "$data" "$mp"
+opts=loop,nosuid,nodev,noexec,nodiscard,noatime,journal_checksum
+case "$1" in pending-*) opts=$opts,data=journal ;; esac
+mount -t ext4 -o "$opts" "$data" "$mp"
 mountpoint -q "$mp"
 python3 -I - "$mp" >&2 <<'PY'
 import hashlib
@@ -61,6 +64,21 @@ with (p/"sparse").open("wb") as stream:
     stream.write(b"finish")
 PY
 sync -f "$mp"
+case "$1" in
+    pending-*)
+        owned
+        cat "$data" "$log"
+        for name in alpha brief sparse; do
+            rm -- "$mp/logs/$name"
+            sync -f "$mp"
+        done
+        owned
+        cat "$data" "$log"
+        umount "$mp"
+        owned
+        exit 0
+        ;;
+esac
 if [ "$1" = epochs ] || [ "$1" = remount ]; then
     umount "$mp"
     owned

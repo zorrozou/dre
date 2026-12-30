@@ -63,7 +63,7 @@ func (d *disk) replayMapping(ctx context.Context) ([]f.Run, error) {
 	return runs, nil
 }
 
-// Map a payload only through the verified journal inode. Every block
+// Map a payload only through the verified journal mapping. Every block
 // must fit inside one real extent, including the escaped magic prefix.
 func logPhysical(runs []f.Run, position, size int64) (int64, error) {
 	k := sort.Search(len(runs), func(i int) bool { return runs[i].End() > position })
@@ -75,28 +75,53 @@ func logPhysical(runs []f.Run, position, size int64) (int64, error) {
 
 func (r *replayState) build(ctx context.Context, v f.Volume) error {
 	d := r.before
-	runs, e := d.replayMapping(ctx)
-	if e != nil {
-		return e
-	}
-	h := &history{mapping: runs, byBlock: map[uint64][]change{}, revoked: map[uint64]int{}}
-	h.view, e = v.Map("pending-jbd2", runs[len(runs)-1].End(), runs)
-	if e != nil {
-		return e
-	}
 	id, e := hex.DecodeString(d.id)
 	if e != nil {
 		return f.ErrCorrupt
 	}
+	h := &history{byBlock: map[uint64][]change{}, revoked: map[uint64]int{}}
 	var log jbd2.Active
-	if r.window == nil {
-		log, e = jbd2.ActiveLog(ctx, h.view, id, d.block, uint64(d.blocks))
+	if d.journalInode == 0 {
+		if r.window != nil || d.journalUUID == ([16]byte{}) {
+			return f.ErrCorrupt
+		}
+		why, err := (&scanner{d: d, vol: v}).mapJournalDevice(ctx, h)
+		if err != nil {
+			return err
+		}
+		if why != "" {
+			return fmt.Errorf("%s: %w", why, f.ErrCorrupt)
+		}
+		log, e = jbd2.ActiveExternal(ctx, h.view, d.journalUUID[:], id, d.block, uint64(d.blocks))
+		if e != nil {
+			return e
+		}
+		h.bindDevice(d)
+		if e = d.corroborate(ctx, h, log); e != nil {
+			return e
+		}
 	} else {
-		log, *r.window, e = jbd2.FastLog(ctx, h.view, id, d.block, uint64(d.blocks))
+		if len(v.Members()) != 1 {
+			return fmt.Errorf("internal journal with unexpected attachment: %w", f.ErrCorrupt)
+		}
+		h.mapping, e = d.replayMapping(ctx)
+		if e != nil {
+			return e
+		}
+		h.view, e = v.Map("pending-jbd2", h.mapping[len(h.mapping)-1].End(), h.mapping)
+		if e != nil {
+			return e
+		}
+		if r.window == nil {
+			log, e = jbd2.ActiveLog(ctx, h.view, id, d.block, uint64(d.blocks))
+		} else {
+			log, *r.window, e = jbd2.FastLog(ctx, h.view, id, d.block, uint64(d.blocks))
+		}
+		if e != nil {
+			return e
+		}
 	}
-	if e != nil {
-		return e
-	}
+	runs := h.mapping
 	head := log.Index.Head
 	var later []jbd2.Transaction
 	if r.point != nil {
@@ -110,6 +135,9 @@ func (r *replayState) build(ctx context.Context, v f.Volume) error {
 	r.log, r.h = log, h
 	protected := map[uint64]bool{}
 	for _, m := range runs {
+		if m.Member != d.member.ID {
+			continue
+		}
 		for i := int64(0); i < m.Length; i += d.block {
 			protected[uint64((m.Physical+i)/d.block)] = true
 		}
@@ -159,7 +187,7 @@ func (r *replayState) build(ctx context.Context, v f.Volume) error {
 			}
 			from := int64(w.Target) * d.block
 			why := fmt.Sprintf("read-only replay transaction %d tag %d target %d", tx.Sequence, w.LogBlock, w.Target)
-			row := f.Run{Span: f.Span{Offset: from, Length: d.block}, State: f.Data, Physical: at, Member: d.member.ID, Reason: why}
+			row := f.Run{Span: f.Span{Offset: from, Length: d.block}, State: f.Data, Physical: at, Member: runs[0].Member, Reason: why}
 			if w.Escaped {
 				mark := row
 				mark.Length = 4

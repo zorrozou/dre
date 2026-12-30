@@ -10,6 +10,8 @@ dre run --plan points.json --approve "$POINTS_ID" > window.json
 
 `POINTS_ID` 为审核过的查询计划 ID。工作区和交付位置仍受正常的隔离约束。读取结果 `filesystems[0].replay_window`，再将选中的十进制序号用于[指定提交恢复](JB02-ext4-point.md)。恢复请求需要对应计划的授权。作为只读查询，第一步不产生文件候选、回执、交付目录或可复用的文件索引。不能与选择文件、输出正文、检索摘要、指定提交、保存和复用索引等选项混用。
 
+外置日志另需[核对两盘对应的共同提交](ET05-external-window.md)。
+
 ## 读懂窗口
 
 | 字段 | 含义 |

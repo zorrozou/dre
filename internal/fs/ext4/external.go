@@ -23,7 +23,7 @@ func (Driver) AcceptAllocation(slot f.Slot) bool { return !slot.Missing && slot.
 // Advertise the topology without opening a member. The host device number
 // s_journal_dev is never interpreted as a path or an index in this set.
 func (cfg Driver) ValidateMembers(slots []f.Slot) error {
-	if cfg.replay && len(slots) != 1 {
+	if cfg.replay && cfg.methods != 0 && len(slots) != 1 {
 		return f.ErrRange
 	}
 	if len(slots) < 1 || len(slots) > 2 {
@@ -76,7 +76,7 @@ func journalMember(v f.Volume) (f.Member, bool) {
 	return f.Member{}, false
 }
 
-func (s *scanner) attachJournal(ctx context.Context, h *history) (string, error) {
+func (s *scanner) mapJournalDevice(ctx context.Context, h *history) (string, error) {
 	d := s.d
 	m, ok := journalMember(s.vol)
 	if !ok || m.View == nil {
@@ -111,6 +111,20 @@ func (s *scanner) attachJournal(ctx context.Context, h *history) (string, error)
 	if e != nil {
 		return "", e
 	}
+	return "", nil
+}
+
+func (h *history) bindDevice(d *disk) {
+	h.external = h.mapping[0].Member
+	h.source = fmt.Sprintf("member %s, journal UUID %x and sole user %s verified", h.external, d.journalUUID, d.id)
+}
+
+func (s *scanner) attachJournal(ctx context.Context, h *history) (string, error) {
+	why, e := s.mapJournalDevice(ctx, h)
+	if e != nil || why != "" {
+		return why, e
+	}
+	d := s.d
 	fsID, e := hex.DecodeString(d.id)
 	if e != nil {
 		return "", e
@@ -128,8 +142,7 @@ func (s *scanner) attachJournal(ctx context.Context, h *history) (string, error)
 	case e != nil:
 		return "", e
 	}
-	h.external = m.ID
-	h.source = fmt.Sprintf("member %s, journal UUID %x and sole user %s verified", m.ID, d.journalUUID, d.id)
+	h.bindDevice(d)
 	return "", nil
 }
 
