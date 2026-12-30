@@ -673,3 +673,5 @@
 - [NT05k 从大簇 NTFS 镜像核对卷位图记录](docs/verification/NT05-bitmap-mirror.md) `ntfs/16` 的 `bitmap-mirror` 需显式选择。18 个主记录缺 1 字节的布局从 0 增至 54 条流，合计 1,437,752 字节。关键证据缺失或冲突时不交付。
 
 - [NT05l 缺盘阵列中的 NTFS 卷位图镜像与删除文件](docs/verification/NT05-bitmap-array.md) 4 个内核删除样本从 0 到 12 件。24 组缺盘核对正文、缺口与来源，8 组主副都不可读时均无交付。
+
+- [BM01b 独立封存五类任务的原始记录与交付实物](docs/verification/BM01-exports.md) B01 至 B05 的 14 份实物按同一约定封存，30 组无效交接拒收，3 类改动改变摘要。只演练 DRE。

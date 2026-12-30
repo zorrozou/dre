@@ -2,6 +2,8 @@
 
 本轮为 [B01 至 B05](../ACCEPTANCE.md) 各选一个子场景，验证任务交接、恢复结果与独立答案能否逐件对应。下文的演练只运行了 DRE。**未运行 UFS Explorer Professional Recovery 或 R-Studio Technician，尚无商业对比结论。**
 
+[通用交付约定](BM01-exports.md)另列不同工具的运行条件和实物封存办法。
+
 ## 交接顺序
 
 1. 由制样方在指定隔离测试机运行 [blind_pack.py](../../test/blind_pack.py)。只生成新的普通文件，不装载成员盘。输入目录含六个镜像和一份任务清单。清单列出任务、随机文件名、镜像大小与摘要。答案另存到 `answers/key.json`，含预期件、排除项、原路径或偏移、卷范围、成员槽位和逻辑流摘要。生成器不调用 DRE。
