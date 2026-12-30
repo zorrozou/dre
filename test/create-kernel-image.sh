@@ -11,7 +11,7 @@ case "$1" in
   ext4|ext4-payload|ext4-reuse|ext4-sparse1|ext4-sparse2|ext4-sparse4|ext4-all|ext4-ends|ext4-seed|ext4-narrow) size=48M ;;
   ntfs-names-512|ntfs-names-1024|ntfs-names-2048|ntfs-names-4096) size=64M ;;
   ntfs-mixed-512|ntfs-mixed-1024|ntfs-mixed-2048|ntfs-mixed-4096) size=48M ;;
-  ntfs|ntfs-history|ntfs-lz|ntfs-list|ntfs-list-deleted) size=64M ;;
+  ntfs|ntfs-history|ntfs-lz|ntfs-list|ntfs-list-deleted|ntfs-copy-8192|ntfs-copy-16384|ntfs-copy-32768|ntfs-copy-65536) size=64M ;;
   xfs-timeline|xfs|xfs-payload|xfs-payload-gone|xfs-tree|xfs-join|xfs-reuse|xfs-groups|xfs-groups-v4) size=384M ;;
   xfs-small|xfs-large|xfs-groups-small|xfs-groups-large|xfs-groups-v4-small|xfs-groups-v4-large|xfs-groups-dense) size=387M ;;
   *) exit 2 ;;
@@ -237,8 +237,10 @@ PY
     ntfscat "$lab/disk.img" /prior | cmp - "$lab/payload"
     ntfscluster -F /prior "$lab/disk.img" >&2
     mount -t ntfs3 -o loop,nosuid,nodev,noexec,noatime "$lab/disk.img" "$lab/m" ;;
-  ntfs|ntfs-history|ntfs-list|ntfs-list-deleted)
-    mkntfs -Q -F -s 512 -c 4096 -p 0 -H 255 -S 63 -L DRE "$lab/disk.img" >&2
+  ntfs|ntfs-history|ntfs-list|ntfs-list-deleted|ntfs-copy-*)
+    cluster=4096
+    if [[ $1 == ntfs-copy-* ]]; then cluster=${1#ntfs-copy-}; fi
+    mkntfs -Q -F -s 512 -c "$cluster" -p 0 -H 255 -S 63 -L DRE "$lab/disk.img" >&2
     mount -t ntfs3 -o loop,nosuid,nodev,noexec,noatime "$lab/disk.img" "$lab/m" ;;
 esac
 mountpoint -q "$lab/m"
@@ -520,7 +522,7 @@ if sys.argv[2] == "xfs":
 b.unlink()
 c.unlink()
 commit()
-if sys.argv[2] == "ntfs":
+if sys.argv[2] == "ntfs" or sys.argv[2].startswith("ntfs-copy-"):
     os.link(folder / "alive", folder / "active-link")
     commit()
 os.close(fd)
