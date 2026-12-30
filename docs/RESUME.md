@@ -526,3 +526,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [IT04b 用同一组阵列镜像核对重组字节与交付范围](verification/IT04-storage.md) `platformcheck -storage` 校验指定 MD 包的成员、选盘、逻辑摘要、缺口和交付。两次 Linux 重放和 20 个反例不代替三平台验收。
 
 [IT04c 区分 LVM2 当前读零、快照旧数据与不可读区间](verification/IT04-lvm.md) 沿用 `platformcheck -storage`，使用独立的 `dre-lvm/1` 测试包。普通、传统快照和精简快照检查期望映射与物理成员前缀。采集批次的一致性未证实。
+
+[IT04d 对照同一份缺盘阵列、精简快照和四类文件交付](verification/IT04-thin-stack.md) 用 `storage_stack_pack.py` 生成同一份 S45 包，固化阵列、精简快照和驱动版本。交付总量包含独立证据的重复内容，按已知原件单列。只完成 Linux amd64 原生执行。

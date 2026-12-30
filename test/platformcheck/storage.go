@@ -120,6 +120,59 @@ func (c storageCase) validLVM() bool {
 	return true
 }
 
+const stackKeys = "s45-lucene-one s45-lucene-two s45-lucene-parts s45-ext4-one s45-ext4-two s45-ext4-parts s45-ntfs-one s45-ntfs-two s45-ntfs-parts s45-xfs-one s45-xfs-two s45-xfs-parts"
+
+func (c storageCase) validStack() bool {
+	if len(c.Members) != 2 || len(c.Views) != 2 || c.Target != "selected" || len(c.Reads) > 0 || len(c.Assemblies) != 1 || len(c.LVM) != 1 || c.Read.Offset != 0 || !c.Read.Valid() {
+		return false
+	}
+	parts := strings.Split(c.Key, "-")
+	if len(parts) != 3 || parts[0] != "s45" {
+		return false
+	}
+	var size int64
+	switch parts[1] {
+	case "lucene":
+		size = 4 << 16
+	case "ext4":
+		size = 48 << 20
+	case "ntfs":
+		size = 64 << 20
+	case "xfs":
+		size = 384 << 20
+	default:
+		return false
+	}
+	if c.Read.Length != size {
+		return false
+	}
+	v, a := c.Views[0], c.Views[1]
+	if v.Kind != "lvm2" || v.ID != c.Target || v.Length != size || v.Offset != 0 || v.Chunk != 0 || !slices.Equal(v.Inputs, []string{"array"}) || v.LVM == nil || *v.LVM != (dre.LVMOptions{LV: "prior"}) || v.MD != nil || v.QCOW2 != nil || v.NAND != nil || v.UBI != nil {
+		return false
+	}
+	if a.Kind != "md" || a.ID != "array" || a.Length <= 0 || a.Length > 12<<20 || a.Offset != 0 || a.Chunk != 0 || a.LVM != nil || a.MD != nil || a.QCOW2 != nil || a.NAND != nil || a.UBI != nil {
+		return false
+	}
+	l, m := c.LVM[0], c.Assemblies[0]
+	if l.View != v.ID || l.Length != size || l.LV != "prior" || l.Thin == nil || m.View != a.ID || m.Length != a.Length || m.Level != 5 {
+		return false
+	}
+	data, parity := c.Members[0], c.Members[1]
+	if data.ID != "leaf0" && data.ID != "leaf1" || parity.ID != "leaf2" || !slices.Equal(a.Inputs, []string{parity.ID, data.ID}) || len(data.Gaps) != 0 {
+		return false
+	}
+	if data.Size != 8<<20 || parity.Size != 8<<20 || data.Role != "" || parity.Role != "" {
+		return false
+	}
+	switch parts[2] {
+	case "one":
+		return len(parity.Gaps) == 0 && len(c.Gaps) == 0
+	case "two", "parts":
+		return len(parity.Gaps) == 1 && parity.Gaps[0].Length == 73 && len(c.Gaps) == 1 && c.Gaps[0].Length == 73
+	}
+	return false
+}
+
 func decodeStorage(z *zip.Reader) ([]storageCase, entries, error) {
 	var s storageSuite
 	files, err := readManifest(z, "storage.json", &s)
@@ -129,6 +182,8 @@ func decodeStorage(z *zip.Reader) ([]storageCase, entries, error) {
 	keys, valid := strings.Fields(mdKeys), storageCase.validMD
 	if s.Format == "dre-lvm/1" {
 		keys, valid = strings.Fields(lvmKeys), storageCase.validLVM
+	} else if s.Format == "dre-thin-stack/1" {
+		keys, valid = strings.Fields(stackKeys), storageCase.validStack
 	} else if s.Format != "dre-storage/1" {
 		return nil, nil, errors.New("unknown storage format")
 	}
@@ -227,6 +282,15 @@ func exerciseStorage(ctx context.Context, root string, c storageCase, files entr
 	default:
 		q.Drivers = []string{"lucene"}
 	}
+	if strings.HasPrefix(c.Key, "s45-") {
+		parts := strings.Split(c.Key, "-")
+		q.Window = 65521
+		q.AllowPartial = parts[2] == "parts"
+		q.Drivers = []string{parts[1]}
+		if parts[1] == "xfs" {
+			q.Drivers = append(q.Drivers, "lucene")
+		}
+	}
 	for _, d := range []string{q.Work, q.Output} {
 		if e = os.Mkdir(d, 0700); e != nil {
 			return row, e
@@ -236,8 +300,13 @@ func exerciseStorage(ctx context.Context, root string, c storageCase, files entr
 	if e != nil {
 		return row, e
 	}
-	if p.Algorithm != c.Answer.Algorithm || p.View.Read != q.Read || len(p.Filesystems) != 0 {
+	if p.Algorithm != c.Answer.Algorithm || p.View.Read != q.Read || len(p.Filesystems) != len(c.Answer.Drivers) {
 		return row, errors.New("storage algorithm or read window")
+	}
+	for i, d := range p.Filesystems {
+		if d.Name != c.Answer.Drivers[i].Name || d.Version != c.Answer.Drivers[i].Version {
+			return row, errors.New("storage filesystem driver")
+		}
 	}
 	g := dre.Grant{PlanID: p.ID}
 	r, e := dre.Run(ctx, p, g)
