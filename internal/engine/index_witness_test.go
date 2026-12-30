@@ -77,3 +77,48 @@ func TestDirectoryIndexWitness(t *testing.T) {
 		}
 	}
 }
+
+// The old leaf has sequence zero. Its layout can predate the counter
+// wrap, while its removal and the end of the scan occur afterwards.
+func TestDirectoryIndexEmptyCommits(t *testing.T) {
+	check := func(r *c.DirectoryReport) bool {
+		return validDirectoryReport(r, c.Span{Length: 16 * 1024}, f.DirectoryOptions{Limit: 9}, true)
+	}
+	setup := func() *c.DirectoryReport {
+		r := indexWitness()
+		for _, v := range r.Pages[5:] {
+			j := v.Journal
+			j.Index.EmptyBefore = 4
+			j.Index.RootSequence = j.Sequence - 5
+			j.VerifiedBetween = 8
+			j.ReleaseSequence = j.Sequence + 9
+			j.Index.EmptyTail = 4
+		}
+		return r
+	}
+	if !check(setup()) {
+		t.Fatal("sixteen verified empty transactions")
+	}
+	for i, change := range []func(*c.DirectoryJournal){
+		func(j *c.DirectoryJournal) { j.Index.EmptyTail++ },
+		func(j *c.DirectoryJournal) { j.Index.EmptyBefore-- },
+		func(j *c.DirectoryJournal) { j.VerifiedBetween-- },
+		func(j *c.DirectoryJournal) { j.Index.EmptyBefore = ^uint32(0); j.Index.RootSequence = j.Sequence },
+		func(j *c.DirectoryJournal) { j.Index.EmptyTail = ^uint32(0) },
+	} {
+		r := setup()
+		for _, v := range r.Pages[5:] {
+			change(v.Journal)
+		}
+		if check(r) {
+			t.Fatal("invalid window", i)
+		}
+	}
+	r := setup()
+	x := r.Pages[6].Journal
+	x.ReleaseSequence--
+	x.VerifiedBetween--
+	if !x.ValidInterval() || check(r) {
+		t.Fatal("individually valid leaves carry different release sequences")
+	}
+}

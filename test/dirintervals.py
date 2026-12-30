@@ -19,7 +19,7 @@ def natural(exe, size, kind, expected, span, previous=None):
     wanted = {v for v in planned if int(v[2][-1:]) in expected}
     assert len(planned) == 3
     plain, _ = exercise(exe, raw)
-    report, (stats, paths) = exercise(exe, raw, HISTORY, browse=True, retry=True, history_version=4)
+    report, (stats, paths) = exercise(exe, raw, HISTORY, browse=True, retry=True, history_version=5)
     assert identity(plain).isdisjoint(planned)
     assert identity(report) == identity(plain) | wanted, (kind, releases(report), report.get("issues"))
     assert stats["generated"] == 3-len(wanted)
@@ -132,7 +132,7 @@ def upgrade(before, current, raw, prior_version=2):
         args = ["--driver", "ext4", "--inspect-directories", "--source", src, "--work", work, "--output", out]
         assert cli(before, "plan", *args) == cli(current, "plan", *args)
         plans = []
-        for exe, version in ((before, prior_version), (current, 4)):
+        for exe, version in ((before, prior_version), (current, 5)):
             p = cli(exe, "plan", *args, HISTORY)
             assert f"+directory-history/{version}" in p["algorithm"]
             spec = root/f"plan{version}"

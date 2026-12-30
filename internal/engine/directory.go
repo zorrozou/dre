@@ -23,8 +23,8 @@ import (
 // Source copies must be disjoint from inventory and journal endpoints.
 func validDirectoryIndexes(r *c.DirectoryReport, w c.Span, seen map[int64]bool) bool {
 	type snapshot struct {
-		root c.DirectoryIndexProof
-		at   uint32
+		root        c.DirectoryIndexProof
+		at, release uint32
 	}
 	type counts struct{ roots, leaves int }
 	inv := make(map[string]counts)
@@ -59,7 +59,15 @@ func validDirectoryIndexes(r *c.DirectoryReport, w c.Span, seen map[int64]bool) 
 			}
 			continue
 		}
-		if home.Kind != "leaf" || home.Parent != "" || j.VerifiedBetween != 0 || x.RootPage < 0 || x.RootPage >= i || x.RootLogBlock == 0 || x.LeafCount == 0 || x.LeafCount > 63 || x.LogicalLeaf == 0 || x.LogicalLeaf > x.LeafCount || j.Sequence-x.RootSequence > 1 || x.RootOffset%r.BlockSize != 0 || !w.Contains(c.Span{Offset: x.RootOffset, Length: r.BlockSize}) {
+		// The layout, old names and removals share one bounded window.
+		// Sequence subtraction is modular. Sum in uint64 to reject overflow.
+		empty := uint64(j.VerifiedBetween) + uint64(x.EmptyBefore) + uint64(x.EmptyTail)
+		if empty > 16 || j.Sequence != x.RootSequence && j.Sequence-x.RootSequence != 1+x.EmptyBefore {
+			return false
+		}
+		if home.Kind != "leaf" || home.Parent != "" || x.RootPage < 0 || x.RootPage >= i || x.RootLogBlock == 0 ||
+			x.LeafCount == 0 || x.LeafCount > 63 || x.LogicalLeaf == 0 || x.LogicalLeaf > x.LeafCount ||
+			x.RootOffset%r.BlockSize != 0 || !w.Contains(c.Span{Offset: x.RootOffset, Length: r.BlockSize}) {
 			return false
 		}
 		if checked := inv[p.Owner]; checked.roots != 1 || checked.leaves != int(x.LeafCount) {
@@ -74,7 +82,7 @@ func validDirectoryIndexes(r *c.DirectoryReport, w c.Span, seen map[int64]bool) 
 			return false
 		}
 		logical[k], leafs[j.HomePage] = true, true
-		s := snapshot{*x, j.Sequence}
+		s := snapshot{*x, j.Sequence, j.ReleaseSequence}
 		s.root.LogicalLeaf = 0
 		if prev, ok := roots[p.Owner]; ok {
 			if prev != s {

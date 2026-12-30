@@ -1,5 +1,7 @@
 # ET08q　索引父目录下的历史名称
 
+以下保留第 4 版的首次结果。[第 5 版的空提交复验](ET08-index-empty.md)补充了完整回归中出现的少名情形。升级后重建带历史选项的计划。
+
 ## 能解决的情况
 
 一个大目录下曾有三个子目录，各有一个同名文件 `member.dat`。三个子目录均被删除。普通目录检查能看出三个文件分别属于哪个编号，失去了子目录的原始名称。现在加上 `--inspect-directories --directory-history`，如果内置日志仍保有完整记录，就能在 `query --directory-tree` 中区分 `archive/removed-0/member.dat`、`archive/removed-1/member.dat` 和 `archive/removed-2/member.dat`。

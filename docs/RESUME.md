@@ -564,3 +564,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [GA01b 离线核验五个目标的单程序实验包](verification/GA01-bundles.md) 先按 GA01a 生成并记录构建清单摘要。`test/lab_bundles.py make` 生成五个独立测试包，`check` 同时核实目标、清单与包摘要，不解包也不执行。对外发布仍待许可复核、原生实测和签核。
 
 [GA01c 保留原作业并用已核对的旧程序恢复六种中断](verification/GA01-rollback.md) 用 `test/offline_switch.py` 在指定实验机重建回退场景。先确认前版程序、退出测试工具与各自记录摘要。旧作业只让旧版接手。实际在线切换、其他平台及旧工具兼容性仍须另验。
+
+[ET08r 核实 ext4 索引目录历史中的空提交](verification/ET08-index-empty.md) 重建 `+directory-history/5` 计划。按 `test/index_empty.py` 核对三个位置的空提交和总上限，再跑 `test/index_history.py` 及原目录用例。未核实的记录仍保留代号。
