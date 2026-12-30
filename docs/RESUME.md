@@ -534,3 +534,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF07j 从 XFS 多叶目录的连续提交中补回后续改名线索](verification/XF07-node-updates.md) 先核对 `test/xfsnode_updates.py` 的目录扩展、连续更新和 15 项单独损坏，再按 `test/xfsdirnode.py` 复核原名与交付。升级需要重新生成 XFS 计划和索引。
 
 [NT05i 从分散的 NTFS 卷位图记录恢复文件](verification/NT05-volume-bitmap.md) 用 `test/ntvolume_bitmap.py` 复核卷分配位图、主文件表记录位图和大簇镜像。外置列表新占用删除数据时保留其余片段，位图记为空闲不证明原件仍在。
+
+[NT05j 逐簇核对分段 NTFS 卷位图与删除位置](verification/NT05-volume-usage.md) 先用 `test/ntvolume_usage.py` 复核卷位图。只把 14 版可执行文件作为可选第二个参数。查询结果分别核对当前占用与历史记录，保持目录和交付为空。
