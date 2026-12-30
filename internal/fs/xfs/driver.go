@@ -16,6 +16,7 @@ import (
 var _ f.Driver = Driver{}
 
 type scanner struct {
+	v4Owners      string
 	parentEdges   map[uint64][]parentEdge
 	streams       atomic.Pointer[streamRemainder]
 	searchClaims  *u.Index
@@ -114,6 +115,18 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 	if e = s.loadGroups(ctx, true); e != nil {
 		return nil, e
 	}
+	if cfg.v4Owners {
+		reason, err := d.checkV4Owners(ctx)
+		if err != nil {
+			if !isolated(err) {
+				return nil, err
+			}
+			s.chunks = nil
+			s.issues = append(s.issues, f.Finding{Check: "XFS V4 ownership", Result: "incomplete", Reason: reason})
+			return s, nil
+		}
+		s.v4Owners = reason
+	}
 	if (cfg.methods&released != 0 || cfg.methods == beforeTruncate && d.rtBlocks == 0) && !d.v4 && !d.secondary && !d.external && d.block == 4096 && d.inodeSize == 512 && d.agblocks%8 == 0 &&
 		(d.rtBlocks > 0 && d.rtUnit > 1 || d.rtBlocks == 0 && d.plainRelease) {
 		d.releases = newReleaseIndex()
@@ -143,7 +156,7 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 		}
 		s.hist, e = d.history(ctx)
 		// An explicit log-dependent scan cannot silently finish when its log read exceeds the allowance.
-		if cfg.methods&(currentOnly|journalOnly|userAttributes|linkTargets|physicalInodes|physicalSearch|beforeTruncate) != 0 && errors.Is(e, f.ErrBudget) {
+		if (cfg.v4Owners || cfg.methods&(currentOnly|journalOnly|userAttributes|linkTargets|physicalInodes|physicalSearch|beforeTruncate) != 0) && errors.Is(e, f.ErrBudget) {
 			return nil, e
 		}
 	}
@@ -295,6 +308,9 @@ func (s *scanner) file(ctx context.Context, in inode, free, pending bool) (f.Obj
 	if s.d.v4 {
 		o.Evidence[0] = f.Finding{Check: "XFS V4", Result: "corroborated", Reason: "no metadata CRC or on-disk LSN, checked two free trees, V2 core and flush counter against a CRC32C log chain"}
 		o.Evidence[1].Reason = fmt.Sprintf("inode %d generation %d, links %d, no creation stamp", in.number, in.gen, in.links)
+	}
+	if s.v4Owners != "" {
+		o.Evidence = append(o.Evidence, f.Finding{Check: "XFS V4 ownership", Result: "corroborated", Reason: s.v4Owners})
 	}
 	if s.backup != "" {
 		o.Evidence = append(o.Evidence, f.Finding{Check: "XFS secondary geometry", Result: "corroborated", Reason: s.backup})

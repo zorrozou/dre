@@ -295,6 +295,9 @@ func (cfg Driver) remainingGeometry(ctx context.Context, v f.Volume, m f.Member)
 		if !rooted || !ok || fmt.Sprintf("%x", sha256.Sum256(b)) != primaryDigest {
 			return stop("changed V4 primary during group verification")
 		}
+		if cfg.v4Owners {
+			g.v4OwnerSB = bytes.Clone(b)
+		}
 		origin = fmt.Sprintf("checked primary SHA256 %s, declared slots only, no off-stride search", primaryDigest)
 	}
 	g.remaining = make([]bool, g.ags)

@@ -24,9 +24,10 @@ type Driver struct {
 	truncated   bool
 	v4          bool
 	v4Primary   bool
+	v4Owners    bool
 }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "52"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "53"} }
 
 var be = binary.BigEndian
 var le = binary.LittleEndian
@@ -46,6 +47,7 @@ func checked(b []byte, pos int) bool {
 func pow2(n int64) bool { return n > 0 && n&(n-1) == 0 }
 
 type geometry struct {
+	v4OwnerSB    []byte
 	parents      bool
 	needsRepair  bool
 	exchange     bool
