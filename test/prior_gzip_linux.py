@@ -17,10 +17,11 @@ from xfsdevices import require_lab
 WIDTH = 4096
 
 
-def make():
+def make(form="gzip"):
+    assert form in ("gzip", "zip")
     generator = Path(__file__).with_name("create-prior-tree.sh")
     p = subprocess.run(["sudo", "-n", "unshare", "--mount", "--propagation", "private",
-                        "/bin/bash", "-s", "--", "gzip"], input=generator.read_bytes(),
+                        "/bin/bash", "-s", "--", form], input=generator.read_bytes(),
                        capture_output=True, timeout=180)
     assert p.returncode == 0, p.stderr[-650:]
     header, data = p.stdout.split(b"\n", 1)
@@ -32,8 +33,9 @@ def make():
     assert before != after and all(before[p:p+WIDTH] == after[p:p+WIDTH] for p in blocks)
     member = b"".join(before[p:p+WIDTH] for p in blocks)[:info["length"]]
     assert digest(member) == info["sha256"] and member not in data
-    decoded = gzip.decompress(member)
-    assert len(decoded) == 6448056 and decoded.startswith(b"inventory check\n"*10000)
+    if form == "gzip":
+        decoded = gzip.decompress(member)
+        assert len(decoded) == 6448056 and decoded.startswith(b"inventory check\n"*10000)
     with TemporaryDirectory() as area:
         path = Path(area)/"copy"
         path.write_bytes(before)
@@ -60,7 +62,7 @@ def make():
     return before, after, orphan, member, blocks, leaves
 
 
-def run(exe, img, mode, member, locs, lead=0, gaps=(), expect=True):
+def run(exe, img, mode, member, locs, lead=0, gaps=(), expect=True, *, evidence="GZIP member"):
     data = bytes(lead)+img
     flags = [*mode, "--prior-block-size", WIDTH, "--read", f"{lead}:{len(img)}"]
     for pos in gaps:
@@ -83,7 +85,7 @@ def run(exe, img, mode, member, locs, lead=0, gaps=(), expect=True):
         for i, part in enumerate(hit["content"]):
             assert part["state"] == "data" and part["offset"] == i*WIDTH
             assert part["length"] == min(WIDTH, len(member)-i*WIDTH)
-        assert any(x["check"] == "GZIP member" and x["result"] == "passed" for x in hit["evidence"])
+        assert any(x["check"] == evidence and x["result"] == "passed" for x in hit["evidence"])
         return hit
 
 
