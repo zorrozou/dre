@@ -582,3 +582,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [BM03b 实测离线目录筛选减少的回复量](verification/BM03-directory-replies.md) 用 `test/hint_tokens.py --bytes-only` 验证 15 项答案，再用固定版本的离线分词器跑 45 项计量。属于回复量实测，模型调用与人力成本仍待另行验证。
 
 [ET07e 按残留 ext4 映射找回碎片 GZIP 首成员](verification/ET07-gzip.md) 在测试机运行 `test/prior_gzip.py`，同时传旧程序和续跑辅助程序。比对七档块长、重叠记录、同内容不同位置及解压阈值两侧的索引。
+
+[ET07f 核对内核写入和删除的 1,536 段压缩文件](verification/ET07-gzip-kernel.md) 在隔离实验机启用私有挂载造样，运行 `test/prior_gzip_linux.py` 检查 1,536 个位置和 5 张叶的摘要。

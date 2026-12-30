@@ -183,6 +183,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 test/index_branches.py "$temp/dre"
     python3 test/index_reads.py "$temp/dre"
     python3 test/directory_hints.py "$temp/dre"
+    python3 test/prior_gzip_linux.py "$temp/dre"
     python3 test/hint_tokens.py "$temp/dre" --bytes-only
     python3 test/dirsequence.py "$temp/dre"
     python3 test/dirintervals.py "$temp/dre"

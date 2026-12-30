@@ -20,6 +20,8 @@
 
 [驱动](../../pkg/fsdriver/prior.go)通过 `PriorExpansion` 声明是否在发现阶段使用解压上限。选择这两种方法的计划带有 `+prior-expansion/1`，读取已保存的索引时要与创建时的上限一致。改变上限须重建索引。仅使用 Lucene 的旧布局发现仍允许在不改变发现结果时调整这个参数。ext4 驱动升级到 36，重建旧计划和索引。
 
+另见[内核写入并删除的 1,536 个区段](ET07-gzip-kernel.md)。
+
 ## 配对验证
 
 在指定实验机执行 `DRE_RESTART_TEST=<续跑辅助程序> python3 test/prior_gzip.py <新程序> [旧程序]`。测试[独立构造](../../test/prior_gzip.py)压缩流，先让 Python 解压对照，再比较 DRE 原始压缩字节、物理位置、摘要和交付回执。

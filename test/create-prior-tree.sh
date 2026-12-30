@@ -7,8 +7,7 @@ umask 077
 mode=sparse
 if [ "$#" != 0 ]; then
     test "$#" = 1
-    test "$1" = dense
-    mode=dense
+    case "$1" in dense|gzip) mode=$1 ;; *) exit 2 ;; esac
 fi
 test "$(id -u)" = 0
 test "$(uname -m)" = x86_64
@@ -58,7 +57,7 @@ import ctypes, fcntl, hashlib, json, os, struct, sys, zlib
 path = Path(sys.argv[1])/"lost"
 n, count = 4096, 1536
 name = b"BlockTreeTermsDict"
-stride = 1 if sys.argv[2]=="dense" else 2
+stride = 1 if sys.argv[2] in ("dense", "gzip") else 2
 data = bytearray(((count-1)*stride+1)*n-101)
 for i in range(count):
     start = stride*i*n
@@ -67,6 +66,12 @@ for i in range(count):
 data[:27] = struct.pack(">IB18si",0x3fd76c17,len(name),name,9)
 data[-16:-8] = struct.pack(">II",0xc02893e8,0)
 data[-8:] = struct.pack(">Q",zlib.crc32(data[:-8]))
+if sys.argv[2]=="gzip":
+    import gzip
+    raw = b"inventory check\n"*10000 + hashlib.shake_256(b"generated archive").digest(n*count-3400)
+    data = gzip.compress(raw, compresslevel=6, mtime=0)
+    assert n*(count-1)<len(data)<=n*count
+    assert gzip.decompress(data)==raw
 with path.open("xb") as target:
     for i in range(count):
         start = stride*i*n
