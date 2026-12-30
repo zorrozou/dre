@@ -18,6 +18,7 @@ type disk struct {
 	v                  f.Volume
 	mftRuns            []f.Run
 	chain              *tableChain
+	volumeMap          *volumeBitmap
 	table              f.View
 	count              int64
 	records, allocated bitmap
@@ -161,6 +162,13 @@ func bootstrap(ctx context.Context, v f.Volume, m f.Member, g geometry) (*disk, 
 	if e != nil {
 		return nil, e
 	}
+	if !alloc.unlisted() {
+		d.volumeMap, e = d.linkedVolume(ctx, alloc)
+		if e != nil {
+			return nil, e
+		}
+		alloc = d.volumeMap.root
+	}
 	d.allocated.view, e = d.metadata(alloc, dataAttr, "cluster-bitmap")
 	if e != nil {
 		return nil, e
@@ -170,6 +178,11 @@ func bootstrap(ctx context.Context, v f.Volume, m f.Member, g geometry) (*disk, 
 	}
 	if d.chain != nil {
 		if e = d.confirmTable(ctx); e != nil {
+			return nil, e
+		}
+	} else if d.volumeMap != nil {
+		d.volumeMap.detail, e = d.confirmSystem(ctx)
+		if e != nil {
 			return nil, e
 		}
 	}
@@ -316,6 +329,9 @@ func (d *disk) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, err
 					proof = append(proof, f.Finding{Check: "MFT record bitmap", Result: "corroborated",
 						Reason: fmt.Sprintf("bitmap segments %d, linked records %d, complete allocation checked", d.chain.bitmapSegments, d.chain.bitmapLinks)})
 				}
+			}
+			if d.volumeMap != nil {
+				proof = append(proof, f.Finding{Check: "NTFS volume bitmap", Result: "corroborated", Reason: d.volumeMap.evidence()})
 			}
 			if d.alternate != "" {
 				proof = append(proof, f.Finding{Check: "NTFS backup boot", Result: "corroborated", Reason: d.alternate})

@@ -196,6 +196,8 @@ func (op tailDriver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner
 	var detail string
 	if d.chain != nil {
 		detail = d.chain.detail
+	} else if d.volumeMap != nil {
+		detail = d.volumeMap.detail
 	} else {
 		detail, e = d.confirmSystem(ctx)
 		if e != nil {

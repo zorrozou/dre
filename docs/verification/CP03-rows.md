@@ -31,7 +31,7 @@
 | N01 | 普通文件与目录 | [部分样本](NT03-history.md) | 硬链接、空文件与非驻留前段被占用已共存。[小目录](NT03-resident-index.md)和[大目录](NT03-directory-pages.md)分别补充 16 和 20 条未确认名称。仍需原生 Windows 混合样本 |
 | N02 | 版本与复用 | [部分样本](NT03-overlap.md) | 同名重建和再次释放后，[初次筛选](NT03-filtered-overlap.md)仍保留已观察到的重叠。继续核对原生 Windows 和不完整记录 |
 | N03 | 复杂流 | [部分样本](NT04-deleted-mixed.md) | 四种簇大小已核对混合流删除前后、名称失效与属性列表联合缺口。继续补原生 Windows 和其他生成器 |
-| N04 | 损坏与降级 | [部分样本](NT05-array.md) | 补充[两份精简快照与轮转阵列](IT03-ntfs-thin.md)和[记录位图分段](NT05-record-bitmap.md)。仍需原生 Windows 对照及自然分段现场卷 |
+| N04 | 损坏与降级 | [部分样本](NT05-array.md) | 补充[两份精简快照与轮转阵列](IT03-ntfs-thin.md)、[记录位图分段](NT05-record-bitmap.md)、[共享扩展记录](NT05-packed-records.md)和[卷位图分段](NT05-volume-bitmap.md)。仍需原生 Windows 对照及自然分段现场卷 |
 | B01 | 日常删除与损坏卷 | 未单独核对 | 两款商业工具均待独立盲评 |
 | B02 | 分区丢失与重格式化 | 未单独核对 | 两款商业工具均待独立盲评 |
 | B03 | 文件雕刻与自定义规则 | [部分样本](FC05-rules.md) | 已验证模板和逻辑流，仍需两款商业工具独立盲评 |

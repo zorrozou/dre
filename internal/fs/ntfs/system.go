@@ -10,7 +10,7 @@ import (
 )
 
 func (d *disk) mirrorRecord(ctx context.Context, index int64) (record, error) {
-	if index < 0 || index >= 4 || d.mirror > d.limit-(index+1)*d.recordSize {
+	if d.recordSize <= 0 || index < 0 || index >= max(int64(4), d.cluster/d.recordSize) || d.mirror > d.limit-(index+1)*d.recordSize {
 		return record{}, f.ErrRange
 	}
 	b, ok, e := f.Exact(ctx, d.m.View, d.mirror+index*d.recordSize, d.recordSize)
@@ -105,6 +105,12 @@ func (d *disk) confirmSystem(ctx context.Context) (string, error) {
 			}
 			r = d.chain.root
 		}
+		if i == 6 && d.volumeMap != nil {
+			if !sameRecord(r, d.volumeMap.root) {
+				return "", f.ErrCorrupt
+			}
+			r = d.volumeMap.root
+		}
 		if r.usa < 48 || u32(r.bytes, 44) != uint32(i) || r.seq == 0 || !r.live() || r.directory() != (i == 5) || r.base != 0 || !r.unlisted() {
 			return "", f.ErrCorrupt
 		}
@@ -120,6 +126,11 @@ func (d *disk) confirmSystem(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("%w: require a clean NTFS 3.1 volume record", f.ErrCorrupt)
 	}
 	var regions []f.Span
+	if d.volumeMap != nil {
+		for _, run := range d.volumeMap.listRuns {
+			regions = append(regions, f.Span{Offset: run.Physical, Length: run.Length})
+		}
+	}
 	if d.chain != nil {
 		for _, run := range d.chain.listRuns {
 			regions = append(regions, f.Span{Offset: run.Physical, Length: run.Length})
@@ -140,6 +151,12 @@ func (d *disk) confirmSystem(ctx context.Context) (string, error) {
 		a, ok := uniqueSystemAttribute(slots[p.index], p.kind)
 		if !ok || !a.nonresident || a.size < p.need || u64(a.bytes, 16) != 0 {
 			return "", f.ErrCorrupt
+		}
+		if p.index == 1 && d.volumeMap != nil {
+			p.need = max(4*d.recordSize, d.cluster)
+			if a.size != p.need {
+				return "", f.ErrCorrupt
+			}
 		}
 		runs := a.joined
 		if runs == nil {

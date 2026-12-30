@@ -142,7 +142,11 @@ func (d *disk) tableList(ctx context.Context, root record) ([]listEntry, []f.Run
 	if err != nil {
 		return nil, nil, err
 	}
-	view, err := d.v.Map("mft-attribute-list", a.size, viewRuns)
+	id := "mft-attribute-list"
+	if root.number == 6 {
+		id = "volume-attribute-list"
+	}
+	view, err := d.v.Map(id, a.size, viewRuns)
 	if err != nil {
 		return nil, nil, err
 	}
