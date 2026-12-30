@@ -462,3 +462,11 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [JB02d 在来源指纹读取中增量匹配签名](verification/JB02-stream-refresh.md) `test/stream_refresh.py` 比对五条读取路径、缺口、重组快照、预算、跨版本和恢复进度。组合模式上限 2 TiB，签名窗口最多 64 MiB 加 255 字节。需要按批次续跑时只用 `--refresh-index`。
 
 [JB02e 量化索引更新的计算与读取成本](verification/JB02-refresh-profile.md) `test/stream_profile.py` 在普通合成文件上比较四条路径。按开启规则数、变化段比例分别记录 CPU 和读量。审查对照时保留单次全量搜索及生成同类索引两种基线，不能将这一轮实验解释为实际设备耗时。
+
+[JB02f 在只读回放中隔离无法还原的旧区间](verification/JB02-masked-replay.md) `pkg/fsdriver/replay.go` 和 `examples/replay`。以独立数组核对临时视图与出库前映射。驱动仍须验证事务、判定撤销和标出没有旧副本的位置。
+
+[JB02g 按指定提交恢复 ext4 文件](verification/JB02-ext4-point.md) `ext4/31` 需要重建旧计划及索引。`test/replay_point.py` 验证序号回绕、物理环回绕、撤销、后续覆写、原位残留和部分交付。显式时点不授权目录，不接受不完整的活动链。
+
+[JB02h 核对回放点切换与三种作业的中断恢复](verification/JB02-replay-isolation.md) `test/replay_isolation.py` 检查四盘物理偏移、三份索引的交叉选择、被中断作业和独立新分支共存。每次续跑都比较原件、版本、交付及后开的独立分支。
+
+[IO02b 提前拒绝与索引不一致的回放点](verification/IO02-replay-scope.md) `test/replay_scope.py` 比较文件和条带成员上的回放点。只有完整旧记录、计划及索引标识一致才允许提前拒绝。不同的方法、失效的索引和正确选择仍须核验当前输入。

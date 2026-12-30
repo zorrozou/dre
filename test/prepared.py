@@ -6,7 +6,7 @@ import sys
 import os
 
 from acceptance import digest
-from ext4 import kernel_image
+from ext4 import CURRENT_EXT4, kernel_image
 from extmeta import u16, u32
 from extbackup import MODE, WANT, KINDS, check_prepared
 from restart import Job, compare
@@ -53,7 +53,7 @@ def measure(exe,before,kind):
         same = old["driver"] == new["driver"]
         if not same:
             assert old["driver"] == dict(name="ext4", version="11")
-            assert new["driver"] == dict(name="ext4", version="30")
+            assert new["driver"] == dict(name="ext4", version=CURRENT_EXT4)
             expected = deepcopy(ref)
             expected["filesystems"][0]["driver"]["version"] = new["driver"]["version"]
             compare(after,expected)

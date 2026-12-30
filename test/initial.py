@@ -9,6 +9,7 @@ import tempfile
 import uuid
 
 from acceptance import cli,digest
+from ext4 import CURRENT_EXT4
 from extmeta import block_size, crc, fix_super, inode, put16, put32, seed, u16, u32
 from extentdigest import MAGIC,actual,create,expected,flags,inspect,note
 from formerlog import ASSUME,args,header
@@ -232,7 +233,7 @@ def replay(exe,raw,old,target,body):
                 j.exe = Path(os.environ["DRE_BEFORE_TERMINAL"])
                 assert original==j.plan(*opts[:-2])
             assert original["filesystems"]==[dict(name="ext4",version="13")]
-            assert current["filesystems"]==[dict(name="ext4",version="30")]
+            assert current["filesystems"]==[dict(name="ext4",version=CURRENT_EXT4)]
             assert original["current_filesystem"]==original["filesystems"][0]
             assert current["current_filesystem"]==current["filesystems"][0]
             assert original.pop("id")!=current.pop("id")

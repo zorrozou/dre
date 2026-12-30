@@ -595,3 +595,11 @@
 - [JB02d 在来源指纹读取中增量匹配签名](docs/verification/JB02-stream-refresh.md) `--refresh-index KEY --scan-with-hash` 在当前来源的完整指纹读取中匹配变化段，未变段只取标记。样本从 47 次、21,060,638 字节降至 42 次、16,866,329 字节，与同次完整搜索持平。
 
 - [JB02e 量化索引更新的计算与读取成本](docs/verification/JB02-refresh-profile.md) 32 MiB、16 条规则、八段变一段，边读边更新与重建同类索引相比，进程 CPU 中位数低 21.1%。全部变化时高 26.1%。只有一条规则且无需后续更新时直接完整搜索更省 CPU。
+
+- [JB02f 在只读回放中隔离无法还原的旧区间](docs/verification/JB02-masked-replay.md) `ReplayWithGaps` 同时接受可证明的替换页和无旧副本的范围。后者在读取元数据与反向映射正文时均保持缺失。原有 `Replay` 的输入限制不变。
+
+- [JB02g 按指定提交恢复 ext4 文件](docs/verification/JB02-ext4-point.md) `--replay-at` 在 `replay-journal`、`replay-empty` 选择一个已核对的提交。三种块大小分别核对四个时点，均找回 0、1、2、3 件。旧日志没有可验证的正文副本时保留缺口。
+
+- [JB02h 核对回放点切换与三种作业的中断恢复](docs/verification/JB02-replay-isolation.md) 四个成员按 4 KiB 交错排列，恢复区偏移 513 字节。三个时点分别重扫、建索引和复用。九次过期或跨时点选择均拒绝。16 处中断期间另跑一个新时点，原作业各续跑两次。
+
+- [IO02b 提前拒绝与索引不一致的回放点](docs/verification/IO02-replay-scope.md) 同一文件系统和方法选错截止提交时，先验证旧任务与索引。八组冲突的输入读取从 536,870,912 字节、4,352 次降至 0。十组对照保持相同读量和调用数。

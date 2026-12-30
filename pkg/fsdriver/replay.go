@@ -15,6 +15,7 @@ type ReplayView struct {
 	member Member
 	table  *AddressMap
 	writes []Run
+	gaps   bool
 }
 
 // Replay builds the logical state of base after applying one disjoint set
@@ -23,6 +24,19 @@ type ReplayView struct {
 // A changed range must have a readable source member and an explanation.
 // If a later read hits a gap it stays a gap, even if base would be readable.
 func (v Volume) Replay(ctx context.Context, id, base string, writes []Run) (*ReplayView, error) {
+	return v.replay(ctx, id, base, writes, false)
+}
+
+// ReplayWithGaps is Replay with explicit exclusions. For example, a later
+// transaction may have reached home storage with no earlier image left.
+// Pass the affected spans as Missing, with a reason and no member or
+// physical address. They mask base both during reads and after Translate.
+// Changes must be disjoint. Resolve ordering before constructing the view.
+func (v Volume) ReplayWithGaps(ctx context.Context, id, base string, changes []Run) (*ReplayView, error) {
+	return v.replay(ctx, id, base, changes, true)
+}
+
+func (v Volume) replay(ctx context.Context, id, base string, writes []Run, gaps bool) (*ReplayView, error) {
 	if ctx == nil {
 		return nil, ErrRange
 	}
@@ -48,17 +62,30 @@ func (v Volume) Replay(ctx context.Context, id, base string, writes []Run) (*Rep
 		if e := ctx.Err(); e != nil {
 			return nil, e
 		}
-		if w.Offset < at || w.State != Data || w.Reason == "" || !ValidText(w.Reason, 1024) || w.Unit != nil {
+		if w.Offset < at || w.Reason == "" || !ValidText(w.Reason, 1024) || w.Unit != nil {
 			return nil, ErrCorrupt
 		}
-		src, ok := v.Member(w.Member)
-		if !ok || src.View == nil || !bound.Contains(w.Span) || !(Span{Length: src.Size}).Contains(Span{Offset: w.Physical, Length: w.Length}) {
+		if !bound.Contains(w.Span) {
 			return nil, ErrRange
 		}
 		if w.Offset > at {
 			push(Span{Offset: at, Length: w.Offset - at}, base, at)
 		}
-		push(w.Span, w.Member, w.Physical)
+		switch w.State {
+		case Data:
+			src, ok := v.Member(w.Member)
+			if !ok || src.View == nil || !(Span{Length: src.Size}).Contains(Span{Offset: w.Physical, Length: w.Length}) {
+				return nil, ErrRange
+			}
+			push(w.Span, w.Member, w.Physical)
+		case Missing:
+			if !gaps || w.Member != "" || w.Physical != 0 {
+				return nil, ErrCorrupt
+			}
+			sections = append(sections, Section{Logical: w.Span, Columns: []Column{{State: Missing, Reason: w.Reason}}})
+		default:
+			return nil, ErrCorrupt
+		}
 		at = w.End()
 		if len(sections) > 65536 {
 			return nil, ErrBudget
@@ -72,7 +99,7 @@ func (v Volume) Replay(ctx context.Context, id, base string, writes []Run) (*Rep
 		return nil, e
 	}
 	m.View, m.Version = table, table.Descriptor().Version
-	return &ReplayView{member: m, table: table, writes: ordered}, nil
+	return &ReplayView{member: m, table: table, writes: ordered, gaps: gaps}, nil
 }
 
 // Member provides the new read-only view for ordinary metadata walkers.
@@ -86,12 +113,12 @@ func (r *ReplayView) Translate(ctx context.Context, runs []Run) ([]Run, error) {
 	if r == nil {
 		return nil, ErrRange
 	}
-	return translateProjection(ctx, r.member.ID, r.table, runs, r.writes, false)
+	return translateProjection(ctx, r.member.ID, r.table, runs, r.writes, r.gaps)
 }
 
 // Both overlays and short captures must return only positions that the
 // original volume can address. Apply the same ordering and run limits.
-func translateProjection(ctx context.Context, member string, table *AddressMap, runs, writes []Run, missingTail bool) ([]Run, error) {
+func translateProjection(ctx context.Context, member string, table *AddressMap, runs, writes []Run, allowMissing bool) ([]Run, error) {
 	if ctx == nil || table == nil {
 		return nil, ErrRange
 	}
@@ -139,7 +166,7 @@ func translateProjection(ctx context.Context, member string, table *AddressMap, 
 					b.Reason = writes[i].Reason
 				}
 			case Missing:
-				if !missingTail {
+				if !allowMissing {
 					return ErrCorrupt
 				}
 			default:

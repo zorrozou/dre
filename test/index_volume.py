@@ -30,7 +30,7 @@ def traced(job, plan, root, limits, command="run"):
     return result.returncode, summary, calls
 
 
-def reject(job, plan, folder, limits, early):
+def reject(job, plan, folder, limits, early, *, label="IO02a"):
     code, summary, calls = traced(job, plan, folder, limits)
     assert code == 1 and not summary["delivered"] and not summary["written"]
     assert not summary.get("reused_index") and not snapshot(job.output(plan))
@@ -39,7 +39,7 @@ def reject(job, plan, folder, limits, early):
         assert summary["stop_phase"] == "index_scope"
         assert summary["read_bytes"] == calls == summary["scanned"] == 0
         assert summary["unscanned"] == plan["request"]["read"]["length"] and not summary.get("stop_save_failed")
-        print("IO02a bound", folder.name, summary["unscanned"], flush=True)
+        print(label, "bound", folder.name, summary["unscanned"], flush=True)
         saved = job.preserve(plan)
         view = cli(job.exe, "query", "--work", job.work, "--job", plan["id"], "--summary")
         assert view == summary

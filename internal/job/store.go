@@ -251,6 +251,9 @@ func (s *Store) LoadWithDigest(id string, digest *string) (*State, error) {
 	if st.Cursor < w.Offset || st.Cursor > w.End() || st.Checked < 0 || st.Checked > st.Markers.Headers() {
 		return nil, c.ErrCorrupt
 	}
+	if pinned := st.Plan.Request.ReplayAt != ""; pinned != strings.Contains(st.Plan.Algorithm, c.ReplayPointVersion) || pinned && !policy.BoundPlan(st.Plan, c.Grant{PlanID: id}) {
+		return nil, c.ErrCorrupt
+	}
 	if paced := st.Plan.Request.Paced(); paced != strings.Contains(st.Plan.Algorithm, c.ReadRateVersion) || paced && !policy.BoundPlan(st.Plan, c.Grant{PlanID: id}) {
 		return nil, c.ErrCorrupt
 	}
