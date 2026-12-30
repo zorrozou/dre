@@ -151,6 +151,7 @@ func (d *disk) logItems(r logRecord, tx uint32, regions [][]byte) (logRecord, er
 			if d.releases != nil || d.plainRelease || d.wideRelease || d.aliasRelease {
 				core.forkBlocks = le.Uint64(regions[i+1][64:])
 				core.releaseMapped, core.coreOnly = releasedItem(header, parts, off, core)
+				core.linkedCore = linkedCoreItem(header, parts, off, core)
 			}
 			r.inodes = append(r.inodes, core)
 		}

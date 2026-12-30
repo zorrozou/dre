@@ -457,6 +457,10 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 		var transition *f.Finding
 		if free {
 			old, ok := previous(in, s.hist[n])
+			if ok && s.ambiguousFinalCore(s.hist[n], s.links[n]) {
+				note(n, "last recorded name disappeared while an unmapped core still reported one link")
+				continue
+			}
 			if !ok {
 				old, transition, e = s.splitUnlink(ctx, in, s.hist[n])
 				if e == nil && transition == nil {
@@ -464,6 +468,12 @@ func (s *scanner) Next(ctx context.Context, cursor uint64, limit int) (f.Batch, 
 				}
 				if e == nil && transition == nil {
 					old, transition, e = d.beforeRelease(ctx, in, s.hist[n])
+				}
+				if e == nil && transition == nil {
+					old, transition, e = s.sharedRetirement(ctx, in, s.hist[n])
+				}
+				if e == nil && transition == nil {
+					old, transition, e = s.retiredAliases(ctx, in, s.hist[n])
 				}
 				if e != nil {
 					return b, e

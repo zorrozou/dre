@@ -210,6 +210,8 @@ XFS 整组释放后，`--method released --allow-partial` 可显式提取有日�
 
 [跨记录日志](docs/verification/XF06-spanning.md) `xfs/12` 在 v5 主卷头和内置日志下支持完整连续的跨记录提交。旧 XFS 计划和索引需重建。
 
+[XFS 共享文件分步删除](docs/verification/XF03-shared-retirement.md) 仅在日志、残留映射、当前空闲区和保留克隆吻合时恢复两端。中间仍被占用的范围保留为缺口。升级到 `xfs/39` 需重建旧计划和索引。
+
 [XFS 实时区删除](docs/verification/XF06-rt-retirement.md) 核对分步释放记录与删除前的完整映射。
 
 [相邻片段合并](docs/verification/CP02-join.md) 用 `--allow-partial --join-fragments` 减少分散的输出文件，保留每一处缺口。
