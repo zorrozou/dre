@@ -69,6 +69,7 @@
 | `png` | `png/1` | carver | — | [逐块 CRC 和连续 IDAT](verification/M3-images.md) |
 | `gif` | `gif/1` | carver | — | [多帧与扩展数据块](verification/M3-images.md) |
 | `zip` | `zip/1` | carver | — | [单卷 ZIP、ZIP64、成员大小和 CRC](verification/M3-zip.md) |
+| `zip-entry` | `zip-entry/1` | carver | — | [无中央目录的独立本地记录](verification/FC03-zip-entry.md) |
 | `pdf` | `pdf/1` | carver | — | [交叉引用、线性化和增量版本](verification/M3-pdf.md) |
 | `elf` | `elf/1` | carver | — | [ELF 32 和 64 位](verification/M3-elf.md) |
 | `pe` | `pe/1` | carver | — | [PE32 和 PE32+](verification/M3-pe.md) |
