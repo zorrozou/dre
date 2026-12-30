@@ -1,6 +1,7 @@
 package binary
 
 import (
+	"bytes"
 	"compress/flate"
 	"errors"
 	"hash/crc32"
@@ -15,7 +16,7 @@ import (
 // A sequential writer can put the CRC and both lengths after the data.
 // A raw DEFLATE decoder gives us an independent end. Do not search for a
 // signature in the payload or take the next local header as that end.
-func (s scope) zipStreaming(z zipFile, h []byte, limit int64) ([]validate.Match, error) {
+func (s scope) zipStreaming(z zipFile, h []byte, limit int64, out *bytes.Buffer) ([]validate.Match, error) {
 	wide := le.Uint32(h[18:]) == math.MaxUint32 || le.Uint32(h[22:]) == math.MaxUint32
 	uncertain := func() ([]validate.Match, error) {
 		return s.result(30, "unbounded", "ZIP streamed payload, descriptor or verified end unavailable")
@@ -35,7 +36,7 @@ func (s scope) zipStreaming(z zipFile, h []byte, limit int64) ([]validate.Match,
 	if z.plain != 0 {
 		limit = int64(z.plain)
 	}
-	plain, crc, e := s.measureZIP(stream, uint64(limit))
+	plain, crc, e := s.measureZIP(stream, uint64(limit), out, z.plain == 0)
 	if e != nil {
 		var bad flate.CorruptInputError
 		if errors.Is(e, content.ErrGap) || errors.Is(e, errZIPMember) || errors.Is(e, io.EOF) || errors.Is(e, io.ErrUnexpectedEOF) || errors.As(e, &bad) {
@@ -61,7 +62,7 @@ func (s scope) zipStreaming(z zipFile, h []byte, limit int64) ([]validate.Match,
 	return s.result(stream.Position()-s.off, "passed", "ZIP streamed DEFLATE end, payload CRC32 and descriptor sizes checked. Archive membership and names unverified")
 }
 
-func (s scope) measureZIP(stream *content.Stream, limit uint64) (uint64, uint32, error) {
+func (s scope) measureZIP(stream *content.Stream, limit uint64, out *bytes.Buffer, unknown bool) (uint64, uint32, error) {
 	decoder := flate.NewReader(stream)
 	defer decoder.Close()
 	var buf [32 << 10]byte
@@ -74,7 +75,13 @@ func (s scope) measureZIP(stream *content.Stream, limit uint64) (uint64, uint32,
 		m, err := decoder.Read(buf[:min(uint64(len(buf)), limit-n+1)])
 		n += uint64(m)
 		if n > limit {
+			if out != nil && unknown {
+				return 0, 0, c.ErrBudget
+			}
 			return 0, 0, errZIPMember
+		}
+		if out != nil {
+			out.Write(buf[:m])
 		}
 		crc = crc32.Update(crc, crc32.IEEETable, buf[:m])
 		if err == io.EOF {

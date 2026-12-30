@@ -1,6 +1,7 @@
 package binary
 
 import (
+	"bytes"
 	"compress/flate"
 	"errors"
 	"hash/crc32"
@@ -10,9 +11,9 @@ import (
 	c "github.com/zorrozou/dre/internal/contracts"
 )
 
-// The archive is the recovery unit. Never use member names as paths,
-// extract a member or implicitly recurse into compressed data.
-func (s scope) checkZIP(files []zipFile, limit int64) (string, string, error) {
+// Archive validation never collects payloads or recurses. Only an explicit
+// single-record decoder supplies a private buffer.
+func (s scope) checkZIP(files []zipFile, limit int64, out *bytes.Buffer) (string, string, error) {
 	if limit <= 0 {
 		return "", "", c.ErrRange
 	}
@@ -36,7 +37,7 @@ func (s scope) checkZIP(files []zipFile, limit int64) (string, string, error) {
 			continue
 		}
 		limit -= int64(z.plain)
-		err := s.zipCRC(z, buf[:])
+		err := s.zipCRC(z, buf[:], out)
 		if err == nil {
 			continue
 		}
@@ -61,7 +62,7 @@ func (s scope) checkZIP(files []zipFile, limit int64) (string, string, error) {
 
 var errZIPMember = errors.New("inconsistent ZIP member")
 
-func (s scope) zipCRC(z zipFile, buf []byte) error {
+func (s scope) zipCRC(z zipFile, buf []byte, out *bytes.Buffer) error {
 	if z.packed == 0 {
 		if z.method != 0 || z.plain != 0 || z.crc != 0 {
 			return errZIPMember
@@ -91,6 +92,9 @@ func (s scope) zipCRC(z zipFile, buf []byte) error {
 			return errZIPMember
 		}
 		left -= uint64(n)
+		if out != nil {
+			out.Write(buf[:n])
+		}
 		crc = crc32.Update(crc, crc32.IEEETable, buf[:n])
 		if e == io.EOF {
 			break

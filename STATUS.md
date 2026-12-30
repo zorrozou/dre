@@ -649,3 +649,5 @@
 - [FC03e 中央目录丢失时逐条保留可核验的 ZIP 本地记录](docs/verification/FC03-zip-entry.md) 显式 `--driver zip-entry`，两段去掉中央目录的归档找回 12 条本地记录、88,292 字节。包名、成员名和原始路径均不作为已核实证据。
 
 - [FC03f 按实际解码终点和尾部描述符找回流式 ZIP 成员](docs/verification/FC03-zip-stream.md) `zip-entry/2` 在大小后写的四种布局中由 0 条增至 16 条、133,036 字节。完整包及长度前置的同图结果另验。升级后重建该驱动的计划与索引。
+
+- [FC03g 在内存中核实并展开一条独立的 ZIP 记录](docs/verification/FC03-zip-decode.md) `filecheck.DecodeZIPEntry` 在单条记录通过长度、校验和及边界检查后返回明文。32 组独立对照、2,480,902 字节，96 份错边界无内容。

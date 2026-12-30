@@ -27,6 +27,10 @@ dre plan --source "$IMAGE" --work "$WORK" --output "$OUTPUT" \
 
 [引擎](../internal/engine/streams.go)每检查 32 个文件固化一次进度，最后一批也保存。重启复核候选、缺口、范围、等级与计数，再接续尚未检查的文件。临时索引按需重建。已证实的稀疏零可参与校验，推测的字节只记缺口。公共 [CRC 接口](CRC.md) 使用同一判断。
 
+## 只拿到一条 ZIP 本地记录时
+
+若已在受控内存中取得精确的单条记录，先与交付回执比对原始字节，再使用 [filecheck.DecodeZIPEntry](verification/FC03-zip-decode.md)。该函数不读取路径，不把记录中声明的名字作为交付证据，也不处理相邻成员。
+
 ## 独立验证
 
 指定 Linux amd64 服务器执行 [streams.py](../test/streams.py)，默认包含以下测试。
