@@ -576,3 +576,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET08u 核实 ext4 多层索引中的历史子目录名](verification/ET08-index-branches.md) 使用 `test/index_branches.py` 对照第 5 版，核对中间页、叶页、子目录记录和有效提交。换用 `+directory-history/6` 时重建带历史检查的计划。
 
 [ET08v 减少 ext4 大目录的重复核验读取](verification/ET08-index-reads.md) 运行 `test/index_reads.py` 并传入 ET08u 程序对照总读取量及完整报告。特别保留 4 MiB 日志下证据不足的样本。
+
+[RU03l 离线按原始名字、编号或证据筛选目录诊断树](verification/RU03-directory-hints.md) 运行 `test/directory_hints.py`，另传前版程序可核对未筛选回复的兼容性。筛选只作用于诊断作业，不能作为恢复授权。

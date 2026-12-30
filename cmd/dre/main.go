@@ -56,6 +56,8 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre query --work DIR --job PLAN_ID --jsonl [--selected-only] [--driver NAME] [--grade NAME] [--offset N] [--limit N] [--snapshot CHECKSUM]
   dre query --work DIR --job CURRENT_ID --compare PRIOR_ID [--summary | --offset N --limit N]
   dre query --work DIR --job PLAN_ID --directory-tree [--summary | --offset N --limit N]
+            [--hint-name NAME | --hint-name-hex HEX] [--hint-object ID] [--hint-parent ID]
+            [--hint-kind KIND] [--hint-state STATE] [--hint-name-source ORIGIN] [--hint-evidence TYPE]
   dre query --work DIR --job PLAN_ID --tree [--directory PATH | --unplaced] [--driver NAME] [--object ID] [--offset N] [--limit N]
   dre explain --work DIR --job PLAN_ID --candidate ID
   dre versions --work DIR --job ID[@CHECKSUM] [--job ...] (--path PATH [--path ...] | --object ID [--volume ID] [--generation ID] [--path PATH ...]) [--driver NAME] [--stream NAME] [--status live|deleted|historical] [--summary | [--brief] [--offset N --limit N]]
@@ -690,6 +692,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			})
 			seal := fs.String("snapshot", "", "pin a JSONL or receipt page to a saved checkpoint checksum")
 			prior := fs.String("compare", "", "compare committed deliveries against an earlier job")
+			hints := directoryHints(fs)
 			directoryTree := fs.Bool("directory-tree", false, "show directory inspection hints only, never confirmed export paths")
 			tree := fs.Bool("tree", false, "browse a page of confirmed paths in the saved report")
 			var q dre.TreeQuery
@@ -704,6 +707,11 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			}
 			used := map[string]bool{}
 			fs.Visit(func(f *flag.Flag) { used[f.Name] = true })
+			if *hints == (dre.DirectoryHintFilter{}) {
+				hints = nil
+			} else if !*directoryTree {
+				return errors.New("directory hints require --directory-tree")
+			}
 			if used["receipt-sha256"] {
 				for name := range used {
 					switch name {
@@ -757,7 +765,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 				if comparing || *tree || q.Unplaced || q.Directory != "" || q.Driver != "" || q.Object != "" {
 					return errors.New("directory evidence cannot use recovery filters")
 				}
-				page, e := dre.QueryDirectoryTree(ctx, *work, *id, dre.DirectoryTreeQuery{Offset: q.Offset, Limit: q.Limit, Summary: *summary})
+				page, e := dre.QueryDirectoryTree(ctx, *work, *id, dre.DirectoryTreeQuery{Filter: hints, Offset: q.Offset, Limit: q.Limit, Summary: *summary})
 				if e != nil {
 					return e
 				}
