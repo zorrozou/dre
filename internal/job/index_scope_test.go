@@ -121,7 +121,7 @@ func TestIndexHintLayouts(t *testing.T) {
 			t.Fatal(s)
 		}
 	}
-	if indexLV(p) == nil {
+	if indexSelection(p).lv == nil {
 		t.Fatal("no volume")
 	}
 	for i, change := range []func(*c.PlanSpec){
@@ -135,7 +135,7 @@ func TestIndexHintLayouts(t *testing.T) {
 	} {
 		x := indexTrialPlan(t)
 		change(&x)
-		if indexLV(x) != nil {
+		if indexSelection(x).lv != nil {
 			t.Fatal(i)
 		}
 	}
@@ -153,7 +153,7 @@ func TestIndexHintBudget(t *testing.T) {
 	if err := s.root.WriteFile(stateName, append(raw, '}'), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if s.differentVolume(p.ID, c.LVMOptions{LV: "different"}) {
+	if s.differentSelection(p.ID, indexChoice{lv: &c.LVMOptions{LV: "different"}}) {
 		t.Fatal("read past hint limit")
 	}
 }

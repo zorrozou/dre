@@ -11,24 +11,51 @@ import (
 	"github.com/zorrozou/dre/internal/safefs"
 )
 
-// Only a direct, named LVM target on files has an unambiguous name
-// before opening the graph. Leave devices and indirect targets alone.
-func indexLV(p c.PlanSpec) *c.LVMOptions {
-	g := p.Request.Storage
-	if p.Placement != "" || g == nil || len(p.Filesystems) == 0 || g.Target == "" {
-		return nil
+// Inspect only choices that can be compared without consulting the
+// current member contents. Matching choices never authorize reuse.
+type indexChoice struct {
+	lv            *c.LVMOptions
+	method, point string
+}
+
+func indexSelection(p c.PlanSpec) indexChoice {
+	var choice indexChoice
+	q := p.Request
+	if p.Placement != "" || q.Device || len(p.Filesystems) == 0 {
+		return choice
 	}
-	for _, member := range g.Members {
-		if member.Device {
-			return nil
+	if g := q.Storage; g != nil {
+		for _, m := range g.Members {
+			if m.Device {
+				return choice
+			}
 		}
-	}
-	for _, edge := range g.Views {
-		if edge.ID == g.Target && edge.Kind == "lvm2" && edge.LVM != nil && edge.LVM.LV != "" {
-			return edge.LVM
+		if g.Target != "" {
+			for _, edge := range g.Views {
+				if edge.ID == g.Target && edge.Kind == "lvm2" && edge.LVM != nil && edge.LVM.LV != "" {
+					choice.lv = edge.LVM
+					break
+				}
+			}
 		}
+	} else if q.Source == "" {
+		return choice
 	}
-	return nil
+	// For a sole explicit filesystem method, an unpinned plan and a
+	// specific sequence (including "0") have different authority. Do not
+	// try to compare methods or infer support from a driver name.
+	if len(p.Filesystems) == 1 && len(q.Drivers) == 1 && q.Drivers[0] == p.Filesystems[0].Name &&
+		len(q.Methods) == 1 && strings.HasPrefix(q.Methods[0], q.Drivers[0]+".") &&
+		(q.ReplayAt != "") == strings.Contains(p.Algorithm, c.ReplayPointVersion) {
+		choice.method, choice.point = q.Methods[0], q.ReplayAt
+	}
+	return choice
+}
+
+func (a indexChoice) eligible() bool { return a.lv != nil || a.method != "" }
+func (a indexChoice) conflicts(b indexChoice) bool {
+	return a.lv != nil && b.lv != nil && *a.lv != *b.lv ||
+		a.method != "" && a.method == b.method && a.point != b.point
 }
 
 // Read just a bounded prefix to avoid loading a large inventory twice.
@@ -80,18 +107,17 @@ func peekPlan(d *json.Decoder) (c.PlanSpec, bool) {
 	return plan, false
 }
 
-func (s *Store) differentVolume(id string, lv c.LVMOptions) bool {
+func (s *Store) differentSelection(id string, choice indexChoice) bool {
 	f, e := safefs.OpenRegular(s.root, stateName)
 	if e != nil {
 		return false
 	}
 	defer f.Close()
 	p, ok := peekPlan(json.NewDecoder(io.LimitReader(f, 2<<20)))
-	old := indexLV(p)
-	return ok && p.ID == id && old != nil && *old != lv
+	return ok && p.ID == id && choice.conflicts(indexSelection(p))
 }
 
-// ConflictingIndex returns a different, validated LVM selection. The
+// ConflictingIndex returns a conflicting, validated volume or replay selection. The
 // caller must verify the index seal before declining a request. On a
 // possible match the usual checks still verify the record and image.
 // Never use paths from an old record for a member read.
@@ -100,9 +126,9 @@ func ConflictingIndex(p c.PlanSpec) *State {
 	if index == "" {
 		return nil
 	}
-	lv := indexLV(p)
+	choice := indexSelection(p)
 	id, seal, ok := strings.Cut(index, ".")
-	if lv == nil || !ok || !ValidID(id) || !ValidID(seal) || id == p.ID {
+	if !choice.eligible() || !ok || !ValidID(id) || !ValidID(seal) || id == p.ID {
 		return nil
 	}
 	s, e := Open(p.Request.Work, p.WorkObject, id, false, false)
@@ -110,7 +136,7 @@ func ConflictingIndex(p c.PlanSpec) *State {
 		return nil
 	}
 	defer s.Close()
-	if !s.differentVolume(id, *lv) {
+	if !s.differentSelection(id, choice) {
 		return nil
 	}
 	st, e := s.Load(id)
@@ -121,8 +147,7 @@ func ConflictingIndex(p c.PlanSpec) *State {
 	if summary.IndexID != index || (summary.Status != "completed" && summary.Status != "partial") {
 		return nil
 	}
-	old := indexLV(st.Plan)
-	if old == nil || *old == *lv {
+	if !choice.conflicts(indexSelection(st.Plan)) {
 		return nil
 	}
 	return st
@@ -147,7 +172,7 @@ func (st *State) IndexStopped() bool { return st.Phase == indexStopPhase && st.D
 
 func stopPlan(p c.PlanSpec, id string) bool {
 	old, seal, ok := strings.Cut(p.Request.FromIndex, ".")
-	return ok && ValidID(old) && ValidID(seal) && old != id && indexLV(p) != nil && p.Request.Read.Valid() && validCapacity(p, id) && policy.BoundPlan(p, c.Grant{PlanID: id})
+	return ok && ValidID(old) && ValidID(seal) && old != id && indexSelection(p).eligible() && p.Request.Read.Valid() && validCapacity(p, id) && policy.BoundPlan(p, c.Grant{PlanID: id})
 }
 
 func (s *Store) SaveIndexStop(p c.PlanSpec) error {

@@ -601,3 +601,5 @@
 - [JB02g 按指定提交恢复 ext4 文件](docs/verification/JB02-ext4-point.md) `--replay-at` 在 `replay-journal`、`replay-empty` 选择一个已核对的提交。三种块大小分别核对四个时点，均找回 0、1、2、3 件。旧日志没有可验证的正文副本时保留缺口。
 
 - [JB02h 核对回放点切换与三种作业的中断恢复](docs/verification/JB02-replay-isolation.md) 四个成员按 4 KiB 交错排列，恢复区偏移 513 字节。三个时点分别重扫、建索引和复用。九次过期或跨时点选择均拒绝。16 处中断期间另跑一个新时点，原作业各续跑两次。
+
+- [IO02b 提前拒绝与索引不一致的回放点](docs/verification/IO02-replay-scope.md) 同一文件系统和方法选错截止提交时，先验证旧任务与索引。八组冲突的输入读取从 536,870,912 字节、4,352 次降至 0。十组对照保持相同读量和调用数。
