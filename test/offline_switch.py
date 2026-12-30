@@ -9,7 +9,8 @@ from acceptance import cli
 from build_matrix import content
 from lab_bundles import archive_name, checked, create, read_file
 from restart import Job, snapshot
-from xfs_shared_retire import OPTIONS, fixture, geometry, require_lab, spec, task, verify
+from xfs_shared_retire import spec, task, verify
+from xfsthin_stack import OPTIONS, geometry, require_lab, timeline
 
 
 def stage(dest, data, pin):
@@ -61,11 +62,9 @@ def switch_back(item, restored, layout):
         assert len(output) == 1 and sum(map(len, output)) == 131072
 
 
-def exercise(root, prior, worker, current, restored, v):
-    samples, metadata = fixture(held=True)
+def exercise(root, prior, worker, current, restored, v, samples, metadata, tag):
     image = samples["later"]
     layout = geometry(samples, metadata, "later")
-    del samples
     src = root/"frozen source"
     src.write_bytes(image)
     src.chmod(0o400)
@@ -102,7 +101,7 @@ def exercise(root, prior, worker, current, restored, v):
     assert reopened == dict(report, summary=again)
     assert newer.files(fresh, reopened) == output
     assert snapshot(earlier) == state and src.read_bytes() == image
-    print("GA01c resumed", len(stages), 2*len(stages), 2*len(stages)+1, 131072, 530405, flush=True)
+    print(tag, "resumed", len(stages), 2*len(stages), 2*len(stages)+1, 131072, 530405, flush=True)
 
 
 def main(args):
@@ -136,10 +135,12 @@ def main(args):
             raise AssertionError("unverified fallback accepted")
         restored = stage(root/"restored", read_file(args.previous), args.previous_pin)
         assert version(restored) == "38" and not restored.samefile(prior)
-        exercise(root, prior, worker, current, restored, v)
+        tag = "GA01d" if args.empty_checkpoints else "GA01c"
+        with timeline(tag, held=True, empty=args.empty_checkpoints) as (samples, metadata):
+            exercise(root, prior, worker, current, restored, v, samples, metadata, tag)
         assert content(prior) == content(restored) == args.previous_pin
         assert content(worker) == args.worker_pin and content(current) == content(args.exe)
-        print("GA01c versions", 38, v, 1, "bundle" if args.batch else "direct", flush=True)
+        print(tag, "versions", 38, v, 1, "bundle" if args.batch else "direct", flush=True)
 
 
 if __name__ == "__main__":
@@ -151,6 +152,7 @@ if __name__ == "__main__":
     parser.add_argument("worker_pin")
     parser.add_argument("--batch", type=Path)
     parser.add_argument("--pin")
+    parser.add_argument("--empty-checkpoints", action="store_true")
     arguments = parser.parse_args()
     if bool(arguments.batch) != bool(arguments.pin):
         parser.error("--batch and --pin must be used together")

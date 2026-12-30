@@ -12,6 +12,7 @@ trap 'rm -rf -- "$temp"' EXIT
 trap 'exit 1' INT TERM
 go version
 python3 --version
+python3 -B test/offline_switch.py --help >/dev/null
 gofmt -l . > "$temp/format"
 if [ -s "$temp/format" ]; then cat "$temp/format" >&2; exit 1; fi
 go vet ./...
