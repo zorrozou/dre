@@ -542,3 +542,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [NT05l 缺盘阵列中的 NTFS 卷位图镜像与删除文件](verification/NT05-bitmap-array.md) 用 `test/ntbitmap_array.py` 对照 4 个不同簇大小的 NTFS 内核删除样本。核对交付时按候选和偏移比较，不能把物理分段当成多份文件。
 
 [BM01b 独立封存五类任务的原始记录与交付实物](verification/BM01-exports.md) 不要动用未开封的留样。在专用实验环境用 `test/blind_dre.py` 重新制样演练。输入、实物和答案各自保存摘要，按实际扫描及组装方式分开。
+
+[BM02a 按原件位置、路径依据和交付状态分别评分](verification/BM02-scores.md) 在专用实验环境运行 `test/blind_judge.py`。评估一批结果用 `test/blind_score.py` 加输入目录、输入摘要、答案摘要、实物目录与封存摘要。未核准保管过程的结果不能用于正式盲评。

@@ -21,6 +21,8 @@
 | 定位 | `identification` 未知时填 null。B02 可提供 `offset`、`length` 和 `volume`。B05 可提供 `array`、`slots` 和 `missing`。标识用 32 个小写十六进制字符，盘位按本次输入文件先后给出，从 0 开始计。 |
 | 实物 | `rows` 依编号排列。每项 `quality` 取 `whole`、`fragment` 或 `unknown`，`status` 取 `deleted`、`live` 或 `unknown`。`original` 给出原相对路径或 null，`relation` 取 `confirmed`、`hint` 或 `unknown`。仅 B03、B05 可填 `offset`，为逻辑卷内字节位置，未知填 null。原路径只作为声明保留，不能用于打开文件。 |
 
+[逐件评分](BM02-scores.md)另列收件后的判断依据、部分结果和重复件。
+
 ## 重新演练
 
 使用一次性实验目录。先按 BM01a 的制样说明取得目录及清单摘要。DRE 适配器从同一批实际回执和原始报告生成实物副本及操作记录。耗时包含定位、计划、执行、查询和读取交付，不包含制样、续跑、封存和评分。未发布版本以本次构建摘要标识。
