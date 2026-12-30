@@ -476,3 +476,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET05c 核对两盘共同状态并列出外部日志提交](verification/ET05-external-window.md) `test/replay_device.py` 独立遍历内核日志并对照 12 组查询。先重验 23 个无窗口样本，再复验内部日志与干净外部日志。固定元数据必须存在共同提交，不能用回放后的版本证明配对。
 
 [ET05d 按外部日志提交恢复 ext4 文件](verification/ET05-external-replay.md) 升级至 `ext4/32` 后重建计划和索引。先用 `test/external_replay.py` 对照三种块大小、不同时间点、内联和重名地址。再核对不同版本的计划和索引双向互拒。
+
+[IT02c 在共享 RAID5/6 的独立逻辑卷上回放外置日志](verification/IT02-replay-raid.md) 同组 LV 的上游含 MD 时重建计划和索引。先跑 `test/replay_raid.py` 核对两时点、四种读取路径、共享校验行和额外的 73 字节缺口。
