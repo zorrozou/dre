@@ -360,6 +360,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsheldaliases.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsfinalnames.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsleafnames.py "$temp/dre"
+    python3 test/xfspadding.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfs_leaf_growth.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfs_exchange.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsdirnode.py "$temp/dre"
