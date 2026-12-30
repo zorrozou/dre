@@ -23,9 +23,9 @@ def pin(log,start,sequence,head=0):
 
 
 class Origin:
-    def __init__(self,bs):
+    def __init__(self,bs,mode="extent"):
         self.bs = bs
-        x,y,records = create(bs)
+        x,y,records = create(bs,mode)
         self.ids = records
         self.original = x
         self.want = {k:expected(bs,k) for k in records if k!="unused"}

@@ -14,11 +14,11 @@ from xfsdevices import require_lab
 LIST = ("--method","replay-points","--list-only")
 
 
-def pair(bs):
+def pair(bs, prefix="pending-"):
     require_lab()
     script = Path(__file__).with_name("create-extlog.sh")
     p = subprocess.run(["sudo", "-n", "unshare", "--mount", "--propagation", "private",
-                        "/bin/bash", "-s", "--", "pending-"+str(bs)],
+                        "/bin/bash", "-s", "--", prefix+str(bs)],
                        input=script.read_bytes(), capture_output=True, timeout=90)
     assert p.returncode == 0 and len(p.stdout) == 2*(SIZE+LOG), p.stderr[-300:]
     before, prior = p.stdout[:SIZE], p.stdout[SIZE:SIZE+LOG]
