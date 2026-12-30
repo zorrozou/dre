@@ -18,6 +18,79 @@ import (
 	"github.com/zorrozou/dre/pkg/names"
 )
 
+// Each logical leaf belongs to one complete, bounded directory view.
+// All its published witnesses must agree on root, generation and epoch.
+// Source copies must be disjoint from inventory and journal endpoints.
+func validDirectoryIndexes(r *c.DirectoryReport, w c.Span, seen map[int64]bool) bool {
+	type snapshot struct {
+		root c.DirectoryIndexProof
+		at   uint32
+	}
+	type counts struct{ roots, leaves int }
+	inv := make(map[string]counts)
+	for _, p := range r.Pages {
+		if p.State != "active" || p.InodeRecord != nil || p.Journal != nil || p.Checksum != "passed" {
+			continue
+		}
+		count := inv[p.Owner]
+		switch p.Kind {
+		case "index-root", "root":
+			count.roots++
+		case "leaf":
+			count.leaves++
+		default:
+			continue
+		}
+		inv[p.Owner] = count
+	}
+	roots := make(map[string]snapshot)
+	leafs := make(map[int]bool)
+	logical := make(map[[2]int]bool)
+	for i, p := range r.Pages {
+		j := p.Journal
+		if j == nil {
+			continue
+		}
+		home := r.Pages[j.HomePage]
+		x := j.Index
+		if x == nil {
+			if home.Kind != "root" || home.Parent == "" {
+				return false
+			}
+			continue
+		}
+		if home.Kind != "leaf" || home.Parent != "" || j.VerifiedBetween != 0 || x.RootPage < 0 || x.RootPage >= i || x.RootLogBlock == 0 || x.LeafCount == 0 || x.LeafCount > 63 || x.LogicalLeaf == 0 || x.LogicalLeaf > x.LeafCount || j.Sequence-x.RootSequence > 1 || x.RootOffset%r.BlockSize != 0 || !w.Contains(c.Span{Offset: x.RootOffset, Length: r.BlockSize}) {
+			return false
+		}
+		if checked := inv[p.Owner]; checked.roots != 1 || checked.leaves != int(x.LeafCount) {
+			return false
+		}
+		root := r.Pages[x.RootPage]
+		if root.Kind != "index-root" || root.Parent == "" || root.Owner != p.Owner || root.Generation != p.Generation || root.State != "active" || root.Checksum != "passed" || root.InodeRecord != nil || root.Journal != nil {
+			return false
+		}
+		k := [2]int{x.RootPage, int(x.LogicalLeaf)}
+		if logical[k] || leafs[j.HomePage] {
+			return false
+		}
+		logical[k], leafs[j.HomePage] = true, true
+		s := snapshot{*x, j.Sequence}
+		s.root.LogicalLeaf = 0
+		if prev, ok := roots[p.Owner]; ok {
+			if prev != s {
+				return false
+			}
+		} else {
+			if seen[x.RootOffset] {
+				return false
+			}
+			roots[p.Owner] = s
+			seen[x.RootOffset] = true
+		}
+	}
+	return true
+}
+
 func validDirectoryReport(r *c.DirectoryReport, w c.Span, options f.DirectoryOptions, history bool) bool {
 	if r.Status != "completed" && r.Status != "partial" || r.Uninitialized < 0 || r.Scanned < 0 || r.Unreadable < 0 || r.Suppressed < 0 || r.Unmatched < 0 || len(r.Issues) > 96 || len(r.Pages)+len(r.Entries) > options.Limit {
 		return false
@@ -83,6 +156,9 @@ func validDirectoryReport(r *c.DirectoryReport, w c.Span, options f.DirectoryOpt
 			seen[j.AfterOffset] = true
 			pending[i] = true
 		}
+	}
+	if history && !validDirectoryIndexes(r, w, seen) {
+		return false
 	}
 	rows := make(map[int64]bool)
 	for _, entry := range r.Entries {

@@ -34,10 +34,23 @@ type DirectoryPage struct {
 	Checksum   string `json:"checksum"`
 }
 
+// DirectoryIndexProof ties one old leaf to the verified active index
+// and its logged root. LogicalLeaf is one-based. Offsets are relative
+// to the same logical member as the journal page.
+type DirectoryIndexProof struct {
+	RootPage     int    `json:"root_page"`
+	RootOffset   int64  `json:"root_offset"`
+	RootSequence uint32 `json:"root_sequence"`
+	RootLogBlock uint32 `json:"root_log_block"`
+	LeafCount    uint32 `json:"leaf_count"`
+	LogicalLeaf  uint32 `json:"logical_leaf"`
+}
+
 // DirectoryJournal identifies the old parent page and its replacement.
 // The page span is the source copy, HomePage references a current page,
 // and AfterOffset locates the removal in the same logical member.
 type DirectoryJournal struct {
+	Index *DirectoryIndexProof `json:"index,omitempty"`
 	// VerifiedBetween counts intervening commits checked for continuity.
 	// It is zero for adjacent observations.
 	VerifiedBetween uint32 `json:"verified_between,omitempty"`
