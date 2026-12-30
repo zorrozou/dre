@@ -28,7 +28,14 @@ func validDirectoryIndexes(r *c.DirectoryReport, w c.Span, seen map[int64]bool) 
 	}
 	type counts struct{ roots, leaves int }
 	inv := make(map[string]counts)
+	logs := make(map[uint32]bool)
 	for _, p := range r.Pages {
+		if j := p.Journal; j != nil && j.LogBlock != 0 {
+			if logs[j.LogBlock] {
+				return false
+			}
+			logs[j.LogBlock] = true
+		}
 		if p.State != "active" || p.InodeRecord != nil || p.Journal != nil || p.Checksum != "passed" {
 			continue
 		}
@@ -66,7 +73,7 @@ func validDirectoryIndexes(r *c.DirectoryReport, w c.Span, seen map[int64]bool) 
 			return false
 		}
 		if home.Kind != "leaf" || home.Parent != "" || x.RootPage < 0 || x.RootPage >= i || x.RootLogBlock == 0 ||
-			x.LeafCount == 0 || x.LeafCount > 63 || x.LogicalLeaf == 0 || x.LogicalLeaf > x.LeafCount ||
+			j.LogBlock == 0 || j.LogBlock == x.RootLogBlock ||
 			x.RootOffset%r.BlockSize != 0 || !w.Contains(c.Span{Offset: x.RootOffset, Length: r.BlockSize}) {
 			return false
 		}
@@ -84,8 +91,13 @@ func validDirectoryIndexes(r *c.DirectoryReport, w c.Span, seen map[int64]bool) 
 		logical[k], leafs[j.HomePage] = true, true
 		s := snapshot{*x, j.Sequence, j.ReleaseSequence}
 		s.root.LogicalLeaf = 0
-		if prev, ok := roots[p.Owner]; ok {
-			if prev != s {
+		s.root.LogicalNode = 0
+		prev, ok := roots[p.Owner]
+		if !validIndexRoutes(x, j, r.BlockSize, w, seen, logs, !ok) {
+			return false
+		}
+		if ok {
+			if !reflect.DeepEqual(prev, s) {
 				return false
 			}
 		} else {

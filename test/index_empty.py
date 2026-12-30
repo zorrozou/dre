@@ -120,7 +120,7 @@ def check(exe, previous, size):
     for gaps in ((1, 0, 0), (0, 1, 0), (0, 0, 1), (4, 8, 4), (16, 0, 0), (0, 16, 0), (0, 0, 16)):
         wrap = gaps == (4, 8, 4)
         data, ids, empties = rebuild(raw, size, gaps, start=MASK-2 if wrap else 2, rotate=wrap)
-        report, _ = exercise(exe, data, HISTORY, history_version=5, retry=True)
+        report, _ = exercise(exe, data, HISTORY, history_version=6, retry=True)
         assert report["status"] == "completed", (size, gaps, report.get("issues"))
         assert identity(report) == known and releases(report).keys() == missing
         for item in releases(report).values():

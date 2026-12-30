@@ -5,7 +5,14 @@ import (
 	c "github.com/zorrozou/dre/internal/contracts"
 )
 
+const (
+	MaxDirectoryIndexBlocks = c.MaxDirectoryIndexBlocks
+	MaxDirectoryIndexNodes  = c.MaxDirectoryIndexNodes
+)
+
 type (
+	DirectoryIndexNode  = c.DirectoryIndexNode
+	DirectoryIndexTree  = c.DirectoryIndexTree
 	DirectoryIndexProof = c.DirectoryIndexProof
 	DirectoryJournal    = c.DirectoryJournal
 	DirectoryRelease    = c.DirectoryRelease

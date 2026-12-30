@@ -20,7 +20,7 @@ def check(exe, prev, size):
     assert len(new) == len(missing) == 3
     plain, _ = exercise(exe, raw)
     assert identity(plain) == (truth-new) | extra
-    observed, (stats, tree) = exercise(exe, raw, HISTORY, browse=True, retry=True, history_version=5)
+    observed, (stats, tree) = exercise(exe, raw, HISTORY, browse=True, retry=True, history_version=6)
     assert observed["status"] == "completed", observed.get("issues")
     assert identity(observed) == truth | extra
     assert not stats["generated"] and not stats["detached"]

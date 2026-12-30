@@ -572,3 +572,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [ET08t 用内核创建的两层索引核对 29,002 个文件路径](verification/ET08-index-deep.md) `test/index_deep.py` 核对全部现存文件路径和关联对象。只查页时省略当前名称，另以列表检查文件。中间页、叶页、区段树分开计数。
 
 [XF07k 核对 XFS 目录扩展前后的同一文件及分步释放](verification/XF07-leaf-growth.md) 重建含 XFS 的计划和索引。运行 `test/xfs_leaf_growth.py`，可加 `--previous` 配对 xfs/39。先核对目录扩展前后同名同编号和文件代次，再核对映射及释放。XF07h 的原用例仍须独立通过。
+
+[ET08u 核实 ext4 多层索引中的历史子目录名](verification/ET08-index-branches.md) 使用 `test/index_branches.py` 对照第 5 版，核对中间页、叶页、子目录记录和有效提交。换用 `+directory-history/6` 时重建带历史检查的计划。

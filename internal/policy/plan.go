@@ -665,7 +665,7 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if q.InspectDirectories {
 		p.Algorithm += "+directory/2"
 		if q.DirectoryHistory {
-			p.Algorithm += "+directory-history/5"
+			p.Algorithm += "+directory-history/6"
 		}
 	}
 	if q.InspectAllocation.Valid() {
