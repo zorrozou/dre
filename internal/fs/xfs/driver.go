@@ -192,6 +192,12 @@ func (cfg Driver) openChecked(ctx context.Context, v f.Volume, m f.Member, g geo
 	}
 	if d.v4 {
 		d.v4History = s.hist
+		if s.v4Owners != "" && !d.dirLimit {
+			d.v4LastDir = make(map[int64]uint64)
+			for page := range d.dirPages {
+				d.v4LastDir[page.pos] = max(d.v4LastDir[page.pos], page.lsn)
+			}
+		}
 		if !d.detached() {
 			if ready, err := s.confirmRoot(ctx); !ready {
 				return s, err

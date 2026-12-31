@@ -638,3 +638,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [IX02f 按全卷核对 XFS V4 当前文件和元数据的占用关系](verification/IX02-v4-ownership.md) `xfs/53` 重建计划和索引。复测 `test/xfs_v4_owners.py` 的三态逐块判分、冲突归属、目录选择和条带重启。暂不以当前归属代替历史文件排除或内容证据。
 
 [FC07a.2 在 XFS V4 卷上按当前占用和历史认领排除雕刻候选](verification/FC07-v4-free.md) `xfs/54` 重建旧计划和索引。运行 `test/xfs_v4_free.py` 和 `test/freecarves.py`。`v4-free` 不列目录或输出文件系统对象。它需要完整首周期日志和全卷归属证明，缺证时保持未知。
+
+[XF07t 核对 XFS V4 块目录和旧名所在的合并空槽](verification/XF07-v4-block.md) `xfs/55` 重建旧计划和索引。复跑 `test/xfs_v4_directory.py`，核实当前目录、相邻日志版本、旧记录、编号代次和选择范围。该能力只对 `v4-owners` 生效。

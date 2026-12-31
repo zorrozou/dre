@@ -66,6 +66,10 @@ func (d *disk) v4Terminal(in inode) (inode, error) {
 		}
 		size = int64(in.count) * 16
 	case directory:
+		if in.format == extents && d.v4OwnerSB != nil && !d.v4Guard && d.cleanEndpoint && in.count == 1 && in.size == d.dirBlock && len(last.body) == 16 {
+			size = 16
+			break
+		}
 		if in.format != local || in.count != 0 {
 			return inode{}, f.ErrCorrupt
 		}
