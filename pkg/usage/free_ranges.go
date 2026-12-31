@@ -51,6 +51,14 @@ func (x *FreeRanges) Stats() FreeRangeStats { return x.stats }
 // even the first run. Unconfirmed, missing and non-free observations
 // are not selected. Independent historical claims still apply.
 func CollectFreeRanges(ctx context.Context, d PartitionGuard, v f.Volume, prior f.Probe, q Query, limit int) (*FreeRanges, error) {
+	return CollectOrderedFreeRanges(ctx, d, v, prior, q, limit)
+}
+
+// CollectOrderedFreeRanges accepts an ordered map from an ordinary
+// file driver or an exclusion-only guard. The result never authorizes
+// delivery. Recheck allocation over each candidate's entire region
+// and apply mapping claims before export.
+func CollectOrderedFreeRanges(ctx context.Context, d OrderedAllocation, v f.Volume, prior f.Probe, q Query, limit int) (*FreeRanges, error) {
 	if e := ctx.Err(); e != nil {
 		return nil, e
 	}
@@ -240,7 +248,7 @@ func (x *FreeRanges) Walk(ctx context.Context, w f.Span, emit func(f.Span) error
 	return ctx.Err()
 }
 
-func guardScope(d PartitionGuard, v f.Volume, q Query, limit int) error {
+func guardScope(d OrderedAllocation, v f.Volume, q Query, limit int) error {
 	if d == nil || !d.OrderedCarveAllocation() || limit < 1 || limit > 1<<24 || q.Member != "data" || !q.Valid() {
 		return f.ErrRange
 	}
@@ -254,7 +262,7 @@ func guardScope(d PartitionGuard, v f.Volume, q Query, limit int) error {
 	}
 	return nil
 }
-func guardProbe(ctx context.Context, d PartitionGuard, v f.Volume, prior f.Probe) (f.Probe, error) {
+func guardProbe(ctx context.Context, d OrderedAllocation, v f.Volume, prior f.Probe) (f.Probe, error) {
 	p, err := d.Probe(ctx, v)
 	if err != nil {
 		return f.Probe{}, err

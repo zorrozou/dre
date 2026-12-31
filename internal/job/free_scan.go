@@ -14,13 +14,14 @@ func (st *State) validFreeScan() bool {
 	p, r := &st.Plan, &st.Report
 	q, s := &p.Request, &r.Summary
 	x := s.FreeScan
-	if q.ScanConfirmedFree != strings.Contains(p.Algorithm, c.FreeScanVersion) {
+	mapped := q.ScanConfirmedFree && len(q.Methods) == 0
+	if q.ScanConfirmedFree != strings.Contains(p.Algorithm, c.FreeScanVersion) || mapped != strings.Contains(p.Algorithm, c.MappedScanVersion) {
 		return false
 	}
 	if !q.ScanConfirmedFree {
 		return x == nil
 	}
-	if !policy.BoundPlan(*p, c.Grant{PlanID: p.ID}) || !q.FreeCarvesOnly || !p.HasCarvers() || len(p.Filesystems) != 1 || len(q.Methods) != 1 ||
+	if !policy.BoundPlan(*p, c.Grant{PlanID: p.ID}) || !q.FreeCarvesOnly || !p.HasCarvers() || len(p.Filesystems) != 1 || len(q.Methods) > 1 ||
 		q.TrackBatches || q.Budget.ScanSeconds != 0 || q.ScanWorkers < 0 || q.ScanWorkers > c.MaxScanWorkers || q.SaveIndex || q.FromIndex != "" || q.RefreshIndex != "" || q.ScanWithHash || q.ScanShards != 0 || q.CarveFilter != nil ||
 		s.CarveSelection != nil || s.IndexID != "" || s.ReusedIndex != "" {
 		return false

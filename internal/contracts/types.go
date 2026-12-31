@@ -432,6 +432,7 @@ type Report struct {
 }
 
 const FreeScanVersion = "+free-scan/1"
+const MappedScanVersion = "+mapped-scan/1"
 
 // FreeScan describes marker discovery, not file delivery. Scanned in
 // Summary still tracks the logical cursor over the complete view.

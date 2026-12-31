@@ -466,13 +466,12 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		}
 	}
 	if q.ScanConfirmedFree {
-		if !q.FreeCarvesOnly || len(filesystems) != 1 || len(q.Methods) != 1 || q.SaveIndex || q.FromIndex != "" || q.RefreshIndex != "" ||
+		if !q.FreeCarvesOnly || len(filesystems) != 1 || q.SaveIndex || q.FromIndex != "" || q.RefreshIndex != "" ||
 			q.TrackBatches || q.ScanWithHash || q.ScanShards != 0 || q.CarveFilter != nil {
-			return p, fmt.Errorf("%w: confirmed free search needs an ordered free-carves-only method without indexes, hash discovery, shards or block selections", c.ErrGrant)
+			return p, fmt.Errorf("%w: confirmed free search needs an ordered free-carves-only driver without indexes, hash discovery, shards or block selections", c.ErrGrant)
 		}
-		g, ok := filesystems[0].Driver.(usage.PartitionGuard)
-		if !ok || !g.OrderedCarveAllocation() {
-			return p, fmt.Errorf("%w: no complete ordered allocation guard", c.ErrGrant)
+		if _, ok := usage.ForFreeScan(filesystems[0].Driver, len(q.Methods)); !ok {
+			return p, fmt.Errorf("%w: no complete ordered allocation for this scanner", c.ErrGrant)
 		}
 		for _, d := range drivers {
 			if !d.SupportsFreeScan() {
@@ -749,6 +748,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		p.Algorithm += "+free-carves/1"
 		if q.ScanConfirmedFree {
 			p.Algorithm += c.FreeScanVersion
+			if len(q.Methods) == 0 {
+				p.Algorithm += c.MappedScanVersion
+			}
 		}
 	}
 	if q.OuterOnly {
