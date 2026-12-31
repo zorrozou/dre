@@ -163,6 +163,31 @@ func (x *FreeRanges) group(pos int64) int {
 	return sort.Search(len(x.groups), func(i int) bool { return x.groups[i].end > pos })
 }
 
+// Next returns the first confirmed free byte at or after pos, or the
+// exclusive end of the query when there is none. Both query endpoints
+// are accepted. At most one group needs decoding.
+func (x *FreeRanges) Next(pos int64) (int64, error) {
+	if x == nil || !x.stats.Valid() || pos < x.stats.Offset || pos > x.stats.End() {
+		return 0, f.ErrRange
+	}
+	i := x.group(pos)
+	if i == len(x.groups) {
+		return x.stats.End(), nil
+	}
+	g := &x.groups[i]
+	if pos <= g.first {
+		return g.first, nil
+	}
+	it := g.reader()
+	for len(it.buf) > 0 {
+		w := it.next()
+		if w.End() > pos {
+			return max(w.Offset, pos), nil
+		}
+	}
+	return 0, f.ErrCorrupt
+}
+
 // Before counts confirmed free bytes strictly before the supplied member
 // position. Both endpoints of the original query are valid. At most one
 // group needs to be decoded, regardless of progress through the member.

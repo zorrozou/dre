@@ -819,3 +819,5 @@
 - [RU04d 逐份核验交付，在相同内容间复用表格检索结果](docs/verification/RU04-workbook-batch.md) `dre workbook-batch` 和 `dre.FindWorkbooks` 在同一已完成作业中显式选择 1 至 64 份整件。按回执分别读取，再按摘要和长度分组查询。整批共享字节及位置限额，无法检索的组单列。
 
 - [XF07y 旧版 XFS 二级节点目录的旧名与父目录证据](docs/verification/XF07-v4-depth.md) XFS V4 支持根下再有一层内部节点的目录。20.8 万个合成文件，删除 32 个，逐项核实 28 条线索，排除 4 个哈希不唯一的名称。授权现存名称后能核实小目录中的父级名称。未导出正文。
+
+- [IO01e 合并连续排除范围的扫描检查点](docs/verification/IO01-free-batches.md) 限定空闲扫描时，连续没有可搜索字节的批次共享一个检查点。387 MiB XFS V4 卷的标记搜索由 97 次保存降至 83 次。对照识别、交付、缺口和已计量读量一致。
