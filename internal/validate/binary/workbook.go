@@ -12,12 +12,12 @@ import (
 // FindWorkbook accepts one entire ZIP workbook only. A nested archive,
 // a valid prefix or competing terminal records do not qualify. Reuse the
 // normal directory checks and verify every payload before publishing.
-func FindWorkbook(ctx context.Context, b []byte, query *cells.Search, maxExpanded int64) (cells.Report, error) {
+func FindWorkbook(ctx context.Context, b []byte, query *cells.Search, remaining *int64) (cells.Report, error) {
 	var empty cells.Report
 	if err := ctx.Err(); err != nil {
 		return empty, err
 	}
-	if query == nil || len(b) > cells.MaxBytes || maxExpanded <= 0 || maxExpanded > cells.MaxBytes {
+	if query == nil || len(b) > cells.MaxBytes || remaining == nil || *remaining < 0 || *remaining > cells.MaxBytes {
 		return empty, c.ErrRange
 	}
 	end := -1
@@ -38,8 +38,8 @@ func FindWorkbook(ctx context.Context, b []byte, query *cells.Search, maxExpande
 	if e != nil {
 		return empty, e
 	}
-	q := c.Request{MaxRecord: n, MaxExpanded: maxExpanded}
-	find := workbookSearch{query: query}
+	q := c.Request{MaxRecord: n, MaxExpanded: *remaining}
+	find := workbookSearch{query: query, remaining: remaining}
 	hits, e := zipEndWithSearch(ctx, v, int64(end), q, nil, &find)
 	if e != nil {
 		return empty, e
@@ -55,6 +55,7 @@ func FindWorkbook(ctx context.Context, b []byte, query *cells.Search, maxExpande
 }
 
 type workbookSearch struct {
+	remaining     *int64
 	query         *cells.Search
 	sheets, cells int
 }

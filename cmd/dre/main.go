@@ -70,6 +70,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre ext4-record --raw-linux --include-live --window-start N --inode-size N (--byte-offset N | --inode N --block-size N --inodes-per-group N --inode-table-block N [--group N]) < fragment.bin
   dre ext4-record --raw-linux --include-live [--inode-details] [--inode-map [--assume-classic]] [--sample-sha256 HEX] < record.bin
   dre ext4-record --inode N --include-live [--inode-details] [--inode-map] [--allow-unchecked] [--sample-sha256 HEX] < sample.bin
+  dre workbook-batch --plan FILE --approve PLAN_ID --snapshot CHECKSUM --candidate ID [--candidate ID ...] --max-read N --max-expanded N --limit N --text-stdin [--contains]
   dre workbook-find --plan FILE --approve PLAN_ID --snapshot CHECKSUM --candidate ID --max-record N --max-expanded N --limit N --text-stdin [--contains]
   dre zip-content --plan FILE --approve PLAN_ID --snapshot CHECKSUM --candidate ID --max-record N --max-expanded N [--include-data]
   dre verify --plan FILE --approve PLAN_ID --snapshot CHECKSUM [--offset N --limit N --max-bytes N --details]
@@ -209,7 +210,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			Drivers   []string         `json:"drivers"`
 			Commands  []string         `json:"commands"`
 			Profiles  []dre.DriverInfo `json:"profiles,omitempty"`
-		}{dre.Schema, dre.Algorithm, dre.Sources(), dre.Drivers(), []string{"plan", "run", "resume", "query", "explain", "preview", "verify", "diagnose", "versions", "inventory", "catalog", "zip-content", "workbook-find", "ext4-record"}, profiles})
+		}{dre.Schema, dre.Algorithm, dre.Sources(), dre.Drivers(), []string{"plan", "run", "resume", "query", "explain", "preview", "verify", "diagnose", "versions", "inventory", "catalog", "zip-content", "workbook-find", "workbook-batch", "ext4-record"}, profiles})
 	case "plan":
 		var q dre.Request
 		var ruleFiles, streamFiles []string
@@ -536,6 +537,8 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		return enc.Encode(report)
 	case "ext4-record":
 		return ext4Record(ctx, fs, parse, enc, os.Stdin)
+	case "workbook-batch":
+		return findWorkbooks(ctx, fs, parse, enc, os.Stdin)
 	case "workbook-find":
 		return findWorkbook(ctx, fs, parse, enc, os.Stdin)
 	case "zip-content":

@@ -368,6 +368,8 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
         python3 test/workbook_biff.py "$temp/workbook" "$temp/dre"
         CGO_ENABLED=0 go test -count=1 -p 1 -run '^Test(WorkbookSelection|WorkbookTerm)$' -v ./internal/audit ./cmd/dre
         python3 test/workbook_receipt.py "$temp/dre"
+        CGO_ENABLED=0 go test -count=1 -p 1 -run '^TestWorkbookBatch' -v ./internal/audit
+        python3 test/workbook_batch.py "$temp/dre"
     else
         echo "XFS v4 checks skipped. Set DRE_XFS_V4=1 on a kernel and xfsprogs with legacy support."
     fi

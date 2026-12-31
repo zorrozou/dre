@@ -682,3 +682,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [RU04b 在旧版 XLS 的共享字符串中查找文字](verification/RU04-biff-text.md) 用 `test/workbook_biff.py` 对照完整容器、反序扇区和短流，确认不支持的结构返回错误。后续在普通整件交付上用原计划、快照、候选编号和摘要绑定查询。
 
 [RU04c 按原授权和交付回执离线查询工作簿](verification/RU04-workbook-receipt.md) 核对 `test/workbook_receipt.py` 的三条离线交付路径，以及 `test/workbook_tokens.py` 的文本、位置和脚本对照。后续按显式选择处理多份回执与重复内容。
+
+[RU04d 逐份核验交付，在相同内容间复用表格检索结果](verification/RU04-workbook-batch.md) 复跑 `test/workbook_batch.py` 及可选的 `test/workbook_batch_tokens.py`。核对全部副本独立验收、不同内容单独计数和超限无部分结果。后续补齐旧版 XFS 多层目录的独立证据。
