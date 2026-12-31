@@ -108,6 +108,7 @@ func (s *scanner) aliasUnlink(ctx context.Context, now inode, h []inode) (inode,
 		return none, nil, nil
 	}
 	var proof string
+	staged := false
 	if !requireNames && (empty == 0 || len(h) == 5) {
 		proof = s.aliasSlotProof(now, h)
 	}
@@ -117,6 +118,14 @@ func (s *scanner) aliasUnlink(ctx context.Context, now inode, h []inode) (inode,
 		if err != nil {
 			return none, nil, err
 		}
+	}
+	if proof == "" && empty != 0 && len(repeats) == 0 {
+		var err error
+		proof, err = s.stagedReplacement(ctx, now, h, empty)
+		if err != nil {
+			return none, nil, err
+		}
+		staged = proof != ""
 	}
 	if proof == "" {
 		var err error
@@ -180,7 +189,9 @@ func (s *scanner) aliasUnlink(ctx context.Context, now inode, h []inode) (inode,
 		}
 		ag := r.physical / d.agblocks
 		earliest := a.earliest[ag]
-		if earliest == 0 || earliest > first {
+		// A delayed allocation is eligible only with its own complete
+		// transition. The earliest-occupied alternative cannot prove it.
+		if earliest == 0 || earliest > first || staged && earliest >= first {
 			return none, nil, nil
 		}
 		// A preceding free-tree image must show the entire new allocation.

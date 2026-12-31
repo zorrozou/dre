@@ -14,7 +14,7 @@ from acceptance import cli
 from extmeta import crc
 from storage import MIB, storage_job
 
-CURRENT_XFS = "72"
+CURRENT_XFS = "73"
 LOG = 128*MIB
 SIZE = 1024*MIB
 
@@ -82,7 +82,7 @@ def create(root, mode):
         "xattrmany", "xleaf", "xleaf1k", "xleaf4k", "xnode", "xnode1k", "xnode4k", "xnodedeep1k", "xbma", "xbma1k", "xbma4k", "xlinks",
         "xlinks1k", "xlinks4k", "xalias", "xalias1k", "xalias4k",
         "xaliasblock", "xaliasblock1k", "xaliasblock4k", "xaliasagain", "xaliasblockagain4k",
-        "xaliasempty", "xaliasblockempty1k", "xaliasblockempty4k", "xaliasallocated", "xaliasinitial1k",
+        "xaliasempty", "xaliasblockempty1k", "xaliasblockempty4k", "xaliasallocated", "xaliasstaggered", "xaliasinitial1k",
         "xaliasinitial", "xaliasinitial4k", "xaliasblockinitial1k", "xaliasblockinitial", "xaliasblockinitial4k",
         "xaliaslast1k", "xaliaslast", "xaliaslast4k", "xaliasblocklast1k", "xaliasblocklast",
         "xaliasblocklast4k", "xaliasheld", "xaliasheld1k", "xaliasheld4k", "xaliasblockheld",

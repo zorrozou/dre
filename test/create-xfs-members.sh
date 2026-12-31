@@ -13,6 +13,7 @@ if [ "$1" = xdeferred ]; then
     set -- xreserve
 fi
 held_alias=0
+staggered=0
 leaf_layout=0
 # Hold only the renamed inode through its unlink. Match the ordinary
 # and growing node fixtures except for its separate clear and close.
@@ -89,6 +90,11 @@ case "$1" in
     xaliasempty|xaliasblockempty1k|xaliasblockempty4k)
         held_alias=2
         set -- "${1/empty/}"
+        ;;
+    xaliasstaggered)
+        staggered=1
+        held_alias=3
+        set -- xalias
         ;;
     xaliasallocated)
         held_alias=3
@@ -345,7 +351,7 @@ if [ "$mode" = rt ] || [ "$mode" = both ] || [ "$mode" = mixed ]; then
 else
     mkdir "$mp/d"
 fi
-python3 -I - "$mp" "$1" "$held_alias" "$leaf_layout" >&2 <<'PY'
+python3 -I - "$mp" "$1" "$held_alias" "$leaf_layout" "$staggered" >&2 <<'PY'
 import hashlib
 from pathlib import Path
 import sys
@@ -359,6 +365,13 @@ if sys.argv[2].startswith("xalias"):
     ):
         path=os.fsencode(p/"d")+b"/"+name
         body=hashlib.shake_256(key.encode()).digest(length)
+        if sys.argv[5]=="1" and key=="replace":
+            # Commit the empty old target with the fully written new
+            # file. Allocate the old file only when d/current is added.
+            with open(path,"xb"):
+                pass
+            pending = path,body
+            continue
         with open(path,"xb") as f:
             if key=="raw" and sys.argv[3] in ("2","3","4","6","7"):
                 os.fsync(f.fileno())
@@ -369,6 +382,13 @@ if sys.argv[2].startswith("xalias"):
         with open(path,"rb") as f:
             assert f.read()==body
             print("DRE_ALIAS",key,os.fstat(f.fileno()).st_ino,length)
+    if sys.argv[5]=="1":
+        path,body=pending
+        with open(path,"r+b") as f:
+            f.write(body)
+            f.seek(0)
+            assert f.read()==body
+            print("DRE_ALIAS","replace",os.fstat(f.fileno()).st_ino,len(body))
     if sys.argv[4] in ("2","3"):
         if sys.argv[4]=="3":
             # Force a short directory commit before growing into a node.
@@ -629,10 +649,11 @@ elif [ "$mode" = refcount ]; then
             exec {prior}>&-
             sync -f "$mp"
         fi
-        if [ "$held_alias" -ge 5 ]; then exec {prior}<>"$mp/d/target"; fi
+        # Isolate unlink, clear and release for the replaced inode.
+        if [ "$held_alias" -ge 5 ] || [ "$staggered" = 1 ]; then exec {prior}<>"$mp/d/target"; fi
         mv -f -- "$mp/d/new" "$mp/d/target"
         sync -f "$mp"
-        if [ "$held_alias" -ge 5 ]; then
+        if [ "$held_alias" -ge 5 ] || [ "$staggered" = 1 ]; then
             python3 -I -c 'import os; os.ftruncate(0, 0); os.fsync(0)' <&"$prior"
             sync -f "$mp"
             if [ "$held_alias" -ge 7 ]; then

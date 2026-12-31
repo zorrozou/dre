@@ -742,3 +742,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [RU04o 逐页查完所有路径缺口并对照删除前清单](verification/RU04-directory-gap-pages.md) 复测 `test/directory_gap_pages.py`。总数跨页不变，偏移按组计，显式偏移需同时给出摘要和页长。
 
 [ET08w 核对 ext4 现存目录中消失的普通文件名](verification/ET08-file-history.md) 复测 `test/directory_file_history.py`。新授权绑定 `directory-files/1`。仅支持当前单块线性目录、相邻日志提交和特定普通文件。不得由名称推导导出权限。
+
+[XF07aa 找回分两次写入日志后又被同名替换的旧文件](verification/XF07-staged-replacement.md) 升级到 `xfs/73` 后重建 XFS 计划和索引。按 `test/xfs_staged_replacement.py` 核实旧文件已释放、同名新文件仍可见。保留原有 `xaliasallocated` 回归，不能仅凭首次看到区间已占用就放行。

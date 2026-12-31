@@ -443,6 +443,8 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsaliases.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsblockaliases.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsheldaliases.py "$temp/dre"
+    CGO_ENABLED=0 go test -c -o "$temp/staged" ./internal/fs/xfs
+    DRE_STAGED_TEST="$temp/staged" DRE_RESTART_TEST="$temp/restart" python3 test/xfs_staged_replacement.py "$temp/dre"
     python3 test/xfs_shared_names.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsfinalnames.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsleafnames.py "$temp/dre"

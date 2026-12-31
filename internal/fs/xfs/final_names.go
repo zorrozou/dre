@@ -182,27 +182,83 @@ func (s *scanner) finalNames(ctx context.Context, now inode, h []inode) (string,
 	if e != nil || len(images) < 3 {
 		return "", e
 	}
-	after, middle := images[0], images[1]
-	name := path.Base(l.Path)
-	replacement := after[name]
-	if replacement == 0 || replacement == now.number || uniqueAlias(after, replacement) != name {
-		return "", nil
-	}
-	from := uniqueAlias(middle, replacement)
-	if from == "" || from == name {
-		return "", nil
-	}
-	for _, names := range images[1:] {
-		if uniqueAlias(names, now.number) != name || uniqueAlias(names, replacement) != from {
-			return "", nil
-		}
-	}
-	delete(middle, from)
-	middle[name] = replacement
-	if !maps.Equal(middle, after) {
+	replacement := reassignedTarget(images, now.number, path.Base(l.Path))
+	if replacement == 0 {
 		return "", nil
 	}
 	return s.liveReplacement(ctx, l, replacement, h[3].lsn)
+}
+
+// stagedReplacement covers a single-link target created empty in the
+// same commit as the incoming file's complete mapping. The target's
+// full allocation is separately committed. Recheck every parent image
+// all the way to the empty creation, including the later allocation.
+// aliasUnlink must also prove the whole allocation and its release.
+func (s *scanner) stagedReplacement(ctx context.Context, now inode, h []inode, empty uint64) (string, error) {
+	d := s.d
+	if empty == 0 || len(h) != 4 || !d.reflink || !d.aliasRelease || d.block != 4096 || empty >= h[3].lsn ||
+		len(now.body) < 16 || len(bytes.TrimRight(now.body, "\x00")) != 0 {
+		return "", nil
+	}
+	links := s.links[now.number]
+	if len(links) != 1 {
+		return "", nil
+	}
+	l := links[0]
+	if l.Change.Kind != f.NameReassigned || l.Change.Changed != h[2].lsn || h[3].lsn >= l.Change.Observed {
+		return "", nil
+	}
+	parent, e := strconv.ParseUint(l.Parent, 10, 64)
+	if e != nil {
+		return "", nil
+	}
+	atAllocation, ok := aliasCommit(s.hist[parent], h[3].lsn)
+	if !ok || atAllocation.format != local {
+		return "", nil
+	}
+	images, e := s.retirementChanges(ctx, l, empty)
+	if e != nil || len(images) < 4 {
+		return "", e
+	}
+	replacement := reassignedTarget(images, now.number, path.Base(l.Path))
+	if replacement == 0 || len(s.hist[replacement]) != 2 {
+		return "", nil
+	}
+	proof, e := s.liveReplacement(ctx, l, replacement, empty)
+	if e != nil || proof == "" {
+		return "", e
+	}
+	return proof + ", both names present from empty target creation through separate allocation", nil
+}
+
+// Only the rename-over may distinguish the two complete final images.
+// Both objects must have had a single, unchanged name in every earlier
+// image, including any available between allocation and reassignment.
+func reassignedTarget(images []map[string]uint64, number uint64, name string) uint64 {
+	if len(images) < 3 || name == "" || number == 0 {
+		return 0
+	}
+	after, middle := images[0], images[1]
+	replacement := after[name]
+	if replacement == 0 || replacement == number || uniqueAlias(after, replacement) != name {
+		return 0
+	}
+	from := uniqueAlias(middle, replacement)
+	if from == "" || from == name {
+		return 0
+	}
+	for _, names := range images[1:] {
+		if uniqueAlias(names, number) != name || uniqueAlias(names, replacement) != from {
+			return 0
+		}
+	}
+	expected := maps.Clone(middle)
+	delete(expected, from)
+	expected[name] = replacement
+	if !maps.Equal(expected, after) {
+		return 0
+	}
+	return replacement
 }
 
 func linkedCreation(h []inode) ([]inode, uint64) {
