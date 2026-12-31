@@ -694,3 +694,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC07a.7 ext4 默认恢复与限定空闲区搜索](verification/FC07-ext4-free-scan.md) 升级 ext4/41 后重建计划与索引。复跑 `test/ext4_free_scan.py` 的 1 KiB 和 4 KiB 卷、JBD2、受限读量与条带重开。下一步核对 NTFS 簇位图及系统区域。
 
 [FC07a.8 NTFS 空闲区搜索与系统区分配复核](verification/FC07-ntfs-free-scan.md) 升级 ntfs/18 后重建计划与索引。`test/ntfs_free_scan.py` 对照四组位图、读取上限、系统区不一致和四路条带。后续应验证大卷位图的遍历上限与内存消耗。
+
+[IO01f 按连续范围遍历带缺口的单比特位图](verification/IO01-packed-runs.md) 复跑 `TestBitRuns` 和 `FuzzBitRuns`。每次回调位于缓存锁之外。收到错误必须丢弃前面所有结论。下一步接入 NTFS、复核剪裁和系统区交集，并单列大卷预算。

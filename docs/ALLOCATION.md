@@ -43,6 +43,8 @@
 
 ## 驱动如何接入
 
+连续位图可用[单比特区间遍历](verification/IO01-packed-runs.md)按页读取。位含义和系统区复核由驱动决定，失败时不得保留已发出的前缀。
+
 需要同时输出文件与限制雕刻搜索时，请按[有序分配图与完整文件认领](verification/FC07-ordered-files.md)分别验证两种能力。
 
 [外部模块例子](../examples/allocation/allocation_test.go)只依赖公开包。先在 [fsdriver.Driver](../pkg/fsdriver/driver.go) 上增加 [usage.Provider](../pkg/usage/provider.go) 的 `Allocation` 方法。算法按以下顺序执行。
