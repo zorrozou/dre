@@ -96,7 +96,7 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [雕刻内嵌件](docs/verification/M2-carving.md) 默认保留各个通过校验的结果。`--outer-only` 只将可交付外层内的完整雕刻件改为仅报告，保留内嵌位置和证据。
 
-[只交付空闲区的雕刻结果](docs/verification/FC07-free.md) 在文件系统和雕刻联合计划上加 `--free-carves-only`。默认扫描仍覆盖授权范围。旧版 XFS 的 `v4-free` 方法可加 [`--scan-confirmed-free`](docs/verification/FC07-free-scan.md)，只在确认空闲的范围查找支持的文件特征。只有当前空闲且没有文件认领的区间才允许单独雕刻交付。[旧版 XFS 仅雕刻](docs/verification/FC07-v4-free.md)可在满足完整归属和日志条件时显式使用 `--driver xfs --method v4-free --driver pdf --free-carves-only`。分配区间很多时按[顺序核对](docs/verification/FC07-carve-partition.md)，历史认领单独检查。
+[只交付空闲区的雕刻结果](docs/verification/FC07-free.md) 在文件系统和雕刻联合计划上加 `--free-carves-only`。默认扫描仍覆盖授权范围。[ext4 默认扫描](docs/verification/FC07-ext4-free-scan.md)和旧版 XFS 的 `v4-free` 方法可加 [`--scan-confirmed-free`](docs/verification/FC07-free-scan.md)，只在确认空闲的范围查找支持的文件特征。只有当前空闲且没有文件认领的区间才允许单独雕刻交付。[旧版 XFS 仅雕刻](docs/verification/FC07-v4-free.md)可在满足完整归属和日志条件时显式使用 `--driver xfs --method v4-free --driver pdf --free-carves-only`。分配区间很多时按[顺序核对](docs/verification/FC07-carve-partition.md)，历史认领单独检查。
 
 [联合验收](docs/verification/M2-joint.md) 以 `--driver xfs --driver lucene` 为例。两条路径对同一段完整源字节独立判定，符合条件时保留两份证据并共用交付。格式冲突会在摘要中标出。
 
