@@ -80,7 +80,7 @@ def failed(j,p):
 
 
 def options(exe,root,doc):
-    bad = [("--driver","lucene"),MODE[:6],("--driver","xfs","--driver","lucene","--free-carves-only"),
+    bad = [("--driver","lucene"),MODE[:6],("--driver","xfs","--driver","lucene","--free-carves-only","--method","current"),
            ("--driver","ext4","--driver","lucene","--free-carves-only","--method","normal")]
     for opt in (("--scan-with-hash",),("--scan-shards",2),("--max-scan-seconds",5),("--save-index",),
                 ("--save-index","--track-batches"),("--scan-block",1),("--max-size",1024),
@@ -91,6 +91,10 @@ def options(exe,root,doc):
     for opts in bad:
         cli(exe,"plan","--work",j.work,"--storage",j.spec,"--report-only",*opts,*FLAG,fail=True)
     assert not snapshot(j.work) and not snapshot(j.out)
+    v5 = Job(exe,None,root/"v5",doc,("--driver","xfs","--driver","lucene","--free-carves-only",*FLAG))
+    plan = v5.plan()
+    v5.call("run",plan,fail=True)
+    assert not snapshot(v5.out)
     print(TAG,"refused",len(bad))
 
 

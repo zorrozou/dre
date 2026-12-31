@@ -80,7 +80,7 @@ func (d *disk) freeList(ctx context.Context, index int64, a *ag) error {
 	return nil
 }
 
-func (d *disk) protect(ctx context.Context, index int64) error {
+func (d *disk) reserveGroup(ctx context.Context, index int64) error {
 	a := &d.groups[index]
 	a.system = append(a.system, region{0, (4*d.sector + d.block - 1) / d.block})
 	if a.spaceOK {
@@ -105,6 +105,13 @@ func (d *disk) protect(ctx context.Context, index int64) error {
 		}
 	}
 	a.normalize()
+	return nil
+}
+
+func (d *disk) protect(ctx context.Context, index int64) error {
+	if e := d.reserveGroup(ctx, index); e != nil {
+		return e
+	}
 	if e := d.protectRefs(ctx, index); e != nil {
 		return e
 	}

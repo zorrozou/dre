@@ -700,3 +700,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [IO01g 按连续位段查询大容量 NTFS 分配图](verification/IO01-ntfs-map.md) 升级至 ntfs/19 后重建计划与索引。复跑 `test/ntfs_large_allocation.py`，设置 `DRE_NTFS_12T=1` 可在隔离实验机复核 12 TiB 稀疏卷。下一步核对同一空间重叠的多路证据。
 
 [FC07a.9 合并多路分配证据并保留原始冲突](verification/FC07-overlay.md) 复跑 `TestCarveOverlay` 与 `FuzzCarveOverlay`。下一步在 XFS V5 上分别核对空闲树、共享引用、反向映射及文件认领。
+
+[FC07a.10 XFS V5 空闲区搜索与共享引用复核](verification/FC07-xfs-free-scan.md) 升级至 xfs/65 后重建计划和索引。复跑 `test/xfs_free_scan.py`，核对卷外尾部、共享块、跨组缺口和四路条带。后续继续校验按长度排序的空闲树。
