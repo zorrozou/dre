@@ -701,6 +701,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		if command == "query" {
 			summary := fs.Bool("summary", false, "only return counters")
 			stats := fs.Bool("stats", false, "compact checkpoint statistics by driver, grade and disposition")
+			allocationBrief := fs.Bool("allocation-brief", false, "saved current allocation totals only, optionally --limit 1..16 bins by free bytes")
 			jsonl := fs.Bool("jsonl", false, "one summary, a page of compact candidates, then an end record")
 			grade := fs.String("grade", "", "filter --jsonl by exact evidence grade")
 			selected := fs.Bool("selected-only", false, "show only explicitly selected candidates in a finished --jsonl query, including withheld items")
@@ -712,7 +713,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 				receipt = v
 				return nil
 			})
-			seal := fs.String("snapshot", "", "pin a JSONL or receipt page to a saved checkpoint checksum")
+			seal := fs.String("snapshot", "", "pin a JSONL page, receipt page or allocation brief to a saved checkpoint checksum")
 			prior := fs.String("compare", "", "compare committed deliveries against an earlier job")
 			hints := directoryHints(fs)
 			directoryTree := fs.Bool("directory-tree", false, "show directory inspection hints only, never confirmed export paths")
@@ -733,6 +734,23 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 				hints = nil
 			} else if !*directoryTree {
 				return errors.New("directory hints require --directory-tree")
+			}
+			if used["allocation-brief"] {
+				for name := range used {
+					switch name {
+					case "work", "job", "allocation-brief", "limit", "snapshot":
+					default:
+						return errors.New("allocation brief accepts only a snapshot and a bin limit")
+					}
+				}
+				if !*allocationBrief || used["limit"] && q.Limit <= 0 || used["snapshot"] && *seal == "" {
+					return dre.ErrRange
+				}
+				brief, e := dre.QueryAllocationBrief(ctx, *work, *id, dre.AllocationBriefQuery{Snapshot: *seal, Limit: q.Limit})
+				if e != nil {
+					return e
+				}
+				return json.NewEncoder(out).Encode(brief)
 			}
 			if used["receipt-sha256"] {
 				for name := range used {

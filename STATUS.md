@@ -799,3 +799,5 @@
 - [FC07a.3 按顺序核对大批分配记录，只保留相关候选的首个阻挡区间](docs/verification/FC07-carve-partition.md) `v4-free` 在 37,000 个穿孔的 Linux 镜像上由预算中止改为逐件判断。三个命中分别为在用、已认领与可交付，只输出最后一件。对 250 万条合成分配观察核对数量和首处相交。
 
 - [IX02g 按字节范围汇总当前分配，保留未知、冲突和连续空闲统计](docs/verification/IX02-allocation-profile.md) `--allocation-bins 1..256` 汇总当前字节归属、空闲段数和最长连续空闲位置。完成 5 种文件系统的 18 组对照。高碎片 V4 上一次汇总与 49 次明细查询在六项统计上吻合。
+
+- [IX02h 从作业记录离线查询空间总量和空闲较多的区间](docs/verification/IX02-allocation-brief.md) `query --allocation-brief` 从已完成的当前分配查询中回答六项统计，保留作业、快照和缺证状态。可选 `--limit 1..16` 查看空闲字节较多的区间。五种文件系统的 36 个明细和摘要输入一致，移走原盘与输出后仍可查询。

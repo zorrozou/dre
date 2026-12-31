@@ -59,6 +59,14 @@ func inspectAllocation(ctx context.Context, reg driver.Registry, st *job.State, 
 	if report.Driver != fs[0].Spec || resume && !reflect.DeepEqual(st.Report.Allocation, &report) {
 		return "", c.ErrIdentity
 	}
+	sum, e := allocationDigest(layoutID, report)
+	if e != nil {
+		return "", e
+	}
+	st.Report.Allocation = &report
+	return sum, nil
+}
+func allocationDigest(layoutID string, report u.Report) (string, error) {
 	b, e := json.Marshal(report)
 	if e != nil {
 		return "", e
@@ -69,7 +77,6 @@ func inspectAllocation(ctx context.Context, reg driver.Registry, st *job.State, 
 	h := sha256.New()
 	h.Write([]byte(layoutID))
 	h.Write(b)
-	st.Report.Allocation = &report
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
