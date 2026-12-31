@@ -877,3 +877,5 @@
 - [ET08w 核对 ext4 现存目录中消失的普通文件名](docs/verification/ET08-file-history.md) `--directory-file-history` 单独授权核实最近相邻提交中的单块目录和单链接文件。每份 145 个旧名与原目录清单相符，普通恢复保持原先的交付能力。
 
 - [XF07aa 找回分两次写入日志后又被同名替换的旧文件](docs/verification/XF07-staged-replacement.md) `xfs/73` 在限定的 XFS V5 场景核对两次分开的分配、父目录变化、现存文件和旧区间的释放。旧名只作线索。原失败样本和独立生成的样本都从 4 份增至 5 份。
+
+- [XF07ab 对照同名替换前后的磁盘记录和跨版本索引](docs/verification/XF07-replacement-evidence.md) 同名替换样本分别修改 7 处目录观察和 7 处新旧文件记录。每次只拒绝原目标，其余 4 份的内容、名称和映射照常核对。还原记录后再次交付 5 份。

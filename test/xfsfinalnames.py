@@ -116,14 +116,13 @@ def upgrade(exe,prior,root,doc,ids,*,old="29",tag="XF07f",leaf=False,previous_ke
         job.call("resume",jobs[foreign],fail=True)
         job.call("run",job.plan("--from-index",indices[foreign]),fail=True)
         assert not list(job.out.iterdir())
-    for binary,version,keys in ((prior,old,("active","new","raw")),(exe,new,PAYLOADS)):
+    previous_keys = ("active","new","raw") if previous_keys is None else previous_keys
+    for binary,version,keys in ((prior,old,previous_keys),(exe,new,PAYLOADS)):
         job.exe=binary
         plan=job.plan("--from-index",indices[version])
         job.call("run",plan)
         report=job.report(plan)
         assert report["summary"]["reused_index"]==indices[version]
-        if leaf:
-            keys=previous_keys if version==old else PAYLOADS
         check_report(report,job.files(plan,report),ids,keys,
                      padded=False,leaf=leaf,previous=leaf and version==old)
     print(tag,"upgrade",old,new,4,flush=True)
