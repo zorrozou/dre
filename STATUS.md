@@ -769,3 +769,5 @@
 - [IX02e 查询 XFS V4 空闲范围并单列保留区](docs/verification/IX02-v4-space.md) `v4-primary` 可单独查询当前分配。三卷共 594,432 块逐一比对，涉及有疑问的分配组按未知处理。查询不输出文件。
 
 - [IX02f 按全卷核对 XFS V4 当前文件和元数据的占用关系](docs/verification/IX02-v4-ownership.md) `v4-owners` 对照当前 inode、直接和间接映射、两种空闲索引以及卷计数。三卷按空闲、保留和使用中逐块核实。27 处改动及 5 处缺口均阻止严格交付。
+
+- [FC07a.2 在 XFS V4 卷上按当前占用和历史认领排除雕刻候选](docs/verification/FC07-v4-free.md) `v4-free` 仅在 `--free-carves-only` 计划中提供排除范围。三份卷各检出 9 项，交付空闲处 4 个版本或文件，排除 5 个已有归属的候选。

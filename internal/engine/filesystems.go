@@ -10,6 +10,7 @@ import (
 	c "github.com/zorrozou/dre/internal/contracts"
 	"github.com/zorrozou/dre/internal/driver"
 	fs "github.com/zorrozou/dre/pkg/fsdriver"
+	u "github.com/zorrozou/dre/pkg/usage"
 )
 
 func (x *run) filesystems(selected []driver.Filesystem) error {
@@ -62,6 +63,10 @@ func (x *run) filesystems(selected []driver.Filesystem) error {
 			}
 		}
 		p := &report.Filesystems[i]
+		_, guard := entry.Driver.(u.CarveGuard)
+		if guard && (!q.FreeCarvesOnly || p.Objects != 0 || p.Replay != nil) {
+			return c.ErrCorrupt
+		}
 		if p.Driver != entry.Spec {
 			return c.ErrCorrupt
 		}
@@ -108,6 +113,9 @@ func (x *run) filesystems(selected []driver.Filesystem) error {
 			batch, e = catalog.CopyBatch(p.Probe, p.Cursor, limit, batch)
 			if e != nil {
 				return fmt.Errorf("%s cursor %d: %w", entry.Spec.Name, p.Cursor, e)
+			}
+			if guard && (len(batch.Objects) > 0 || batch.Replay != nil) {
+				return c.ErrCorrupt
 			}
 			if opt, ok := entry.Driver.(fs.ReplayCatalogDriver); ok && opt.ReplayCatalogOnly() {
 				if !q.ListOnly || p.Batches != 0 || len(batch.Objects) != 0 || !batch.Done || batch.Next != 0 || batch.Replay == nil && len(batch.Issues) == 0 {
