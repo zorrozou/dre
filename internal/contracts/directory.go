@@ -22,7 +22,8 @@ type DirectoryReport struct {
 // number, not proof that an inode or any component of its name still exists.
 type DirectoryPage struct {
 	// InodeRecord covers the containing record when Span describes a
-	// short inline region. Checksum refers to the containing inode.
+	// short inline region. A slot inspector may also identify the owning
+	// record for one contiguous external page. Neither authorizes data I/O.
 	InodeRecord *Span             `json:"inode_record,omitempty"`
 	Journal     *DirectoryJournal `json:"journal,omitempty"`
 	Span
@@ -108,6 +109,7 @@ type DirectoryRelease struct {
 // NameHex preserves the on-disk component. Display is a human-readable
 // hint, never a pathname. Neither endpoint proves a historical generation.
 type DirectoryEntry struct {
+	Slot     *DirectorySlot    `json:"slot,omitempty"`
 	Release  *DirectoryRelease `json:"release,omitempty"`
 	Page     int               `json:"page"`
 	Offset   int64             `json:"offset"`
@@ -117,4 +119,16 @@ type DirectoryEntry struct {
 	NameHex  string            `json:"name_hex"`
 	Display  string            `json:"display,omitempty"`
 	Target   string            `json:"target"`
+}
+
+// DirectorySlot records the physical bounds of a directory observation.
+// TagOffset is the member-relative position identified by the slot's
+// trailing tag. A slot within an unused span may retain only part of the
+// object number. It cannot establish an incarnation or a content mapping.
+type DirectorySlot struct {
+	Length      int64  `json:"length"`
+	ObjectBytes int    `json:"object_bytes"`
+	Unused      *Span  `json:"unused,omitempty"`
+	TagOffset   *int64 `json:"tag_offset,omitempty"`
+	NameHash    string `json:"name_hash,omitempty"`
 }

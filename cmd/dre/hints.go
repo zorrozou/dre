@@ -22,7 +22,7 @@ func directoryHints(fs *flag.FlagSet) *dre.DirectoryHintFilter {
 	bind("name-hex", "raw bytes of one component, in hexadecimal", &h.NameHex)
 	bind("parent", "parent identifier of the diagnostic row", &h.Parent)
 	bind("object", "object identifier of the diagnostic row", &h.Object)
-	bind("kind", "file or directory", &h.Kind)
+	bind("kind", "file, directory or unknown", &h.Kind)
 	bind("state", "active or released directory page, allocated or deleted entry", &h.State)
 	bind("name-source", "observed, root, generated or conflict", &h.NameSource)
 	bind("evidence", "match a row supported by row, slack or journal evidence", &h.Evidence)

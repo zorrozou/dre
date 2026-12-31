@@ -54,6 +54,7 @@ type (
 	InodeUsage            = c.InodeUsage
 	DirectoryReport       = c.DirectoryReport
 	DirectoryEntry        = c.DirectoryEntry
+	DirectorySlot         = c.DirectorySlot
 	DirectoryPage         = c.DirectoryPage
 	CarveSpace            = c.CarveSpace
 	AllocationReport      = c.AllocationReport

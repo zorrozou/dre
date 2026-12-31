@@ -182,7 +182,7 @@ func validDirectoryReport(r *c.DirectoryReport, w c.Span, options f.DirectoryOpt
 	}
 	rows := make(map[int64]bool)
 	for _, entry := range r.Entries {
-		if entry.Kind != "file" && entry.Kind != "directory" || entry.Page < 0 || entry.Page >= len(r.Pages) || entry.Object == "" || entry.Evidence == "" || rows[entry.Offset] {
+		if entry.Slot != nil || entry.Kind != "file" && entry.Kind != "directory" || entry.Page < 0 || entry.Page >= len(r.Pages) || entry.Object == "" || entry.Evidence == "" || rows[entry.Offset] {
 			return false
 		}
 		if entry.Target != "deleted" && !(options.IncludeLive && entry.Target == "allocated") {
@@ -234,7 +234,14 @@ func inspectDirectories(ctx context.Context, reg driver.Registry, st *job.State,
 	if len(fs) != 1 || len(st.Plan.Filesystems) != 1 || fs[0].Spec != st.Plan.Filesystems[0] {
 		return "", c.ErrIdentity
 	}
-	provider, ok := fs[0].Driver.(f.DirectoryInspector)
+	selected := len(q.Methods) > 0
+	if selected {
+		methods, err := driver.SelectMethods(fs, q.Methods)
+		if err != nil || len(methods) != 1 || !reflect.DeepEqual(methods, q.Methods) || q.DirectoryHistory {
+			return "", c.ErrIdentity
+		}
+	}
+	provider, ok := f.ForDirectoryInspection(fs[0].Driver, selected)
 	if !ok {
 		return "", c.ErrIdentity
 	}
@@ -263,7 +270,15 @@ func inspectDirectories(ctx context.Context, reg driver.Registry, st *job.State,
 		}
 	}
 	member, ok := vol.Member("data")
-	if !ok || report.Driver != fs[0].Spec || report.Probe != probe || !validDirectoryReport(&report, member.View.Descriptor().Read, options, q.DirectoryHistory) {
+	if !ok || report.Driver != fs[0].Spec || report.Probe != probe {
+		return "", c.ErrCorrupt
+	}
+	read := member.View.Descriptor().Read
+	if selected {
+		if !validSlottedReport(&report, read, options) {
+			return "", c.ErrCorrupt
+		}
+	} else if !validDirectoryReport(&report, read, options, q.DirectoryHistory) {
 		return "", c.ErrCorrupt
 	}
 	if resume && !reflect.DeepEqual(st.Report.Directories, &report) {
