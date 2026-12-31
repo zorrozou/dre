@@ -15,10 +15,11 @@ import (
 // Do not compare candidate backing-device offsets (which can be on a
 // different member, after striping or reconstruction) to these addresses.
 type carveMask struct {
-	view    c.ViewDescriptor
-	driver  c.DriverSpec
-	blocked []c.CarveSpace
-	claims  []c.Span
+	orderedFiles bool
+	view         c.ViewDescriptor
+	driver       c.DriverSpec
+	blocked      []c.CarveSpace
+	claims       []c.Span
 }
 
 func (m *carveMask) allocation(area c.Span, segments []c.AllocationSegment) error {
@@ -239,7 +240,7 @@ func (x *run) carveSpace(fs []driver.Filesystem, verify bool) error {
 	if !ok {
 		return c.ErrIdentity
 	}
-	m := carveMask{view: view, driver: p.Driver}
+	m := carveMask{view: view, driver: p.Driver, orderedFiles: st.Plan.Request.ScanConfirmedFree && !guard}
 	full := c.Span{Offset: start, Length: end - start}
 	if p.Status != "completed" || !p.Probe.Matched || p.Probe.Unsupported != "" || p.Probe.BlockSize <= 0 {
 		m.blocked = []c.CarveSpace{{Driver: p.Driver, State: "unknown", Blocker: full}}
