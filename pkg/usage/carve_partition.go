@@ -66,29 +66,9 @@ func CheckCarvePartition(ctx context.Context, d PartitionGuard, v f.Volume, prio
 	if p != prior || !p.Matched || p.Unsupported != "" || p.VolumeID == "" || p.BlockSize <= 0 || !f.ValidText(p.VolumeID, 1024) || !f.ValidText(p.Reason, 2048) {
 		return empty, c.ErrIdentity
 	}
-	cursor := q.Offset
-	var failed error
-	emit := func(r Observation) error {
-		if failed != nil {
-			return failed
-		}
-		switch {
-		case ctx.Err() != nil:
-			failed = ctx.Err()
-		case out.Observations >= limit:
-			failed = f.ErrBudget
-		case !q.Contains(r.Span):
-			failed = f.ErrRange
-		case r.Offset != cursor || !validObservation(r):
-			failed = f.ErrCorrupt
-		case r.Kind != Free && r.Kind != Used && r.Kind != Shared && r.Kind != Reserved && r.Kind != Unknown:
-			failed = f.ErrCorrupt
-		}
-		if failed != nil {
-			return failed
-		}
+	apply := func(r Observation) error {
 		out.Observations++
-		cursor = r.End()
+		cursor := r.End()
 		if r.Confirmed && r.Kind == Free {
 			out.FreeBytes += r.Length
 			return nil
@@ -110,18 +90,55 @@ func CheckCarvePartition(ctx context.Context, d PartitionGuard, v f.Volume, prio
 		}
 		return nil
 	}
-	err = d.Allocation(ctx, v, p, q, emit)
-	if failed != nil {
-		return empty, failed
-	}
-	if err != nil {
+	if err := walkPartition(ctx, d, v, p, q, limit, apply); err != nil {
 		return empty, err
-	}
-	if err = ctx.Err(); err != nil {
-		return empty, err
-	}
-	if cursor != q.End() {
-		return empty, f.ErrCorrupt
 	}
 	return out, nil
+}
+
+// The reducer only sees validated, adjacent, present-day observations.
+// It must keep its work private until the full pass returns successfully.
+func walkPartition(ctx context.Context, d Provider, v f.Volume, p f.Probe, q Query, limit int, reduce func(Observation) error) error {
+	seen := 0
+	cursor := q.Offset
+	var failed error
+	emit := func(r Observation) error {
+		if failed != nil {
+			return failed
+		}
+		switch {
+		case ctx.Err() != nil:
+			failed = ctx.Err()
+		case seen >= limit:
+			failed = f.ErrBudget
+		case !q.Contains(r.Span):
+			failed = f.ErrRange
+		case r.Offset != cursor || !validObservation(r):
+			failed = f.ErrCorrupt
+		case r.Kind != Free && r.Kind != Used && r.Kind != Shared && r.Kind != Reserved && r.Kind != Unknown:
+			failed = f.ErrCorrupt
+		}
+		if failed != nil {
+			return failed
+		}
+
+		seen++
+		cursor = r.End()
+		failed = reduce(r)
+		return failed
+	}
+	err := d.Allocation(ctx, v, p, q, emit)
+	if failed != nil {
+		return failed
+	}
+	if err != nil {
+		return err
+	}
+	if err = ctx.Err(); err != nil {
+		return err
+	}
+	if cursor != q.End() {
+		return f.ErrCorrupt
+	}
+	return nil
 }

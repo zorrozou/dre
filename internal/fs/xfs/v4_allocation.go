@@ -32,6 +32,10 @@ func (d survivingDriver) AcceptAllocation(s f.Slot) bool {
 	return !d.v4 && d.Driver.AcceptAllocation(s)
 }
 
+// Only the metadata inspector guarantees one exact cover with no
+// overlapping reverse maps. Do not apply this to the V5 provider.
+func (v4Inspector) OrderedInspection() bool { return true }
+
 func (v4Inspector) AcceptAllocation(s f.Slot) bool {
 	return s.Role == "data" && !s.Missing && s.Size > 0
 }

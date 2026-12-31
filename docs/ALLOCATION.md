@@ -15,7 +15,9 @@
 "$DRE" query --work "$WORK" --job "$PLAN_ID"
 ```
 
-- `--read` 授权完整的卷或容器范围。`--inspect-allocation` 给出卷内问题的起点和长度，单位为字节。卷起点在镜像 73 时，查询 100 对应镜像 173。加 `--partition 1` 时相对选中的分区起点。也可用 `--storage` 提供已声明的存储图。
+- `--read` 授权完整的卷或容器范围。只需了解分布时，在 `plan` 里加 `--allocation-bins 16`。取 1 可得到整个选区的合计，最大 256，每个区间至少一个字节。`allocation.profile` 会替代逐条依据和明细段。若需追查某一处，在该区间单独创建明细查询，历史与旧文件投影也需单独计划。详见[空间分布和响应量对照](verification/IX02-allocation-profile.md)。
+
+`--inspect-allocation` 给出卷内问题的起点和长度，单位为字节。卷起点在镜像 73 时，查询 100 对应镜像 173。加 `--partition 1` 时相对选中的分区起点。也可用 `--storage` 提供已声明的存储图。
 - 只选择一个声明 `allocation` 的文件系统驱动。默认 `--allocation-member data`。有独立成员时，由接受拓扑的驱动解释成员位置。历史查询需要 `--allocation-history` 和额外的 `allocation_history` 接口。未注册实现时计划拒绝。
 - 元数据可能位于被问区间之外。访问仍受整个计划的成员、范围、缺口与预算限制。查询不运行文件恢复或雕刻，不输出文件，`summary.scanned` 为零。`summary.read_bytes` 是实际累计源读取量。`resume` 重新读取元数据，比对源身份、布局和完整分段结果，计入同一读取预算。默认只读元数据。若指定 [`--member-sha256`](MEMBER_CHECKS.md)，核对每个被指定的逻辑成员会额外读完整个成员。
 - 计划绑定 `allocation/1`、成员、查询范围、历史开关、驱动版本和源信息。不能用同一授权追加恢复或变更区间。CLI 每次最多接受 `min(--max-candidates,8192)` 条观察，默认 4096。单次定宽表遍历至多 67108864 个单位。大型查询可按区间拆分，不能把用尽预算当成无冲突。

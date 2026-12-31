@@ -21,12 +21,35 @@ type AllocationSegment struct {
 	Unordered   bool           `json:"unordered,omitempty"`
 	References  []int          `json:"references,omitempty"`
 }
+
+// AllocationBin counts bytes in one bounded member-relative interval.
+// Reserved and Shared are already included in Occupied.
+type AllocationBin struct {
+	Span
+	Free     int64 `json:"free_bytes"`
+	Occupied int64 `json:"occupied_bytes"`
+	Reserved int64 `json:"reserved_bytes"`
+	Shared   int64 `json:"shared_bytes"`
+	Unknown  int64 `json:"unknown_bytes"`
+	Conflict int64 `json:"conflict_bytes"`
+}
+
+// AllocationProfile deliberately omits the original observation records.
+// Its digest binds the evidence stream, not the file data.
+type AllocationProfile struct {
+	Bins           []AllocationBin `json:"bins"`
+	Observations   int             `json:"observations"`
+	EvidenceSHA256 string          `json:"evidence_sha256"`
+	FreeRuns       int             `json:"free_runs"`
+	LargestFree    *Span           `json:"largest_free,omitempty"`
+}
 type AllocationReport struct {
-	Prior   *PriorAssessment `json:"prior,omitempty"`
-	Driver  DriverSpec       `json:"driver"`
-	Probe   Probe            `json:"probe"`
-	Member  string           `json:"member"`
-	Version string           `json:"version"`
+	Profile *AllocationProfile `json:"profile,omitempty"`
+	Prior   *PriorAssessment   `json:"prior,omitempty"`
+	Driver  DriverSpec         `json:"driver"`
+	Probe   Probe              `json:"probe"`
+	Member  string             `json:"member"`
+	Version string             `json:"version"`
 	Span
 	Status   string                  `json:"status"`
 	History  bool                    `json:"history,omitempty"`
