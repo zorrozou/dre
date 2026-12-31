@@ -20,6 +20,8 @@
 - 元数据可能位于被问区间之外。访问仍受整个计划的成员、范围、缺口与预算限制。查询不运行文件恢复或雕刻，不输出文件，`summary.scanned` 为零。`summary.read_bytes` 是实际累计源读取量。`resume` 重新读取元数据，比对源身份、布局和完整分段结果，计入同一读取预算。默认只读元数据。若指定 [`--member-sha256`](MEMBER_CHECKS.md)，核对每个被指定的逻辑成员会额外读完整个成员。
 - 计划绑定 `allocation/1`、成员、查询范围、历史开关、驱动版本和源信息。不能用同一授权追加恢复或变更区间。CLI 每次最多接受 `min(--max-candidates,8192)` 条观察，默认 4096。单次定宽表遍历至多 67108864 个单位。大型查询可按区间拆分，不能把用尽预算当成无冲突。
 
+[XFS V4](verification/IX02-v4-space.md) 已知卷边界和全部组头时，可用 `--driver xfs --method v4-primary --inspect-allocation 4096:8192`。仅查询当前分配，不能混用历史开关或旧文件投影。显式选择的方法要实现 `usage.InspectionMethod`，计划和执行通过 `usage.ForInspection` 分别绑定。接口不会自动开放空闲雕刻。 `--method v4-owners` 另行[核对全卷现存认领](verification/IX02-v4-ownership.md)，会增加元数据读取。即使只有一组缺少 inode 信息，其他组的分配也不能作为全卷吻合的证据。
+
 ## 读懂结果
 
 `report.allocation` 记录驱动和探测、成员、版本、范围及状态。`segments` 从问询起点覆盖到终点，每段的 `references` 是 `evidence` 中的零基序号。坐标为左闭右开。可从状态和证据复算四个字节计数。

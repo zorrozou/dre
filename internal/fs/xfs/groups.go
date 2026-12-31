@@ -16,6 +16,7 @@ type chunk struct {
 	free  uint64
 }
 type ag struct {
+	v4Reclaim                uint32
 	shared                   []region
 	pendingRefs              *[]refExtent
 	mismatches               []shareMismatch
@@ -72,6 +73,12 @@ func (d *disk) tree(ctx context.Context, index int64, space bool) error {
 	if e != nil {
 		return e
 	}
+	if d.v4 {
+		if space {
+			return d.v4Free(ctx, index, hdr)
+		}
+		return d.v4Inodes(ctx, index, hdr)
+	}
 	root, levels := u32(hdr, 20), u32(hdr, 24)
 	magic := "IAB3"
 	leaf, key := 16, 4
@@ -81,13 +88,6 @@ func (d *disk) tree(ctx context.Context, index int64, space bool) error {
 		leaf, key = 8, 8
 	}
 	head := 56
-	if d.v4 {
-		head = 16
-		magic = "IABT"
-		if space {
-			magic = "ABTB"
-		}
-	}
 	if levels == 0 || levels > 12 {
 		return f.ErrCorrupt
 	}
@@ -131,11 +131,7 @@ func (d *disk) tree(ctx context.Context, index int64, space bool) error {
 		if string(b[:4]) != magic || int(u16(b, 4)) != level {
 			return f.ErrCorrupt
 		}
-		if d.v4 {
-			if level != 0 || u64(b, 8) != ^uint64(0) {
-				return f.ErrCorrupt
-			}
-		} else if u64(b, 16) != uint64(pos/512) || !bytes.Equal(b[32:48], d.meta) || int64(u32(b, 48)) != index || !checked(b, 52) {
+		if u64(b, 16) != uint64(pos/512) || !bytes.Equal(b[32:48], d.meta) || int64(u32(b, 48)) != index || !checked(b, 52) {
 			return f.ErrCorrupt
 		}
 		if level != int(levels)-1 {
@@ -216,11 +212,6 @@ func (d *disk) tree(ctx context.Context, index int64, space bool) error {
 	if space {
 		if total != int64(u32(hdr, 52)) {
 			return f.ErrCorrupt
-		}
-		if d.v4 {
-			if e = d.v4Count(ctx, index, hdr, a); e != nil {
-				return e
-			}
 		}
 		a.spaceOK = true
 	} else {

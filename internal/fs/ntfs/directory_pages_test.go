@@ -57,6 +57,13 @@ func TestIndexPageMethods(t *testing.T) {
 		want  f.Driver
 	}{
 		{[]string{"standard"}, Driver{}},
+		{[]string{"root-index"}, Driver{rootPages: true}},
+		{[]string{"root-index", "root-index"}, nil},
+		{[]string{"standard", "root-index"}, Driver{rootPages: true}},
+		{[]string{"root-index", "directory-index"}, Driver{rootPages: true, directoryPages: true}},
+		{[]string{"root-index", "backup-boot"}, tailDriver{rootPages: true}},
+		{[]string{"root-index", "bitmap-mirror"}, bitmapMirrorDriver{rootPages: true}},
+		{[]string{"backup-boot", "bitmap-mirror", "directory-index", "root-index"}, tailDriver{rootPages: true, bitmapMirror: true, directoryPages: true}},
 		{[]string{"backup-boot"}, tailDriver{}},
 		{[]string{"bitmap-mirror"}, bitmapMirrorDriver{}},
 		{[]string{"directory-index", "bitmap-mirror"}, bitmapMirrorDriver{directoryPages: true}},
@@ -115,12 +122,12 @@ func TestIndexPageLimits(t *testing.T) {
 		r.attrs = []attribute{r.attrs[0], alloc, bitmap}
 		d.parents[r.number] = r
 	}
-	if err := d.collectPages(context.Background(), &pageClaims{}); err != nil || d.pageIssues != len(d.parents) {
+	if err := d.collectPages(context.Background(), &pageClaims{}, Driver{directoryPages: true}); err != nil || d.pageIssues != len(d.parents) {
 		t.Fatal(err, d.pageIssues)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := d.collectPages(ctx, &pageClaims{}); !errors.Is(err, context.Canceled) {
+	if err := d.collectPages(ctx, &pageClaims{}, Driver{directoryPages: true}); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }

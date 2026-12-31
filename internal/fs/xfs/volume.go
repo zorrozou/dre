@@ -24,9 +24,12 @@ type Driver struct {
 	truncated   bool
 	v4          bool
 	v4Primary   bool
+	v4Secondary bool
+	v4Prefix    *v4Capture
+	v4Owners    bool
 }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "50"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "xfs", Version: "60"} }
 
 var be = binary.BigEndian
 var le = binary.LittleEndian
@@ -46,6 +49,7 @@ func checked(b []byte, pos int) bool {
 func pow2(n int64) bool { return n > 0 && n&(n-1) == 0 }
 
 type geometry struct {
+	v4OwnerSB    []byte
 	parents      bool
 	needsRepair  bool
 	exchange     bool
@@ -55,6 +59,7 @@ type geometry struct {
 	reflink      bool
 	rmap         bool
 	inoalign     int64
+	v4Lazy       bool
 	v4           bool   // V4 is opt-in. Never fall back on a failed V5 CRC.
 	remaining    []bool // only the allocation groups verified after root loss
 	rtGeometry
@@ -68,6 +73,8 @@ type geometry struct {
 	id                                                               string
 }
 type disk struct {
+	v4LastDir  map[int64]uint64
+	v4Guard    bool
 	physMeta   *physicalReservations
 	streamMode methodSet
 	releases   *releaseIndex
@@ -137,6 +144,7 @@ func (cfg Driver) decodeSB(b []byte, limit int64, secondary bool) (geometry, f.P
 	p.Reason = "XFS superblock"
 	bad := func(why string) (geometry, f.Probe, error) { p.Unsupported = why; return g, p, nil }
 	g.v4 = cfg.v4
+	g.v4Lazy = cfg.v4 && u32(b, 200)&2 != 0
 	if cfg.v4 {
 		if u16(b, 100)&15 != 4 {
 			return bad("expected a V4 XFS superblock")

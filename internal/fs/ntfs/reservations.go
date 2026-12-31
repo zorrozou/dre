@@ -143,6 +143,7 @@ func (d *disk) reserveSystem(ctx context.Context) error {
 			d.unknownMetadata++
 		}
 		if e == nil {
+			d.rootFiles.observe(r)
 			if e = d.reserveRecord(ctx, r); e != nil {
 				return e
 			}

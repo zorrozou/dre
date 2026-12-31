@@ -19,14 +19,24 @@ const (
 
 // The default scanner never enters this path. Iterate by record number
 // so that the read budget and the hints are independent of map order.
-func (d *disk) collectPages(ctx context.Context, claims *pageClaims) error {
+func (d *disk) collectPages(ctx context.Context, claims *pageClaims, op Driver) error {
 	remaining := int64(maxIndexBytes)
-	for _, id := range slices.Sorted(maps.Keys(d.parents)) {
+	// Give previously supported directories first use of the same budget.
+	var ids []uint64
+	if op.directoryPages {
+		ids = slices.Sorted(maps.Keys(d.parents))
+		ids = slices.DeleteFunc(ids, func(id uint64) bool { return id < 24 })
+	}
+	if op.rootPages {
+		if _, ok := d.parents[5]; ok {
+			ids = append(ids, 5)
+		} else {
+			d.pageIssues++
+		}
+	}
+	for _, id := range ids {
 		if err := ctx.Err(); err != nil {
 			return err
-		}
-		if id < 24 {
-			continue
 		}
 		dir := d.parents[id]
 		root, alloc, bitmap, ok := d.directoryAttributes(dir)
@@ -48,6 +58,10 @@ func (d *disk) collectPages(ctx context.Context, claims *pageClaims) error {
 			if !isolated(err) {
 				return err
 			}
+			d.pageIssues++
+			continue
+		}
+		if id == 5 && !d.pageNames.fitsRoot(keys) {
 			d.pageIssues++
 			continue
 		}
@@ -110,6 +124,12 @@ func (d *disk) indexTree(ctx context.Context, dir record, root, a attribute, bit
 	if !ok || len(top.children) == 0 {
 		return nil, f.ErrCorrupt
 	}
+	var visited rootVisits
+	if parent.index == 5 {
+		if err := d.confirmRoot(ctx, parent); err != nil {
+			return nil, err
+		}
+	}
 	unit := uint64(root.bytes[12])
 	pages := uint64(a.size / d.indexSize)
 	if unit == 0 || uint64(len(bitmap))*8 < pages {
@@ -149,6 +169,11 @@ func (d *disk) indexTree(ctx context.Context, dir record, root, a attribute, bit
 		} else if depth == maxIndexDepth || len(node.children) > active-len(seen) {
 			return f.ErrCorrupt
 		}
+		for _, id := range node.system {
+			if parent.index != 5 || !visited.add(d.rootFiles, id) {
+				return f.ErrCorrupt
+			}
+		}
 		for _, k := range node.keys {
 			if k.id.index >= uint64(d.count) || names[k.label.raw] || len(keys) >= 65536 {
 				return f.ErrCorrupt
@@ -182,7 +207,7 @@ func (d *disk) indexTree(ctx context.Context, dir record, root, a attribute, bit
 	if err := visit(top, 0); err != nil {
 		return nil, err
 	}
-	if len(seen) != active {
+	if len(seen) != active || parent.index == 5 && !visited.complete() {
 		return nil, f.ErrCorrupt
 	}
 	return keys, nil

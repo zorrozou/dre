@@ -137,3 +137,104 @@ func TestHistoryRequiresSeparateOption(t *testing.T) {
 		t.Fatal(r, e)
 	}
 }
+
+// The selected method explicitly supplies slot diagnostics. The
+// unselected driver has no directory inspector and no export scanner.
+type records struct{}
+
+// The second sector of this synthetic input holds a former entry,
+// while the first sector contains the identifying owner record.
+func (records) Spec() f.Spec { return f.Spec{Name: "recordsample", Version: "1"} }
+func (records) Probe(context.Context, f.Volume) (f.Probe, error) {
+	return f.Probe{Matched: true, VolumeID: "records", BlockSize: 512, Reason: "two synthetic sectors"}, nil
+}
+func (records) Open(context.Context, f.Volume, f.Probe) (f.Scanner, error) {
+	panic("unexpected export")
+}
+func (records) Methods() []string { return []string{"slots"} }
+func (r records) SelectMethods(methods []string) (f.Driver, error) {
+	if len(methods) != 1 || methods[0] != "slots" {
+		return nil, f.ErrRange
+	}
+	return selectedRecords{r}, nil
+}
+
+type selectedRecords struct{ records }
+type slotReader struct{ records }
+
+var _ f.DirectoryInspectionMethod = selectedRecords{}
+
+func (r selectedRecords) DirectoryInspector() f.DirectoryInspector { return slotReader{r.records} }
+
+func (r slotReader) InspectDirectories(ctx context.Context, v f.Volume, p f.Probe, opt f.DirectoryOptions) (f.DirectoryReport, error) {
+	var none f.DirectoryReport
+	m, e := v.Single()
+	if e != nil || m.Size != 1024 {
+		return none, f.ErrRange
+	}
+	if opt.Limit < 2 {
+		return none, f.ErrBudget
+	}
+	hdr, ok, e := f.Exact(ctx, m.View, 0, 16)
+	if e != nil {
+		return none, e
+	}
+	if !ok || string(hdr) != "record number 01" {
+		return none, f.ErrCorrupt
+	}
+	entry, ok, e := f.Exact(ctx, m.View, 560, 24)
+	if e != nil {
+		return none, e
+	}
+	if !ok || string(entry[:8]) != "free0024" || string(entry[8:16]) != "old-name" || string(entry[20:24]) != "0560" {
+		return none, f.ErrCorrupt
+	}
+	pos := int64(560)
+	record := f.Span{Length: 256}
+	free := f.Span{Offset: pos, Length: 24}
+	slot := f.DirectorySlot{Length: 24, Unused: &free, TagOffset: &pos, ObjectBytes: 4, NameHash: hex.EncodeToString(entry[16:20])}
+	return f.DirectoryReport{
+		Driver: r.Spec(), Probe: p, Volume: p.VolumeID, BlockSize: p.BlockSize, Status: "partial",
+		Pages:   []f.DirectoryPage{{InodeRecord: &record, Span: f.Span{Offset: 512, Length: 512}, Owner: "1", Parent: "1", Generation: "3", Kind: "block", State: "active", Checksum: "unavailable"}},
+		Entries: []f.DirectoryEntry{{Page: 0, Offset: pos, Slot: &slot, Object: "24", Kind: "unknown", Evidence: "slack", NameHex: hex.EncodeToString(entry[8:16]), Display: "old-name", Target: "deleted"}},
+	}, nil
+}
+
+func TestExplicitSlots(t *testing.T) {
+	source := filepath.Join(t.TempDir(), "two-sectors")
+	image := make([]byte, 1024)
+	copy(image, "record number 01")
+	copy(image[560:], "free0024old-namesum40560")
+	if err := os.WriteFile(source, image, 0400); err != nil {
+		t.Fatal(err)
+	}
+	e, err := dre.New(records{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := dre.Request{Source: source, Work: t.TempDir(), Output: t.TempDir(), Drivers: []string{"recordsample"}, InspectDirectories: true}
+	if _, err := e.Plan(q); err == nil {
+		t.Fatal("implicit slots")
+	}
+	q.Methods = []string{"slots"}
+	p, err := e.Plan(q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := dre.Grant{PlanID: p.ID}
+	r, err := e.Run(t.Context(), p, ref)
+	if err != nil || len(r.Receipts) != 0 || len(r.Candidates) != 0 || r.Summary.Written != 0 {
+		t.Fatal(err)
+	}
+	a, err := dre.BrowseDirectories(t.Context(), r, dre.DirectoryTreeQuery{Filter: &dre.DirectoryHintFilter{Kind: "unknown", Evidence: "slack"}})
+	if err != nil || a.UnknownNames != 1 || a.FileNames != 0 || len(a.Entries) != 1 || a.Entries[0].DisplayPath != "old-name" {
+		t.Fatal(a, err)
+	}
+	again, err := e.Resume(t.Context(), p, ref)
+	if err != nil || !reflect.DeepEqual(again.Directories, r.Directories) {
+		t.Fatal(err)
+	}
+	if out, err := os.ReadDir(q.Output); err != nil || len(out) != 0 {
+		t.Fatal(out, err)
+	}
+}

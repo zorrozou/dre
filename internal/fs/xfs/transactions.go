@@ -80,8 +80,8 @@ func (a *logAssembly) accept(ctx context.Context, d *disk, frame logFrame) (logR
 			return no, false, f.ErrGap
 		}
 	}
-	// Do not widen the legacy or unclean external-log interpretation.
-	if (first != txStart || a.unfinished()) && (d.v4 || d.external || d.secondary) {
+	// Leave external logs and uncertain V5 secondary geometry out.
+	if (first != txStart || a.unfinished()) && (d.v4 || d.external || d.secondary) && !d.v4FrameAllowed(frame.lsn) {
 		return no, false, f.ErrGap
 	}
 	if len(a.reverse) >= maxLogFrames || len(frame.ops) > maxLogOps-a.ops || frame.used < 0 || frame.used > maxLogBytes-a.used {
@@ -183,4 +183,20 @@ func (d *disk) parseLog(h, data []byte, sector uint32) (logRecord, error) {
 		return logRecord{}, f.ErrGap
 	}
 	return out, nil
+}
+
+// Multi-record V4 transactions are meaningful only within the
+// checked internal log of an identified V4 volume. The log walker
+// subsequently requires the mkfs anchor, every intervening frame
+// and a clean unmount before it will expose V4 history.
+func (d *disk) v4FrameAllowed(lsn uint64) bool {
+	if !d.v4 || !d.secondary || d.external || d.agblocks <= 0 || d.logstart <= 0 || d.logblocks < 1 || lsn>>32 != 1 || int64(len(d.remaining)) != d.ags || d.ags < 3 || int64(len(d.groups)) != d.ags {
+		return false
+	}
+	id := d.logstart / d.agblocks
+	if id >= d.ags || !d.remaining[id] || d.logblocks > d.agSize(id)-d.logstart%d.agblocks {
+		return false
+	}
+	a := &d.groups[id]
+	return a.filesOK && a.spaceOK
 }

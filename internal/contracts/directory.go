@@ -18,12 +18,40 @@ type DirectoryReport struct {
 	Entries       []DirectoryEntry `json:"entries,omitempty"`
 }
 
+// DirectoryMapPage identifies one physical mapping page consulted during
+// the current directory ownership survey. The digest covers the full page.
+type DirectoryMapPage struct {
+	Span
+	SHA256 string `json:"sha256"`
+}
+
+// DirectoryMapping is stored on the first data page only, in walk order.
+type DirectoryMapping struct {
+	Blocks []DirectoryMapPage `json:"blocks"`
+}
+
+// DirectoryLeaf relates one logical data page to a single physical
+// index shared by the directory. Ordinal starts at zero. IndexSHA256
+// binds the observed index bytes, not their historical authenticity.
+type DirectoryLeaf struct {
+	MappingPages int    `json:"mapping_pages,omitempty"`
+	Index        Span   `json:"index"`
+	IndexSHA256  string `json:"index_sha256"`
+	Ordinal      int    `json:"ordinal"`
+	Pages        int    `json:"pages"`
+	Entries      int    `json:"entries"`
+	Stale        int    `json:"stale"`
+}
+
 // Locations are member-relative bytes. A parent is the recorded dot-dot
 // number, not proof that an inode or any component of its name still exists.
 type DirectoryPage struct {
+	Mapping *DirectoryMapping `json:"mapping,omitempty"`
 	// InodeRecord covers the containing record when Span describes a
-	// short inline region. Checksum refers to the containing inode.
+	// short inline region. A slot inspector may also identify the owning
+	// record for each external data page. Neither authorizes data I/O.
 	InodeRecord *Span             `json:"inode_record,omitempty"`
+	Leaf        *DirectoryLeaf    `json:"leaf,omitempty"`
 	Journal     *DirectoryJournal `json:"journal,omitempty"`
 	Span
 	Owner      string `json:"owner"`
@@ -108,6 +136,7 @@ type DirectoryRelease struct {
 // NameHex preserves the on-disk component. Display is a human-readable
 // hint, never a pathname. Neither endpoint proves a historical generation.
 type DirectoryEntry struct {
+	Slot     *DirectorySlot    `json:"slot,omitempty"`
 	Release  *DirectoryRelease `json:"release,omitempty"`
 	Page     int               `json:"page"`
 	Offset   int64             `json:"offset"`
@@ -117,4 +146,16 @@ type DirectoryEntry struct {
 	NameHex  string            `json:"name_hex"`
 	Display  string            `json:"display,omitempty"`
 	Target   string            `json:"target"`
+}
+
+// DirectorySlot records the physical bounds of a directory observation.
+// TagOffset is the member-relative position identified by the slot's
+// trailing tag. A slot within an unused span may retain only part of the
+// object number. It cannot establish an incarnation or a content mapping.
+type DirectorySlot struct {
+	Length      int64  `json:"length"`
+	ObjectBytes int    `json:"object_bytes"`
+	Unused      *Span  `json:"unused,omitempty"`
+	TagOffset   *int64 `json:"tag_offset,omitempty"`
+	NameHash    string `json:"name_hash,omitempty"`
 }

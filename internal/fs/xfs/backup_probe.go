@@ -109,7 +109,11 @@ func (cfg Driver) scanGroups(ctx context.Context, v f.Volume, limit int64, emit 
 		if !cfg.surviving || step < 512 || step > m.Size || (m.Size-1)/step >= 65536 {
 			return f.ErrRange
 		}
-		for i := int64(0); i <= (m.Size-512)/step; i++ {
+		bound := m.Size
+		if cfg.v4Prefix != nil {
+			bound = min(bound, cfg.v4Prefix.length)
+		}
+		for i := int64(0); i <= (bound-512)/step; i++ {
 			page, ok, e := f.Exact(ctx, m.View, i*step, 512)
 			if e != nil {
 				return e
@@ -165,7 +169,29 @@ func (cfg Driver) remainingGeometry(ctx context.Context, v f.Volume, m f.Member)
 	if len(v.Members()) != 1 {
 		return geometry{}, p, nil
 	}
+	if (cfg.v4 && cfg.truncated) != (cfg.v4Prefix != nil) {
+		return geometry{}, p, f.ErrCorrupt
+	}
 	var primaryDigest string
+	var seed v4Seed
+	if cfg.v4Secondary {
+		if !cfg.v4 || !cfg.surviving || !cfg.backup || cfg.truncated || cfg.v4Primary || cfg.v4Owners {
+			return geometry{}, p, f.ErrRange
+		}
+		var err error
+		seed, err = cfg.v4SeedAt(ctx, m)
+		if err != nil {
+			return geometry{}, p, err
+		}
+		if seed.step == 0 {
+			p.Reason = "v4-secondary needs an absent primary and one checked group-one position"
+			return geometry{}, p, nil
+		}
+		if cfg.knownStride != 0 && cfg.knownStride != seed.step {
+			return geometry{}, p, f.ErrCorrupt
+		}
+		cfg.knownStride = seed.step
+	}
 	if cfg.v4Primary {
 		// This is an explicit, exact-volume mode. A primary with no
 		// matching adjacent AGF and AGI cannot even supply a stride.
@@ -222,6 +248,12 @@ func (cfg Driver) remainingGeometry(ctx context.Context, v f.Volume, m f.Member)
 		return stop("require one exact XFS layout with two secondary groups and a permitted origin")
 	}
 	row := rows[0]
+	if cfg.v4Prefix != nil && !cfg.v4Prefix.accepts(row) {
+		return stop("require stable, complete header triples throughout the V4 prefix")
+	}
+	if cfg.v4Secondary && !seed.matches(row) {
+		return stop("v4-secondary requires every checked secondary and no occupied primary")
+	}
 	if cfg.v4Primary && (row.Primary == nil || row.Primary.PageSHA256 != primaryDigest ||
 		int64(row.Fields["groups"]) != int64(len(row.Copies))+1 ||
 		int64(row.Fields["blocks_per_group"])*row.BlockSize != cfg.knownStride) {
@@ -233,6 +265,9 @@ func (cfg Driver) remainingGeometry(ctx context.Context, v f.Volume, m f.Member)
 	slots := make([]f.GeometryCopy, 0, row.Fields["groups"]-1)
 	stride := int64(row.Fields["blocks_per_group"]) * row.BlockSize
 	for i := int64(1); i < int64(row.Fields["groups"]); i++ {
+		if cfg.v4Prefix != nil && i*stride > cfg.v4Prefix.length-sector {
+			break
+		}
 		if i*stride > m.Size-sector {
 			return stop("incomplete secondary sector")
 		}
@@ -246,7 +281,14 @@ func (cfg Driver) remainingGeometry(ctx context.Context, v f.Volume, m f.Member)
 	var root uint64
 	var roots int
 	invalid := false
+	reread := 0
 	result, e := f.CheckGeometry(ctx, m.View, slots, 2, func(_ context.Context, loc f.GeometryCopy, b []byte) ([]byte, string, error) {
+		if cfg.v4Secondary {
+			if reread >= len(row.Copies) || loc.Slot != row.Copies[reread].Slot || fmt.Sprintf("%x", sha256.Sum256(b)) != row.Copies[reread].PageSHA256 {
+				invalid = true
+			}
+			reread++
+		}
 		if string(b[:4]) != "XFSB" || !cfg.v4 && !checked(b, 224) {
 			return nil, "missing or damaged secondary", nil
 		}
@@ -273,6 +315,9 @@ func (cfg Driver) remainingGeometry(ctx context.Context, v f.Volume, m f.Member)
 	if e != nil {
 		return geometry{}, p, e
 	}
+	if cfg.v4Secondary && reread != len(row.Copies) {
+		return stop("missing V4 secondary on reread")
+	}
 	if invalid || result.Conflict || result.LayoutSHA256 != row.LayoutSHA256 || g.block == 0 || roots == 0 || cfg.v4 && roots < 2 || root == 0 || root>>(g.agbits+g.inobits) != 0 {
 		return stop("inconsistent secondary geometry or missing group zero root number")
 	}
@@ -295,7 +340,26 @@ func (cfg Driver) remainingGeometry(ctx context.Context, v f.Volume, m f.Member)
 		if !rooted || !ok || fmt.Sprintf("%x", sha256.Sum256(b)) != primaryDigest {
 			return stop("changed V4 primary during group verification")
 		}
+		if cfg.v4Owners {
+			g.v4OwnerSB = bytes.Clone(b)
+		}
 		origin = fmt.Sprintf("checked primary SHA256 %s, declared slots only, no off-stride search", primaryDigest)
+	}
+	if cfg.v4Secondary {
+		if rooted != seed.paired {
+			return stop("group zero changed during V4 secondary check")
+		}
+		origin += ", " + seed.summary(row)
+	}
+	if cfg.v4Prefix != nil {
+		note, err := cfg.v4Prefix.verify(ctx, m, row, result)
+		if err != nil {
+			return geometry{}, p, err
+		}
+		if note == "" {
+			return stop("changed or conflicting captured V4 sector")
+		}
+		origin += note
 	}
 	g.remaining = make([]bool, g.ags)
 	if rooted {

@@ -84,6 +84,7 @@ func (g geometry) directoryAttributes(dir record) (root, allocation, bitmap attr
 }
 
 type directoryNode struct {
+	system   []ref
 	keys     []directoryKey
 	children []uint64
 }
@@ -122,14 +123,29 @@ func indexEntries(h []byte, parent ref, base int, page *uint64) (directoryNode, 
 		}
 		v := e[16 : 16+key]
 		id := reference(u64(e, 0))
-		if id.seq == 0 || id.index == parent.index || key != 66+2*int(v[64]) {
+		if id.seq == 0 || key != 66+2*int(v[64]) {
+			return directoryNode{}, false
+		}
+		// Only a root with external pages accepts the reserved self
+		// reference. Keep the resident-only path unchanged.
+		rootTree := parent.index == 5 && (page != nil || branch != 0)
+		if rootTree && id.index < 24 {
+			p, ok := systemLabel(id, v)
+			if !ok || p != parent {
+				return directoryNode{}, false
+			}
+			node.system = append(node.system, id)
+			at += length
+			continue
+		}
+		if id.index == parent.index {
 			return directoryNode{}, false
 		}
 		label, ok := parseName(v)
 		if !ok || label.parent != parent || seen[label.raw] {
 			return directoryNode{}, false
 		}
-		if _, ok := text(v[66:]); !ok {
+		if label, ok := text(v[66:]); !ok || rootTree && reservedRootLabel(label) {
 			return directoryNode{}, false
 		}
 		seen[label.raw] = true

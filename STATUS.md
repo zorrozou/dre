@@ -761,3 +761,37 @@
 - [XF07s 用 XFS 未链接链表核对已清空的文件](docs/verification/XF07-unlinked-buckets.md) 四份历史失败镜像各补回一件 6,119 字节原件。另重放四份含并发释放的合成卷。17 项冲突只撤回依赖失效记录的对象。
 
 - [XF06c.2e 在已知卷边界内按分配组位置核对 XFS V4](docs/verification/XF06-v4-primary.md) `--method v4-primary` 仅检查完整卷声明的槽位。模拟 16 TiB 的探测读取 20,973,568 字节。三份内核测试卷列清单的读量降约 85.7%，各自核实 30 件原件。
+
+- [NT03f 从 NTFS 根目录核对缺失的名称线索](docs/verification/NT03-root-index.md) 显式 `--method root-index`。四种簇大小各核对 147 件原件、5 条名称线索。原有目录模式不增加读取。70 处异常只撤销依赖失效的线索。
+
+- [XF06c.2f 逐层核对 XFS V4 分配树与多记录日志事务](docs/verification/XF06-v4-trees.md) 两种次序的空闲树与 inode 树支持多层。三份内核卷各核对 30 件、210,880 字节，含 20 件删除项。多记录事务要求日志组可核对且首周期完整。
+
+- [IX02e 查询 XFS V4 空闲范围并单列保留区](docs/verification/IX02-v4-space.md) `v4-primary` 可单独查询当前分配。三卷共 594,432 块逐一比对，涉及有疑问的分配组按未知处理。查询不输出文件。
+
+- [IX02f 按全卷核对 XFS V4 当前文件和元数据的占用关系](docs/verification/IX02-v4-ownership.md) `v4-owners` 对照当前 inode、直接和间接映射、两种空闲索引以及卷计数。三卷按空闲、保留和使用中逐块核实。27 处改动及 5 处缺口均阻止严格交付。
+
+- [FC07a.2 在 XFS V4 卷上按当前占用和历史认领排除雕刻候选](docs/verification/FC07-v4-free.md) `v4-free` 仅在 `--free-carves-only` 计划中提供排除范围。三份卷各检出 9 项，交付空闲处 4 个版本或文件，排除 5 个已有归属的候选。
+
+- [XF07t 核对 XFS V4 块目录和旧名所在的合并空槽](docs/verification/XF07-v4-block.md) 三种布局各核对在用 14 件及已删除 4 件。三个旧槽落入同一空段。旧名仅作线索，按目录选择只返回 14 件。
+
+- [XF07u 无可用日志时单独查询 XFS V4 目录线索](docs/verification/XF07-v4-slots.md) 单独授权 `--method v4-owners --inspect-directories`。三卷日志完全不可读时各查到 4 条旧名，未将它们转换成恢复对象。缺少类型的 4 条单独统计。
+
+- [FC03j 按扇区分配和流目录恢复 CFB 复合文档](docs/verification/FC03-cfb.md) 新增显式 `--driver cfb`。支持常规流、短流和多级分配表，结果只标明容器结构。独立工具复读两份合成工作簿的 1,806 个单元格。
+
+- [FC03k 交叉核对 BIFF8 工作表位置、记录和共享字符串](docs/verification/FC03-biff.md) `cfb/2` 在目录与扇区分配通过后检查根下的 Workbook 流。十份重排件复读 27,024 个单元格。表格依据不足时退回容器结论。
+
+- [FC03l 在 ZIP 校验过程中核对 XLSX 包和单元格引用](docs/verification/FC03-xlsx.md) `zip/2` 增加 XLSX 结构依据。两种写入器生成的四份表格均逐字节找回，共复读 25,616 个单元格。53 个仅保留有效 ZIP 的改动样本均未标注 XLSX。
+
+- [FC03m 核对 EMF 绘图记录和不同写入器的结束标记](docs/verification/FC03-emf.md) 新增显式 `--driver emf`。九份独立原件逐字节找回，核对三种尾部写法和实物转换结果。两种非标准尾部另列兼容标识。
+
+- [RU03m 离线核对多次恢复的交付份数、重复内容与名称冲突](docs/verification/RU03-inventory.md) 新增 `dre inventory` 和 `dre.QueryInventory`。17 个任务的 25 份普通回执中有 18 份整件，按长度与摘要分为 6 组。2 份通过原件摘要核对。
+
+- [RU03n 按摘要定位跨任务的大批量交付结果](docs/verification/RU03-catalog.md) `dre catalog` 按预算在工作区创建可复制索引。只拿索引和另存的编号也能定位整件回执。合成大样本核对 1,000 万条交付位置。
+
+- [XF06c.2g 主卷头丢失时按有限位置识别 XFS V4](docs/verification/XF06-v4-secondary.md) 独立的 `v4-secondary` 只适用于边界已知的完整 V4 卷。主卷头已清零或不可读时，先尝试第 0 组残余组头，再按限定的组数候选寻找第 1 组。要求每个次级组都自证位置并复核摘要。
+
+- [XF06c.2h 对截短的 XFS V4 卷逐字节区分可读前缀和缺失尾部](docs/verification/XF06-v4-truncated.md) 只在 `v4-truncated` 下使用截短的 V4 输入。完整日志和至少两份独立次级证据同时满足后，按实际可读区间交付。18 次文件中间截断只给出可核对片段。
+
+- [XF07v 跨多个数据页核对 XFS V4 目录和旧名](docs/verification/XF07-v4-leaf-directory.md) `v4-owners` 的目录检查可联合核对由单独一张索引页指向的多个数据页。三种布局都有 204 个原始文件名，去掉日志后各保留 8 条旧名观察。
+
+- [XF07w 核对间接映射的 XFS V4 多页目录](docs/verification/XF07-v4-map-leaf.md) 单叶目录的数据区可经外部 BMAP 页定位。3 组 32 页目录在缺日志时各找到 11 条旧名线索。页地址与整页摘要只证明检查时的映射，不能用来交付文件。

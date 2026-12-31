@@ -19,6 +19,7 @@ var _ f.PreparedDriver = truncatedDriver{}
 
 type shortGeometry struct {
 	length, stride int64
+	capture        v4Capture
 }
 
 func (cfg truncatedDriver) discover(ctx context.Context, v f.Volume) (shortGeometry, f.Probe, error) {
@@ -31,6 +32,7 @@ func (cfg truncatedDriver) discover(ctx context.Context, v f.Volume) (shortGeome
 		return shortGeometry{}, p, e
 	}
 	var hint shortGeometry
+	digest := sha256.New()
 	var stable []byte
 	var count int
 	conflict := false
@@ -38,6 +40,9 @@ func (cfg truncatedDriver) discover(ctx context.Context, v f.Volume) (shortGeome
 	// The actual sector and AG header reads remain bounded by m.Size.
 	e = cfg.scanGroups(ctx, v, math.MaxInt64, func(h f.BackupHeader) error {
 		count++
+		if cfg.v4 {
+			fmt.Fprintf(digest, "%d/%x;", h.Slot, sha256.Sum256(h.Page))
+		}
 		if count > 65536 {
 			return f.ErrBudget
 		}
@@ -62,6 +67,13 @@ func (cfg truncatedDriver) discover(ctx context.Context, v f.Volume) (shortGeome
 		p.Unsupported = "truncated recovery requires an incomplete volume"
 		return shortGeometry{}, p, nil
 	}
+	if cfg.v4 && (hint.stride < 512 || m.Size <= 0 || (m.Size-1)/hint.stride < 2) {
+		p.Unsupported = "too short for two secondary V4 groups"
+		return shortGeometry{}, p, nil
+	}
+	if cfg.v4 {
+		hint.capture = v4Capture{m.Size, fmt.Sprintf("%x", digest.Sum(nil))}
+	}
 	return hint, p, nil
 }
 
@@ -71,6 +83,7 @@ type prefixState struct {
 	address *f.TruncatedView
 	layout  geometry
 	proof   f.Probe
+	hint    shortGeometry
 }
 
 func (cfg truncatedDriver) inspect(ctx context.Context, v f.Volume, hint shortGeometry) (prefixState, error) {
@@ -99,6 +112,14 @@ func (cfg truncatedDriver) inspect(ctx context.Context, v f.Volume, hint shortGe
 	if e != nil {
 		return state, e
 	}
+	if cfg.v4 {
+		if !cfg.truncated || !cfg.backup || !cfg.surviving || cfg.v4Primary || cfg.v4Secondary || cfg.v4Owners ||
+			hint.capture.length != m.Size || hint.capture.digest == "" || hint.stride < 512 || hint.stride > m.Size {
+			return state, f.ErrCorrupt
+		}
+		cfg.v4Prefix = &hint.capture
+	}
+	state.hint = hint
 	cfg.knownStride = hint.stride
 	g, p, e := cfg.remainingGeometry(ctx, logical, ext)
 	if e != nil {
@@ -128,7 +149,7 @@ func (cfg truncatedDriver) Prepare(ctx context.Context, v f.Volume) (f.Probe, f.
 		return state.proof, nil, e
 	}
 	p := state.proof
-	hint := shortGeometry{length: state.member.Size, stride: state.layout.agblocks * state.layout.block}
+	hint := state.hint
 	return p, func(ctx context.Context) (f.Scanner, error) { return cfg.openPrefix(ctx, v, p, hint) }, nil
 }
 

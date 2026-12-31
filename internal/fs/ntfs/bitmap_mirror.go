@@ -11,7 +11,7 @@ import (
 
 // A volume mirror is never an allocation authority for another scan.
 // No Allocation or AllocationHistory methods are exposed on this driver.
-type bitmapMirrorDriver struct{ directoryPages bool }
+type bitmapMirrorDriver Driver
 
 func (bitmapMirrorDriver) Spec() f.Spec         { return Driver{}.Spec() }
 func (bitmapMirrorDriver) Features() f.Features { return Driver{}.Features() }
@@ -19,7 +19,7 @@ func (bitmapMirrorDriver) Probe(ctx context.Context, v f.Volume) (f.Probe, error
 	return Driver{}.Probe(ctx, v)
 }
 func (op bitmapMirrorDriver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner, error) {
-	return openPrimary(ctx, v, p, op.directoryPages, true)
+	return openPrimary(ctx, v, p, Driver(op), true)
 }
 
 type bitmapReplacement struct {

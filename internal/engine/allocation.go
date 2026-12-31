@@ -26,7 +26,13 @@ func inspectAllocation(ctx context.Context, reg driver.Registry, st *job.State, 
 	if len(fs) != 1 || len(st.Plan.Filesystems) != 1 || fs[0].Spec != st.Plan.Filesystems[0] {
 		return "", c.ErrIdentity
 	}
-	provider, ok := fs[0].Driver.(u.Provider)
+	if len(q.Methods) > 0 {
+		names, err := driver.SelectMethods(fs, q.Methods)
+		if err != nil || len(names) != 1 || !reflect.DeepEqual(names, q.Methods) || q.AllocationHistory || q.PriorFile != nil {
+			return "", c.ErrIdentity
+		}
+	}
+	provider, ok := u.ForInspection(fs[0].Driver, len(q.Methods) > 0)
 	if !ok {
 		return "", c.ErrIdentity
 	}

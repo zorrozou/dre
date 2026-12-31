@@ -139,6 +139,20 @@ func (d *disk) logItems(r logRecord, tx uint32, regions [][]byte) (logRecord, er
 				}
 				if d.v4 {
 					field := le.Uint32(header[4:])
+					if d.v4Guard {
+						expected := uint32(0)
+						switch core.format {
+						case local:
+							expected = 2
+						case extents:
+							expected = 4
+						case btree:
+							expected = 8
+						}
+						if expected == 0 || field&14 != expected {
+							return r, f.ErrCorrupt
+						}
+					}
 					if core.format == local && field&2 == 0 || core.format == extents && field&4 == 0 {
 						return r, f.ErrCorrupt
 					}

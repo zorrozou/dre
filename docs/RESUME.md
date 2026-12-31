@@ -628,3 +628,37 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF07s 用 XFS 未链接链表核对已清空的文件](verification/XF07-unlinked-buckets.md) `xfs/49` 需重建旧计划和索引。复跑 `test/xfs_unlinked_bucket.py` 以及多叶目录故障用例。继续保留同名冲突、槽位重用和证据缺失时的限制。
 
 [XF06c.2e 在已知卷边界内按分配组位置核对 XFS V4](verification/XF06-v4-primary.md) `xfs/50` 需重建旧计划和索引。已知卷边界、主头和全部组头均可核对时可显式使用 `v4-primary`。未知起点、矛盾副本或组头缺失时保留完整调查。运行 `test/xfs_v4_primary.py` 与原版 `test/xfsv4.py`。
+
+[NT03f 从 NTFS 根目录核对缺失的名称线索](verification/NT03-root-index.md) `ntfs/17` 需重新出计划和索引。分别跑 `test/nt_root_index.py`、`test/nt_index_pages.py`、`test/nt_index.py`。注意名称只能提示，系统表必须经独立核对，根索引只能显式启用。
+
+[XF06c.2f 逐层核对 XFS V4 分配树与多记录日志事务](verification/XF06-v4-trees.md) `xfs/51` 需重建计划和索引。运行 `test/xfs_v4_trees.py`、`test/xfs_v4_primary.py` 及 `test/xfsv4.py`。仅扩大分配树和完整首周期事务范围，仍需限制 V4 文件映射和目录布局。
+
+[IX02e 查询 XFS V4 空闲范围并单列保留区](verification/IX02-v4-space.md) `xfs/52` 重建计划和索引。按 `test/xfs_v4_space.py` 复核读范围、9 处组内错误及条带重启。V4 占用查询不授予雕刻权限。仍需单独核查现存文件的映射和元数据归属。
+
+[IX02f 按全卷核对 XFS V4 当前文件和元数据的占用关系](verification/IX02-v4-ownership.md) `xfs/53` 重建计划和索引。复测 `test/xfs_v4_owners.py` 的三态逐块判分、冲突归属、目录选择和条带重启。暂不以当前归属代替历史文件排除或内容证据。
+
+[FC07a.2 在 XFS V4 卷上按当前占用和历史认领排除雕刻候选](verification/FC07-v4-free.md) `xfs/54` 重建旧计划和索引。运行 `test/xfs_v4_free.py` 和 `test/freecarves.py`。`v4-free` 不列目录或输出文件系统对象。它需要完整首周期日志和全卷归属证明，缺证时保持未知。
+
+[XF07t 核对 XFS V4 块目录和旧名所在的合并空槽](verification/XF07-v4-block.md) `xfs/55` 重建旧计划和索引。复跑 `test/xfs_v4_directory.py`，核实当前目录、相邻日志版本、旧记录、编号代次和选择范围。该能力只对 `v4-owners` 生效。
+
+[XF07u 无可用日志时单独查询 XFS V4 目录线索](verification/XF07-v4-slots.md) `xfs/56` 重建旧计划和索引。复跑 `test/xfs_v4_catalog.py`、`test/xfs_v4_directory.py`、原 ext4 目录回归及外部示例。槽记录不提供关联代次或数据出口，仍需另案核对内容。
+
+[FC03j 按扇区分配和流目录恢复 CFB 复合文档](verification/FC03-cfb.md) 复跑 `test/cfb.py`，扩展测试可选用 olefile、xlwt、xlrd。`cfb/1` 不核验工作簿语义。遇到分配矛盾、内部空闲扇区或元数据缺口时保留未定界结论。
+
+[FC03k 交叉核对 BIFF8 工作表位置、记录和共享字符串](verification/FC03-biff.md) 升级 `cfb/2` 需重建旧 CFB 计划与索引。复跑 `test/cfb.py` 和 `test/biff.py`。只核对支持的 BIFF8 结构，保留其他复合文件的原始候选。
+
+[FC03l 在 ZIP 校验过程中核对 XLSX 包和单元格引用](verification/FC03-xlsx.md) 旧 ZIP 计划与索引需要重建。复跑 `test/xlsx.py`、`test/ziparchives.py` 和原有 ZIP 片段及 ext4 前缀回归。CRC 只核验 ZIP 成员，不代表内容或公式正确。
+
+[FC03m 核对 EMF 绘图记录和不同写入器的结束标记](verification/FC03-emf.md) 复跑 `test/emf.py`。普通记录链与受限的非标准尾部分开统计。调色板和图像内容没有整件校验和，需独立摘要。
+
+[RU03m 离线核对多次恢复的交付份数、重复内容与名称冲突](verification/RU03-inventory.md) 复跑 `test/inventory.py --images`。跨页传入首个结果的 `token`。仅核对历史回执，检查当前输出要另跑 `dre verify`。分组不转移路径、可信等级或原件匹配结论。
+
+[RU03n 按摘要定位跨任务的大批量交付结果](verification/RU03-catalog.md) 按 `test/delivery_catalog.py` 复跑复制、崩溃和冲突用例。先保留外部编号，再用 `--check` 复查索引。交付实物仍须独立复读。
+
+[XF06c.2g 主卷头丢失时按有限位置识别 XFS V4](verification/XF06-v4-secondary.md) `xfs/57` 重建旧计划和索引。在相同边界上复测 `test/xfs_v4_secondary.py`、`test/xfs_v4_primary.py` 和 `test/xfsv4.py`。仍需检查任意位置的布局冲突时选 `v4`。
+
+[XF06c.2h 对截短的 XFS V4 卷逐字节区分可读前缀和缺失尾部](verification/XF06-v4-truncated.md) `xfs/58` 需要重建计划与索引。按 `test/xfs_v4_truncated.py` 复验真实输入边界、可选片段、七处中断。另跑 `test/xfstruncated.py` 与 `test/xfs_v4_secondary.py`。只有一份次级根编号时仍不给出候选。
+
+[XF07v 跨多个数据页核对 XFS V4 目录和旧名](verification/XF07-v4-leaf-directory.md) `xfs/59` 重建计划和索引。复跑 `test/xfs_v4_leaf.py`、短目录和单块目录、ext4 与外部示例。核对索引位置和摘要、每页序号、跨页失效哈希冲突，不能据此授权导出。
+
+[XF07w 核对间接映射的 XFS V4 多页目录](verification/XF07-v4-map-leaf.md) 升级到 `xfs/60` 需重建计划和索引。用 `test/xfs_v4_map_directory.py` 对照各 472 个原始文件名与 `xfs_db -r`，核对全卷归属、间接页复读与错误隔离，再跑旧的直接映射目录测试。

@@ -3,12 +3,14 @@ package binary
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"math"
 	"sort"
 
 	"github.com/zorrozou/dre/internal/content"
 	c "github.com/zorrozou/dre/internal/contracts"
 	"github.com/zorrozou/dre/internal/validate"
+	"github.com/zorrozou/dre/internal/validate/xlsx"
 )
 
 // Use the end record as the scan marker. One archive can have many
@@ -109,7 +111,13 @@ func zipEnd(ctx context.Context, v content.View, off int64, q c.Request, check *
 		}
 		check.limits.DirectoryWork -= back
 	}
-	files, ok, e := s.zipDirectory(int64(pos), int64(sz), int(count))
+	// The ext4 prefix proof consumes only ZIP evidence. Do not change
+	// its limits, identification or work when adding workbook evidence.
+	var workbook *xlsx.Probe
+	if check == nil {
+		workbook = xlsx.New(count)
+	}
+	files, ok, e := s.zipDirectory(int64(pos), int64(sz), int(count), workbook)
 	if e != nil {
 		return nil, e
 	}
@@ -133,9 +141,18 @@ func zipEnd(ctx context.Context, v content.View, off int64, q c.Request, check *
 		}
 		check.limits.Expanded -= total
 	}
-	state, why, e := s.checkZIP(files, q.MaxExpanded, nil)
+	state, why, e := s.checkPackage(files, q.MaxExpanded, nil, workbook)
 	if e != nil {
 		return nil, e
+	}
+	if state == "passed" {
+		if detail, ok := workbook.Final(); ok {
+			s.codec += "-xlsx"
+			why += fmt.Sprintf(", XLSX structure matched, %d worksheets, %d cell records, %d shared strings, %d string references, values and formulas not verified", detail.Sheets, detail.Cells, detail.Strings, detail.References)
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	return result(state, why)
 }
@@ -147,7 +164,7 @@ type zipFile struct {
 	flags, method uint16
 }
 
-func (s scope) zipDirectory(pos, size int64, count int) ([]zipFile, bool, error) {
+func (s scope) zipDirectory(pos, size int64, count int, workbook *xlsx.Probe) ([]zipFile, bool, error) {
 	files := make([]zipFile, 0, min(count, 2048))
 	at, end := pos, pos+size
 	// Charge each local header and payload once, even if a damaged
@@ -186,6 +203,7 @@ func (s scope) zipDirectory(pos, size int64, count int) ([]zipFile, bool, error)
 			return nil, false, e
 		}
 		left -= z.data - z.local + int64(z.packed)
+		workbook.Register(z.local, names[:nameLen], z.plain)
 		files = append(files, z)
 	}
 	if at != end {

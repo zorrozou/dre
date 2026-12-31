@@ -27,6 +27,7 @@ type DirectoryTreePage struct {
 	Rows          int                `json:"rows"`
 	Directories   int                `json:"directories"`
 	FileNames     int                `json:"file_names"`
+	UnknownNames  int                `json:"unknown_names,omitempty"`
 	Observations  int                `json:"observations"`
 	DistinctNames int                `json:"distinct_names"`
 	Generated     int                `json:"generated"`
@@ -135,7 +136,7 @@ func BrowseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery) (Dir
 				return out, e
 			}
 		}
-		if x.Page < 0 || x.Page >= len(d.Pages) || len(x.NameHex) > 510 || !directoryIdentifier(x.Object) || x.Kind != "file" && x.Kind != "directory" {
+		if x.Page < 0 || x.Page >= len(d.Pages) || len(x.NameHex) > 510 || !directoryIdentifier(x.Object) || x.Kind != "file" && x.Kind != "directory" && !(x.Kind == "unknown" && x.Slot != nil && x.Slot.Unused != nil && x.Evidence == "slack" && x.Target == "deleted") {
 			return out, ErrCorrupt
 		}
 		b, e := hex.DecodeString(x.NameHex)
@@ -251,6 +252,8 @@ func BrowseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery) (Dir
 		}
 		if row.Kind == "directory" {
 			out.Directories++
+		} else if row.Kind == "unknown" {
+			out.UnknownNames++
 		} else {
 			out.FileNames++
 		}

@@ -18,7 +18,11 @@ type (
 	DirectoryRelease    = c.DirectoryRelease
 	DirectoryReport     = c.DirectoryReport
 	DirectoryPage       = c.DirectoryPage
+	DirectoryLeaf       = c.DirectoryLeaf
+	DirectoryMapPage    = c.DirectoryMapPage
+	DirectoryMapping    = c.DirectoryMapping
 	DirectoryEntry      = c.DirectoryEntry
+	DirectorySlot       = c.DirectorySlot
 )
 
 // DirectoryInspector is optional. An inspection is explicitly authorized
@@ -39,4 +43,24 @@ type DirectoryHistorian interface {
 type DirectoryOptions struct {
 	IncludeLive bool
 	Limit       int // maximum pages plus entries
+}
+
+// DirectoryInspectionMethod explicitly opts a selected method into
+// record and slot diagnostics. Embedding a general Driver must not
+// silently enable an unrelated directory inspector.
+type DirectoryInspectionMethod interface {
+	DirectoryInspector() DirectoryInspector
+}
+
+func ForDirectoryInspection(d Driver, selected bool) (DirectoryInspector, bool) {
+	if selected {
+		m, ok := d.(DirectoryInspectionMethod)
+		if !ok {
+			return nil, false
+		}
+		p := m.DirectoryInspector()
+		return p, p != nil
+	}
+	p, ok := d.(DirectoryInspector)
+	return p, ok
 }

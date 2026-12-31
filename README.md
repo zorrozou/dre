@@ -46,9 +46,15 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [Mach-O](docs/verification/M3-macho.md) 用 `--driver macho`。单架构与通用文件一同保留，只想交付完整外层可加 `--outer-only`。
 
+[EMF 绘图恢复](docs/verification/FC03-emf.md) 用 `--driver emf`。检查记录数和边界。非标准的两个结束字段写法会有单独标记，图形内容需要独立核对。
+
+[复合文档恢复](docs/verification/FC03-cfb.md) 用 `--driver cfb`。先检查扇区分配、目录和各条流能否相互印证。只能确认容器时，不推断文件扩展名。 新版会继续检查 [BIFF8 工作簿](docs/verification/FC03-biff.md)的表位置、行列和文本引用。旧版 CFB 计划及索引需要重建。
+
 [PDF 版本恢复](docs/verification/M3-pdf.md) 用 `--driver pdf`。默认保留有引用关系的历史版本，`--outer-only` 只交付最外层的完整范围。正文和页面完整性需另验。
 
 [ZIP 与 ZIP64](docs/verification/M3-zip.md) 用 `--driver zip`，按目录反推整个包的范围。STORE 和 DEFLATE 在预算内复核每个成员的 CRC。只交付原始归档。
+
+[XLSX 结构检查](docs/verification/FC03-xlsx.md) 与 `--driver zip` 共用一次展开。只有包关系、工作表和文本下标等也吻合时，才额外标注表格类型。升级 `zip/2` 后重建旧 ZIP 计划及索引。
 
 如果 ZIP 末尾丢失，单独选择 `--driver zip-entry` 查找[有可核验长度和校验值的成员](docs/verification/FC03-zip-entry.md)。[流式 DEFLATE](docs/verification/FC03-zip-stream.md) 也可在尾部复核长度。输出保留本地头、原有内容和存在的描述符，可能仍是压缩数据。原名和目录未知。两种驱动并用时可加 `--outer-only` 优先保留完整归档。
 
@@ -84,7 +90,7 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [雕刻内嵌件](docs/verification/M2-carving.md) 默认保留各个通过校验的结果。`--outer-only` 只将可交付外层内的完整雕刻件改为仅报告，保留内嵌位置和证据。
 
-[只交付空闲区的雕刻结果](docs/verification/FC07-free.md) 在文件系统和雕刻联合计划上加 `--free-carves-only`。扫描仍覆盖授权范围。只有当前空闲且没有文件认领的区间才允许单独雕刻交付。
+[只交付空闲区的雕刻结果](docs/verification/FC07-free.md) 在文件系统和雕刻联合计划上加 `--free-carves-only`。扫描仍覆盖授权范围。只有当前空闲且没有文件认领的区间才允许单独雕刻交付。[旧版 XFS 仅雕刻](docs/verification/FC07-v4-free.md)可在满足完整归属和日志条件时显式使用 `--driver xfs --method v4-free --driver pdf --free-carves-only`。
 
 [联合验收](docs/verification/M2-joint.md) 以 `--driver xfs --driver lucene` 为例。两条路径对同一段完整源字节独立判定，符合条件时保留两份证据并共用交付。格式冲突会在摘要中标出。
 
@@ -121,6 +127,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 只有主卷头与单条记录时，可用 [ext4-record](docs/verification/ET08-detached.md) 离线检查字段。位置与分配状态仍待核实。 没有卷头时使用[单记录模式](docs/verification/ET08-raw-linux.md)，单独保留假设。
 
 [ext4 映射根](docs/verification/ET08-extent-slots.md)与[传统块指针](docs/verification/ET08-pointers.md)共用 `--inode-map`，只解释指定编号中的映射项。按声明和残留分列，不能当作内容恢复凭据。
+
+[XFS V4 目录证据](docs/verification/XF07-v4-slots.md)用 `--driver xfs --method v4-owners --inspect-directories`。日志不可读时也能独立查找旧名，支持短目录、单块和[单叶索引的多页目录](docs/verification/XF07-v4-leaf-directory.md)，包括[间接映射](docs/verification/XF07-v4-map-leaf.md)。类型未知和编号残缺会单独标明。查询不交付文件。
 
 [ext4 目录证据](docs/verification/ET08-directories.md) 用 `--driver ext4 --inspect-directories` 单独核对目录页、残留文件名和父子关系。`query --directory-tree` 支持[按原名、父子编号或证据离线筛选](docs/verification/RU03-directory-hints.md)，不能凭目录观察结果导出文件。
 
@@ -180,6 +188,10 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [重复任务实测](docs/verification/BM03-reuse.md) 对照已有专用脚本与 DRE，分别记录首次处理、追加摘要和中断续跑的交付质量、读取量、命令耗时及返回文本。
 
+[大批量离线索引](docs/verification/RU03-catalog.md) 用 `dre catalog --build --work DIR --job ID --max-write N` 从历史交付建立索引。按摘要定位所有整件副本。查询只需索引和先前保存的编号。
+
+[按内容清点交付](docs/verification/RU03-inventory.md) 用 `dre inventory --work DIR --job ID1 --job ID2 --summary` 分别统计普通回执、整件、不同内容、确认名称、同名冲突与原件摘要匹配。分页可用 `--duplicates-only`。当前实物另用 `dre verify` 复读。
+
 [给出摘要后查历史交付](docs/verification/RU03-receipt.md) 用 `dre query --work DIR --job PLAN_ID --receipt-sha256 HEX`。可以断开源盘与输出盘，查当时交付的整件、片段和假设。回执只反映提交时的内容。
 
 [只看已选候选](docs/verification/RU03-selected.md) 用 `dre query --work DIR --job PLAN_ID --jsonl --selected-only` 查点选后各件是否交付。也会列出选中但未写出的对象。
@@ -212,13 +224,13 @@ XFS 整组释放后，`--method released --allow-partial` 可显式提取有日�
 
 [跨记录日志](docs/verification/XF06-spanning.md) `xfs/12` 在 v5 主卷头和内置日志下支持完整连续的跨记录提交。旧 XFS 计划和索引需重建。
 
-[XFS 共享文件分步删除](docs/verification/XF03-shared-retirement.md) 仅在日志、残留映射、当前空闲区和保留克隆吻合时恢复两端。中间仍被占用的范围保留为缺口。[短目录或单块目录扩展](docs/verification/XF07-leaf-growth.md)后，也能核实改名、最后解绑和同名替换时的历史版本。启用了[区间交换](docs/verification/XF07-exchange.md)的已验证布局可用 `--method current --include-live` 提取干净卸载后的现存文件。解除链接后[重复出现的空记录](docs/verification/XF03-empty-checkpoints.md)逐条核对，不能代替原始文件大小。[稀疏文件](docs/verification/XF03-sparse-retirement.md)分别记录可证实的逻辑空洞、实际数据及不可读区间。[待修复的卷](docs/verification/XF03-repair.md)保留能单独核对的正文，路径只作提示。[父目录指针](docs/verification/XF07-parent.md)可在支持的布局下反向核对现存路径。另支持[独立属性页](docs/verification/XF07-parent-trees.md)内的父指针。两种布局都可单独选择[用户属性或链接目标](docs/verification/XF07-parent-streams.md)。[多记录事务](docs/verification/XF07-frame-tail.md)支持两个完整操作间尾部恰余 12 字节的情况。多叶目录下的文件在解除链接后若槽位被清空，可用[三次链表状态](docs/verification/XF07-unlinked-buckets.md)独立核查旧映射。升级到 `xfs/50` 需重建旧计划和索引。
+[XFS 共享文件分步删除](docs/verification/XF03-shared-retirement.md) 仅在日志、残留映射、当前空闲区和保留克隆吻合时恢复两端。中间仍被占用的范围保留为缺口。[短目录或单块目录扩展](docs/verification/XF07-leaf-growth.md)后，也能核实改名、最后解绑和同名替换时的历史版本。启用了[区间交换](docs/verification/XF07-exchange.md)的已验证布局可用 `--method current --include-live` 提取干净卸载后的现存文件。解除链接后[重复出现的空记录](docs/verification/XF03-empty-checkpoints.md)逐条核对，不能代替原始文件大小。[稀疏文件](docs/verification/XF03-sparse-retirement.md)分别记录可证实的逻辑空洞、实际数据及不可读区间。[待修复的卷](docs/verification/XF03-repair.md)保留能单独核对的正文，路径只作提示。[父目录指针](docs/verification/XF07-parent.md)可在支持的布局下反向核对现存路径。另支持[独立属性页](docs/verification/XF07-parent-trees.md)内的父指针。两种布局都可单独选择[用户属性或链接目标](docs/verification/XF07-parent-streams.md)。[多记录事务](docs/verification/XF07-frame-tail.md)支持两个完整操作间尾部恰余 12 字节的情况。多叶目录下的文件在解除链接后若槽位被清空，可用[三次链表状态](docs/verification/XF07-unlinked-buckets.md)独立核查旧映射。主头已清零或不可读、卷长已知且所有次级组头完好时，可用 [`v4-secondary`](docs/verification/XF06-v4-secondary.md) 减少列举读量。仅取得卷前段时可试 [`v4-truncated`](docs/verification/XF06-v4-truncated.md)。未取得的尾部仍是缺口。升级到 `xfs/60` 需重建旧计划和索引。
 
 [XFS 实时区删除](docs/verification/XF06-rt-retirement.md) 核对分步释放记录与删除前的完整映射。
 
 [相邻片段合并](docs/verification/CP02-join.md) 用 `--allow-partial --join-fragments` 减少分散的输出文件，保留每一处缺口。
 
-[分段主文件表](docs/verification/NT05-linked.md) 在主副记录和两份位图支持的布局下接续 NTFS 系统表。ntfs/8 起另支持[跨簇外置属性列表](docs/verification/NT05-external.md)。`ntfs/11` 可处理[记录位图位于扩展记录或跨两条记录](docs/verification/NT05-record-bitmap.md)的布局。文件名受损时，可查看[目录记录中的名称线索](docs/verification/NT03-resident-index.md)。大目录可另加 `--method directory-index` 核对[外置索引页](docs/verification/NT03-directory-pages.md)。这些线索不用于目录授权。[主文件表和记录位图共用扩展记录](docs/verification/NT05-packed-records.md)时逐项核对。[卷位图分段](docs/verification/NT05-volume-bitmap.md)时另核对簇占用及大簇镜像。大簇卷的第 6 号记录缺失时，可显式尝试[读取卷位图镜像](docs/verification/NT05-bitmap-mirror.md)。升级到 `ntfs/16` 后重建计划与索引。
+[分段主文件表](docs/verification/NT05-linked.md) 在主副记录和两份位图支持的布局下接续 NTFS 系统表。ntfs/8 起另支持[跨簇外置属性列表](docs/verification/NT05-external.md)。`ntfs/11` 可处理[记录位图位于扩展记录或跨两条记录](docs/verification/NT05-record-bitmap.md)的布局。文件名受损时，可查看[目录记录中的名称线索](docs/verification/NT03-resident-index.md)。大目录可另加 `--method directory-index` 核对[外置索引页](docs/verification/NT03-directory-pages.md)。卷根目录可单独加 `--method root-index` 核对[根目录页](docs/verification/NT03-root-index.md)。这些线索不用于目录授权。[主文件表和记录位图共用扩展记录](docs/verification/NT05-packed-records.md)时逐项核对。[卷位图分段](docs/verification/NT05-volume-bitmap.md)时另核对簇占用及大簇镜像。大簇卷的第 6 号记录缺失时，可显式尝试[读取卷位图镜像](docs/verification/NT05-bitmap-mirror.md)。升级到 `ntfs/17` 后重建计划与索引。
 
 [错位与双缺盘](docs/verification/NT05-array.md) 核对 19 条 NTFS 流和 3 类追加缺口。
 
@@ -268,7 +280,7 @@ XFS 整组释放后，`--method released --allow-partial` 可显式提取有日�
 
 [XFS 阶段选择](docs/verification/CP02-methods.md) 用 `--method journal` 只查日志删除。用 `--method current` 或 `--method no-log` 查现存文件须同时加 `--include-live`。跳过日志时名称未经核实。
 
-[XFS 单卷实验](docs/verification/M2-xfs.md) 通过 `--driver xfs` 读取 v5 分配组、内部日志和目录。[主卷头受损](docs/verification/M3-xfs-backup.md)时，可用 `--method backup` 检查多个次级卷头、分配组和根目录。整组 0 不可读时先用 `--driver xfs --probe-backups` 盘点，再由 `--method surviving-groups` 核对剩余组，名称仅保留相对线索。只有[卷前段](docs/verification/M3-xfs-truncated.md)时，可显式用 `--method truncated` 在完整日志和两个次级组相互印证后按实际字节边界恢复。旧版 [XFS V4](docs/verification/M3-xfs-v4.md) 用显式 `--method v4` 核对两个次级卷头、完整日志和末次 inode 状态，支持短目录和直接 extent。对于边界已知、主头和组头完整的卷，`--method v4-primary --list-only` 可[按组定位](docs/verification/XF06-v4-primary.md)，跳过槽位以外的卷头搜索。[XFS 外部日志](docs/verification/M3-xfs-devices.md) 使用 `xfs-log` 角色，核对正常卸载及已提交但未更新盘面的删除。传统实时区用 `xfs-rt` 单独寻址，可与外部日志组合，成员配对依赖调用方。原长未知时，显式 `--method residue` 保留块尾，`--method residue-trim` 估算尾零，两者只允许分片交付。共享范围冲突时记录具体缺口，`--allow-partial` 可交付两端。
+[XFS 单卷实验](docs/verification/M2-xfs.md) 通过 `--driver xfs` 读取 v5 分配组、内部日志和目录。[主卷头受损](docs/verification/M3-xfs-backup.md)时，可用 `--method backup` 检查多个次级卷头、分配组和根目录。整组 0 不可读时先用 `--driver xfs --probe-backups` 盘点，再由 `--method surviving-groups` 核对剩余组，名称仅保留相对线索。只有[卷前段](docs/verification/M3-xfs-truncated.md)时，可显式用 `--method truncated` 在完整日志和两个次级组相互印证后按实际字节边界恢复。旧版 [XFS V4](docs/verification/M3-xfs-v4.md) 用显式 `--method v4` 核对两个次级卷头、完整日志和末次 inode 状态，支持短目录和直接 extent。`v4-owners` 还能核对[单块目录和已删除旧名](docs/verification/XF07-v4-block.md)，旧名仅供查找。另可核对[多层分配树和跨记录事务](docs/verification/XF06-v4-trees.md)。对于边界已知、主头和组头完整的卷，`--method v4-primary --list-only` 可[按组定位](docs/verification/XF06-v4-primary.md)，跳过槽位以外的卷头搜索。只问[当前占用](docs/verification/IX02-v4-space.md)时可用 `--method v4-primary --inspect-allocation 4096:8192`。若需排除跨组重复占用，可显式选择[全卷归属核对](docs/verification/IX02-v4-ownership.md) `--method v4-owners`。[XFS 外部日志](docs/verification/M3-xfs-devices.md) 使用 `xfs-log` 角色，核对正常卸载及已提交但未更新盘面的删除。传统实时区用 `xfs-rt` 单独寻址，可与外部日志组合，成员配对依赖调用方。原长未知时，显式 `--method residue` 保留块尾，`--method residue-trim` 估算尾零，两者只允许分片交付。共享范围冲突时记录具体缺口，`--allow-partial` 可交付两端。
 
 [NTFS 单卷实验](docs/verification/M2-ntfs.md) 可通过 `--driver ntfs` 单独运行，读取驻留属性、非驻留属性、[跨记录数据流与命名流](docs/verification/M3-ntlist.md)，检查记录与簇分配。主引导缺失且已知卷尾时，可用 [备用引导与系统区域核对](docs/verification/M3-ntboot.md) 的 `--method backup-boot`。已测 Linux NTFS3 删除样本，Windows 原生仍待验证。
 
@@ -308,7 +320,7 @@ mkdir -m 700 "$LAB/work" "$LAB/output"
 - [文件系统统一验收标准](docs/FS_ACCEPTANCE.md) 给出所有新旧驱动的六项判据、造样方法和[逐驱动复测记录](docs/verification/FS05.md)。可将同一套合成样本交给[独立的 Go 验收程序](docs/verification/IT04-replay.md)重跑。
 - [文件系统驱动开发指南](docs/DRIVER_GUIDE.md) 说明第三方注册、只读视图、批次、目录权限和分层目录，并附 [可运行示例](examples/tinyfs/tinyfs.go)。
 - [驱动一致性检查](docs/DRIVER_CHECKS.md) 说明怎样在自己的 Go 模块里验证读范围、断点续扫、批量变化和原件摘要。
-- [文件系统开发方法与样本索引](docs/FS_METHODS.md) 将 75 项输入对应到 74 个公开入口，提供 50 个仓库外示例。按[来源与架构](docs/SOURCES.md)判断是扩展驱动、存储图还是目录层。
+- [文件系统开发方法与样本索引](docs/FS_METHODS.md) 将 75 项输入对应到 77 个公开入口，提供 50 个仓库外示例。按[来源与架构](docs/SOURCES.md)判断是扩展驱动、存储图还是目录层。
 - [验收清单](docs/ACCEPTANCE.md) 区分 29 组行为、45 组存储用例和 246 个格式登记项。
 - [中断后继续开发](docs/RESUME.md) 说明从最新代码、未决事项和远端验证记录恢复工作的方法。
 - [决策记录](docs/DECISIONS.md) 保留选择技术方案的原因、限制和重新评估条件。

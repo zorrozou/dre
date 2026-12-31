@@ -60,6 +60,9 @@ const usage = `dre · Data Recovery Engine (experimental)
             [--hint-kind KIND] [--hint-state STATE] [--hint-name-source ORIGIN] [--hint-evidence TYPE]
   dre query --work DIR --job PLAN_ID --tree [--directory PATH | --unplaced] [--driver NAME] [--object ID] [--offset N] [--limit N]
   dre explain --work DIR --job PLAN_ID --candidate ID
+  dre catalog --work DIR --build --max-write N --job ID[@CHECKSUM] [--job ...]
+  dre catalog --work DIR --id CATALOG_ID [--summary | --check | --sources | --sha256 HEX [--copies]] [--offset N --limit N]
+  dre inventory --work DIR --job ID[@CHECKSUM] [--job ...] [--duplicates-only] [--token CHECKSUM] [--summary | --limit N --offset N]
   dre versions --work DIR --job ID[@CHECKSUM] [--job ...] (--path PATH [--path ...] | --object ID [--volume ID] [--generation ID] [--path PATH ...]) [--driver NAME] [--stream NAME] [--status live|deleted|historical] [--summary | [--brief] [--offset N --limit N]]
   dre versions --work DIR --job ID[@CHECKSUM] [--job ...] [--directory PATH] [--name NAME | --contains TEXT | --suffix ENDING] [--ignore-case] [--min-size N] [--max-size N] [--driver NAME] [--stream NAME] [--status STATUS] [--summary | [--brief] [--offset N --limit N]]
   dre diagnose --work DIR --job PLAN_ID [--snapshot CHECKSUM]
@@ -159,6 +162,10 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 	case "-h", "--help", "help":
 		_, e := fmt.Fprintln(out, usage)
 		return e
+	case "catalog":
+		return runCatalog(ctx, fs, parse, enc)
+	case "inventory":
+		return inventory(ctx, fs, parse, enc)
 	case "versions":
 		return versions(ctx, fs, parse, enc)
 	case "selftest":
@@ -200,7 +207,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			Drivers   []string         `json:"drivers"`
 			Commands  []string         `json:"commands"`
 			Profiles  []dre.DriverInfo `json:"profiles,omitempty"`
-		}{dre.Schema, dre.Algorithm, dre.Sources(), dre.Drivers(), []string{"plan", "run", "resume", "query", "explain", "preview", "verify", "diagnose", "versions", "zip-content", "ext4-record"}, profiles})
+		}{dre.Schema, dre.Algorithm, dre.Sources(), dre.Drivers(), []string{"plan", "run", "resume", "query", "explain", "preview", "verify", "diagnose", "versions", "inventory", "catalog", "zip-content", "ext4-record"}, profiles})
 	case "plan":
 		var q dre.Request
 		var ruleFiles, streamFiles []string

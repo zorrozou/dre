@@ -154,6 +154,8 @@ DRE_RESTART_TEST="$temp/restart" python3 test/ntbitmap_mirror.py "$temp/dre"
 python3 test/ntbitmap_array.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/nt_index.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/nt_index_pages.py "$temp/dre"
+CGO_ENABLED=0 go test -count=1 -v -run '^TestRootIndex' ./internal/fs/ntfs
+DRE_RESTART_TEST="$temp/restart" python3 test/nt_root_index.py "$temp/dre"
 if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     DRE_RESTART_TEST="$temp/restart" python3 test/ntboot.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/ntmixed_delete.py "$temp/dre"
@@ -315,6 +317,8 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
         echo "PF01f real tmpfs limits skipped. Use DRE_TMPFS_QUOTA=1 on a capable isolated Linux host."
     fi
     python3 test/versions.py "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/inventory.py "$temp/dre" --images
+    DRE_RESTART_TEST="$temp/restart" python3 test/delivery_catalog.py "$temp/dre" --images
     python3 test/find_cost.py "$temp/dre"
     python3 test/versionlvm.py "$temp/dre"
     python3 test/versionmatrix.py "$temp/dre"
@@ -328,6 +332,20 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
         DRE_RESTART_TEST="$temp/restart" python3 test/xfsv4.py "$temp/dre"
         CGO_ENABLED=0 go test -v -count=1 -run '^TestV4Primary' ./internal/fs/xfs
         DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_primary.py "$temp/dre"
+        CGO_ENABLED=0 go test -count=1 -v -run '^TestV4Trees' ./internal/fs/xfs
+        DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_trees.py "$temp/dre"
+        CGO_ENABLED=0 go test -count=1 -run '^Test(V4Inspection|InspectionBinding)$' ./internal/fs/xfs ./pkg/usage
+        DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_space.py "$temp/dre"
+        CGO_ENABLED=0 go test -count=1 -v -run '^TestV4Owner' ./internal/fs/xfs
+        DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_owners.py "$temp/dre"
+        DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_free.py "$temp/dre"
+        CGO_ENABLED=0 go test -count=1 -v -run '^TestV4Dir' ./internal/fs/xfs
+        DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_directory.py "$temp/dre"
+        DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_catalog.py "$temp/dre"
+        DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_secondary.py "$temp/dre"
+        DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_truncated.py "$temp/dre"
+        DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_leaf.py "$temp/dre"
+        DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_map_directory.py "$temp/dre"
     else
         echo "XFS v4 checks skipped. Set DRE_XFS_V4=1 on a kernel and xfsprogs with legacy support."
     fi
