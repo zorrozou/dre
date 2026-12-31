@@ -867,3 +867,5 @@
 - [RU04l 按单独授权采集现存目录名，保留删除线索](docs/verification/RU04-directory-parents.md) `--include-live-directories` 在删除线索之外只收录符合条件的现存目录名。合成 XFS 的两个大目录合计有 35,044 个现存普通文件，四条旧路径可逐一核对。
 
 - [RU04m 按证据种类清点路径并定位影响最多的缺名层级](docs/verification/RU04-directory-coverage.md) `--directory-coverage` 分别计数名称、观察记录、路径缺口。按当前状态和类型分组，支持定位受影响较多的缺名和断链。
+
+- [IO01h 降低目录汇总、单条复查与按名称筛选的分配量](docs/verification/IO01-directory-walk.md) 大目录清点和证据复查共用查询内的父链遍历空间。未命中的行继续参与冲突检查和路径总量计算。

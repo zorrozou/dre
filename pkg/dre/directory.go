@@ -55,6 +55,9 @@ type DirectoryTreeRow struct {
 }
 
 type directoryNode struct {
+	// A local walk serial marks one path. The nodes are private to this
+	// query and there are at most 32768 rows, so the serial cannot wrap.
+	walk        int
 	folderMatch bool
 	row         DirectoryTreeRow
 	conflict    bool
@@ -217,6 +220,10 @@ func browseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery, trac
 	// Follow at most 128 parents per displayed row. A cycle or absent
 	// parent leaves the row detached, never attached to an arbitrary root.
 	var rows []DirectoryTreeRow
+	// Start at the end so each visible ancestor takes one slot, with no
+	// per-row growth or reversal. Only matched rows or traces retain text.
+	var components [129]string
+	walk := 0
 	bytesLeft := 32 << 20
 	emit := func(row DirectoryTreeRow, label string) error {
 		if e := ctx.Err(); e != nil {
@@ -237,28 +244,29 @@ func browseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery, trac
 			}
 			trace.Observations = len(row.EntryRefs)
 		}
-		parts := []string{label}
-		seen := map[string]bool{}
+		walk++
+		first := len(components) - 1
+		components[first] = label
 		id := row.Parent
 		if len(row.PageRefs) != 0 {
-			seen[row.Object] = true
+			nodes[row.Object].walk = walk
 		}
 		row.Detached = row.NameSource != "root"
 		chain := directoryChain{generated: row.NameSource == "generated"}
 		size := len(label)
 		var stop, object, unnamed, last string
-		for row.Detached && id != "" && len(parts) <= 128 {
-			if seen[id] {
-				stop, object = "cycle", id
-				chain.cycle = true
-				break
-			}
-			seen[id] = true
+		for row.Detached && id != "" && first > 0 {
 			n := nodes[id]
 			if n == nil {
 				stop, object = "missing-owner", id
 				break
 			}
+			if n.walk == walk {
+				stop, object = "cycle", id
+				chain.cycle = true
+				break
+			}
+			n.walk = walk
 			if n.row.NameSource == "root" {
 				stop = "root"
 				if tracing {
@@ -291,14 +299,17 @@ func browseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery, trac
 					unnamed = id
 				}
 			}
-			parts = append(parts, n.label)
+			first--
+			components[first] = n.label
 			size += 1 + len(n.label)
 			id = n.row.Parent
 		}
-		for i, j := 0, len(parts)-1; i < j; i, j = i+1, j-1 {
-			parts[i], parts[j] = parts[j], parts[i]
+		// Enforce the common limit on the complete, unfiltered display,
+		// even for summaries, excluded names and individual lookups.
+		bytesLeft -= size
+		if bytesLeft < 0 {
+			return ErrBudget
 		}
-		row.DisplayPath = strings.Join(parts, "/")
 		if stop == "" && row.Detached {
 			if id == "" {
 				stop = "missing-parent"
@@ -307,7 +318,7 @@ func browseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery, trac
 			}
 		}
 		if tracing {
-			trace.DisplayPath = row.DisplayPath
+			trace.DisplayPath = strings.Join(components[first:], "/")
 			trace.Chain = chain.kind(row.Detached)
 			trace.Stop = stop
 			trace.StopObject = object
@@ -330,10 +341,7 @@ func browseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery, trac
 				}
 			}
 		}
-		bytesLeft -= len(row.DisplayPath)
-		if bytesLeft < 0 {
-			return ErrBudget
-		}
+
 		// Resolve and validate the entire tree before applying the local
 		// predicate. Filtering must never remove a competing parent or
 		// turn a generated path into an observed one.
@@ -371,7 +379,11 @@ func browseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery, trac
 		} else {
 			out.FileNames++
 		}
-		rows = append(rows, row)
+		out.Rows++
+		if !q.Summary {
+			row.DisplayPath = strings.Join(components[first:], "/")
+			rows = append(rows, row)
+		}
 		return nil
 	}
 	for _, id := range order {
@@ -392,7 +404,7 @@ func browseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery, trac
 	if e := ctx.Err(); e != nil {
 		return DirectoryTreePage{}, e
 	}
-	out.Rows = len(rows)
+
 	if q.Summary || q.Offset >= out.Rows {
 		return out, nil
 	}
