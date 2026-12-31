@@ -30,10 +30,11 @@ def name_hash(name):
 
 class Sample:
     mapped = False
+    node = False
     gone = GONE
 
     def __init__(self,kind):
-        self.name = ("xfs-groups-v4-mapleaf-" if self.mapped else "xfs-groups-v4-leaf-")+kind
+        self.name = ("xfs-groups-v4-node-" if self.node else "xfs-groups-v4-mapleaf-" if self.mapped else "xfs-groups-v4-leaf-")+kind
         m = {}
         x = self.raw = kernel_image(self.name,m)
         self.root, self.parent = m["roots"]
@@ -41,9 +42,9 @@ class Sample:
         self.names = {i:"leaf-%03d-"%i+hashlib.sha256(str(i).encode()).hexdigest()[:32]+".bin"
                       for i in self.ids}
         if self.mapped:
-            self.names = {i:"deep-%03d-"%i+hashlib.shake_256(str(i).encode()).hexdigest(115)+".bin"
+            self.names = {i:("tree-%04d-" if self.node else "deep-%03d-")%i+hashlib.shake_256(str(i).encode()).hexdigest(115)+".bin"
                           for i in self.ids}
-        assert len(set(self.ids.values())) == len(set(map(name_hash,self.names.values()))) == (472 if self.mapped else 204)
+        assert len(set(self.ids.values())) == len(set(map(name_hash,self.names.values()))) == (1312 if self.node else 472 if self.mapped else 204)
         self.block = b = field(x,4)
         self.page = b<<x[192]
         log = field(x,48,8)
@@ -67,8 +68,9 @@ class Sample:
                 assert key not in offsets
                 offsets[key] = pos+j
         self.index = offsets.pop(1<<35)
+        if self.node:self.routes(offsets)
         self.pages = [offsets[i*self.page] for i in range(len(offsets))]
-        assert len(self.pages)==(32 if self.mapped else (3 if b==1024 else 4))
+        assert len(self.pages)==(88 if self.node else 32 if self.mapped else (3 if b==1024 else 4))
         assert all(x[pos:pos+4]==b"XD2D" for pos in self.pages)
         assert any(a+self.page!=c for a,c in zip(self.pages,self.pages[1:]))
         live = {int(v[1]):(v[-2],int(v[3],16)) for line in text.splitlines()
@@ -82,7 +84,7 @@ class Sample:
             (j,start), = where
             assert field(x,start+4)==self.ids[i] and x[start+8]==len(name)
             self.refs[i] = (j,start)
-        assert len({self.refs[i][0] for i in self.gone})==(9 if self.mapped else 3)
+        assert len({self.refs[i][0] for i in self.gone})==(15 if self.node else 9 if self.mapped else 3)
 
 
 class Audit(Probe):
@@ -104,13 +106,18 @@ class Audit(Probe):
                                       index=dict(offset=s.index,length=s.page),
                                       index_sha256=digest(s.raw[s.index:s.index+s.page]))
             if s.mapped:
-                proof["mapping_pages"] = 1
+                proof["mapping_pages"] = len(s.maps) if s.node else 1
                 if i == 0:
-                    assert page["mapping"]==dict(blocks=[s.mapping])
+                    assert page["mapping"]==dict(blocks=s.maps if s.node else [s.mapping])
                 else:
                     assert "mapping" not in page
             else:
                 assert "mapping" not in page
+            if s.node:
+                proof["node_leaves"] = len(s.routes_proof["leaves"])
+                if i==0:assert page["node"]==s.routes_proof
+                else:assert "node" not in page
+            else:assert "node" not in page
             assert page["leaf"]==proof
         folder, = [r for r in rows if r["kind"]=="directory" and r["object"]==str(s.parent)]
         assert folder["page_refs"]==list(range(1,len(pages)+1))
@@ -170,7 +177,7 @@ class Audit(Probe):
         blank,a = self.run(*self.log,review=True)
         full,b = self.run(*self.log,"--include-live",review=True)
         assert self.run()[0]==blank and self.run("--include-live")[0]==full
-        assert 0<a<b<1<<20
+        assert 0<a<b<(4<<20 if s.node else 1<<20)
         doc = dict(members=[dict(id="data",path=str(self.path),gaps=[dict(offset=s.log,length=field(s.raw,96)*s.block)])],
                    views=[],target="data")
         assert not listing(self.exe,self.root,doc,*ALL).get("candidates")

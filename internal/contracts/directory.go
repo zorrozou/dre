@@ -30,10 +30,30 @@ type DirectoryMapping struct {
 	Blocks []DirectoryMapPage `json:"blocks"`
 }
 
-// DirectoryLeaf relates one logical data page to a single physical
+// DirectoryNodeLeaf identifies one child in root hash order. Logical
+// is a byte offset within the directory. The embedded physical range
+// and hash identify the full observed page in the named member.
+type DirectoryNodeLeaf struct {
+	DirectoryMapPage
+	Logical   int64  `json:"logical"`
+	FirstHash uint32 `json:"first_hash"`
+	LastHash  uint32 `json:"last_hash"`
+	Entries   int    `json:"entries"`
+	Stale     int    `json:"stale"`
+}
+
+// DirectoryNode is stored on data page zero only. DirectoryLeaf.Index
+// identifies its root, and Free identifies the separate free-space table.
+type DirectoryNode struct {
+	Leaves []DirectoryNodeLeaf `json:"leaves"`
+	Free   DirectoryMapPage    `json:"free"`
+}
+
+// DirectoryLeaf relates one logical data page to a physical root
 // index shared by the directory. Ordinal starts at zero. IndexSHA256
 // binds the observed index bytes, not their historical authenticity.
 type DirectoryLeaf struct {
+	NodeLeaves   int    `json:"node_leaves,omitempty"`
 	MappingPages int    `json:"mapping_pages,omitempty"`
 	Index        Span   `json:"index"`
 	IndexSHA256  string `json:"index_sha256"`
@@ -46,6 +66,7 @@ type DirectoryLeaf struct {
 // Locations are member-relative bytes. A parent is the recorded dot-dot
 // number, not proof that an inode or any component of its name still exists.
 type DirectoryPage struct {
+	Node    *DirectoryNode    `json:"node,omitempty"`
 	Mapping *DirectoryMapping `json:"mapping,omitempty"`
 	// InodeRecord covers the containing record when Span describes a
 	// short inline region. A slot inspector may also identify the owning

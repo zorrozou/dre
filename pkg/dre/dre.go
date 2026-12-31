@@ -57,6 +57,8 @@ type (
 	DirectorySlot         = c.DirectorySlot
 	DirectoryPage         = c.DirectoryPage
 	DirectoryLeaf         = c.DirectoryLeaf
+	DirectoryNode         = c.DirectoryNode
+	DirectoryNodeLeaf     = c.DirectoryNodeLeaf
 	DirectoryMapPage      = c.DirectoryMapPage
 	DirectoryMapping      = c.DirectoryMapping
 	CarveSpace            = c.CarveSpace

@@ -99,12 +99,15 @@ func (v v4DirectoryInspector) InspectDirectories(ctx context.Context, vol f.Volu
 			if !isolated(err) {
 				return empty, err
 			}
-			c.note(fmt.Sprintf("inode %d lacks a complete short, block or leaf directory and parent", ref.number))
+			c.note(fmt.Sprintf("inode %d lacks a complete short, block, leaf or node directory and parent", ref.number))
 			out.Unmatched++
 			continue
 		}
 		if len(pages) > 0 && pages[0].Mapping != nil {
 			mappingPages += len(pages[0].Mapping.Blocks)
+		}
+		if len(pages) > 0 && pages[0].Node != nil {
+			mappingPages += 1 + len(pages[0].Node.Leaves)
 		}
 		if mappingPages+len(out.Entries)+len(out.Pages)+len(pages)+len(rows) > opt.Limit {
 			return empty, f.ErrBudget
