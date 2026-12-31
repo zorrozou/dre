@@ -63,7 +63,7 @@ func partitionXFS(ctx context.Context, v f.Volume, p f.Probe, q u.Query, emit fu
 	return ctx.Err()
 }
 
-// Complete both primary trees and the metadata reservations before
+// Check both space trees, the inode tree and metadata reservations before
 // reporting any free byte. Do not turn a failed callback into an
 // isolated group error or send a second answer for the same range.
 func (d *disk) partitionAG(ctx context.Context, id int64, w f.Span, emit func(u.Observation) error) error {
@@ -74,7 +74,7 @@ func (d *disk) partitionAG(ctx context.Context, id int64, w f.Span, emit func(u.
 		}
 		return emit(u.Observation{Span: w, Kind: u.Unknown, Source: label + " " + what + " unavailable"})
 	}
-	if e := d.tree(ctx, id, true); e != nil {
+	if e := d.verifiedSpace(ctx, id); e != nil {
 		return unavailable(e, "space")
 	}
 	if e := d.tree(ctx, id, false); e != nil {

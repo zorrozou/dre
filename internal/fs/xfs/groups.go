@@ -96,18 +96,7 @@ func (d *disk) tree(ctx context.Context, index int64, space bool) error {
 	// The count tree, reverse mappings, reference counts and free-inode
 	// indexes have independent roots even when we do not descend them.
 	if space {
-		if d.rmap {
-			a.mapRoot = agIndexRoot{block: u32(hdr, 24), levels: u32(hdr, 36), pages: u32(hdr, 80)}
-		}
-		if d.reflink {
-			a.refRoot = agIndexRoot{block: u32(hdr, 88), levels: u32(hdr, 92), pages: u32(hdr, 84)}
-		}
-		a.flFirst, a.flLast, a.flCount = int64(u32(hdr, 40)), int64(u32(hdr, 44)), int64(u32(hdr, 48))
-		for _, pos := range [][2]int{{16, 28}, {20, 32}, {24, 36}, {88, 92}} {
-			if u32(hdr, pos[1]) != 0 {
-				a.noteTree(int64(u32(hdr, pos[0])))
-			}
-		}
+		d.noteSpaceRoots(index, hdr)
 	} else {
 		a.noteTree(int64(root))
 		if u32(hdr, 332) != 0 {
@@ -237,4 +226,20 @@ func (g geometry) chunkStart(first uint32) bool {
 		return false
 	}
 	return g.inoalign == 0 || int64(first)/g.inopb%g.inoalign == 0
+}
+
+func (d *disk) noteSpaceRoots(index int64, hdr []byte) {
+	a := &d.groups[index]
+	if d.rmap {
+		a.mapRoot = agIndexRoot{block: u32(hdr, 24), levels: u32(hdr, 36), pages: u32(hdr, 80)}
+	}
+	if d.reflink {
+		a.refRoot = agIndexRoot{block: u32(hdr, 88), levels: u32(hdr, 92), pages: u32(hdr, 84)}
+	}
+	a.flFirst, a.flLast, a.flCount = int64(u32(hdr, 40)), int64(u32(hdr, 44)), int64(u32(hdr, 48))
+	for _, pos := range [][2]int{{16, 28}, {20, 32}, {24, 36}, {88, 92}} {
+		if u32(hdr, pos[1]) != 0 {
+			a.noteTree(int64(u32(hdr, pos[0])))
+		}
+	}
 }

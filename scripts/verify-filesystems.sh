@@ -428,6 +428,8 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     CGO_ENABLED=0 go test -p 1 -count=1 -v -run '^TestCarveOverlay' ./pkg/usage ./internal/engine
     CGO_ENABLED=0 go test -count=1 -v -run '^TestPartitionXFS' ./internal/fs/xfs
     DRE_RESTART_TEST="$temp/restart" python3 -u test/xfs_free_scan.py "$temp/dre"
+    CGO_ENABLED=0 go test -count=1 -v -run '^TestV5SpaceIndex' ./internal/fs/xfs
+    python3 -u test/xfs_space_trees.py "$temp/dre"
     python3 test/stack.py "$temp/dre"
 else
     echo "Kernel deletion tests skipped. Set DRE_PRIVATE_MOUNT=1 on the isolated lab."

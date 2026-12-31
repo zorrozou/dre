@@ -69,7 +69,11 @@ func (a *agIndex) page(ctx context.Context, block uint32, level int) ([]byte, er
 }
 
 func (a *agIndex) complete() bool {
-	if a.root.levels == 0 || a.root.levels > uint32(len(a.links)) || len(a.pages) != int(a.root.pages) {
+	return len(a.pages) == int(a.root.pages) && a.allLinksClosed()
+}
+
+func (a *agIndex) allLinksClosed() bool {
+	if a.root.levels == 0 || a.root.levels > uint32(len(a.links)) {
 		return false
 	}
 	for _, l := range a.links[:a.root.levels] {
