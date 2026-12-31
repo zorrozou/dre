@@ -22,6 +22,32 @@ type Provider interface {
 	Allocation(context.Context, f.Volume, f.Probe, Query, func(Observation) error) error
 }
 
+// InspectionMethod is optional. An explicitly selected recovery method
+// must opt into metadata-only allocation queries. Do not inherit permission
+// from an embedded driver or use the method's answer for generic carving.
+type InspectionMethod interface {
+	f.Driver
+	AllocationInspector() Provider
+}
+
+// ForInspection binds the same provider at planning and execution time.
+// A requested method cannot fall back to the default driver.
+func ForInspection(d f.Driver, selected bool) (Provider, bool) {
+	if !selected {
+		p, ok := d.(Provider)
+		return p, ok
+	}
+	mode, ok := d.(InspectionMethod)
+	if !ok {
+		return nil, false
+	}
+	p := mode.AllocationInspector()
+	if p == nil || p.Spec() != d.Spec() {
+		return nil, false
+	}
+	return p, true
+}
+
 // AllocationOrigin is optional. If allocation units are not aligned to
 // member offset zero, supply the start of the first data unit. Recovery
 // uses this only when excluding the unused tail of an identified object.

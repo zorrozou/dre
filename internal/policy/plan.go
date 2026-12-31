@@ -392,7 +392,7 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		}
 	}
 	if len(q.Methods) != 0 {
-		if q.InspectAllocation.Valid() || q.LayoutOnly || q.InspectMD || q.InspectLVM {
+		if q.LayoutOnly || q.InspectMD || q.InspectLVM || q.InspectAllocation.Valid() && (len(q.Methods) != 1 || q.AllocationHistory || q.PriorFile != nil) {
 			return p, c.ErrGrant
 		}
 		q.Methods, err = driver.SelectMethods(filesystems, q.Methods)
@@ -411,8 +411,8 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		if len(filesystems) != 1 || len(drivers) != 0 {
 			return p, c.ErrGrant
 		}
-		fs := filesystems[0].Driver
-		if _, ok := fs.(usage.Provider); !ok {
+		fs, ok := usage.ForInspection(filesystems[0].Driver, len(q.Methods) > 0)
+		if !ok {
 			return p, fmt.Errorf("%w: driver does not report allocation", c.ErrGrant)
 		}
 		if _, ok := fs.(usage.Historian); q.AllocationHistory && !ok {
