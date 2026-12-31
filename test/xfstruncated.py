@@ -182,7 +182,8 @@ class Prefix(Image):
             assert path.read_bytes()==x
         print("XF06c.2c",count,"input boundaries and conflicts, six invalid combinations",flush=True)
 
-    def edge_bytes(self,exe):
+    def edge_bytes(self,exe,*,method=METHOD,tag="XF06c.2c"):
+        all_files=(*method,"--include-live")
         # The neighboring suffix actually exists in the source but the
         # reader is granted only an exact prefix, even for the last byte.
         n=max((n for n in self.by_group[-1] if self.want[n][1]=="prior"),key=lambda n:self.want[n][3])
@@ -192,7 +193,7 @@ class Prefix(Image):
         with tempfile.TemporaryDirectory() as tmp:
             job=Job(exe,Path(tmp),"xfs",data)
             for length in (0,1,self.sector-1,self.sector,self.block-1,self.block,self.block+1,len(original)-1,len(original)):
-                args=(*PART,"--read",f"{shift}:{pos+length}","--object",str(n))
+                args=(*all_files,"--allow-partial","--read",f"{shift}:{pos+length}","--object",str(n))
                 report,files=job.run(*args)
                 assert files==([original[:length]] if length else []),(length,list(map(len,files)))
                 [item]=report["candidates"]
@@ -207,7 +208,7 @@ class Prefix(Image):
             member=dict(id="disk",path=str(path),read=dict(offset=shift,length=pos+length),
                         gaps=[dict(offset=shift+pos+511,length=2)])
             doc=dict(members=[member],views=[],target="disk")
-            req=(*ALL,"--object",str(n))
+            req=(*all_files,"--object",str(n))
             r,files=trial(exe,Path(tmp),doc,*req)
             assert not files and r["candidates"][0]["disposition"]=="withheld"
             r,files=trial(exe,Path(tmp),doc,*req,"--allow-partial")
@@ -221,9 +222,9 @@ class Prefix(Image):
                     assert p["source_id"]=="disk" and p["physical"]==shift+pos+p["offset"]
             assert [rec["logical"]["offset"] for rec in r["receipts"]]==[0,513]
             assert path.read_bytes()==data
-        print("XF06c.2c nine byte boundaries with offset 137, two-byte interior gap plus absent tail, withheld neighbors intact",flush=True)
+        print(tag,"nine byte boundaries with offset 137, two-byte interior gap plus absent tail, withheld neighbors intact",flush=True)
 
-    def restart_short(self,exe,worker):
+    def restart_short(self,exe,worker,*,method=METHOD,tag="XF06c.2c"):
         shift=513
         data,ids=self.cut("prior","lost")
         # Leave all removed bytes in the storage graph but outside the grant.
@@ -233,7 +234,7 @@ class Prefix(Image):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
             spec=striped(root,raw,1<<20,4)
-            args=("--driver","xfs",*PART,"--read",f"{shift}:{len(data)}")
+            args=("--driver","xfs",*method,"--include-live","--allow-partial","--read",f"{shift}:{len(data)}")
             def execute(stage):
                 job=Restart(exe,worker,root/(stage or "plain"),spec,args)
                 p=job.plan("--save-index")
@@ -260,7 +261,7 @@ class Prefix(Image):
             job.call("run",plan,fail=True)
             assert job.report(plan)["summary"]["status"]=="budget_exhausted"
             assert not job.output(plan).exists()
-        print("XF06c.2c four sources shift 513, seven exits, one byte wider grant refused old index, budget stopped",flush=True)
+        print(tag,"four sources shift 513, seven exits, one byte wider grant refused old index, budget stopped",flush=True)
 
     def versions(self,exe,older):
         args=("--method","surviving-groups","--include-live")

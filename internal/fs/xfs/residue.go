@@ -31,7 +31,7 @@ const (
 var _ f.MethodSelector = Driver{}
 
 func (Driver) Methods() []string {
-	return []string{"backup", "before-truncate", "current", "journal", "link-target", "no-log", "physical-inodes", "physical-search", "released", "residue", "residue-trim", "standard", "surviving-groups", "truncated", "user-xattr", "v4", "v4-free", "v4-owners", "v4-primary", "v4-secondary"}
+	return []string{"backup", "before-truncate", "current", "journal", "link-target", "no-log", "physical-inodes", "physical-search", "released", "residue", "residue-trim", "standard", "surviving-groups", "truncated", "user-xattr", "v4", "v4-free", "v4-owners", "v4-primary", "v4-secondary", "v4-truncated"}
 }
 func (Driver) SelectMethods(names []string) (f.Driver, error) {
 	if len(names) == 1 && names[0] == "v4-secondary" {
@@ -44,8 +44,8 @@ func (Driver) SelectMethods(names []string) (f.Driver, error) {
 	if len(names) == 1 && (names[0] == "v4" || names[0] == "v4-primary" || names[0] == "v4-owners") {
 		return survivingDriver{Driver{methods: standard, backup: true, surviving: true, v4: true, v4Primary: names[0] != "v4", v4Owners: names[0] == "v4-owners"}}, nil
 	}
-	if len(names) == 1 && names[0] == "truncated" {
-		return truncatedDriver{Driver{methods: standard, backup: true, surviving: true, truncated: true}}, nil
+	if len(names) == 1 && (names[0] == "truncated" || names[0] == "v4-truncated") {
+		return truncatedDriver{Driver{methods: standard, backup: true, surviving: true, truncated: true, v4: names[0] == "v4-truncated"}}, nil
 	}
 	if len(names) == 1 && names[0] == "surviving-groups" {
 		return survivingDriver{Driver{methods: standard, backup: true, surviving: true}}, nil
