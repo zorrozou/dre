@@ -36,9 +36,19 @@ type WorkbookReport = cells.Report
 // Use a nonempty UTF-8 term up to MaxWorkbookText bytes and a limit from
 // 1 through MaxWorkbookHits. On any error the returned report is empty.
 func SearchWorkbook(ctx context.Context, data []byte, q WorkbookQuery) (WorkbookReport, error) {
+	return SearchWorkbookBounded(ctx, data, q, MaxWorkbookBytes)
+}
+
+// SearchWorkbookBounded additionally caps the sum of all expanded ZIP
+// members, including non-worksheet parts. Supply a positive value up to
+// MaxWorkbookBytes. Uncompressed BIFF8 has no ZIP expansion.
+func SearchWorkbookBounded(ctx context.Context, data []byte, q WorkbookQuery, maxExpanded int64) (WorkbookReport, error) {
 	var empty WorkbookReport
 	if e := ctx.Err(); e != nil {
 		return empty, e
+	}
+	if maxExpanded <= 0 || maxExpanded > MaxWorkbookBytes {
+		return empty, c.ErrRange
 	}
 	m, e := cells.New(q)
 	if e != nil {
@@ -51,7 +61,7 @@ func SearchWorkbook(ctx context.Context, data []byte, q WorkbookQuery) (Workbook
 	if bytes.HasPrefix(data, []byte(cfb.Magic)) {
 		r, e = cfb.FindWorkbook(ctx, data, m)
 	} else {
-		r, e = bin.FindWorkbook(ctx, data, m)
+		r, e = bin.FindWorkbook(ctx, data, m, maxExpanded)
 	}
 	if e != nil {
 		return empty, e

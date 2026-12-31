@@ -66,8 +66,12 @@ type Search struct {
 	out      Report
 }
 
+// Valid checks the search term and output limit without reading a file.
+func (q Query) Valid() bool {
+	return len(q.Text) > 0 && len(q.Text) <= MaxText && utf8.ValidString(q.Text) && strings.IndexByte(q.Text, 0) < 0 && q.Limit >= 1 && q.Limit <= MaxHits
+}
 func New(q Query) (*Search, error) {
-	if len(q.Text) == 0 || len(q.Text) > MaxText || !utf8.ValidString(q.Text) || strings.IndexByte(q.Text, 0) >= 0 || q.Limit < 1 || q.Limit > MaxHits {
+	if !q.Valid() {
 		return nil, c.ErrRange
 	}
 	return &Search{text: []byte(q.Text), contains: q.Contains, limit: q.Limit}, nil

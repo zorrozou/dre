@@ -12,12 +12,12 @@ import (
 // FindWorkbook accepts one entire ZIP workbook only. A nested archive,
 // a valid prefix or competing terminal records do not qualify. Reuse the
 // normal directory checks and verify every payload before publishing.
-func FindWorkbook(ctx context.Context, b []byte, query *cells.Search) (cells.Report, error) {
+func FindWorkbook(ctx context.Context, b []byte, query *cells.Search, maxExpanded int64) (cells.Report, error) {
 	var empty cells.Report
 	if err := ctx.Err(); err != nil {
 		return empty, err
 	}
-	if query == nil || len(b) > cells.MaxBytes {
+	if query == nil || len(b) > cells.MaxBytes || maxExpanded <= 0 || maxExpanded > cells.MaxBytes {
 		return empty, c.ErrRange
 	}
 	end := -1
@@ -38,7 +38,7 @@ func FindWorkbook(ctx context.Context, b []byte, query *cells.Search) (cells.Rep
 	if e != nil {
 		return empty, e
 	}
-	q := c.Request{MaxRecord: n, MaxExpanded: cells.MaxBytes}
+	q := c.Request{MaxRecord: n, MaxExpanded: maxExpanded}
 	find := workbookSearch{query: query}
 	hits, e := zipEndWithSearch(ctx, v, int64(end), q, nil, &find)
 	if e != nil {

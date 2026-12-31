@@ -21,7 +21,14 @@ func Verify(ctx context.Context, p c.PlanSpec, g c.Grant, opt Options) (Result, 
 	return review(ctx, p, g, opt, nil)
 }
 
-func review(ctx context.Context, p c.PlanSpec, g c.Grant, opt Options, target *zipSelection) (Result, error) {
+// receiptSelection resolves and bounds one ordinary receipt after the
+// complete job and its delivery list have been validated.
+type receiptSelection interface {
+	prepare(context.Context, *c.Report, int64) (int, error)
+	buffer() []byte
+}
+
+func review(ctx context.Context, p c.PlanSpec, g c.Grant, opt Options, target receiptSelection) (Result, error) {
 	var empty Result
 	if e := ctx.Err(); e != nil {
 		return empty, e
@@ -103,7 +110,10 @@ func review(ctx context.Context, p c.PlanSpec, g c.Grant, opt Options, target *z
 		}
 		opt.Offset = offset
 		result.Offset = offset
-		capture = target.raw
+		capture = target.buffer()
+		if offset < 0 || offset >= len(r.Receipts) || int64(len(capture)) != r.Receipts[offset].Logical.Length || int64(len(capture)) > opt.MaxBytes || opt.Limit != 1 {
+			return empty, c.ErrCorrupt
+		}
 	}
 	if total == 0 {
 		result.Status = "no_receipts"

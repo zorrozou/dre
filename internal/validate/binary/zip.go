@@ -152,6 +152,13 @@ func zipEndWithSearch(ctx context.Context, v content.View, off int64, q c.Reques
 		if !workbook.Ready() {
 			return nil, nil
 		}
+		remaining := uint64(q.MaxExpanded)
+		for _, z := range files {
+			if z.plain > remaining {
+				return nil, c.ErrBudget
+			}
+			remaining -= z.plain
+		}
 		workbook.Search(find.query)
 		// Only the optional query needs ordering. Local ranges and the
 		// directory have already been verified in physical address order.

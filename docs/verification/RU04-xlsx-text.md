@@ -4,6 +4,8 @@
 
 同一查询入口还支持[旧版 BIFF8 工作簿](RU04-biff-text.md)。
 
+已有 DRE 作业和交付物时，推荐使用[按回执查询](RU04-workbook-receipt.md)核对输出身份和摘要。
+
 ## 调用
 
 ```go

@@ -2,6 +2,8 @@
 
 继续使用 [`filecheck.SearchWorkbook`](RU04-xlsx-text.md)。完整复合文档的头部决定进入旧版工作簿检查。只有容器、根目录下的 Workbook 流和 [BIFF8 记录](FC03-biff.md)都通过检查，查询才会返回 `xls-biff8` 和命中统计。没有文字命中和输入无法核验分别处理。
 
+已有完整交付回执时，可直接[离线查询](RU04-workbook-receipt.md)。
+
 ## 从文件到坐标
 
 1. [复合文档](../../internal/validate/cfb/search.go)核对分配表、目录、长短流的完整范围和最后使用的扇区。完整输入不得有多余前缀或后缀。只读取根目录下的目标流，不打开同名嵌套对象。
