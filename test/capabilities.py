@@ -187,6 +187,10 @@ def main(binary):
             flags.append("live_directory_methods")
         assert bool(record.get("live_directories"))==(record["name"]=="ext4")
         assert record.get("live_directory_methods",[])==(["v4-owners","v4-released-names"] if record["name"]=="xfs" else [])
+        assert bool(record.get("directory_file_history"))==(record["name"]=="ext4")
+        if record.get("directory_file_history"):
+            assert record.get("directory_history")
+            flags.append("directory_file_history")
         if record.get("directory_history"):
             assert record.get("directory_inspection")
             flags.append("directory_history")

@@ -266,6 +266,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if q.IncludeLiveDirectories && (!q.InspectDirectories || q.IncludeLive) {
 		return p, fmt.Errorf("%w: live directory names require a separate directory inspection without include-live", c.ErrGrant)
 	}
+	if q.DirectoryFileHistory && !q.DirectoryHistory {
+		return p, fmt.Errorf("%w: file-name history requires directory history", c.ErrGrant)
+	}
 	if q.DirectoryHistory && !q.InspectDirectories {
 		return p, fmt.Errorf("%w: directory history requires a directory inspection", c.ErrGrant)
 	}
@@ -291,6 +294,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 			q.Selecting() || len(q.MatchSHA256) != 0 || len(q.Methods) != 0 && (!q.InspectDirectories || q.InodeInspection() || q.DirectoryHistory || len(q.Methods) != 1) || len(q.StreamFormats) != 0 || q.ExpectedFile != nil ||
 			q.PriorVolume != "" || q.PriorChain != nil || q.PriorBlockSize != 0 || q.CurrentDriver != "" || q.ProbeBackups || len(q.ProbeBlockSizes) != 0 {
 			return p, fmt.Errorf("%w: inspection needs a separate metadata grant and exactly one filesystem", c.ErrGrant)
+		}
+		if _, ok := filesystems[0].Driver.(f.DirectoryFileHistorian); q.DirectoryFileHistory && !ok {
+			return p, fmt.Errorf("%w: driver does not inspect historical file names", c.ErrGrant)
 		}
 		if _, ok := filesystems[0].Driver.(f.DirectoryHistorian); q.DirectoryHistory && !ok {
 			return p, fmt.Errorf("%w: driver does not inspect directory history", c.ErrGrant)
@@ -725,6 +731,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		}
 		if q.DirectoryHistory {
 			p.Algorithm += "+directory-history/6"
+			if q.DirectoryFileHistory {
+				p.Algorithm += "+directory-files/1"
+			}
 		}
 	}
 	if q.InspectAllocation.Valid() {

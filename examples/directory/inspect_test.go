@@ -138,6 +138,53 @@ func TestHistoryRequiresSeparateOption(t *testing.T) {
 	}
 }
 
+type fileHistoryExample struct{ withoutCommits }
+
+func (e fileHistoryExample) InspectDirectoryFileHistory(ctx context.Context, v f.Volume, p f.Probe, opt f.DirectoryOptions, folders bool) (f.DirectoryReport, error) {
+	if folders {
+		return f.DirectoryReport{}, f.ErrRange
+	}
+	return e.InspectDirectoryHistory(ctx, v, p, opt)
+}
+func TestFileHistoryScope(t *testing.T) {
+	src := filepath.Join(t.TempDir(), "image")
+	if err := os.WriteFile(src, []byte("directory-sample"), 0400); err != nil {
+		t.Fatal(err)
+	}
+	base := withoutCommits{&example{}}
+	q := dre.Request{Source: src, Work: t.TempDir(), Output: t.TempDir(), Drivers: []string{"dirsample"}, InspectDirectories: true, DirectoryHistory: true, DirectoryFileHistory: true}
+	limited, err := dre.New(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = limited.Plan(q); !errors.Is(err, dre.ErrGrant) {
+		t.Fatal(err)
+	}
+	full, err := dre.New(fileHistoryExample{base})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := full.Plan(q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q.DirectoryFileHistory = false
+	old, err := full.Plan(q)
+	if err != nil || old.ID == p.ID {
+		t.Fatal(err)
+	}
+	if _, err = full.Run(t.Context(), p, dre.Grant{PlanID: old.ID}); !errors.Is(err, dre.ErrGrant) {
+		t.Fatal(err)
+	}
+	r, err := full.Run(t.Context(), p, dre.Grant{PlanID: p.ID})
+	if err != nil || r.Directories == nil || r.Summary.Status != "partial" || len(r.Candidates) != 0 || len(r.Receipts) != 0 {
+		t.Fatal(err, r)
+	}
+	if _, err = limited.QueryDirectorySnapshot(t.Context(), q.Work, p.ID, "", dre.DirectoryTreeQuery{}); !errors.Is(err, dre.ErrIdentity) {
+		t.Fatal(err)
+	}
+}
+
 // The selected method explicitly supplies slot diagnostics. The
 // unselected driver has no directory inspector and no export scanner.
 type records struct{}

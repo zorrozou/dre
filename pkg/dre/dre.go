@@ -39,6 +39,7 @@ type (
 	DirectoryIndexNode    = c.DirectoryIndexNode
 	DirectoryIndexTree    = c.DirectoryIndexTree
 	DirectoryJournal      = c.DirectoryJournal
+	DirectoryFileRelease  = c.DirectoryFileRelease
 	DirectoryRelease      = c.DirectoryRelease
 	InodeReport           = c.InodeReport
 	InodeGeometry         = c.InodeGeometry

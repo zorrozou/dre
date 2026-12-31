@@ -12,7 +12,7 @@ import (
 
 // Read historical metadata only after the inventory of current and released
 // pages is complete. An unrecoverable name does not remove a present-day clue.
-func (s *dirSurvey) inspectHistory(vol f.Volume) error {
+func (s *dirSurvey) inspectHistory(vol f.Volume, files bool) error {
 	d := s.d
 	if !d.metadata || !d.filetype || d.journalInode == 0 || d.journalUUID != ([16]byte{}) {
 		s.issue("directory history requires a checksummed, typed filesystem with an internal journal")
@@ -100,6 +100,9 @@ func (s *dirSurvey) inspectHistory(vol f.Volume) error {
 	if n := missing - (len(s.report.Entries) - initial); n > 0 {
 		s.issue("%d released directories lack corroborated names", n)
 	}
+	if files {
+		return reader.fileHistory(count)
+	}
 	return nil
 }
 
@@ -123,6 +126,9 @@ func (l *directoryLog) exact(block, order uint64) ([]byte, int64, pageRecord, er
 // Old and new inodes must appear in their respective commits. Validate
 // the inode checksum, the group descriptor and the allocation transition.
 func (l *directoryLog) record(no uint32, order uint64, released bool) (inode, error) {
+	return l.loggedInode(no, order, released, modeDir)
+}
+func (l *directoryLog) loggedInode(no uint32, order uint64, released bool, kind uint16) (inode, error) {
 	d := l.d
 	if no == 0 || int64(no) > d.inodes || d.systemInode(no) {
 		return inode{}, f.ErrCorrupt
@@ -139,17 +145,21 @@ func (l *directoryLog) record(no uint32, order uint64, released bool) (inode, er
 	if e != nil {
 		return inode{}, e
 	}
-	if in.kind != modeDir || in.flags&(inlineFlag|encryptedFlag|eaInodeFlag|4|extentFlag) != extentFlag {
+	if in.kind != kind || in.flags&(inlineFlag|encryptedFlag|eaInodeFlag|4|extentFlag) != extentFlag {
 		return inode{}, f.ErrCorrupt
 	}
 	if released {
 		if in.links != 0 || in.dtime == 0 || in.size != 0 {
 			return inode{}, f.ErrCorrupt
 		}
+	} else if kind == modeFile {
+		if in.links != 1 || in.dtime != 0 {
+			return inode{}, f.ErrCorrupt
+		}
 	} else if in.links < 2 || in.dtime != 0 || in.size < d.block || in.size%d.block != 0 {
 		return inode{}, f.ErrCorrupt
 	}
-	bits, e := l.reader.bitmap(l.ctx, gi, order, released)
+	bits, e := l.reader.bitmap(l.ctx, gi, order, released || kind == modeFile)
 	if e != nil {
 		return inode{}, e
 	}

@@ -873,3 +873,5 @@
 - [RU04n 逐组核对缺名和断链影响的名称](docs/verification/RU04-directory-gaps.md) 取清点结果中的目标状态、原因和对象编号查看该组包含的名称。继续使用同一检查点，保留原来的筛选条件。
 
 - [RU04o 逐页查完所有路径缺口并对照删除前清单](docs/verification/RU04-directory-gap-pages.md) 清点缺口可在同一检查点按组翻页。实验机分别用三档 ext4 块大小，逐一核对 73 组缺口和 145 个文件路径。
+
+- [ET08w 核对 ext4 现存目录中消失的普通文件名](docs/verification/ET08-file-history.md) `--directory-file-history` 单独授权核实最近相邻提交中的单块目录和单链接文件。每份 145 个旧名与原目录清单相符，普通恢复保持原先的交付能力。

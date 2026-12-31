@@ -48,7 +48,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre compose --plan MD_INSPECTION.json --array UUID --missing-slot N [--missing-slot N ...]
   dre compose --plan LVM_INSPECTION.json --vg-digest HEX --lv NAME
   dre plan --storage MEMBERS.json --work DIR --output DIR --inspect-md [--member-partitions [--sector-size N]]
-  dre plan --source IMAGE --work DIR --output DIR --driver FS --inspect-directories [--include-live-directories | --include-live] [--directory-history | --method NAME]
+  dre plan --source IMAGE --work DIR --output DIR --driver FS --inspect-directories [--include-live-directories | --include-live] [--directory-history [--directory-file-history] | --method NAME]
   dre plan --source IMAGE --work DIR --driver ext4 [--inspect-geometry] [--inspect-inode NUMBER ...] [--include-live] [--inode-details] [--inode-map]
   dre plan --storage MEMBERS.json --work DIR --output DIR --inspect-lvm [--member-partitions [--sector-size N]] [--lvm-history] [--lvm-backup INPUT_ID]
   dre plan --storage GRAPH.json --work DIR --output DIR [--read START:LENGTH] [--driver NAME] [--member-sha256 ID=HEX] [--verify-capture] [--source-read-bps N] [--member-read-bps ID=N]
@@ -242,6 +242,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		fs.StringVar(&carve.MinGrade, "min-grade", "", "minimum evidence grade for carved files: partial, structured, verified")
 		confidence := fs.Int("min-conf", 0, "minimum reference signature points (0-100); 0 displays known scores")
 		prior := fs.String("prior-file", "", "inspect physical overlap with a pre-format file map in JSON, no export")
+		fs.BoolVar(&q.DirectoryFileHistory, "directory-file-history", false, "also check deleted file names in adjacent journal commits (requires --directory-history)")
 		fs.BoolVar(&q.DirectoryHistory, "directory-history", false, "also check committed historical evidence for missing directory names")
 		fs.BoolVar(&q.InodeMap, "inode-map", false, "describe extent root slots or classic block pointers for authorized --inspect-inode records without reading through them")
 		fs.BoolVar(&q.InodeDetails, "inode-details", false, "include owner IDs, time fields and usage for authorized --inspect-inode records")

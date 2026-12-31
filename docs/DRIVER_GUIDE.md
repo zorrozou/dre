@@ -31,6 +31,7 @@ TinyFS 是教学格式，盘面由测试代码独立写入。它没有注册到�
 | 光盘与复合格式中不同目录树 | [UDF 卷与分区](verification/UD-udf.md)、[ISO 9660](verification/FS-iso9660.md) 和 [CS0 名字证据](NAMES.md) | 介质可以同时有多套目录。分别检查分区、描述符和名字。不能跨树给旧正文补名字 |
 | 短记录需要 CRC16 | [CRC16IBM、CRC16ITU](CRC.md) 和[独立示例](../examples/checksums/crc16_test.go) | 低位先入和高位先入是两种算法。格式指定初始寄存器、字段排除或置零、结果字节序及证据上限 |
 | 重叠区间或多个结尾需要 CRC 校验 | [fsdriver.IndexCRC32](CRC.md) 和[独立示例](../examples/checksums/crc_test.go) | 驱动决定覆盖范围、多项式、初值和缺失语义。跨缺口不能给出肯定校验 |
+| 普通文件旧名 | [DirectoryFileHistorian](../pkg/fsdriver/directory.go) | 计划单独声明 `DirectoryFileHistory`，同时需要目录历史授权。只读报告分别记录原名、当前记录位置和相邻提交中的两份记录，不能推定文件内容或整条历史路径。 |
 | 目录历史与相邻页共用 | [DirectoryHistorian](../pkg/fsdriver/directory.go) 与[区间验收](verification/ET08-intervals.md) | 只登记可复读的关系。`DirectoryJournal.VerifiedBetween` 限 0 到 16，序号和中间笔数须满足 `ValidInterval()`。目录观察不能赋予正文授权。构造公开结构时使用具名字段 |
 | 原始名字节与目录授权 | [names.Path](NAMES.md)、[fsdriver.Named](../pkg/fsdriver/names.go) 和[独立示例](../examples/names/names_test.go) | 需要卷上的码表、规范化或名字比较方法时 |
 | 同一时点，多个文件和系统区可能占用同一片物理空间 | [usage.FindOverlaps](CLAIMS.md) 和[独立示例](../examples/claims/claims_test.go) | 检查完整分配块。共享标识只能来自该格式已核对的引用，按成员、时点隔离 |

@@ -740,3 +740,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [RU04n 逐组核对缺名和断链影响的名称](verification/RU04-directory-gaps.md) 复测 `test/directory_gaps.py` 和 `FuzzDirectoryCoverage`。缺口三项及检查点摘要必须同时给出。不能把目录页的状态当成被指记录的状态。
 
 [RU04o 逐页查完所有路径缺口并对照删除前清单](verification/RU04-directory-gap-pages.md) 复测 `test/directory_gap_pages.py`。总数跨页不变，偏移按组计，显式偏移需同时给出摘要和页长。
+
+[ET08w 核对 ext4 现存目录中消失的普通文件名](verification/ET08-file-history.md) 复测 `test/directory_file_history.py`。新授权绑定 `directory-files/1`。仅支持当前单块线性目录、相邻日志提交和特定普通文件。不得由名称推导导出权限。

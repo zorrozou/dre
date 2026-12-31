@@ -11,21 +11,22 @@ const (
 )
 
 type (
-	DirectoryIndexNode  = c.DirectoryIndexNode
-	DirectoryIndexTree  = c.DirectoryIndexTree
-	DirectoryIndexProof = c.DirectoryIndexProof
-	DirectoryJournal    = c.DirectoryJournal
-	DirectoryRelease    = c.DirectoryRelease
-	DirectoryReport     = c.DirectoryReport
-	DirectoryPage       = c.DirectoryPage
-	DirectoryLeaf       = c.DirectoryLeaf
-	DirectoryNode       = c.DirectoryNode
-	DirectoryNodeLeaf   = c.DirectoryNodeLeaf
-	DirectoryNodeBranch = c.DirectoryNodeBranch
-	DirectoryMapPage    = c.DirectoryMapPage
-	DirectoryMapping    = c.DirectoryMapping
-	DirectoryEntry      = c.DirectoryEntry
-	DirectorySlot       = c.DirectorySlot
+	DirectoryIndexNode   = c.DirectoryIndexNode
+	DirectoryIndexTree   = c.DirectoryIndexTree
+	DirectoryIndexProof  = c.DirectoryIndexProof
+	DirectoryJournal     = c.DirectoryJournal
+	DirectoryFileRelease = c.DirectoryFileRelease
+	DirectoryRelease     = c.DirectoryRelease
+	DirectoryReport      = c.DirectoryReport
+	DirectoryPage        = c.DirectoryPage
+	DirectoryLeaf        = c.DirectoryLeaf
+	DirectoryNode        = c.DirectoryNode
+	DirectoryNodeLeaf    = c.DirectoryNodeLeaf
+	DirectoryNodeBranch  = c.DirectoryNodeBranch
+	DirectoryMapPage     = c.DirectoryMapPage
+	DirectoryMapping     = c.DirectoryMapping
+	DirectoryEntry       = c.DirectoryEntry
+	DirectorySlot        = c.DirectorySlot
 )
 
 // DirectoryInspector is optional. An inspection is explicitly authorized
@@ -41,6 +42,14 @@ type DirectoryInspector interface {
 type DirectoryHistorian interface {
 	DirectoryInspector
 	InspectDirectoryHistory(context.Context, Volume, Probe, DirectoryOptions) (DirectoryReport, error)
+}
+
+// DirectoryFileHistorian additionally checks the disappearance of file
+// names in committed directory pages. It requires a separate plan option.
+// folders includes allocated directory names only, never live files.
+type DirectoryFileHistorian interface {
+	DirectoryHistorian
+	InspectDirectoryFileHistory(ctx context.Context, vol Volume, probe Probe, opt DirectoryOptions, folders bool) (DirectoryReport, error)
 }
 
 // DirectoryParentInspector is a narrower grant than IncludeLive.

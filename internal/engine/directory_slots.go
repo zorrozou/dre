@@ -153,7 +153,7 @@ func validSlottedEvidence(r *c.DirectoryReport, w c.Span, opt f.DirectoryOptions
 	var gap c.Span
 	for _, e := range r.Entries {
 		s := e.Slot
-		if e.Release != nil || s == nil || e.Page < 0 || e.Page >= len(r.Pages) || e.Page < prev || e.Object == "" ||
+		if e.Release != nil || e.FileRelease != nil || s == nil || e.Page < 0 || e.Page >= len(r.Pages) || e.Page < prev || e.Object == "" ||
 			!f.ValidText(e.Object, 128) || len(e.NameHex) > 510 || s.ObjectBytes != 4 && s.ObjectBytes != 8 {
 			return false
 		}

@@ -41,6 +41,7 @@ func CheckDirectorySnapshot(ctx context.Context, reg driver.Registry, st *job.St
 	selected := len(q.Methods) != 0
 	if !slices.Contains(tokens, "directory/2") || slices.Contains(tokens, "directory-slots/1") != selected ||
 		slices.Contains(tokens, "directory-parents/1") != q.IncludeLiveDirectories ||
+		slices.Contains(tokens, "directory-files/1") != q.DirectoryFileHistory || q.DirectoryFileHistory && !q.DirectoryHistory ||
 		slices.Contains(tokens, "directory-history/6") != q.DirectoryHistory || q.DirectoryHistory && selected ||
 		len(p.Filesystems) != 1 || p.Filesystems[0] != a.Driver || len(q.Drivers) != 1 || q.Drivers[0] != a.Driver.Name ||
 		len(q.Methods) > 1 || q.InodeInspection() || q.ListOnly || q.SaveIndex || q.FromIndex != "" || q.InspectAllocation.Valid() || q.Selecting() ||
@@ -103,7 +104,10 @@ func CheckDirectorySnapshot(ctx context.Context, reg driver.Registry, st *job.St
 		if _, ok := inspector.(f.DirectoryHistorian); q.DirectoryHistory && !ok {
 			return c.ErrIdentity
 		}
-		if !validDirectoryReport(a, w, opts, q.DirectoryHistory) {
+		if _, ok := inspector.(f.DirectoryFileHistorian); q.DirectoryFileHistory && !ok {
+			return c.ErrIdentity
+		}
+		if !validDirectoryReportScope(a, w, opts, q.DirectoryHistory, q.DirectoryFileHistory) {
 			return c.ErrCorrupt
 		}
 	}

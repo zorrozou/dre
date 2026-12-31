@@ -170,19 +170,31 @@ type DirectoryRelease struct {
 	AfterRecord  int64 `json:"after_record"`
 }
 
+// DirectoryFileRelease records the locations of the allocated and freed
+// inode copies in adjacent commits and the current, identical tombstone.
+// No field identifies a file-content range or grants access to one.
+type DirectoryFileRelease struct {
+	BeforeRecord  int64  `json:"before_record"`
+	AfterRecord   int64  `json:"after_record"`
+	CurrentRecord int64  `json:"current_record"`
+	RecordSize    int64  `json:"record_size"`
+	Generation    string `json:"generation"`
+}
+
 // NameHex preserves the on-disk component. Display is a human-readable
 // hint, never a pathname. Neither endpoint proves a historical generation.
 type DirectoryEntry struct {
-	Slot     *DirectorySlot    `json:"slot,omitempty"`
-	Release  *DirectoryRelease `json:"release,omitempty"`
-	Page     int               `json:"page"`
-	Offset   int64             `json:"offset"`
-	Object   string            `json:"object"`
-	Kind     string            `json:"kind"`
-	Evidence string            `json:"evidence"`
-	NameHex  string            `json:"name_hex"`
-	Display  string            `json:"display,omitempty"`
-	Target   string            `json:"target"`
+	FileRelease *DirectoryFileRelease `json:"file_release,omitempty"`
+	Slot        *DirectorySlot        `json:"slot,omitempty"`
+	Release     *DirectoryRelease     `json:"release,omitempty"`
+	Page        int                   `json:"page"`
+	Offset      int64                 `json:"offset"`
+	Object      string                `json:"object"`
+	Kind        string                `json:"kind"`
+	Evidence    string                `json:"evidence"`
+	NameHex     string                `json:"name_hex"`
+	Display     string                `json:"display,omitempty"`
+	Target      string                `json:"target"`
 }
 
 // DirectorySlot records the physical bounds of a directory observation.

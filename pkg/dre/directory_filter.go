@@ -146,7 +146,7 @@ func (f DirectoryHintFilter) matches(row DirectoryTreeRow, d *DirectoryReport, c
 		if f.NameContains != "" && !hintContains(x.NameHex, f.NameContains) || f.NameHex != "" && x.NameHex != f.NameHex || f.Evidence != "" && x.Evidence != f.Evidence {
 			continue
 		}
-		if f.Evidence == "journal" && (x.Release == nil || d.Pages[x.Page].Journal == nil) {
+		if f.Evidence == "journal" && (x.Release == nil && x.FileRelease == nil || d.Pages[x.Page].Journal == nil) {
 			continue
 		}
 		return true

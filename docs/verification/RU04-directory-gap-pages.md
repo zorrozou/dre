@@ -29,4 +29,4 @@ CGO_ENABLED=0 go test -count=1 -v -run '^TestCoverageGapPages' ./pkg/dre
 python3 -u test/directory_gap_pages.py "$LAB/dre" "$LAB/prior"
 ```
 
-第二个程序参数可省略。统计仅指这三份合成样本的名称和路径。未检查恢复出的文件字节。只删普通文件而保留直接父目录是另一种情况，需要另做验证。
+第二个程序参数可省略。统计仅指这三份合成样本的名称和路径。未检查恢复出的文件字节。只删普通文件而保留直接父目录时，可另查[普通文件旧名证据](ET08-file-history.md)。

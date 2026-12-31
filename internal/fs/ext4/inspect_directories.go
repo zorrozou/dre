@@ -12,6 +12,7 @@ import (
 )
 
 var _ f.DirectoryHistorian = Driver{}
+var _ f.DirectoryFileHistorian = Driver{}
 
 type dirOwner struct {
 	num, gen, seed uint32
@@ -35,21 +36,28 @@ type dirTarget struct {
 func inodeText(n uint32) string { return strconv.FormatUint(uint64(n), 10) }
 
 func (cfg Driver) InspectDirectories(ctx context.Context, vol f.Volume, probe f.Probe, opts f.DirectoryOptions) (f.DirectoryReport, error) {
-	return cfg.inspectDirectories(ctx, vol, probe, opts, false, false)
+	return cfg.inspectDirectories(ctx, vol, probe, opts, false, false, false)
 }
 
 func (cfg Driver) InspectDirectoryHistory(ctx context.Context, vol f.Volume, probe f.Probe, opts f.DirectoryOptions) (f.DirectoryReport, error) {
-	return cfg.inspectDirectories(ctx, vol, probe, opts, true, false)
+	return cfg.inspectDirectories(ctx, vol, probe, opts, true, false, false)
 }
 
 func (cfg Driver) InspectDirectoryParents(ctx context.Context, vol f.Volume, probe f.Probe, opts f.DirectoryOptions, history bool) (f.DirectoryReport, error) {
 	if opts.IncludeLive {
 		return f.DirectoryReport{}, f.ErrRange
 	}
-	return cfg.inspectDirectories(ctx, vol, probe, opts, history, true)
+	return cfg.inspectDirectories(ctx, vol, probe, opts, history, true, false)
 }
 
-func (cfg Driver) inspectDirectories(ctx context.Context, vol f.Volume, probe f.Probe, opts f.DirectoryOptions, withHistory, folders bool) (f.DirectoryReport, error) {
+func (cfg Driver) InspectDirectoryFileHistory(ctx context.Context, vol f.Volume, probe f.Probe, opts f.DirectoryOptions, folders bool) (f.DirectoryReport, error) {
+	if folders && opts.IncludeLive {
+		return f.DirectoryReport{}, f.ErrRange
+	}
+	return cfg.inspectDirectories(ctx, vol, probe, opts, true, folders, true)
+}
+
+func (cfg Driver) inspectDirectories(ctx context.Context, vol f.Volume, probe f.Probe, opts f.DirectoryOptions, withHistory, folders, files bool) (f.DirectoryReport, error) {
 	r := f.DirectoryReport{Driver: cfg.Spec(), Probe: probe, Volume: probe.VolumeID, BlockSize: probe.BlockSize, Status: "completed"}
 	if opts.Limit < 1 || opts.Limit > 32768 || len(vol.Members()) != 1 {
 		return r, f.ErrRange
@@ -93,7 +101,7 @@ func (cfg Driver) inspectDirectories(ctx context.Context, vol f.Volume, probe f.
 		return r, e
 	}
 	if withHistory {
-		if e = s.inspectHistory(vol); e != nil {
+		if e = s.inspectHistory(vol, files); e != nil {
 			return r, e
 		}
 	}

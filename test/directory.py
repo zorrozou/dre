@@ -24,6 +24,8 @@ def make(size, kind):
     rows = json.loads(run.stderr.split(b"DRE_TRUTH ")[1].splitlines()[0])
     truth = {(str(n), str(parent), bytes.fromhex(raw)) for n, parent, raw, _ in rows}
     count = 513 if kind == "indexed" else 12
+    if kind == "removed-files":
+        count = 73 + 145
     if kind == "gaps":
         count = 73 + 73 + 145
     if kind == "parent-deep":

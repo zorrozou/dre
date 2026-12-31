@@ -112,6 +112,13 @@ func validDirectoryIndexes(r *c.DirectoryReport, w c.Span, seen map[int64]bool) 
 }
 
 func validDirectoryReport(r *c.DirectoryReport, w c.Span, options f.DirectoryOptions, history bool) bool {
+	return validDirectoryReportScope(r, w, options, history, false)
+}
+
+func validDirectoryReportScope(r *c.DirectoryReport, w c.Span, options f.DirectoryOptions, history, files bool) bool {
+	if files && !history {
+		return false
+	}
 	if r.Status != "completed" && r.Status != "partial" || r.Uninitialized < 0 || r.Scanned < 0 || r.Unreadable < 0 || r.Suppressed < 0 || r.Unmatched < 0 || len(r.Issues) > 96 || len(r.Pages)+len(r.Entries) > options.Limit {
 		return false
 	}
@@ -180,6 +187,7 @@ func validDirectoryReport(r *c.DirectoryReport, w c.Span, options f.DirectoryOpt
 	if history && !validDirectoryIndexes(r, w, seen) {
 		return false
 	}
+	filesSeen := fileHistoryChecks{}
 	rows := make(map[int64]bool)
 	for _, entry := range r.Entries {
 		if entry.Slot != nil || entry.Kind != "file" && entry.Kind != "directory" || entry.Page < 0 || entry.Page >= len(r.Pages) || entry.Object == "" || entry.Evidence == "" || rows[entry.Offset] {
@@ -203,7 +211,12 @@ func validDirectoryReport(r *c.DirectoryReport, w c.Span, options f.DirectoryOpt
 		if page.InodeRecord != nil && (entry.Offset%4 != 0 || entry.Evidence != "row" && entry.Evidence != "slack" || !page.Contains(c.Span{Offset: entry.Offset, Length: int64(8 + len(b))})) {
 			return false
 		}
-		if x := entry.Release; x != nil {
+		if entry.FileRelease != nil {
+			if !files || !filesSeen.valid(r, w, entry, seen, len(b)) {
+				return false
+			}
+			delete(pending, entry.Page)
+		} else if x := entry.Release; x != nil {
 			if page.Journal == nil || entry.Kind != "directory" || entry.Evidence != "journal" || entry.Target != "deleted" || x.RootPage < 0 || x.RootPage >= entry.Page || x.BeforeRecord == x.AfterRecord || !w.Contains(c.Span{Offset: x.BeforeRecord, Length: 1}) || !w.Contains(c.Span{Offset: x.AfterRecord, Length: 1}) {
 				return false
 			}
@@ -228,6 +241,9 @@ func validDirectoryReport(r *c.DirectoryReport, w c.Span, options f.DirectoryOpt
 // Validate the narrow grant separately before admitting allocated
 // directories to either the ordinary or the slotted report validator.
 func directoryScope(q c.Request, a *c.DirectoryReport, opt *f.DirectoryOptions) bool {
+	if q.DirectoryFileHistory && (!q.DirectoryHistory || !q.InspectDirectories || len(q.Methods) != 0) {
+		return false
+	}
 	if !q.IncludeLiveDirectories {
 		return true
 	}
@@ -278,7 +294,14 @@ func inspectDirectories(ctx context.Context, reg driver.Registry, st *job.State,
 	options := f.DirectoryOptions{IncludeLive: q.IncludeLive, Limit: min(q.Budget.Candidates, 32768)}
 	report := c.DirectoryReport{Driver: fs[0].Spec, Probe: probe, Status: "partial"}
 	if probe.Matched && probe.Unsupported == "" {
-		if q.IncludeLiveDirectories {
+		if q.DirectoryFileHistory {
+			history, ok := provider.(f.DirectoryFileHistorian)
+			_, parents := provider.(f.DirectoryParentInspector)
+			if !ok || !q.DirectoryHistory || selected || q.IncludeLiveDirectories && (!parents || q.IncludeLive) {
+				return "", c.ErrIdentity
+			}
+			report, e = history.InspectDirectoryFileHistory(ctx, vol, probe, options, q.IncludeLiveDirectories)
+		} else if q.IncludeLiveDirectories {
 			parents, ok := provider.(f.DirectoryParentInspector)
 			if !ok || q.IncludeLive {
 				return "", c.ErrIdentity
@@ -310,7 +333,7 @@ func inspectDirectories(ctx context.Context, reg driver.Registry, st *job.State,
 		if !validSlottedEvidence(&report, read, options, ok && ext.UntrackedDirectoryNames()) {
 			return "", c.ErrCorrupt
 		}
-	} else if !validDirectoryReport(&report, read, options, q.DirectoryHistory) {
+	} else if !validDirectoryReportScope(&report, read, options, q.DirectoryHistory, q.DirectoryFileHistory) {
 		return "", c.ErrCorrupt
 	}
 	if resume && !reflect.DeepEqual(st.Report.Directories, &report) {

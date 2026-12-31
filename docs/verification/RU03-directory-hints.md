@@ -10,6 +10,8 @@ dre query --work "$WORK" --job "$ID" --directory-tree --hint-evidence journal --
 dre query --work "$WORK" --job "$ID" --directory-tree --hint-name-source generated --summary
 ```
 
+在 ext4 上保留父目录而只删除文件时，可在规划时单独启用[普通文件旧名检查](ET08-file-history.md)。
+
 只需要现存目录名时，可以[缩小目录诊断的名称范围](RU04-directory-parents.md)。规划时单独选择，无法在离线查询时补采。
 
 先[按证据种类清点完整父链、缺名和断开的位置](RU04-directory-coverage.md)，再按代表编号核对各级来源，或[查看同组名称](RU04-directory-gaps.md)。

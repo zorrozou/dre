@@ -16,23 +16,24 @@ type DriverInfo struct {
 	LiveDirectories      bool     `json:"live_directories,omitempty"`
 	LiveDirectoryMethods []string `json:"live_directory_methods,omitempty"`
 
-	InodeMap            bool               `json:"inode_map,omitempty"`
-	InodeDetails        bool               `json:"inode_details,omitempty"`
-	InodeInspection     bool               `json:"inode_inspection,omitempty"`
-	ProbeBackups        bool               `json:"probe_backups,omitempty"`
-	ProbeBlockFormats   []string           `json:"probe_block_formats,omitempty"`
-	ProbeBlockSizes     []int64            `json:"probe_block_sizes,omitempty"`
-	Methods             []string           `json:"methods,omitempty"`
-	DirectoryHistory    bool               `json:"directory_history,omitempty"`
-	DirectoryInspection bool               `json:"directory_inspection,omitempty"`
-	Allocation          bool               `json:"allocation"`
-	AllocationHistory   bool               `json:"allocation_history"`
-	Name                string             `json:"name"`
-	Version             string             `json:"version"`
-	Kind                string             `json:"kind"`
-	Locate              bool               `json:"locate"`
-	MultiDevice         bool               `json:"multi_device"`
-	Features            *fsdriver.Features `json:"features,omitempty"`
+	InodeMap             bool               `json:"inode_map,omitempty"`
+	InodeDetails         bool               `json:"inode_details,omitempty"`
+	InodeInspection      bool               `json:"inode_inspection,omitempty"`
+	ProbeBackups         bool               `json:"probe_backups,omitempty"`
+	ProbeBlockFormats    []string           `json:"probe_block_formats,omitempty"`
+	ProbeBlockSizes      []int64            `json:"probe_block_sizes,omitempty"`
+	Methods              []string           `json:"methods,omitempty"`
+	DirectoryFileHistory bool               `json:"directory_file_history,omitempty"`
+	DirectoryHistory     bool               `json:"directory_history,omitempty"`
+	DirectoryInspection  bool               `json:"directory_inspection,omitempty"`
+	Allocation           bool               `json:"allocation"`
+	AllocationHistory    bool               `json:"allocation_history"`
+	Name                 string             `json:"name"`
+	Version              string             `json:"version"`
+	Kind                 string             `json:"kind"`
+	Locate               bool               `json:"locate"`
+	MultiDevice          bool               `json:"multi_device"`
+	Features             *fsdriver.Features `json:"features,omitempty"`
 }
 
 func (e *Engine) Describe() ([]DriverInfo, error) {
@@ -75,6 +76,7 @@ func (e *Engine) Describe() ([]DriverInfo, error) {
 				info.LiveDirectoryMethods = append(info.LiveDirectoryMethods, name)
 			}
 		}
+		_, info.DirectoryFileHistory = entry.Driver.(fsdriver.DirectoryFileHistorian)
 		_, info.DirectoryHistory = entry.Driver.(fsdriver.DirectoryHistorian)
 		_, info.DirectoryInspection = entry.Driver.(fsdriver.DirectoryInspector)
 		if m, ok := entry.Driver.(fsdriver.InodeMapInspector); ok {
