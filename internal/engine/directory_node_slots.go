@@ -8,7 +8,7 @@ import (
 )
 
 // Check a directory's root, child routing ranges and independent free
-// table. Only the first data page may carry this variable-sized evidence.
+// tables. Only the first data page may carry this variable-sized evidence.
 // Include all indexed pages in the same collision check as the owner.
 func checkDirectoryNode(p c.DirectoryPage, w c.Span, b int64, left *int, regions *[]c.Span) bool {
 	u, x := p.Leaf, p.Node
@@ -17,8 +17,12 @@ func checkDirectoryNode(p c.DirectoryPage, w c.Span, b int64, left *int, regions
 	}
 	n := u.NodeLeaves
 	branches := u.NodeBranches
+	if p.Length < 512 || p.Length > 65536 || u.Pages < 1 || u.Pages > 4096 {
+		return false
+	}
+	tables := 1 + (u.Pages-1)/int((p.Length-16)/2)
 	if x == nil || n < 2 || n > 1024 || n != len(x.Leaves) || branches < 0 || branches == 1 || branches > 1024-n || branches != len(x.Branches) ||
-		n+branches+1 > *left || u.Entries > 1<<18 || int64(16+u.Pages*2) > p.Length {
+		len(x.MoreFree) != tables-1 || n+branches+tables > *left || u.Entries > 1<<18 {
 		return false
 	}
 	rootItems := n
@@ -41,6 +45,11 @@ func checkDirectoryNode(p c.DirectoryPage, w c.Span, b int64, left *int, regions
 	}
 	if !record(x.Free) {
 		return false
+	}
+	for _, page := range x.MoreFree {
+		if !record(page) {
+			return false
+		}
 	}
 	seen := map[int64]bool{}
 	end := 0
@@ -72,7 +81,7 @@ func checkDirectoryNode(p c.DirectoryPage, w c.Span, b int64, left *int, regions
 		entries += r.Entries
 		stale += r.Stale
 	}
-	*left -= n + branches + 1
+	*left -= n + branches + tables
 	return entries == u.Entries && stale == u.Stale
 }
 

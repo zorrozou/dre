@@ -14,13 +14,15 @@ const v4FreeOffset int64 = 2 * v4LeafOffset
 const (
 	v4NodeLimit        = 1024
 	v4DirectoryExtents = 2048
-	v4DirectoryPages   = 2048
+	v4DirectoryPages   = 4096
+	v4DirectoryBytes   = 16 << 20
 	v4DirectoryKeys    = 1 << 18
 )
 
 type v4DirectoryBlocks struct {
 	data       []int64
 	root, free int64
+	moreFree   []int64
 	children   map[int64]int64 // logical directory bytes -> member bytes
 }
 
@@ -28,7 +30,7 @@ func (d *disk) v4DirectoryBlocks(in inode) (v4DirectoryBlocks, error) {
 	var empty, m v4DirectoryBlocks
 	size := d.dirBlock
 	if size < 512 || size > 65536 || !pow2(size) || d.block < 512 || !pow2(d.block) || size%d.block != 0 ||
-		in.size < size || in.size%size != 0 || in.size/size > v4DirectoryPages || in.size > 8<<20 ||
+		in.size < size || in.size%size != 0 || in.size/size > v4DirectoryPages || in.size > v4DirectoryBytes ||
 		in.count < 2 || in.count > v4DirectoryExtents || in.count > uint64(len(in.body)/16) || d.agblocks <= 0 {
 		return empty, f.ErrGap
 	}
@@ -36,7 +38,7 @@ func (d *disk) v4DirectoryBlocks(in inode) (v4DirectoryBlocks, error) {
 	var next int64
 	for i := 0; i < int(in.count); i++ {
 		x, e := d.extent(in.body[i*16:])
-		if e != nil || x.unwritten || x.logical < next || x.logical > v4FreeOffset/d.block || x.length <= 0 || x.length > v4DirectoryPages*(size/d.block) {
+		if e != nil || x.unwritten || x.logical < next || x.logical >= (v4FreeOffset+int64(v4TableCount(size, int(in.size/size)))*size)/d.block || x.length <= 0 || x.length > v4DirectoryPages*(size/d.block) {
 			return empty, f.ErrCorrupt
 		}
 		next = x.logical + x.length
@@ -68,12 +70,17 @@ func (d *disk) v4DirectoryBlocks(in inode) (v4DirectoryBlocks, error) {
 				m.children[logical] = physical
 			case logical == v4FreeOffset:
 				m.free = physical
+			case logical > v4FreeOffset:
+				if m.free == 0 || logical != v4FreeOffset+int64(1+len(m.moreFree))*size || 1+len(m.moreFree) >= v4TableCount(size, int(in.size/size)) {
+					return empty, f.ErrGap
+				}
+				m.moreFree = append(m.moreFree, physical)
 			default:
 				return empty, f.ErrGap
 			}
 		}
 	}
-	if int64(len(m.data))*size != in.size || m.root == 0 || (len(m.children) > 0) != (m.free != 0) {
+	if int64(len(m.data))*size != in.size || m.root == 0 || (len(m.children) > 0) != (m.free != 0) || m.free != 0 && !m.tableShape(size) {
 		return empty, f.ErrGap
 	}
 	return m, nil
@@ -90,7 +97,7 @@ func decodeV4Node(ctx context.Context, m v4DirectoryBlocks, block int64, root []
 	}
 	size := int64(len(root))
 	n, children := len(m.data), len(m.children)
-	if size < 512 || size > 65536 || !pow2(size) || block < 512 || block > size || !pow2(block) || n == 0 || n > v4DirectoryPages || 16+2*n > len(root) ||
+	if size < 512 || size > 65536 || !pow2(size) || block < 512 || block > size || !pow2(block) || !m.tableShape(size) ||
 		children < 2 || children > v4NodeLimit || m.root <= 0 || m.free <= 0 || read == nil {
 		return empty, f.ErrCorrupt
 	}
@@ -101,20 +108,20 @@ func decodeV4Node(ctx context.Context, m v4DirectoryBlocks, block int64, root []
 	if e := ctx.Err(); e != nil {
 		return empty, e
 	}
-	free, e := read(m.free)
+	free, tables, e := m.readTables(ctx, size, read)
 	if e != nil {
 		return empty, e
 	}
-	if len(free) != len(root) || string(free[:4]) != "XD2F" || u32(free, 4) != 0 || u32(free, 8) != uint32(n) || u32(free, 12) != uint32(n) {
-		return empty, f.ErrCorrupt
-	}
-	out, e := startV4Leaf(root, m.root, n, free, 16)
+	out, e := startV4Leaf(root, m.root, n, free, 0)
 	if e != nil {
 		return empty, e
 	}
 	out.ref.NodeLeaves = len(routes)
 	out.ref.NodeBranches = len(branches)
-	out.node = &f.DirectoryNode{Branches: branches, Free: v4PageProof(free, m.free)}
+	out.node = &f.DirectoryNode{Branches: branches, Free: tables[0]}
+	if len(tables) > 1 {
+		out.node.MoreFree = tables[1:]
+	}
 	var prev uint32
 	for i, route := range routes {
 		if err := ctx.Err(); err != nil {

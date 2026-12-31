@@ -115,7 +115,7 @@ func (c *v4Catalog) leaf(ctx context.Context, in inode, base f.DirectoryPage) ([
 	addresses, at := m.data, m.root
 	cost := len(addresses)
 	if m.free != 0 {
-		cost += len(m.children) + 1
+		cost += len(m.children) + 1 + len(m.moreFree)
 	}
 	if cost > c.options.Limit {
 		return nil, nil, f.ErrBudget

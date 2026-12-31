@@ -52,8 +52,10 @@ type DirectoryNodeBranch struct {
 }
 
 // DirectoryNode is stored on data page zero only. DirectoryLeaf.Index
-// identifies its root, and Free identifies the separate free-space table.
+// identifies its root. Free and MoreFree identify consecutive tables
+// in logical order. Physical positions may be non-adjacent.
 type DirectoryNode struct {
+	MoreFree []DirectoryMapPage    `json:"more_free,omitempty"`
 	Branches []DirectoryNodeBranch `json:"branches,omitempty"`
 	Leaves   []DirectoryNodeLeaf   `json:"leaves"`
 	Free     DirectoryMapPage      `json:"free"`

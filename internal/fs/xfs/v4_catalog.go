@@ -111,7 +111,7 @@ func (v v4DirectoryInspector) InspectDirectories(ctx context.Context, vol f.Volu
 			mappingPages += len(pages[0].Mapping.Blocks)
 		}
 		if len(pages) > 0 && pages[0].Node != nil {
-			mappingPages += 1 + len(pages[0].Node.Leaves) + len(pages[0].Node.Branches)
+			mappingPages += 1 + len(pages[0].Node.MoreFree) + len(pages[0].Node.Leaves) + len(pages[0].Node.Branches)
 		}
 		if mappingPages+len(out.Entries)+len(out.Pages)+len(pages)+len(rows) > opt.Limit {
 			return empty, f.ErrBudget

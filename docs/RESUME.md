@@ -716,3 +716,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF07z 在超过报告容量的 XFS V4 目录中保留子目录名](verification/XF07-v4-folder-links.md) 用 `test/xfs_v4_folder_links.py` 核对两棵同名文件所在路径，交叉检查父目录的当前名称和子目录的上级编号。`xfs/68` 需重建 XFS 计划和索引。下一步核对小块卷中超过 257 条间接映射记录的目录。
 
 [XF07z.1 从小块 XFS V4 目录的较长映射中找回上级名称](verification/XF07-v4-small-maps.md) 用 `test/xfs_v4_small_maps.py` 核对 273 条映射和四盘续跑。`xfs/69` 应重建 XFS 计划和索引。大目录有多张独立空闲表时仍需额外核对。
+
+[XF07z.2 核对旧 XFS 大目录跨表的空闲长度记录](verification/XF07-v4-tables.md) `xfs/70` 需重建旧 XFS 计划和索引。用 `test/xfs_v4_tables.py` 复核两张物理分散的 XD2F 表、故障隔离和四盘续跑。逻辑缺页未覆盖。

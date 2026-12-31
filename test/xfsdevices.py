@@ -14,7 +14,7 @@ from acceptance import cli
 from extmeta import crc
 from storage import MIB, storage_job
 
-CURRENT_XFS = "69"
+CURRENT_XFS = "70"
 LOG = 128*MIB
 SIZE = 1024*MIB
 
