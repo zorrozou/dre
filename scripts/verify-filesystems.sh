@@ -213,6 +213,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 -u test/directory_gaps.py "$temp/dre"
     CGO_ENABLED=0 go test -p 1 -count=1 -v -run '^TestCoverageGapPages' ./pkg/dre
     python3 -u test/directory_gap_pages.py "$temp/dre"
+    python3 -u test/directory_gap_reference.py "$temp/dre"
     CGO_ENABLED=0 go test -p 1 -count=1 -v -run '^(TestDirectoryFileHistory|FuzzDirectoryFileHistory)' ./internal/engine ./internal/fs/ext4
     python3 -u test/directory_file_history.py "$temp/dre"
     python3 test/prior_gzip_linux.py "$temp/dre"

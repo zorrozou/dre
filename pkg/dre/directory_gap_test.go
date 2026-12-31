@@ -11,6 +11,7 @@ import (
 
 func checkGapGroup(t *testing.T, r Report, filter DirectoryHintFilter, g DirectoryGap, want []int) {
 	t.Helper()
+	byRef := filter
 	filter.GapTarget, filter.GapReason, filter.GapObject = g.Target, g.Reason, g.Object
 	q := DirectoryTreeQuery{Filter: &filter}
 	p, err := BrowseDirectories(t.Context(), r, q)
@@ -37,6 +38,17 @@ func checkGapGroup(t *testing.T, r Report, filter DirectoryHintFilter, g Directo
 	c, err := summarizeDirectoryCoverage(t.Context(), r, "test", DirectoryCoverageQuery{Filter: &filter, Limit: 32})
 	if err != nil || !reflect.DeepEqual(c.Gaps, []DirectoryGap{g}) || c.GapGroups != 1 || c.WithoutName != 0 || c.Names != g.Names || c.Observations != g.Observations {
 		t.Fatal(g, c, err)
+	}
+	// Select another observation of the same group when available.
+	ref := want[len(want)-1]
+	byRef.GapOf = &ref
+	linked, err := BrowseDirectories(t.Context(), r, DirectoryTreeQuery{Filter: &byRef})
+	if err != nil || !reflect.DeepEqual(linked, p) {
+		t.Fatal(ref, linked, p, err)
+	}
+	counts, err := summarizeDirectoryCoverage(t.Context(), r, "test", DirectoryCoverageQuery{Filter: &byRef, Limit: 32})
+	if err != nil || !reflect.DeepEqual(counts, c) {
+		t.Fatal(ref, counts, c, err)
 	}
 }
 

@@ -879,3 +879,5 @@
 - [XF07aa 找回分两次写入日志后又被同名替换的旧文件](docs/verification/XF07-staged-replacement.md) `xfs/73` 在限定的 XFS V5 场景核对两次分开的分配、父目录变化、现存文件和旧区间的释放。旧名只作线索。原失败样本和独立生成的样本都从 4 份增至 5 份。
 
 - [XF07ab 对照同名替换前后的磁盘记录和跨版本索引](docs/verification/XF07-replacement-evidence.md) 同名替换样本分别修改 7 处目录观察和 7 处新旧文件记录。每次只拒绝原目标，其余 4 份的内容、名称和映射照常核对。还原记录后再次交付 5 份。
+
+- [RU04p 从一条熟悉的名称查找同一处缺失的目录线索](docs/verification/RU04-directory-gap-reference.md) `--hint-gap-of` 用同一份快照中的一条名称观察查询缺口。三份作业共 7 组，逐条与原有显式筛选核对。完整父链没有对应缺口。

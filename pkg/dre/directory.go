@@ -108,6 +108,7 @@ func browseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery, trac
 		return out, err
 	}
 	wantGap := filter.hasGap()
+	wanted := directoryGapKey{filter.GapTarget, filter.GapReason, filter.GapObject}
 	if q.Limit == 0 {
 		q.Limit = 64
 	}
@@ -144,6 +145,12 @@ func browseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery, trac
 	// Collapse the same (parent, inode, raw name, kind, target state) only.
 	// Keep aliases and identical display labels with different bytes distinct.
 	grouped := map[directoryIdentity]int{}
+	// Remember the row by original observation, including later
+	// references which collapsed into an earlier name.
+	anchor := -1
+	if filter.GapOf != nil && *filter.GapOf >= len(d.Entries) {
+		return out, ErrRange
+	}
 	var namesSeen []DirectoryTreeRow
 	var labels []string
 	for i, x := range d.Entries {
@@ -169,7 +176,14 @@ func browseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery, trac
 		}
 		parent := d.Pages[x.Page].Owner
 		key := directoryIdentity{parent, x.Object, x.Kind, x.NameHex, x.Target}
-		if ix, found := grouped[key]; found {
+		ix, found := grouped[key]
+		if filter.GapOf != nil && *filter.GapOf == i {
+			anchor = len(namesSeen)
+			if found {
+				anchor = ix
+			}
+		}
+		if found {
 			namesSeen[ix].EntryRefs = append(namesSeen[ix].EntryRefs, i)
 			continue
 		}
@@ -229,12 +243,12 @@ func browseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery, trac
 	var components [129]string
 	walk := 0
 	bytesLeft := 32 << 20
-	emit := func(row DirectoryTreeRow, label string) error {
+	emit := func(row DirectoryTreeRow, label string, selectGap bool) error {
 		if e := ctx.Err(); e != nil {
 			return e
 		}
 		var trace *DirectoryEntryDetail
-		if len(traces) != 0 {
+		if !selectGap && len(traces) != 0 {
 			for _, i := range row.EntryRefs {
 				if trace = traces[i]; trace != nil {
 					break
@@ -308,18 +322,24 @@ func browseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery, trac
 			size += 1 + len(n.label)
 			id = n.row.Parent
 		}
-		// Enforce the common limit on the complete, unfiltered display,
-		// even for summaries, excluded names and individual lookups.
-		bytesLeft -= size
-		if bytesLeft < 0 {
-			return ErrBudget
-		}
 		if stop == "" && row.Detached {
 			if id == "" {
 				stop = "missing-parent"
 			} else {
 				stop, object = "depth", id
 			}
+		}
+		if selectGap {
+			// This extra bounded walk establishes the predicate only. The
+			// normal walk below still checks and charges every row once.
+			wanted = classifyGap(row, d, chain.kind(row.Detached), stop, object, unnamed, last)
+			return nil
+		}
+		// Enforce the common limit on the complete, unfiltered display,
+		// even for summaries, excluded names and individual lookups.
+		bytesLeft -= size
+		if bytesLeft < 0 {
+			return ErrBudget
 		}
 		if tracing {
 			trace.DisplayPath = strings.Join(components[first:], "/")
@@ -355,7 +375,7 @@ func browseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery, trac
 		}
 		if out.SourceRows != nil {
 			(*out.SourceRows)++
-			if wantGap && gap != (directoryGapKey{filter.GapTarget, filter.GapReason, filter.GapObject}) {
+			if wantGap && (wanted.target == "" || gap != wanted) {
 				return nil
 			}
 			if !filter.matches(row, d, chain) {
@@ -394,18 +414,39 @@ func browseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery, trac
 		}
 		return nil
 	}
+	// A directory name can be represented by the resolved page owner.
+	// Resolve the selected row exactly as it will be emitted. In particular
+	// owner state, cycle detection, and the observed target are distinct.
+	owner := func(row DirectoryTreeRow) *directoryNode {
+		n := nodes[row.Object]
+		if row.Kind == "directory" && n != nil && n.row.Parent == row.Parent && n.row.NameSource == "observed" {
+			return n
+		}
+		return nil
+	}
+	if filter.GapOf != nil {
+		if anchor < 0 {
+			return DirectoryTreePage{}, ErrRange
+		}
+		row, label := namesSeen[anchor], labels[anchor]
+		if n := owner(row); n != nil {
+			row, label = n.row, n.label
+		}
+		if e := emit(row, label, true); e != nil {
+			return DirectoryTreePage{}, e
+		}
+	}
 	for _, id := range order {
 		n := nodes[id]
-		if e := emit(n.row, n.label); e != nil {
+		if e := emit(n.row, n.label, false); e != nil {
 			return DirectoryTreePage{}, e
 		}
 	}
 	for i, row := range namesSeen {
-		n := nodes[row.Object]
-		if row.Kind == "directory" && n != nil && n.row.Parent == row.Parent && n.row.NameSource == "observed" {
+		if owner(row) != nil {
 			continue
 		}
-		if e := emit(row, labels[i]); e != nil {
+		if e := emit(row, labels[i], false); e != nil {
 			return DirectoryTreePage{}, e
 		}
 	}

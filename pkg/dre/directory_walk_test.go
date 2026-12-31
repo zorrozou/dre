@@ -86,12 +86,19 @@ func TestDirectoryWalkBudget(t *testing.T) {
 	if _, err = explainDirectoryEntry(ctx, r, 0); err != nil {
 		t.Fatal(err)
 	}
+	// Looking up the fully named first component has no gap. Its
+	// extra lookup cannot charge a second time or skip distant rows.
+	zero := 0
+	anchored := DirectoryTreeQuery{Filter: &DirectoryHintFilter{GapOf: &zero}}
+	if page, e := BrowseDirectories(ctx, r, anchored); e != nil || page.Rows != 0 {
+		t.Fatal(page.Rows, e)
+	}
 	// Cross the limit on a row that none of these callers wants to see.
 	d := r.Directories
 	last := len(d.Entries) - 1
 	x := d.Entries[last]
 	d.Entries[last] = entryExample(x.Page, x.Object, x.Kind, x.Display+"z")
-	for _, query := range []DirectoryTreeQuery{q, {Summary: true}, {Offset: 40000}} {
+	for _, query := range []DirectoryTreeQuery{q, anchored, {Summary: true}, {Offset: 40000}} {
 		page, err := BrowseDirectories(ctx, r, query)
 		if !errors.Is(err, ErrBudget) || !reflect.DeepEqual(page, DirectoryTreePage{}) {
 			t.Fatal(err, page.Rows)

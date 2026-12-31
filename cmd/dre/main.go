@@ -65,7 +65,7 @@ const usage = `dre · Data Recovery Engine (experimental)
             [--hint-name NAME | --hint-name-hex HEX | --hint-name-contains TEXT]
             [--hint-folder-contains TEXT] [--hint-object ID] [--hint-parent ID]
             [--hint-under ID] [--hint-chain rooted|gapped|detached]
-            [--hint-gap-target TARGET --hint-gap-reason REASON --hint-gap-object ID (requires --snapshot)]
+            [--hint-gap-of INDEX | --hint-gap-target TARGET --hint-gap-reason REASON --hint-gap-object ID (requires --snapshot)]
             [--hint-kind KIND] [--hint-state STATE] [--hint-name-source ORIGIN] [--hint-evidence TYPE]
   dre query --work DIR --job PLAN_ID --tree [--directory PATH | --unplaced] [--driver NAME] [--object ID] [--offset N] [--limit N]
   dre explain --work DIR --job PLAN_ID --candidate ID

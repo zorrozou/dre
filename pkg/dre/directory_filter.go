@@ -14,6 +14,10 @@ import (
 // whereas Evidence and the raw name select a supporting entry of that row.
 // These options cannot confer authority to read or export file contents.
 type DirectoryHintFilter struct {
+	// GapOf selects the same gap as an observation in a pinned
+	// snapshot. A fully named path has no gap and matches no rows.
+	// The zero reference is valid. Do not combine with the triple.
+	GapOf *int `json:"gap_of,omitempty"`
 	// Copy all three fields from one DirectoryGap. GapTarget is the
 	// observed name's target, which may differ from a page owner's State.
 	GapTarget string `json:"gap_target,omitempty"`
@@ -40,12 +44,15 @@ type DirectoryHintFilter struct {
 }
 
 func (f *DirectoryHintFilter) hasGap() bool {
-	return f != nil && (f.GapTarget != "" || f.GapReason != "" || f.GapObject != "")
+	return f != nil && (f.GapOf != nil || f.GapTarget != "" || f.GapReason != "" || f.GapObject != "")
 }
 
 func (f DirectoryHintFilter) validGap() bool {
 	if !f.hasGap() {
 		return true
+	}
+	if f.GapOf != nil {
+		return *f.GapOf >= 0 && *f.GapOf < 32768 && f.GapTarget == "" && f.GapReason == "" && f.GapObject == ""
 	}
 	switch f.GapTarget {
 	case "deleted", "allocated", "untracked":

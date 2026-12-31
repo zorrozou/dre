@@ -746,3 +746,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF07aa 找回分两次写入日志后又被同名替换的旧文件](verification/XF07-staged-replacement.md) 升级到 `xfs/73` 后重建 XFS 计划和索引。按 `test/xfs_staged_replacement.py` 核实旧文件已释放、同名新文件仍可见。保留原有 `xaliasallocated` 回归，不能仅凭首次看到区间已占用就放行。
 
 [XF07ab 对照同名替换前后的磁盘记录和跨版本索引](verification/XF07-replacement-evidence.md) 在隔离实验机对照 `test/xfs_replacement_evidence.py`。向 `--previous` 提供 xfs/72 的 CLI 可另查旧版计划和索引隔离，跨版本调用四次均拒绝。
+
+[RU04p 从一条熟悉的名称查找同一处缺失的目录线索](verification/RU04-directory-gap-reference.md) 运行 `test/directory_gap_reference.py`。`--hint-gap-of INDEX` 需保存摘要，索引从零开始，不接受目录页、inode 或行号。不能用同组关系推断内容归属。

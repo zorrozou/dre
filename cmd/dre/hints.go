@@ -2,6 +2,7 @@ package main
 
 import (
 	"flag"
+	"strconv"
 
 	"github.com/zorrozou/dre/pkg/dre"
 )
@@ -33,5 +34,14 @@ func directoryHints(fs *flag.FlagSet) *dre.DirectoryHintFilter {
 	bind("gap-target", "target of the name in one saved directory gap (requires gap reason, object and snapshot)", &h.GapTarget)
 	bind("gap-reason", "reason from the selected directory gap", &h.GapReason)
 	bind("gap-object", "object ID from the selected directory gap", &h.GapObject)
+	fs.Func("hint-gap-of", "same incomplete-path group as this zero-based observation (requires --snapshot)", func(s string) error {
+		n, err := strconv.ParseUint(s, 10, 15)
+		if err != nil || h.GapOf != nil || strconv.FormatUint(n, 10) != s {
+			return dre.ErrRange
+		}
+		ref := int(n)
+		h.GapOf = &ref
+		return nil
+	})
 	return h
 }
