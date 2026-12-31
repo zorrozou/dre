@@ -40,6 +40,8 @@ type zipSelection struct {
 	hash string
 }
 
+func (z *zipSelection) buffer() []byte { return z.raw }
+
 // Before admitting any payload bytes, require the ordinary export actually
 // produced by a complete ZIP-entry candidate. A verified receipt alone may
 // still describe a different format, a fragment or a size-limited copy.

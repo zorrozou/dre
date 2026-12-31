@@ -813,3 +813,5 @@
 - [RU04a 按已知文字定位完整 XLSX 工作簿](docs/verification/RU04-xlsx-text.md) `filecheck.SearchWorkbook` 以完整的 XLSX 字节为输入，先完成结构和成员校验，再返回工作表、行、列、命中总量及整件摘要。不输出文本、工作表名称或公式。
 
 - [RU04b 在旧版 XLS 的共享字符串中查找文字](docs/verification/RU04-biff-text.md) `filecheck.SearchWorkbook` 也接收完整的 BIFF8 XLS。检查根目录工作簿流和全部声明记录，按原工作表序号报告可见表内的文字位置。覆盖反序的物理布局和跨记录编码。
+
+- [RU04c 按原授权和交付回执离线查询工作簿](docs/verification/RU04-workbook-receipt.md) `dre workbook-find` 和 `dre.FindWorkbook` 从已完成作业中按候选编号查询一份整件工作簿。原始盘可离线。仅复用已核对摘要的交付字节，片段、假设和限长文件不参与。
