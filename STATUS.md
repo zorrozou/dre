@@ -807,3 +807,5 @@
 - [FC07a.4 按窗口查找当前已确认空闲的连续区间](docs/verification/FC07-confirmed-ranges.md) `usage.CollectFreeRanges` 按当前分配构建只读区间索引。2,500,000 条观察、1,250,000 个空闲范围编码为 4,995,117 字节。V4 独立核对 37,005 段和 3,097 个非对齐窗口。尚未改变命令行搜索行为。
 
 - [FC07a.5 限定在已确认空闲区查找文件特征](docs/verification/FC07-free-scan.md) XFS V4 联合雕刻可显式使用 `--scan-confirmed-free`，继续要求当前分配和历史认领双重核对。387 MiB 合成卷首轮总读取减少 11.02%，两项预算对照均找回同一原件。完整身份核对仍保留。
+
+- [IO01d 复用碎片卷小范围读取缓冲](docs/verification/IO01-free-read.md) 仅在限定空闲区搜索的任务内扩展缓冲复用。125 万个小范围的扫描基准中，累计分配约 751 MB 降至 0.64 MB。三种 XFS V4 运行的报告、原件和读量与前版一致。
