@@ -364,6 +364,8 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
         CGO_ENABLED=0 go test -count=1 -p 1 -run '^Test(WorkbookSearch|WorkbookScope|SearchCells)$' -v ./internal/validate/cells ./pkg/filecheck
         CGO_ENABLED=0 go test -c -o "$temp/workbook" ./pkg/filecheck
         python3 test/workbook_xlsx.py "$temp/workbook" "$temp/dre"
+        CGO_ENABLED=0 go test -count=1 -v -run '^TestBIFFText$' ./internal/validate/biff
+        python3 test/workbook_biff.py "$temp/workbook" "$temp/dre"
     else
         echo "XFS v4 checks skipped. Set DRE_XFS_V4=1 on a kernel and xfsprogs with legacy support."
     fi

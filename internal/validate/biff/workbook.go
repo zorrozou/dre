@@ -8,6 +8,8 @@ import (
 	"io"
 	"strings"
 	"unicode/utf16"
+
+	"github.com/zorrozou/dre/internal/validate/cells"
 )
 
 const (
@@ -35,6 +37,9 @@ type Stats struct {
 }
 
 type decoder struct {
+	query       *cells.Search
+	tabs        map[int64]cells.Sheet
+	current     cells.Sheet
 	ctx         context.Context
 	src         io.Reader
 	size, pos   int64
@@ -123,6 +128,9 @@ func (d *decoder) addSheet(b []byte) bool {
 		return false
 	}
 	d.names[name] = true
+	if d.query != nil {
+		d.tabs[at] = d.query.Tab(b[4]&3 != 0)
+	}
 	d.sheets[at] = true
 	d.visible = d.visible || b[4]&3 == 0
 	return true
@@ -178,6 +186,12 @@ func (d *decoder) workbook() bool {
 		if !d.sheets[d.pos] {
 			return false
 		}
+		if d.query != nil {
+			d.current = d.tabs[d.pos]
+			if d.current.Number == 0 {
+				return false
+			}
+		}
 		delete(d.sheets, d.pos)
 		if !d.sheet() {
 			return false
@@ -199,6 +213,12 @@ func (d *decoder) workbook() bool {
 // Check consumes no more than size bytes. A false result with a nil error
 // leaves only the separately checked compound document as evidence.
 func Check(ctx context.Context, r io.Reader, size int64) (Stats, bool, error) {
+	return Inspect(ctx, r, size, nil)
+}
+
+// Inspect optionally records literal positions. Callers may use them
+// only if the decoder and the enclosing compound document both succeed.
+func Inspect(ctx context.Context, r io.Reader, size int64, q *cells.Search) (Stats, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return Stats{}, false, err
 	}
@@ -206,6 +226,10 @@ func Check(ctx context.Context, r io.Reader, size int64) (Stats, bool, error) {
 		return Stats{}, false, nil
 	}
 	d := decoder{ctx: ctx, src: r, size: size, sheets: make(map[int64]bool), names: make(map[string]bool)}
+	if q != nil {
+		d.query = q
+		d.tabs = make(map[int64]cells.Sheet)
+	}
 	if !d.workbook() {
 		return Stats{}, false, d.err
 	}

@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/zorrozou/dre/internal/validate/biff"
+	"github.com/zorrozou/dre/internal/validate/cells"
 )
 
 // Allocation was validated before opening a stream. Never seek between
@@ -76,7 +77,9 @@ func (r *streamReader) Read(p []byte) (int, error) {
 	return written, nil
 }
 
-func (d *compound) workbook() (biff.Stats, bool, error) {
+func (d *compound) workbook() (biff.Stats, bool, error) { return d.queryWorkbook(nil) }
+
+func (d *compound) queryWorkbook(q *cells.Search) (biff.Stats, bool, error) {
 	key := []uint16{'W', 'O', 'R', 'K', 'B', 'O', 'O', 'K'}
 	for i := 1; i < len(d.directory); i++ {
 		r := &d.directory[i]
@@ -84,7 +87,7 @@ func (d *compound) workbook() (biff.Stats, bool, error) {
 			continue
 		}
 		reader := bufio.NewReaderSize(&streamReader{doc: d, row: r}, 32<<10)
-		return biff.Check(d.ctx, reader, r.size)
+		return biff.Inspect(d.ctx, reader, r.size, q)
 	}
 	return biff.Stats{}, false, nil
 }
