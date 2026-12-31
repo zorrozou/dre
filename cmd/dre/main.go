@@ -250,6 +250,14 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			return e
 		})
 		fs.StringVar(&q.AllocationMember, "allocation-member", "", "member name for --inspect-allocation (default data)")
+		fs.Func("allocation-bins", "summarize current --inspect-allocation in 1 to 256 address bins, without individual observations", func(arg string) error {
+			n, e := strconv.ParseUint(arg, 10, 9)
+			if e != nil || n < 1 || n > 256 || q.AllocationBins != 0 {
+				return dre.ErrRange
+			}
+			q.AllocationBins = int(n)
+			return nil
+		})
 		fs.BoolVar(&q.AllocationHistory, "allocation-history", false, "request available historical observations as well as current allocation")
 		fs.BoolVar(&q.InspectLVM, "inspect-lvm", false, "inspect LVM2 PV labels and referenced metadata only, no recovery")
 		fs.StringVar(&q.LVMBackup, "lvm-backup", "", "ID of a declared offline LVM2 backup input for --inspect-lvm")

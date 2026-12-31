@@ -161,6 +161,7 @@ type Request struct {
 	PriorFile          *PriorFile         `json:"prior_file,omitempty"`
 	InspectAllocation  Span               `json:"inspect_allocation,omitzero"`
 	AllocationMember   string             `json:"allocation_member,omitempty"`
+	AllocationBins     int                `json:"allocation_bins,omitempty"`
 	AllocationHistory  bool               `json:"allocation_history,omitempty"`
 	InspectLVM         bool               `json:"inspect_lvm,omitempty"`
 	LVMBackup          string             `json:"lvm_backup,omitempty"`

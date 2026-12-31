@@ -61,6 +61,8 @@ type (
 	DirectoryMapping      = c.DirectoryMapping
 	CarveSpace            = c.CarveSpace
 	AllocationReport      = c.AllocationReport
+	AllocationProfile     = c.AllocationProfile
+	AllocationBin         = c.AllocationBin
 	AllocationSegment     = c.AllocationSegment
 	AllocationObservation = c.AllocationObservation
 	AllocationStamp       = c.AllocationStamp

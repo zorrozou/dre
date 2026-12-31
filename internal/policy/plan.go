@@ -69,10 +69,13 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		if q.InspectMD || q.InspectLVM || q.LayoutOnly || q.FindVolumes || q.OuterOnly || q.Directory != "" || q.AllowPartial || q.IncludeLive || len(q.Drivers) != 1 {
 			return p, fmt.Errorf("%w: allocation inspection requires exactly one driver and no recovery", c.ErrGrant)
 		}
+		if q.AllocationBins != 0 && (q.AllocationBins < 1 || q.AllocationBins > 256 || q.AllocationHistory || q.PriorFile != nil || int64(q.AllocationBins) > q.InspectAllocation.Length) {
+			return p, fmt.Errorf("%w: allocation bins require a current query and a nonempty interval per bin", c.ErrRange)
+		}
 		if q.AllocationMember == "" {
 			q.AllocationMember = "data"
 		}
-	} else if q.AllocationHistory || q.AllocationMember != "" {
+	} else if q.AllocationBins != 0 || q.AllocationHistory || q.AllocationMember != "" {
 		return p, fmt.Errorf("%w: allocation options require an allocation query", c.ErrGrant)
 	}
 	if q.MemberPartitions && !q.InspectMD && !q.InspectLVM {
@@ -523,6 +526,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if q.Window < 1 || q.Window > 16<<20 || q.MaxRecord < 25 || q.Budget.Candidates < 1 || q.Budget.Candidates > MaxCandidates || q.Budget.ReadBytes < 0 || q.Budget.WriteBytes < 0 {
 		return c.PlanSpec{}, c.ErrRange
 	}
+	if q.AllocationBins > q.Budget.Candidates {
+		return p, c.ErrBudget
+	}
 	if err = driver.CarveOptions(&q); err != nil {
 		return p, err
 	}
@@ -696,6 +702,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	}
 	if q.InspectAllocation.Valid() {
 		p.Algorithm += "+allocation/1"
+		if q.AllocationBins > 0 {
+			p.Algorithm += "+allocation-bins/1"
+		}
 		if q.AllocationHistory {
 			p.Algorithm += "+allocation-history/1"
 			if q.PriorFile != nil {

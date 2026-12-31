@@ -61,7 +61,7 @@ def as_blocks(a, unit=BLOCK):
     return out
 
 
-def ext(exe, root):
+def ext(exe, root, inspect=inspect):
     path = root/"e.img"
     with path.open("xb") as stream:
         stream.truncate(32*MIB)
@@ -96,7 +96,7 @@ def ext(exe, root):
     print("IX02 ext4", len(expected), "blocks vs dumpe2fs, payload gap and invalid bitmaps passed", flush=True)
 
 
-def layered(exe):
+def layered(exe, inspect=inspect):
     disk, body = gpt_ext4_disk()
     start = disk.index(body)-MIB
     a = inspect(exe, disk, "ext4", start, len(body), "--partition", 1)
@@ -112,7 +112,7 @@ def layered(exe):
     print("IX02 striped GPT ext4 deleted", len(body), "current free, identical partition-relative answers", flush=True)
 
 
-def nt(exe, root):
+def nt(exe, root, inspect=inspect):
     path = root/"n.img"
     with path.open("xb") as stream:
         stream.truncate(48*MIB)
@@ -137,7 +137,7 @@ def nt(exe, root):
     print("IX02 NTFS", bits, "clusters vs ntfscat, missing byte restricted to eight clusters", flush=True)
 
 
-def xfs(exe, root):
+def xfs(exe, root, inspect=inspect):
     path = root/"x.img"
     with path.open("xb") as stream:
         stream.truncate(384*MIB)
@@ -160,7 +160,7 @@ def xfs(exe, root):
     print("IX02 XFS", len(expected), "blocks vs xfs_db BNO trees, AGF loss isolated to group 1", flush=True)
 
 
-def removable(exe):
+def removable(exe, inspect=inspect):
     raw = fixture("32")
     table = get(raw, 14, 2)*512
     table_size = get(raw, 36, 4)*512

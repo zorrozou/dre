@@ -43,7 +43,12 @@ func inspectAllocation(ctx context.Context, reg driver.Registry, st *job.State, 
 	var report u.Report
 	query := u.Query{Member: q.AllocationMember, Span: q.InspectAllocation}
 	limit := min(q.Budget.Candidates, 8192)
-	if q.PriorFile != nil {
+	if q.AllocationBins > 0 {
+		if q.AllocationHistory || q.PriorFile != nil {
+			return "", c.ErrGrant
+		}
+		report, e = u.InspectBins(ctx, provider, vol, query, q.AllocationBins, limit)
+	} else if q.PriorFile != nil {
 		report, e = u.InspectPrior(ctx, provider, vol, query, *q.PriorFile, limit)
 	} else {
 		report, e = u.Inspect(ctx, provider, vol, query, q.AllocationHistory, limit)
