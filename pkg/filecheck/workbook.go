@@ -1,0 +1,61 @@
+package filecheck
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+
+	c "github.com/zorrozou/dre/internal/contracts"
+	bin "github.com/zorrozou/dre/internal/validate/binary"
+	"github.com/zorrozou/dre/internal/validate/cells"
+)
+
+const (
+	MaxWorkbookBytes = cells.MaxBytes
+	MaxWorkbookHits  = cells.MaxHits
+	MaxWorkbookText  = cells.MaxText
+)
+
+// ErrWorkbook includes unsupported, ambiguous, damaged and incomplete input.
+// Callers must distinguish this from a valid report with zero matches.
+var ErrWorkbook = cells.ErrWorkbook
+
+type WorkbookQuery = cells.Query
+type WorkbookHit = cells.Hit
+type WorkbookReport = cells.Report
+
+// SearchWorkbook queries one complete, caller-authorized workbook. Keep
+// the slice stable until return. Use the returned whole-file SHA-256 to
+// compare with the expected receipt. The XLSX profile searches only shared
+// and inline text in visible worksheets, including hidden rows and columns.
+// No formulas are run or matched. This is a stored-text search, without
+// case folding, Unicode normalization, formatting or date conversion.
+// Use a nonempty UTF-8 term up to MaxWorkbookText bytes and a limit from
+// 1 through MaxWorkbookHits. On any error the returned report is empty.
+func SearchWorkbook(ctx context.Context, data []byte, q WorkbookQuery) (WorkbookReport, error) {
+	var empty WorkbookReport
+	if e := ctx.Err(); e != nil {
+		return empty, e
+	}
+	m, e := cells.New(q)
+	if e != nil {
+		return empty, e
+	}
+	if len(data) > MaxWorkbookBytes {
+		return empty, c.ErrBudget
+	}
+	r, e := bin.FindWorkbook(ctx, data, m)
+	if e != nil {
+		return empty, e
+	}
+	if e = ctx.Err(); e != nil {
+		return empty, e
+	}
+	sum := sha256.Sum256(data)
+	r.SHA256 = hex.EncodeToString(sum[:])
+	r.Bytes = int64(len(data))
+	if e = ctx.Err(); e != nil {
+		return empty, e
+	}
+	return r, nil
+}

@@ -676,3 +676,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC07a.5 限定在已确认空闲区查找文件特征](verification/FC07-free-scan.md) 用 `test/xfs_v4_free_scan.py` 核对过滤、候选与恢复原件。分别检查总读量、特征搜索读量、跳过范围和真实缺口。后续评估大量小范围读取的分配开销。
 
 [IO01d 复用碎片卷小范围读取缓冲](verification/IO01-free-read.md) 先用 `TestFragmentedScratch` 与 `TestFreeScanShortReads` 核对计量、回调和并发，再以 `test/xfs_v4_free_io.py` 核对真实 XFS V4 合成卷。后续将工作簿检索按可验证的单元格范围实现。
+
+[RU04a 按已知文字定位完整 XLSX 工作簿](verification/RU04-xlsx-text.md) 用 `test/workbook_xlsx.py` 和 `TestWorkbookSearch` 复现 XLSX、ZIP64、乱序部件与不一致输入的查询。下一步复用相同查询结构检查 BIFF8，再接入已交付回执。

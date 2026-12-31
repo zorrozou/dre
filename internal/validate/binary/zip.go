@@ -32,6 +32,10 @@ func ZIP(ctx context.Context, v content.View, off int64, _ []int64, q c.Request)
 }
 
 func zipEnd(ctx context.Context, v content.View, off int64, q c.Request, check *prefixZIPCheck) ([]validate.Match, error) {
+	return zipEndWithSearch(ctx, v, off, q, check, nil)
+}
+
+func zipEndWithSearch(ctx context.Context, v content.View, off int64, q c.Request, check *prefixZIPCheck, find *workbookSearch) ([]validate.Match, error) {
 	s, e := window(ctx, v, off, q, "zip")
 	if e != nil {
 		return nil, e
@@ -97,6 +101,9 @@ func zipEnd(ctx context.Context, v content.View, off int64, q c.Request, check *
 		}
 		return matches, err
 	}
+	if find != nil && (s.off != 0 || s.limit != q.MaxRecord || check != nil) {
+		return nil, nil
+	}
 	if count == 0 {
 		return result("structured", "single-volume empty ZIP end record and comment length, no payload checksum")
 	}
@@ -141,12 +148,26 @@ func zipEnd(ctx context.Context, v content.View, off int64, q c.Request, check *
 		}
 		check.limits.Expanded -= total
 	}
+	if find != nil {
+		if !workbook.Ready() {
+			return nil, nil
+		}
+		workbook.Search(find.query)
+		// Only the optional query needs ordering. Local ranges and the
+		// directory have already been verified in physical address order.
+		sort.SliceStable(files, func(i, j int) bool {
+			return !workbook.WorksheetPart(files[i].local) && workbook.WorksheetPart(files[j].local)
+		})
+	}
 	state, why, e := s.checkPackage(files, q.MaxExpanded, nil, workbook)
 	if e != nil {
 		return nil, e
 	}
 	if state == "passed" {
 		if detail, ok := workbook.Final(); ok {
+			if find != nil {
+				find.sheets, find.cells = detail.Sheets, detail.Cells
+			}
 			s.codec += "-xlsx"
 			why += fmt.Sprintf(", XLSX structure matched, %d worksheets, %d cell records, %d shared strings, %d string references, values and formulas not verified", detail.Sheets, detail.Cells, detail.Strings, detail.References)
 		}
