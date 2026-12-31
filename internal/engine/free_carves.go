@@ -249,17 +249,11 @@ func (x *run) carveSpace(fs []driver.Filesystem, verify bool) error {
 			return e
 		}
 		area := c.Span{Offset: start - view.Read.Offset, Length: full.Length}
-		checked, e := u.Inspect(x.ctx, d, vol, u.Query{Member: "data", Span: area}, false, 1<<16)
+		anyFree, e := m.current(x.ctx, d, vol, p.Probe, area, report.Candidates)
 		if e != nil {
 			return e
 		}
-		if checked.Driver != p.Driver || checked.Probe != p.Probe || checked.Span != area {
-			return c.ErrIdentity
-		}
-		if e = m.allocation(area, checked.Segments); e != nil {
-			return e
-		}
-		if checked.Free > 0 {
+		if anyFree {
 			if e = m.claimMap(x.ctx, d, vol, p.Probe); e != nil {
 				return e
 			}

@@ -23,6 +23,8 @@
 
 读盘布局参考 Linux [日志区域标志](https://github.com/torvalds/linux/blob/v6.12/fs/xfs/libxfs/xfs_log_format.h)、[inode 日志记录](https://github.com/torvalds/linux/blob/v6.12/fs/xfs/xfs_inode_item.c)和[树根格式转换](https://github.com/torvalds/linux/blob/v6.12/fs/xfs/libxfs/xfs_bmap_btree.c)。[原有规则](FC07-free.md)继续决定冲突优先级。占用和日志都不能仅凭自身证明旧内容完整。
 
+大量连续分配观察的核对方式和上限另见[分配区间与首处冲突](FC07-carve-partition.md)。
+
 ## 独立验证
 
 在远端 Linux 隔离实验室新建三份 387 MiB 的 V4 卷，分别采用 4 KiB / 512 B、4 KiB / 4 KiB、1 KiB / 512 B 的块与扇区。[样本程序](../../test/xfs_v4_free.py)用只读工具定位空闲段，并在已知位置布置文件。以下为每份卷的预期值与实测值。

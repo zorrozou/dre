@@ -662,3 +662,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF07v 跨多个数据页核对 XFS V4 目录和旧名](verification/XF07-v4-leaf-directory.md) `xfs/59` 重建计划和索引。复跑 `test/xfs_v4_leaf.py`、短目录和单块目录、ext4 与外部示例。核对索引位置和摘要、每页序号、跨页失效哈希冲突，不能据此授权导出。
 
 [XF07w 核对间接映射的 XFS V4 多页目录](verification/XF07-v4-map-leaf.md) 升级到 `xfs/60` 需重建计划和索引。用 `test/xfs_v4_map_directory.py` 对照各 472 个原始文件名与 `xfs_db -r`，核对全卷归属、间接页复读与错误隔离，再跑旧的直接映射目录测试。
+
+[FC07a.3 按顺序核对大批分配记录，只保留相关候选的首个阻挡区间](verification/FC07-carve-partition.md) 升级到 `xfs/61` 需重建旧计划和索引。复跑 `test/xfs_v4_ranges.py`，以 `xfs_db` 和创建时的 FIEMAP 核对。保留通用重叠检查和原有历史认领。局部异常不得沿用先前判断。
