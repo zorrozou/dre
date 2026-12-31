@@ -13,7 +13,7 @@ case "$1" in
   ntfs-mixed-512|ntfs-mixed-1024|ntfs-mixed-2048|ntfs-mixed-4096) size=48M ;;
   ntfs|ntfs-history|ntfs-lz|ntfs-list|ntfs-list-deleted|ntfs-copy-8192|ntfs-copy-16384|ntfs-copy-32768|ntfs-copy-65536) size=64M ;;
   xfs-empty-control|xfs-empty-held|xfs-empty-reset|xfs-timeline|xfs-timeline-held|xfs-timeline-empty|xfs|xfs-payload|xfs-payload-gone|xfs-tree|xfs-join|xfs-reuse|xfs-groups|xfs-groups-v4) size=384M ;;
-  xfs-small|xfs-large|xfs-groups-small|xfs-groups-large|xfs-groups-v4-small|xfs-groups-v4-large|xfs-groups-v4-tree-small|xfs-groups-v4-ranges-small|xfs-groups-v4-tree-large|xfs-groups-v4-tree-mid|xfs-groups-v4-block-small|xfs-groups-v4-block-large|xfs-groups-v4-block-mid|xfs-groups-v4-leaf-small|xfs-groups-v4-leaf-large|xfs-groups-v4-leaf-mid|xfs-groups-v4-mapleaf-small|xfs-groups-v4-mapleaf-large|xfs-groups-v4-mapleaf-mid|xfs-groups-v4-node-small|xfs-groups-v4-node-mid|xfs-groups-v4-node-large|xfs-groups-v4-depth-mid|xfs-groups-v4-links-mid|xfs-groups-v4-links-large|xfs-groups-v4-links-small|xfs-groups-v4-links-2k|xfs-groups-v4-links-tables|xfs-groups-dense|xfs-groups-ranges-small|xfs-groups-zeros-small) size=387M ;;
+  xfs-small|xfs-large|xfs-groups-small|xfs-groups-large|xfs-groups-v4-small|xfs-groups-v4-large|xfs-groups-v4-tree-small|xfs-groups-v4-ranges-small|xfs-groups-v4-tree-large|xfs-groups-v4-tree-mid|xfs-groups-v4-block-small|xfs-groups-v4-block-large|xfs-groups-v4-block-mid|xfs-groups-v4-leaf-small|xfs-groups-v4-leaf-large|xfs-groups-v4-leaf-mid|xfs-groups-v4-leaf-holes|xfs-groups-v4-mapleaf-small|xfs-groups-v4-mapleaf-large|xfs-groups-v4-mapleaf-mid|xfs-groups-v4-node-small|xfs-groups-v4-node-mid|xfs-groups-v4-node-large|xfs-groups-v4-depth-mid|xfs-groups-v4-links-mid|xfs-groups-v4-links-large|xfs-groups-v4-links-small|xfs-groups-v4-links-2k|xfs-groups-v4-links-tables|xfs-groups-v4-links-sparse|xfs-groups-v4-links-twoholes|xfs-groups-dense|xfs-groups-ranges-small|xfs-groups-zeros-small) size=387M ;;
   *) exit 2 ;;
 esac
 lab=$(mktemp -d /tmp/dre-lab.XXXXXXXXXX)
@@ -228,7 +228,7 @@ PY
     mkfs.xfs -f -q -b size=1024 -s size=512 -m crc=1,reflink=1 -i size=512,sparse=0 -d agcount=5 "$lab/disk.img" >&2
     mount -t xfs -o loop,nosuid,nodev,noexec,noatime,nodiscard "$lab/disk.img" "$lab/m"
     verify_fixture_mount ;;
-  xfs-groups-v4|xfs-groups-v4-small|xfs-groups-v4-large|xfs-groups-v4-tree-small|xfs-groups-v4-ranges-small|xfs-groups-v4-tree-large|xfs-groups-v4-tree-mid|xfs-groups-v4-block-small|xfs-groups-v4-block-large|xfs-groups-v4-block-mid|xfs-groups-v4-leaf-small|xfs-groups-v4-leaf-large|xfs-groups-v4-leaf-mid|xfs-groups-v4-mapleaf-small|xfs-groups-v4-mapleaf-large|xfs-groups-v4-mapleaf-mid|xfs-groups-v4-node-small|xfs-groups-v4-node-mid|xfs-groups-v4-node-large|xfs-groups-v4-depth-mid|xfs-groups-v4-links-mid|xfs-groups-v4-links-large|xfs-groups-v4-links-small|xfs-groups-v4-links-2k|xfs-groups-v4-links-tables)
+  xfs-groups-v4|xfs-groups-v4-small|xfs-groups-v4-large|xfs-groups-v4-tree-small|xfs-groups-v4-ranges-small|xfs-groups-v4-tree-large|xfs-groups-v4-tree-mid|xfs-groups-v4-block-small|xfs-groups-v4-block-large|xfs-groups-v4-block-mid|xfs-groups-v4-leaf-small|xfs-groups-v4-leaf-large|xfs-groups-v4-leaf-mid|xfs-groups-v4-leaf-holes|xfs-groups-v4-mapleaf-small|xfs-groups-v4-mapleaf-large|xfs-groups-v4-mapleaf-mid|xfs-groups-v4-node-small|xfs-groups-v4-node-mid|xfs-groups-v4-node-large|xfs-groups-v4-depth-mid|xfs-groups-v4-links-mid|xfs-groups-v4-links-large|xfs-groups-v4-links-small|xfs-groups-v4-links-2k|xfs-groups-v4-links-tables|xfs-groups-v4-links-sparse|xfs-groups-v4-links-twoholes)
     block=4096 sector=512 groups=4 inode=256 type=1
     if [[ $1 = *-small ]]; then block=1024 groups=5 type=0
     elif [[ $1 = xfs-groups-v4-links-2k ]]; then block=2048 groups=5
@@ -561,17 +561,28 @@ if sys.argv[2].startswith("xfs-groups-v4-links-"):
     commit()
     ids=[]
     children=[]
-    suffix="x"*210 if sys.argv[2]=="xfs-groups-v4-links-tables" else ""
-    for i in range(35002):
-        if i in (37,34600):
+    holes=sys.argv[2].endswith(("-sparse","-twoholes"))
+    suffix="x"*210 if sys.argv[2].endswith(("-tables","-twoholes")) else ""
+    remove=[]
+    for i in range(36026 if holes else 35002):
+        if i in (37,35700 if holes else 34600):
             child=folder/("north" if i==37 else "south")
             child.mkdir()
             children.append(child)
         else:
             p=folder/f"live-{i:05d}{suffix}"
             p.touch(exist_ok=False)
-            ids.append(p.stat().st_ino)
+            if holes and (500<=i<1012 or 34720<=i<35232):
+                remove.append(p)
+            else:
+                ids.append(p.stat().st_ino)
     commit()
+    if remove:
+        print("DRE-MAP","removed",json.dumps([p.stat().st_ino for p in remove]),flush=True)
+    for p in remove:
+        p.unlink()
+    if remove:
+        commit()
     print("DRE-MAP","roots",json.dumps([p.stat().st_ino for p in (root,folder,*children)]),flush=True)
     print("DRE-MAP","entries",json.dumps(ids),flush=True)
     reports=[]
@@ -667,7 +678,10 @@ if sys.argv[2].startswith("xfs-groups-v4-leaf-"):
         paths.append(path)
     commit()
     print("DRE-MAP","entries",json.dumps([p.stat().st_ino for p in paths]),flush=True)
-    for i in (7,8,9,76,114,149,150,183):
+    drop=(7,8,9,76,114,149,150,183)
+    if sys.argv[2].endswith("-holes"):
+        drop=(7,8,9,*range(63,126),149,150,183)
+    for i in drop:
         paths[i].unlink()
     commit()
     os.close(fd)

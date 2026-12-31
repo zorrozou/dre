@@ -29,13 +29,13 @@ func TestV4LeafIndex(t *testing.T) {
 		b := modelV4Leaf(size, []uint32{2, 4, 0, uint32(size/8 + 2), 0}, 2)
 		// Equal hashes are allowed, but are ambiguous for a deleted name.
 		be.PutUint32(b[24:], 12)
-		out, err := decodeV4Leaf(t.Context(), b, 1024, 2)
+		out, err := decodeV4Leaf(t.Context(), b, 1024, []int64{4096, 8192})
 		if err != nil || out.ref.Stale != 2 || out.ref.Entries != 5 || out.keys.leaves[12] != 2 || !out.keys.stale[12] || out.owners[1][16] != 13 || len(out.owners[0]) != 2 || out.best[1] != 24 {
 			t.Fatal(size, out, err)
 		}
 		for _, i := range []int{0, 7, 8, 10, 12, 14, 16, 20, 28, 32, 40, size - 7, size - 5, size - 1} {
 			b[i] ^= 0xff
-			if _, err = decodeV4Leaf(t.Context(), b, 1024, 2); err == nil {
+			if _, err = decodeV4Leaf(t.Context(), b, 1024, []int64{4096, 8192}); err == nil {
 				t.Fatal(size, i)
 			}
 			b[i] ^= 0xff
@@ -43,10 +43,10 @@ func TestV4LeafIndex(t *testing.T) {
 		}
 		canceled, cancel := context.WithCancel(t.Context())
 		cancel()
-		if _, err = decodeV4Leaf(canceled, b, 1024, 2); !errors.Is(err, context.Canceled) {
+		if _, err = decodeV4Leaf(canceled, b, 1024, []int64{4096, 8192}); !errors.Is(err, context.Canceled) {
 			t.Fatal(err)
 		}
-		if _, err = decodeV4Leaf(t.Context(), b, 1<<63-1, 2); !errors.Is(err, f.ErrRange) {
+		if _, err = decodeV4Leaf(t.Context(), b, 1<<63-1, []int64{4096, 8192}); !errors.Is(err, f.ErrRange) {
 			t.Fatal(err)
 		}
 	}
@@ -79,7 +79,7 @@ func FuzzV4LeafIndex(fz *testing.F) {
 			}
 			seen[z] = true
 		}
-		out, err := decodeV4Leaf(t.Context(), x, 6144, 2)
+		out, err := decodeV4Leaf(t.Context(), x, 6144, []int64{4096, 8192})
 		if (err == nil) != (good && int(stale) == n) {
 			t.Fatal(size, a, b, stale, err)
 		}

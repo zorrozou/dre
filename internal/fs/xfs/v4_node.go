@@ -34,6 +34,10 @@ func (d *disk) v4DirectoryBlocks(in inode) (v4DirectoryBlocks, error) {
 		in.count < 2 || in.count > v4DirectoryExtents || in.count > uint64(len(in.body)/16) || d.agblocks <= 0 {
 		return empty, f.ErrGap
 	}
+	// A zero in this array denotes a gap in the complete on-disk map.
+	// It may only be skipped after the free index and all leaf addresses
+	// confirm it. A failed read never creates a zero in this map.
+	m.data = make([]int64, in.size/size)
 	m.children = make(map[int64]int64)
 	var next int64
 	for i := 0; i < int(in.count); i++ {
@@ -57,10 +61,7 @@ func (d *disk) v4DirectoryBlocks(in inode) (v4DirectoryBlocks, error) {
 			logical, physical := lo+delta, x.physical*d.block+delta
 			switch {
 			case logical < in.size:
-				if logical != int64(len(m.data))*size {
-					return empty, f.ErrGap
-				}
-				m.data = append(m.data, physical)
+				m.data[logical/size] = physical
 			case logical == v4LeafOffset:
 				m.root = physical
 			case logical > v4LeafOffset && logical < v4FreeOffset:
@@ -80,7 +81,7 @@ func (d *disk) v4DirectoryBlocks(in inode) (v4DirectoryBlocks, error) {
 			}
 		}
 	}
-	if int64(len(m.data))*size != in.size || m.root == 0 || (len(m.children) > 0) != (m.free != 0) || m.free != 0 && !m.tableShape(size) {
+	if m.data[0] == 0 || m.data[len(m.data)-1] == 0 || m.root == 0 || (len(m.children) > 0) != (m.free != 0) || m.free != 0 && !m.tableShape(size) {
 		return empty, f.ErrGap
 	}
 	return m, nil
@@ -96,7 +97,7 @@ func decodeV4Node(ctx context.Context, m v4DirectoryBlocks, block int64, root []
 		return empty, err
 	}
 	size := int64(len(root))
-	n, children := len(m.data), len(m.children)
+	children := len(m.children)
 	if size < 512 || size > 65536 || !pow2(size) || block < 512 || block > size || !pow2(block) || !m.tableShape(size) ||
 		children < 2 || children > v4NodeLimit || m.root <= 0 || m.free <= 0 || read == nil {
 		return empty, f.ErrCorrupt
@@ -112,7 +113,7 @@ func decodeV4Node(ctx context.Context, m v4DirectoryBlocks, block int64, root []
 	if e != nil {
 		return empty, e
 	}
-	out, e := startV4Leaf(root, m.root, n, free, 0)
+	out, e := startV4Leaf(root, m.root, m.data, free, 0)
 	if e != nil {
 		return empty, e
 	}

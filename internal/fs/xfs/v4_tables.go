@@ -6,9 +6,9 @@ import (
 )
 
 // V4 stores one two-byte largest-free length per logical data page.
-// Each XD2F starts at the next complete table boundary. We only handle
-// dense data directories: a hole, unused slot or short table cannot
-// stand in for a corroborated free length.
+// Each XD2F starts at the next complete table boundary. Its used
+// count must match the independently established mapping. Check
+// the position of every unused slot before accepting any data.
 func v4TableCount(size int64, n int) int {
 	if size < 512 || size > 65536 || !pow2(size) || n < 1 || n > v4DirectoryPages || int64(n)*size > v4DirectoryBytes {
 		return 0
@@ -56,8 +56,9 @@ func (m v4DirectoryBlocks) readTables(ctx context.Context, size int64, read func
 		}
 		base := i * width
 		count := min(width, n-base)
+		used := mappedV4Pages(m.data[base : base+count])
 		if int64(len(page)) != size || string(page[:4]) != "XD2F" || u32(page, 4) != uint32(base) ||
-			u32(page, 8) != uint32(count) || u32(page, 12) != uint32(count) {
+			u32(page, 8) != uint32(count) || used == 0 || u32(page, 12) != uint32(used) {
 			return nil, nil, f.ErrCorrupt
 		}
 		proofs = append(proofs, v4PageProof(page, pos))

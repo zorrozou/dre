@@ -12,6 +12,9 @@ import (
 
 func v4TestTables(size, n int) (v4DirectoryBlocks, map[int64][]byte) {
 	m := v4DirectoryBlocks{data: make([]int64, n)}
+	for i := range m.data {
+		m.data[i] = int64((n + 2 + i) * size)
+	}
 	pages := map[int64][]byte{}
 	width := (size - 16) / 2
 	for j := 0; j < n; j += width {

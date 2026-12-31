@@ -24,7 +24,18 @@ type v4LeafIndex struct {
 
 // A stale leaf item has a hash but no address. Count hashes globally,
 // including still active entries, before considering any old name.
-func decodeV4Leaf(ctx context.Context, b []byte, at int64, n int) (v4LeafIndex, error) {
+func mappedV4Pages(data []int64) int {
+	n := 0
+	for _, at := range data {
+		if at > 0 {
+			n++
+		}
+	}
+	return n
+}
+
+func decodeV4Leaf(ctx context.Context, b []byte, at int64, data []int64) (v4LeafIndex, error) {
+	n := len(data)
 	var empty v4LeafIndex
 	if err := ctx.Err(); err != nil {
 		return empty, err
@@ -38,7 +49,7 @@ func decodeV4Leaf(ctx context.Context, b []byte, at int64, n int) (v4LeafIndex, 
 	if count < 2 || stale > count-2 || 16+8*count > tail {
 		return empty, f.ErrCorrupt
 	}
-	out, e := startV4Leaf(b, at, n, b, tail)
+	out, e := startV4Leaf(b, at, data, b, tail)
 	if e != nil {
 		return empty, e
 	}
@@ -48,7 +59,11 @@ func decodeV4Leaf(ctx context.Context, b []byte, at int64, n int) (v4LeafIndex, 
 	return out, ctx.Err()
 }
 
-func startV4Leaf(b []byte, at int64, n int, free []byte, tail int) (v4LeafIndex, error) {
+func startV4Leaf(b []byte, at int64, data []int64, free []byte, tail int) (v4LeafIndex, error) {
+	n := len(data)
+	if n < 1 || n > v4DirectoryPages || data[0] <= 0 || data[n-1] <= 0 || tail < 0 || tail > len(free)-2*n {
+		return v4LeafIndex{}, f.ErrCorrupt
+	}
 	var empty v4LeafIndex
 	out := v4LeafIndex{ref: f.DirectoryLeaf{
 		Index: f.Span{Offset: at, Length: int64(len(b))}, IndexSHA256: fmt.Sprintf("%x", sha256.Sum256(b)), Pages: n,
@@ -58,8 +73,19 @@ func startV4Leaf(b []byte, at int64, n int, free []byte, tail int) (v4LeafIndex,
 		return empty, f.ErrRange
 	}
 	for i := range out.owners {
-		out.owners[i] = make(map[int64]uint32)
 		out.best[i] = u16(free, tail+i*2)
+		if data[i] == 0 {
+			if out.best[i] != 0xffff {
+				return empty, f.ErrCorrupt
+			}
+			out.ref.LogicalPages = n
+			out.ref.Pages--
+			continue
+		}
+		if data[i] < 0 {
+			return empty, f.ErrCorrupt
+		}
+		out.owners[i] = make(map[int64]uint32)
 		if int(out.best[i]) > len(b)-16 || out.best[i]%8 != 0 {
 			return empty, f.ErrCorrupt
 		}
@@ -90,7 +116,7 @@ func (out *v4LeafIndex) appendV4Leaf(ctx context.Context, b []byte, count, stale
 			continue
 		}
 		page, slot := addr/int64(len(b)), addr%int64(len(b))
-		if page >= int64(len(out.owners)) || slot < 16 || slot > int64(len(b))-16 {
+		if page >= int64(len(out.owners)) || out.owners[page] == nil || slot < 16 || slot > int64(len(b))-16 {
 			return f.ErrCorrupt
 		}
 		if _, exists := out.owners[page][slot]; exists {
@@ -113,7 +139,7 @@ func (c *v4Catalog) leaf(ctx context.Context, in inode, base f.DirectoryPage) ([
 		return nil, nil, e
 	}
 	addresses, at := m.data, m.root
-	cost := len(addresses)
+	cost := mappedV4Pages(addresses)
 	if m.free != 0 {
 		cost += len(m.children) + 1 + len(m.moreFree)
 	}
@@ -128,7 +154,7 @@ func (c *v4Catalog) leaf(ctx context.Context, in inode, base f.DirectoryPage) ([
 	if m.free != 0 {
 		tree, e = decodeV4Node(ctx, m, d.block, index, func(p int64) ([]byte, error) { return d.read(ctx, p, d.dirBlock) })
 	} else {
-		tree, e = decodeV4Leaf(ctx, index, at, len(addresses))
+		tree, e = decodeV4Leaf(ctx, index, at, addresses)
 	}
 	if e != nil {
 		return nil, nil, e
@@ -155,6 +181,10 @@ func (c *v4Catalog) leaf(ctx context.Context, in inode, base f.DirectoryPage) ([
 		if e := ctx.Err(); e != nil {
 			return nil, nil, e
 		}
+		if pos == 0 {
+			continue
+		}
+		reportPage := len(pages)
 		raw, e := d.read(ctx, pos, d.dirBlock)
 		if e != nil {
 			return nil, nil, e
@@ -201,10 +231,10 @@ func (c *v4Catalog) leaf(ctx context.Context, in inode, base f.DirectoryPage) ([
 			return nil, nil, e
 		}
 		for j := range rows {
-			rows[j].Page = i
+			rows[j].Page = reportPage
 		}
 		if omit && c.links != nil {
-			c.links.collect(d, len(c.report.Pages)+i, p, block.rows, parents)
+			c.links.collect(d, len(c.report.Pages)+reportPage, p, block.rows, parents)
 		}
 		out = append(out, rows...)
 		hints, e := c.collectSlack(ctx, p, block, raw, counts)
@@ -212,7 +242,7 @@ func (c *v4Catalog) leaf(ctx context.Context, in inode, base f.DirectoryPage) ([
 			return nil, nil, e
 		}
 		for j := range hints {
-			hints[j].Page = i
+			hints[j].Page = reportPage
 		}
 		slack = append(slack, hints...)
 		if len(out)+len(slack)+len(pages) > 32768 {

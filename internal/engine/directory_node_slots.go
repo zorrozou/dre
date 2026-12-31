@@ -10,17 +10,17 @@ import (
 // Check a directory's root, child routing ranges and independent free
 // tables. Only the first data page may carry this variable-sized evidence.
 // Include all indexed pages in the same collision check as the owner.
-func checkDirectoryNode(p c.DirectoryPage, w c.Span, b int64, left *int, regions *[]c.Span) bool {
+func checkDirectoryNode(p c.DirectoryPage, w c.Span, b int64, logical int, left *int, regions *[]c.Span) bool {
 	u, x := p.Leaf, p.Node
 	if u.NodeLeaves == 0 {
-		return x == nil && u.NodeBranches == 0 && u.Pages <= 256 && u.Entries <= 8192 && int64(20+u.Pages*2+u.Entries*8) <= p.Length
+		return x == nil && u.NodeBranches == 0 && logical <= 256 && u.Entries <= 8192 && int64(20+logical*2+u.Entries*8) <= p.Length
 	}
 	n := u.NodeLeaves
 	branches := u.NodeBranches
-	if p.Length < 512 || p.Length > 65536 || u.Pages < 1 || u.Pages > 4096 {
+	if p.Length < 512 || p.Length > 65536 || logical < 1 || logical > 4096 {
 		return false
 	}
-	tables := 1 + (u.Pages-1)/int((p.Length-16)/2)
+	tables := 1 + (logical-1)/int((p.Length-16)/2)
 	if x == nil || n < 2 || n > 1024 || n != len(x.Leaves) || branches < 0 || branches == 1 || branches > 1024-n || branches != len(x.Branches) ||
 		len(x.MoreFree) != tables-1 || n+branches+tables > *left || u.Entries > 1<<18 {
 		return false

@@ -56,10 +56,17 @@ func validSlottedReport(r *c.DirectoryReport, w c.Span, opt f.DirectoryOptions) 
 			owners[p.Owner] = true
 			regions = append(regions, *a)
 			if u := p.Leaf; u != nil {
-				if u.Ordinal != 0 || u.Pages < 1 || u.Pages > 4096 || u.Pages > len(r.Pages)-i ||
+				logical := u.Pages
+				if u.LogicalPages != 0 {
+					if u.LogicalPages <= u.Pages || u.Pages < 2 {
+						return false
+					}
+					logical = u.LogicalPages
+				}
+				if u.Ordinal != 0 || u.Pages < 1 || logical > 4096 || u.Pages > len(r.Pages)-i ||
 					u.Entries < 2 || u.Entries > 1<<18 || u.Stale < 0 || u.Stale > u.Entries-2 ||
 					u.Index.Length != p.Length || u.Index.Offset%b != 0 || !w.Contains(u.Index) ||
-					p.Length > (16<<20)/int64(u.Pages) || !checkDirectoryNode(p, w, b, &remaining, &regions) ||
+					p.Length > (16<<20)/int64(logical) || !checkDirectoryNode(p, w, b, logical, &remaining, &regions) ||
 					len(u.IndexSHA256) != 64 {
 					return false
 				}
@@ -90,13 +97,25 @@ func validSlottedReport(r *c.DirectoryReport, w c.Span, opt f.DirectoryOptions) 
 					routes[p.Owner] = &directoryNodeCounts{node: p.Node}
 				}
 				groupEnd = i + u.Pages
+				if last := r.Pages[groupEnd-1].Leaf; last == nil || last.Ordinal != logical-1 {
+					return false
+				}
 				regions = append(regions, u.Index)
 				limits[p.Owner] = &leafBudget{u.Entries - u.Stale - 2, u.Stale, make(map[string]bool), make(map[string]bool)}
 				for j := 1; j < u.Pages; j++ {
 					next := r.Pages[i+j]
 					want := *u
-					want.Ordinal = j
-					if next.Leaf == nil || *next.Leaf != want || next.InodeRecord == nil || *next.InodeRecord != *a ||
+					if next.Leaf == nil || next.Leaf.Ordinal <= r.Pages[i+j-1].Leaf.Ordinal || next.Leaf.Ordinal >= logical {
+						return false
+					}
+					if p.Node != nil {
+						width := int((p.Length - 16) / 2)
+						if next.Leaf.Ordinal/width > 1+r.Pages[i+j-1].Leaf.Ordinal/width {
+							return false
+						}
+					}
+					want.Ordinal = next.Leaf.Ordinal
+					if *next.Leaf != want || next.InodeRecord == nil || *next.InodeRecord != *a ||
 						next.Owner != p.Owner || next.Generation != p.Generation || next.Parent != p.Parent || next.Length != p.Length {
 						return false
 					}

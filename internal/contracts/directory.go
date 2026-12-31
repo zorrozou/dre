@@ -62,9 +62,12 @@ type DirectoryNode struct {
 }
 
 // DirectoryLeaf relates one logical data page to a physical root
-// index shared by the directory. Ordinal starts at zero. IndexSHA256
+// index shared by the directory. Ordinal is the logical page number,
+// starting at zero. Pages counts mapped pages. LogicalPages includes
+// confirmed interior holes and is omitted for dense directories. IndexSHA256
 // binds the observed index bytes, not their historical authenticity.
 type DirectoryLeaf struct {
+	LogicalPages int    `json:"logical_pages,omitempty"`
 	NodeBranches int    `json:"node_branches,omitempty"`
 	NodeLeaves   int    `json:"node_leaves,omitempty"`
 	MappingPages int    `json:"mapping_pages,omitempty"`
