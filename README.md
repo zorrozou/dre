@@ -134,7 +134,7 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [ext4 映射根](docs/verification/ET08-extent-slots.md)与[传统块指针](docs/verification/ET08-pointers.md)共用 `--inode-map`，只解释指定编号中的映射项。按声明和残留分列，不能当作内容恢复凭据。
 
-[XFS V4 目录证据](docs/verification/XF07-v4-slots.md)用 `--driver xfs --method v4-owners --inspect-directories`。日志不可读时也能独立查找旧名，支持短目录、单块和[单叶索引的多页目录](docs/verification/XF07-v4-leaf-directory.md)，包括[间接映射](docs/verification/XF07-v4-map-leaf.md)。更大的目录可查[一级节点和多叶索引](docs/verification/XF07-v4-node.md)和[二级索引](docs/verification/XF07-v4-depth.md)。类型未知和编号残缺会单独标明。查询不交付文件。
+[XFS V4 目录证据](docs/verification/XF07-v4-slots.md)用 `--driver xfs --method v4-owners --inspect-directories`。日志不可读时也能独立查找旧名，支持短目录、单块和[单叶索引的多页目录](docs/verification/XF07-v4-leaf-directory.md)，包括[间接映射](docs/verification/XF07-v4-map-leaf.md)。更大的目录可查[一级节点和多叶索引](docs/verification/XF07-v4-node.md)和[二级索引](docs/verification/XF07-v4-depth.md)。现存名称超出报告容量时，可[单独核对子目录名](docs/verification/XF07-v4-folder-links.md)。类型未知和编号残缺会单独标明。查询不交付文件。
 
 [ext4 目录证据](docs/verification/ET08-directories.md) 用 `--driver ext4 --inspect-directories` 单独核对目录页、残留文件名和父子关系。`query --directory-tree` 支持[按原名、父子编号或证据离线筛选](docs/verification/RU03-directory-hints.md)，不能凭目录观察结果导出文件。
 

@@ -32,6 +32,7 @@ type v4DirectoryRef struct {
 }
 
 type v4Catalog struct {
+	links   *v4FolderLinks
 	d       *disk
 	options f.DirectoryOptions
 	report  *f.DirectoryReport
@@ -89,6 +90,9 @@ func (v v4DirectoryInspector) InspectDirectories(ctx context.Context, vol f.Volu
 	}
 	out.Issues = append(out.Issues, f.Finding{Check: "XFS V4 ownership", Result: "corroborated", Reason: detail})
 	c.note("current directories only, no metadata CRC or log replay; unused slot names do not establish historic identity, generation, paths or content")
+	if opt.IncludeLive {
+		c.links = newV4FolderLinks(dirs)
+	}
 	mappingPages := 0
 	for _, ref := range dirs {
 		if e := ctx.Err(); e != nil {
@@ -123,6 +127,9 @@ func (v v4DirectoryInspector) InspectDirectories(ctx context.Context, vol f.Volu
 		}
 		out.Pages = append(out.Pages, pages...)
 		out.Entries = append(out.Entries, rows...)
+	}
+	if e := c.includeFolderLinks(ctx, mappingPages); e != nil {
+		return empty, e
 	}
 	return out, ctx.Err()
 }

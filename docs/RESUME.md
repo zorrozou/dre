@@ -712,3 +712,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [RU04f 离线浏览多次交付中的目录和文件数](verification/RU04-folders.md) 用 `test/folders.py` 复核离线清点。先用 `--summary` 看全批、子树和本层统计，再按名称或总字节数翻页。历史路径以外的名称线索仍须单独诊断。下一步处理缺名目录的分组查询。
 
 [RU04g 用上级目录编号追查缺名目录下的线索](verification/RU04-diagnostic-subtree.md) 运行 `test/directory_scope.py` 和 `test/xfs_v4_catalog.py` 对照证据及父链。XFS V4 大目录的现存名称可能因报告上限整体省略，下一项核对能否保留其中能独立验证的子目录名称。
+
+[XF07z 在超过报告容量的 XFS V4 目录中保留子目录名](verification/XF07-v4-folder-links.md) 用 `test/xfs_v4_folder_links.py` 核对两棵同名文件所在路径，交叉检查父目录的当前名称和子目录的上级编号。`xfs/68` 需重建 XFS 计划和索引。下一步核对小块卷中超过 257 条间接映射记录的目录。

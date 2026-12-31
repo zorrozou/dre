@@ -362,6 +362,8 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
         DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_node.py "$temp/dre"
         CGO_ENABLED=0 go test -p 1 -count=1 -v -run '^(TestV4DirectoryDepth|TestDirectoryNodeBranches)$' ./internal/fs/xfs ./internal/engine
         DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_depth.py "$temp/dre"
+        CGO_ENABLED=0 go test -p 1 -count=1 -v -run '^TestV4Folder' ./internal/fs/xfs
+        DRE_RESTART_TEST="$temp/restart" python3 -u test/xfs_v4_folder_links.py "$temp/dre"
         CGO_ENABLED=0 go test -count=1 -v -run '^TestFreeRanges(Scale)?$' ./pkg/usage
         CGO_ENABLED=0 go test -c -o "$temp/free-range-test" ./internal/fs/xfs
         python3 test/xfs_v4_free_ranges.py "$temp/free-range-test" "$temp/dre"

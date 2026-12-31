@@ -13,7 +13,7 @@ case "$1" in
   ntfs-mixed-512|ntfs-mixed-1024|ntfs-mixed-2048|ntfs-mixed-4096) size=48M ;;
   ntfs|ntfs-history|ntfs-lz|ntfs-list|ntfs-list-deleted|ntfs-copy-8192|ntfs-copy-16384|ntfs-copy-32768|ntfs-copy-65536) size=64M ;;
   xfs-empty-control|xfs-empty-held|xfs-empty-reset|xfs-timeline|xfs-timeline-held|xfs-timeline-empty|xfs|xfs-payload|xfs-payload-gone|xfs-tree|xfs-join|xfs-reuse|xfs-groups|xfs-groups-v4) size=384M ;;
-  xfs-small|xfs-large|xfs-groups-small|xfs-groups-large|xfs-groups-v4-small|xfs-groups-v4-large|xfs-groups-v4-tree-small|xfs-groups-v4-ranges-small|xfs-groups-v4-tree-large|xfs-groups-v4-tree-mid|xfs-groups-v4-block-small|xfs-groups-v4-block-large|xfs-groups-v4-block-mid|xfs-groups-v4-leaf-small|xfs-groups-v4-leaf-large|xfs-groups-v4-leaf-mid|xfs-groups-v4-mapleaf-small|xfs-groups-v4-mapleaf-large|xfs-groups-v4-mapleaf-mid|xfs-groups-v4-node-small|xfs-groups-v4-node-mid|xfs-groups-v4-node-large|xfs-groups-v4-depth-mid|xfs-groups-dense|xfs-groups-ranges-small|xfs-groups-zeros-small) size=387M ;;
+  xfs-small|xfs-large|xfs-groups-small|xfs-groups-large|xfs-groups-v4-small|xfs-groups-v4-large|xfs-groups-v4-tree-small|xfs-groups-v4-ranges-small|xfs-groups-v4-tree-large|xfs-groups-v4-tree-mid|xfs-groups-v4-block-small|xfs-groups-v4-block-large|xfs-groups-v4-block-mid|xfs-groups-v4-leaf-small|xfs-groups-v4-leaf-large|xfs-groups-v4-leaf-mid|xfs-groups-v4-mapleaf-small|xfs-groups-v4-mapleaf-large|xfs-groups-v4-mapleaf-mid|xfs-groups-v4-node-small|xfs-groups-v4-node-mid|xfs-groups-v4-node-large|xfs-groups-v4-depth-mid|xfs-groups-v4-links-mid|xfs-groups-v4-links-large|xfs-groups-v4-links-small|xfs-groups-dense|xfs-groups-ranges-small|xfs-groups-zeros-small) size=387M ;;
   *) exit 2 ;;
 esac
 lab=$(mktemp -d /tmp/dre-lab.XXXXXXXXXX)
@@ -228,7 +228,7 @@ PY
     mkfs.xfs -f -q -b size=1024 -s size=512 -m crc=1,reflink=1 -i size=512,sparse=0 -d agcount=5 "$lab/disk.img" >&2
     mount -t xfs -o loop,nosuid,nodev,noexec,noatime,nodiscard "$lab/disk.img" "$lab/m"
     verify_fixture_mount ;;
-  xfs-groups-v4|xfs-groups-v4-small|xfs-groups-v4-large|xfs-groups-v4-tree-small|xfs-groups-v4-ranges-small|xfs-groups-v4-tree-large|xfs-groups-v4-tree-mid|xfs-groups-v4-block-small|xfs-groups-v4-block-large|xfs-groups-v4-block-mid|xfs-groups-v4-leaf-small|xfs-groups-v4-leaf-large|xfs-groups-v4-leaf-mid|xfs-groups-v4-mapleaf-small|xfs-groups-v4-mapleaf-large|xfs-groups-v4-mapleaf-mid|xfs-groups-v4-node-small|xfs-groups-v4-node-mid|xfs-groups-v4-node-large|xfs-groups-v4-depth-mid)
+  xfs-groups-v4|xfs-groups-v4-small|xfs-groups-v4-large|xfs-groups-v4-tree-small|xfs-groups-v4-ranges-small|xfs-groups-v4-tree-large|xfs-groups-v4-tree-mid|xfs-groups-v4-block-small|xfs-groups-v4-block-large|xfs-groups-v4-block-mid|xfs-groups-v4-leaf-small|xfs-groups-v4-leaf-large|xfs-groups-v4-leaf-mid|xfs-groups-v4-mapleaf-small|xfs-groups-v4-mapleaf-large|xfs-groups-v4-mapleaf-mid|xfs-groups-v4-node-small|xfs-groups-v4-node-mid|xfs-groups-v4-node-large|xfs-groups-v4-depth-mid|xfs-groups-v4-links-mid|xfs-groups-v4-links-large|xfs-groups-v4-links-small)
     block=4096 sector=512 groups=4 inode=256 type=1
     if [[ $1 = *-small ]]; then block=1024 groups=5 type=0
     elif [[ $1 = *-large ]]; then sector=4096 inode=512; fi
@@ -550,6 +550,42 @@ if sys.argv[2] == "xfs-tree":
             if i % 20 == 19:
                 commit()
         commit()
+    os.close(fd)
+    sys.exit(0)
+
+if sys.argv[2].startswith("xfs-groups-v4-links-"):
+    import json
+    folder=root/"catalog"
+    folder.mkdir()
+    commit()
+    ids=[]
+    children=[]
+    for i in range(35002):
+        if i in (37,34600):
+            child=folder/("north" if i==37 else "south")
+            child.mkdir()
+            children.append(child)
+        else:
+            p=folder/f"live-{i:05d}"
+            p.touch(exist_ok=False)
+            ids.append(p.stat().st_ino)
+    commit()
+    print("DRE-MAP","roots",json.dumps([p.stat().st_ino for p in (root,folder,*children)]),flush=True)
+    print("DRE-MAP","entries",json.dumps(ids),flush=True)
+    reports=[]
+    for child in children:
+        group=[]
+        for j in range(24):
+            path=child/f"invoice-{j:03d}.csv"
+            path.touch(exist_ok=False)
+            group.append(path)
+        reports.append(group)
+    commit()
+    print("DRE-MAP","invoices",json.dumps([[p.stat().st_ino for p in group] for group in reports]),flush=True)
+    for group in reports:
+        for j in (7,16):
+            group[j].unlink()
+    commit()
     os.close(fd)
     sys.exit(0)
 

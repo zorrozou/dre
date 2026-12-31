@@ -140,7 +140,9 @@ func (c *v4Catalog) leaf(ctx context.Context, in inode, base f.DirectoryPage) ([
 	show := *c
 	live := tree.ref.Entries - tree.ref.Stale - 2
 	omit := show.options.IncludeLive && tree.ref.Entries > 32768 && live+cost > 32768
+	var parents map[string]v4FolderLink
 	if omit {
+		parents = make(map[string]v4FolderLink)
 		show.options.IncludeLive = false
 	}
 	var parent uint64
@@ -201,6 +203,9 @@ func (c *v4Catalog) leaf(ctx context.Context, in inode, base f.DirectoryPage) ([
 		for j := range rows {
 			rows[j].Page = i
 		}
+		if omit && c.links != nil {
+			c.links.collect(d, len(c.report.Pages)+i, p, block.rows, parents)
+		}
 		out = append(out, rows...)
 		hints, e := c.collectSlack(ctx, p, block, raw, counts)
 		if e != nil {
@@ -230,6 +235,9 @@ func (c *v4Catalog) leaf(ctx context.Context, in inode, base f.DirectoryPage) ([
 		out = append(out, r)
 	}
 	if omit {
+		if c.links != nil {
+			c.links.stage(v4ID(n), len(c.report.Issues), live, parents)
+		}
 		c.report.Suppressed += int64(live)
 		c.note(fmt.Sprintf("inode %d exceeds the directory report capacity, %d live names withheld, deleted-name observations only", n, live))
 	}
