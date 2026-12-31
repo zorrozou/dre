@@ -50,6 +50,26 @@ func SearchWorkbookBounded(ctx context.Context, data []byte, q WorkbookQuery, ma
 	if maxExpanded <= 0 || maxExpanded > MaxWorkbookBytes {
 		return empty, c.ErrRange
 	}
+	budget := WorkbookBudget{Remaining: maxExpanded}
+	return budget.Search(ctx, data, q)
+}
+
+// WorkbookBudget shares a ZIP expansion allowance across serial queries.
+// Initialize Remaining in [0, MaxWorkbookBytes]. Payload validation
+// reserves all declared member sizes even if a later check fails. BIFF8
+// uses none. The allowance does not bound compressed input or memory.
+type WorkbookBudget struct{ Remaining int64 }
+
+// Search has the same query semantics as SearchWorkbook. A zero allowance
+// still permits BIFF8. A budget must not be shared by concurrent callers.
+func (b *WorkbookBudget) Search(ctx context.Context, data []byte, q WorkbookQuery) (WorkbookReport, error) {
+	var empty WorkbookReport
+	if e := ctx.Err(); e != nil {
+		return empty, e
+	}
+	if b == nil || b.Remaining < 0 || b.Remaining > MaxWorkbookBytes {
+		return empty, c.ErrRange
+	}
 	m, e := cells.New(q)
 	if e != nil {
 		return empty, e
@@ -61,7 +81,7 @@ func SearchWorkbookBounded(ctx context.Context, data []byte, q WorkbookQuery, ma
 	if bytes.HasPrefix(data, []byte(cfb.Magic)) {
 		r, e = cfb.FindWorkbook(ctx, data, m)
 	} else {
-		r, e = bin.FindWorkbook(ctx, data, m, maxExpanded)
+		r, e = bin.FindWorkbook(ctx, data, m, &b.Remaining)
 	}
 	if e != nil {
 		return empty, e

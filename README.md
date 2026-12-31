@@ -54,6 +54,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [ZIP 与 ZIP64](docs/verification/M3-zip.md) 用 `--driver zip`，按目录反推整个包的范围。STORE 和 DEFLATE 在预算内复核每个成员的 CRC。只交付原始归档。
 
+[批量工作簿检索](docs/verification/RU04-workbook-batch.md)使用 `dre workbook-batch` 逐份复核 1 至 64 件交付，相同内容只解析一次。支持按全部候选编号回查，不能判断的组单列。
+
 [离线工作簿检索](docs/verification/RU04-workbook-receipt.md) 通过 `dre workbook-find` 选择已完成任务中的一份整件回执。原盘可离线。查询词从标准输入读取，先核对文件摘要，再返回有限的命中位置。
 
 [工作簿文字定位](docs/verification/RU04-xlsx-text.md) 通过 `filecheck.SearchWorkbook` 查询已获授权的完整 XLSX 和 [BIFF8 XLS](docs/verification/RU04-biff-text.md)。默认只返回位置、数量和整件摘要，不输出原文或公式。

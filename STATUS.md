@@ -815,3 +815,5 @@
 - [RU04b 在旧版 XLS 的共享字符串中查找文字](docs/verification/RU04-biff-text.md) `filecheck.SearchWorkbook` 也接收完整的 BIFF8 XLS。检查根目录工作簿流和全部声明记录，按原工作表序号报告可见表内的文字位置。覆盖反序的物理布局和跨记录编码。
 
 - [RU04c 按原授权和交付回执离线查询工作簿](docs/verification/RU04-workbook-receipt.md) `dre workbook-find` 和 `dre.FindWorkbook` 从已完成作业中按候选编号查询一份整件工作簿。原始盘可离线。仅复用已核对摘要的交付字节，片段、假设和限长文件不参与。
+
+- [RU04d 逐份核验交付，在相同内容间复用表格检索结果](docs/verification/RU04-workbook-batch.md) `dre workbook-batch` 和 `dre.FindWorkbooks` 在同一已完成作业中显式选择 1 至 64 份整件。按回执分别读取，再按摘要和长度分组查询。整批共享字节及位置限额，无法检索的组单列。

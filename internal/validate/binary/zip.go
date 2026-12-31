@@ -159,6 +159,9 @@ func zipEndWithSearch(ctx context.Context, v content.View, off int64, q c.Reques
 			}
 			remaining -= z.plain
 		}
+		// Reserve the complete declared size before decoding any member.
+		// A later format rejection still consumes this reservation.
+		*find.remaining = int64(remaining)
 		workbook.Search(find.query)
 		// Only the optional query needs ordering. Local ranges and the
 		// directory have already been verified in physical address order.

@@ -40,60 +40,102 @@ func (w *workbookSelection) buffer() []byte { return w.raw }
 // Only consider the ordinary complete delivery. Never reinterpret a
 // fragment, inferred range, prefix, limited copy or carved child as a
 // complete file. Do not infer the format from a name or a cached label.
-func (w *workbookSelection) prepare(ctx context.Context, r *c.Report, limit int64) (int, error) {
-	var found *c.Candidate
-	for i := range r.Candidates {
-		if e := ctx.Err(); e != nil {
-			return 0, e
-		}
-		a := &r.Candidates[i]
-		if a.ID != w.id {
-			continue
-		}
-		if found != nil {
-			return 0, c.ErrCorrupt
-		}
-		found = a
-	}
-	x := found
-	q := w.request
+func eligibleWorkbook(x *c.Candidate, q *c.Request) bool {
 	if x == nil || q == nil || !slices.Contains(q.Drivers, x.Driver) || x.PrefixLimit != nil || x.AssumedZero != 0 || x.HypothesisSHA256 != "" ||
 		x.NestedReportOnly || x.SelectionExcluded || x.Readable < 1 || x.Readable != x.Region.Length || !x.Region.Valid() {
-		return 0, c.ErrGrant
+		return false
 	}
 	if f := x.File; f != nil {
 		if x.Grade != "mapped" || x.Disposition != "mapped" || x.Region.Offset != 0 || f.Size != x.Readable || f.Fragment != nil || f.RequirePartial || f.Unresolved != "" ||
 			f.RequireDigest && x.CheckedSHA256 == "" || catalog.HasAssumedZero(*f) || !catalog.Allowed(*q, *f) || x.ID != catalog.FileID(x.Driver, f.Key) {
-			return 0, c.ErrGrant
+			return false
 		}
 	} else if !x.CarvedWhole() || x.Disposition != "complete" || x.Driver != "zip" && x.Driver != "cfb" ||
 		x.CarveSpace != nil && x.CarveSpace.State != "free" || q.FreeCarvesOnly && x.CarveSpace == nil {
-		return 0, c.ErrGrant
+		return false
 	}
-	index := -1
+
+	return true
+}
+
+// Resolve each ID exactly once, retaining only the requested entries.
+// Check budgets for every copy before allocating any payload buffer.
+func resolveWorkbooks(ctx context.Context, r *c.Report, q *c.Request, ids []string, maxRecord, maxRead int64) ([]int, error) {
+	if e := ctx.Err(); e != nil {
+		return nil, e
+	}
+	if len(ids) == 0 || len(ids) > MaxWorkbookBatch {
+		return nil, c.ErrRange
+	}
+	ix := make(map[string]int, len(ids))
+	for pos, id := range ids {
+		if _, ok := ix[id]; ok || !safefs.Name(id) {
+			return nil, c.ErrGrant
+		}
+		ix[id] = pos
+	}
+	candidates := make([]*c.Candidate, len(ids))
+	for i := range r.Candidates {
+		if e := ctx.Err(); e != nil {
+			return nil, e
+		}
+		x := &r.Candidates[i]
+		if pos, ok := ix[x.ID]; ok {
+			if candidates[pos] != nil {
+				return nil, c.ErrCorrupt
+			}
+			candidates[pos] = x
+		}
+	}
+	indexes := make([]int, len(ids))
+	for pos, x := range candidates {
+		if !eligibleWorkbook(x, q) {
+			return nil, c.ErrGrant
+		}
+		indexes[pos] = -1
+	}
 	for i, rec := range r.Receipts {
 		if e := ctx.Err(); e != nil {
-			return 0, e
+			return nil, e
 		}
-		if rec.CandidateID != w.id {
+		pos, ok := ix[rec.CandidateID]
+		if !ok {
 			continue
 		}
-		if index >= 0 || !rec.Verified || !job.ValidID(rec.SHA256) || rec.LimitedFrom != 0 || rec.AssumedZero != 0 ||
+		if indexes[pos] >= 0 {
+			return nil, c.ErrCorrupt
+		}
+		x := candidates[pos]
+		if !rec.Verified || !job.ValidID(rec.SHA256) || rec.LimitedFrom != 0 || rec.AssumedZero != 0 ||
 			rec.Logical != (c.Span{Length: x.Readable}) || rec.File != catalog.WholeName(*q, x) ||
 			x.CheckedSHA256 != "" && x.CheckedSHA256 != rec.SHA256 || len(q.MatchSHA256) > 0 && !slices.Contains(q.MatchSHA256, rec.SHA256) {
-			return 0, c.ErrCorrupt
+			return nil, c.ErrCorrupt
 		}
-		index = i
+
+		indexes[pos] = i
 	}
-	if index < 0 {
-		return 0, c.ErrGrant
+	for pos, index := range indexes {
+		if index < 0 {
+			return nil, c.ErrGrant
+		}
+		n := candidates[pos].Readable
+		if n > maxRecord || n > maxRead || n > filecheck.MaxWorkbookBytes {
+			return nil, c.ErrBudget
+		}
+		maxRead -= n
 	}
-	if x.Readable > limit || x.Readable > filecheck.MaxWorkbookBytes {
-		return 0, c.ErrBudget
+	return indexes, nil
+}
+
+func (w *workbookSelection) prepare(ctx context.Context, r *c.Report, limit int64) (int, error) {
+	found, e := resolveWorkbooks(ctx, r, w.request, []string{w.id}, limit, limit)
+	if e != nil {
+		return 0, e
 	}
-	w.hash = r.Receipts[index].SHA256
-	w.raw = make([]byte, x.Readable)
-	return index, nil
+	i := found[0]
+	w.hash = r.Receipts[i].SHA256
+	w.raw = make([]byte, r.Receipts[i].Logical.Length)
+	return i, nil
 }
 
 func FindWorkbook(ctx context.Context, p c.PlanSpec, g c.Grant, opt WorkbookOptions) (WorkbookResult, error) {
