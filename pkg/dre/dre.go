@@ -56,6 +56,7 @@ type (
 	DirectoryEntry        = c.DirectoryEntry
 	DirectorySlot         = c.DirectorySlot
 	DirectoryPage         = c.DirectoryPage
+	DirectoryLeaf         = c.DirectoryLeaf
 	CarveSpace            = c.CarveSpace
 	AllocationReport      = c.AllocationReport
 	AllocationSegment     = c.AllocationSegment

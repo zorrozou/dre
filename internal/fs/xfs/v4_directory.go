@@ -100,7 +100,14 @@ func (d *disk) walkV4Directory(ctx context.Context, read func(int64, int64) ([]b
 	if stale != 0 {
 		return none, f.ErrCorrupt
 	}
-	labels := make(map[string]bool)
+	return d.walkV4Data(ctx, read, owner, parent, h, end, page, hashes, make(map[string]bool), true)
+}
+
+// Both single-block and leaf-form directories use the same local
+// record tags, lengths, name hashes and bestfree constraints. Only
+// logical page zero may contain the two leading dot entries.
+func (d *disk) walkV4Data(ctx context.Context, read func(int64, int64) ([]byte, error), owner, parent uint64, h []byte, end int64, page v4Directory, hashes map[int64]uint32, labels map[string]bool, first bool) (v4Directory, error) {
+	var none v4Directory
 	var wasFree bool
 	for at := int64(16); at < end; {
 		if e := ctx.Err(); e != nil {
@@ -112,7 +119,7 @@ func (d *disk) walkV4Directory(ctx context.Context, read func(int64, int64) ([]b
 		}
 		if u16(prefix, 0) == 0xffff {
 			n := int64(u16(prefix, 2))
-			if wasFree || at < 48 || n < 8 || n%8 != 0 || n > end-at {
+			if wasFree || (first && at < 48) || n < 8 || n%8 != 0 || n > end-at {
 				return none, f.ErrCorrupt
 			}
 			tag, e := read(at+n-2, 2)
@@ -160,11 +167,11 @@ func (d *disk) walkV4Directory(ctx context.Context, read func(int64, int64) ([]b
 		labels[r.name] = true
 		switch r.name {
 		case ".", "..":
-			if r.kind != 0 && r.kind != 2 || r.name == "." && (at != 16 || r.number != owner) || r.name == ".." && (at != 32 || r.number != parent) {
+			if !first || r.kind != 0 && r.kind != 2 || r.name == "." && (at != 16 || r.number != owner) || r.name == ".." && (at != 32 || r.number != parent) {
 				return none, f.ErrCorrupt
 			}
 		default:
-			if at < 48 || r.number == owner || r.number == parent {
+			if (first && at < 48) || r.number == owner || r.number == parent {
 				return none, f.ErrCorrupt
 			}
 			if _, e := d.inodeOffset(r.number); e != nil {
@@ -174,7 +181,7 @@ func (d *disk) walkV4Directory(ctx context.Context, read func(int64, int64) ([]b
 		}
 		at += n
 	}
-	if len(hashes) != 0 || !labels["."] || !labels[".."] || !v4BestFree(h, page.unused) {
+	if len(hashes) != 0 || first && (!labels["."] || !labels[".."]) || !v4BestFree(h, page.unused) {
 		return none, f.ErrCorrupt
 	}
 	return page, ctx.Err()

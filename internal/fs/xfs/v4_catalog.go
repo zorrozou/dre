@@ -81,23 +81,28 @@ func (v v4DirectoryInspector) InspectDirectories(ctx context.Context, vol f.Volu
 		if e := ctx.Err(); e != nil {
 			return empty, e
 		}
-		page, rows, err := c.one(ctx, ref)
+		pages, rows, err := c.one(ctx, ref)
 		if err != nil {
 			if !isolated(err) {
 				return empty, err
 			}
-			c.note(fmt.Sprintf("inode %d lacks a complete short or block directory and parent", ref.number))
+			c.note(fmt.Sprintf("inode %d lacks a complete short, block or leaf directory and parent", ref.number))
 			out.Unmatched++
 			continue
 		}
-		if len(out.Entries)+len(out.Pages)+1+len(rows) > opt.Limit {
+		if len(out.Entries)+len(out.Pages)+len(pages)+len(rows) > opt.Limit {
 			return empty, f.ErrBudget
 		}
-		sort.Slice(rows, func(i, j int) bool { return rows[i].Offset < rows[j].Offset })
+		sort.Slice(rows, func(i, j int) bool {
+			if rows[i].Page != rows[j].Page {
+				return rows[i].Page < rows[j].Page
+			}
+			return rows[i].Offset < rows[j].Offset
+		})
 		for i := range rows {
-			rows[i].Page = len(out.Pages)
+			rows[i].Page += len(out.Pages)
 		}
-		out.Pages = append(out.Pages, page)
+		out.Pages = append(out.Pages, pages...)
 		out.Entries = append(out.Entries, rows...)
 	}
 	return out, ctx.Err()
@@ -114,9 +119,9 @@ func v4ID(n uint64) string { return strconv.FormatUint(n, 10) }
 // The census has already rejected unknown and overlapping mappings.
 // Re-read the actual owner and require byte identity before using its
 // directory data pointer. These observations do not call v4Terminal.
-func (c *v4Catalog) one(ctx context.Context, ref v4DirectoryRef) (f.DirectoryPage, []f.DirectoryEntry, error) {
+func (c *v4Catalog) one(ctx context.Context, ref v4DirectoryRef) ([]f.DirectoryPage, []f.DirectoryEntry, error) {
 	d, n := c.d, ref.number
-	var empty f.DirectoryPage
+	var empty []f.DirectoryPage
 	off, err := d.inodeOffset(n)
 	if err != nil {
 		return empty, nil, err
@@ -157,6 +162,9 @@ func (c *v4Catalog) one(ctx context.Context, ref v4DirectoryRef) (f.DirectoryPag
 		p.Kind = "short"
 		p.Span = f.Span{Offset: off + 100, Length: in.size}
 	case extents:
+		if in.count > 1 {
+			return c.leaf(ctx, in, p)
+		}
 		if in.count != 1 || in.size != d.dirBlock || d.dirBlock < 512 || d.dirBlock > 65536 {
 			return empty, nil, f.ErrGap
 		}
@@ -202,6 +210,22 @@ func (c *v4Catalog) one(ctx context.Context, ref v4DirectoryRef) (f.DirectoryPag
 		return empty, nil, f.ErrCorrupt
 	}
 	p.Parent = v4ID(parent)
+	out, e := c.visible(ctx, in, p, rows, n, parent)
+	if e != nil {
+		return empty, nil, e
+	}
+	if in.format != local {
+		old, e := c.slack(ctx, p, block, raw)
+		if e != nil {
+			return empty, nil, e
+		}
+		out = append(out, old...)
+	}
+	return []f.DirectoryPage{p}, out, nil
+}
+
+func (c *v4Catalog) visible(ctx context.Context, in inode, p f.DirectoryPage, rows []entry, n, parent uint64) ([]f.DirectoryEntry, error) {
+	d := c.d
 	var out []f.DirectoryEntry
 	width := 4
 	if in.format == local && in.body[1] != 0 {
@@ -211,10 +235,10 @@ func (c *v4Catalog) one(ctx context.Context, ref v4DirectoryRef) (f.DirectoryPag
 	used := make(map[string]bool)
 	for _, r := range rows {
 		if err := ctx.Err(); err != nil {
-			return empty, nil, err
+			return nil, err
 		}
 		if r.number == n || r.number == parent || r.name == "." || r.name == ".." || used[r.name] || r.kind > 8 {
-			return empty, nil, f.ErrCorrupt
+			return nil, f.ErrCorrupt
 		}
 		used[r.name] = true
 		var at int64
@@ -240,7 +264,7 @@ func (c *v4Catalog) one(ctx context.Context, ref v4DirectoryRef) (f.DirectoryPag
 		kind, e := d.catalogKind(ctx, r.number)
 		if e != nil {
 			if !isolated(e) {
-				return empty, nil, e
+				return nil, e
 			}
 			c.report.Suppressed++
 			continue
@@ -258,16 +282,10 @@ func (c *v4Catalog) one(ctx context.Context, ref v4DirectoryRef) (f.DirectoryPag
 	}
 	if in.format == local {
 		if trail != in.size {
-			return empty, nil, f.ErrCorrupt
+			return nil, f.ErrCorrupt
 		}
-	} else {
-		old, e := c.slack(ctx, p, block, raw)
-		if e != nil {
-			return empty, nil, e
-		}
-		out = append(out, old...)
 	}
-	return p, out, nil
+	return out, nil
 }
 
 func (d *disk) catalogKind(ctx context.Context, n uint64) (byte, error) {
@@ -325,6 +343,15 @@ func (g geometry) shortV4IDs() bool {
 }
 
 func (c *v4Catalog) slack(ctx context.Context, p f.DirectoryPage, b v4Directory, raw []byte) ([]f.DirectoryEntry, error) {
+	counts := make(map[uint32]int)
+	pending, e := c.collectSlack(ctx, p, b, raw, counts)
+	if e != nil {
+		return nil, e
+	}
+	return c.uniqueSlack(pending, counts)
+}
+
+func (c *v4Catalog) collectSlack(ctx context.Context, p f.DirectoryPage, b v4Directory, raw []byte, counts map[uint32]int) ([]f.DirectoryEntry, error) {
 	d := c.d
 	if p.Length != int64(len(raw)) || p.Length != d.dirBlock || !p.Span.Valid() {
 		return nil, f.ErrCorrupt
@@ -334,10 +361,10 @@ func (c *v4Catalog) slack(ctx context.Context, p f.DirectoryPage, b v4Directory,
 		active[row.number] = true
 	}
 	var pending []f.DirectoryEntry
-	counts := map[uint32]int{}
+
 	for _, gap := range b.unused {
 		u := f.Span{Offset: p.Offset + gap.first, Length: gap.end - gap.first}
-		if gap.first < 48 || gap.end > p.Length || gap.first >= gap.end {
+		if gap.first < 16 || (p.Leaf == nil || p.Leaf.Ordinal == 0) && gap.first < 48 || gap.end > p.Length || gap.first >= gap.end {
 			return nil, f.ErrCorrupt
 		}
 		for at := gap.first; gap.end-at >= 16; {
@@ -389,6 +416,10 @@ func (c *v4Catalog) slack(ctx context.Context, p f.DirectoryPage, b v4Directory,
 			pending = append(pending, row)
 		}
 	}
+	return pending, nil
+}
+
+func (c *v4Catalog) uniqueSlack(pending []f.DirectoryEntry, counts map[uint32]int) ([]f.DirectoryEntry, error) {
 	out := pending[:0]
 	for _, row := range pending {
 		data, e := hex.DecodeString(row.NameHex)

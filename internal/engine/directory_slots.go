@@ -27,23 +27,63 @@ func validSlottedReport(r *c.DirectoryReport, w c.Span, opt f.DirectoryOptions) 
 	owners := map[string]bool{}
 	var regions []c.Span
 	var recordSize int64
-	for _, p := range r.Pages {
+	type leafBudget struct {
+		live, slack int
+		seen        map[string]bool
+		active      map[string]bool
+	}
+	limits := map[string]*leafBudget{}
+	groupEnd := 0
+	for i, p := range r.Pages {
 		a := p.InodeRecord
 		if p.Journal != nil || p.State != "active" || p.Checksum != "unavailable" || p.Owner == "" ||
-			owners[p.Owner] || p.Generation == "" || p.Parent == "" || !f.ValidText(p.Owner, 128) || !f.ValidText(p.Generation, 128) || !f.ValidText(p.Parent, 128) || !w.Contains(p.Span) ||
+			p.Generation == "" || p.Parent == "" || !f.ValidText(p.Owner, 128) || !f.ValidText(p.Generation, 128) || !f.ValidText(p.Parent, 128) || !w.Contains(p.Span) ||
 			a == nil || a.Length < 128 || a.Length > b || a.Length&(a.Length-1) != 0 || a.Offset%a.Length != 0 ||
 			!w.Contains(*a) || recordSize != 0 && a.Length != recordSize {
 			return false
 		}
-		owners[p.Owner] = true
 		recordSize = a.Length
-		regions = append(regions, *a)
+		if (p.Leaf != nil) != (p.Kind == "leaf-data") {
+			return false
+		}
+		if i >= groupEnd {
+			if owners[p.Owner] {
+				return false
+			}
+			owners[p.Owner] = true
+			regions = append(regions, *a)
+			if u := p.Leaf; u != nil {
+				if u.Ordinal != 0 || u.Pages < 1 || u.Pages > 256 || u.Pages > len(r.Pages)-i ||
+					u.Entries < 2 || u.Entries > 8192 || u.Stale < 0 || u.Stale > u.Entries-2 ||
+					u.Index.Length != p.Length || u.Index.Offset%b != 0 || !w.Contains(u.Index) ||
+					p.Length > (8<<20)/int64(u.Pages) || int64(20+u.Pages*2+u.Entries*8) > p.Length ||
+					len(u.IndexSHA256) != 64 {
+					return false
+				}
+				hash, e := hex.DecodeString(u.IndexSHA256)
+				if e != nil || hex.EncodeToString(hash) != u.IndexSHA256 {
+					return false
+				}
+				groupEnd = i + u.Pages
+				regions = append(regions, u.Index)
+				limits[p.Owner] = &leafBudget{u.Entries - u.Stale - 2, u.Stale, make(map[string]bool), make(map[string]bool)}
+				for j := 1; j < u.Pages; j++ {
+					next := r.Pages[i+j]
+					want := *u
+					want.Ordinal = j
+					if next.Leaf == nil || *next.Leaf != want || next.InodeRecord == nil || *next.InodeRecord != *a ||
+						next.Owner != p.Owner || next.Generation != p.Generation || next.Parent != p.Parent || next.Length != p.Length {
+						return false
+					}
+				}
+			}
+		}
 		switch p.Kind {
 		case "short":
 			if !a.Contains(p.Span) {
 				return false
 			}
-		case "block":
+		case "block", "leaf-data":
 			if p.Length < b || p.Length > 65536 || p.Length&(p.Length-1) != 0 || p.Offset%b != 0 {
 				return false
 			}
@@ -89,7 +129,29 @@ func validSlottedReport(r *c.DirectoryReport, w c.Span, opt f.DirectoryOptions) 
 		if e.Kind != "file" && e.Kind != "directory" && !(s.Unused != nil && e.Kind == "unknown") {
 			return false
 		}
-		if p.Kind == "block" {
+		if lim := limits[p.Owner]; lim != nil {
+			first := int64(16)
+			if p.Leaf.Ordinal == 0 {
+				first = 48
+			}
+			if pos.Offset-p.Offset < first || s.Unused != nil && s.Unused.Offset-p.Offset < first {
+				return false
+			}
+			if s.Unused != nil {
+				lim.slack--
+				if lim.slack < 0 || lim.seen[s.NameHash] || lim.active[s.NameHash] {
+					return false
+				}
+				lim.seen[s.NameHash] = true
+			} else {
+				lim.live--
+				if lim.live < 0 || lim.seen[s.NameHash] {
+					return false
+				}
+				lim.active[s.NameHash] = true
+			}
+		}
+		if p.Kind == "block" || p.Kind == "leaf-data" {
 			if len(s.NameHash) != 8 {
 				return false
 			}

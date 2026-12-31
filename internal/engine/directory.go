@@ -135,7 +135,7 @@ func validDirectoryReport(r *c.DirectoryReport, w c.Span, options f.DirectoryOpt
 		return false
 	}
 	for i, p := range r.Pages {
-		if !w.Contains(p.Span) || p.InodeRecord == nil && (p.Length != r.BlockSize || p.Offset%r.BlockSize != 0) || p.Owner == "" || p.Generation == "" || p.Kind == "" || seen[p.Offset] {
+		if p.Leaf != nil || !w.Contains(p.Span) || p.InodeRecord == nil && (p.Length != r.BlockSize || p.Offset%r.BlockSize != 0) || p.Owner == "" || p.Generation == "" || p.Kind == "" || seen[p.Offset] {
 			return false
 		}
 		if p.State != "active" && p.State != "released" || p.Checksum != "passed" && p.Checksum != "unavailable" {
