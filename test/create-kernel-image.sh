@@ -9,7 +9,7 @@ test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 test "$#" = 1
 case "$1" in
   ext4|ext4-payload|ext4-reuse|ext4-sparse1|ext4-sparse2|ext4-sparse4|ext4-all|ext4-ends|ext4-seed|ext4-narrow) size=48M ;;
-  ntfs-names-512|ntfs-names-1024|ntfs-names-2048|ntfs-names-4096) size=64M ;;
+  ntfs-names-root-512|ntfs-names-root-1024|ntfs-names-root-2048|ntfs-names-root-4096|ntfs-names-512|ntfs-names-1024|ntfs-names-2048|ntfs-names-4096) size=64M ;;
   ntfs-mixed-512|ntfs-mixed-1024|ntfs-mixed-2048|ntfs-mixed-4096) size=48M ;;
   ntfs|ntfs-history|ntfs-lz|ntfs-list|ntfs-list-deleted|ntfs-copy-8192|ntfs-copy-16384|ntfs-copy-32768|ntfs-copy-65536) size=64M ;;
   xfs-empty-control|xfs-empty-held|xfs-empty-reset|xfs-timeline|xfs-timeline-held|xfs-timeline-empty|xfs|xfs-payload|xfs-payload-gone|xfs-tree|xfs-join|xfs-reuse|xfs-groups|xfs-groups-v4) size=384M ;;
@@ -237,11 +237,11 @@ PY
     mount -t xfs -o loop,nosuid,nodev,noexec,noatime,nodiscard "$lab/disk.img" "$lab/m"
     verify_fixture_mount ;;
   ntfs-names-*)
-    cluster=${1#ntfs-names-}
+    cluster=${1##*-}
     mkntfs -Q -F -s 512 -c "$cluster" -p 0 -H 255 -S 63 -L DRE "$lab/disk.img" >&2
     mount -t ntfs3 -o loop,nosuid,nodev,noexec,noatime "$lab/disk.img" "$lab/m"
     verify_fixture_mount
-    python3 -I - "$lab/m" >&2 <<'PY'
+    python3 -I - "$lab/m" "$1" >&2 <<'PY'
 from hashlib import shake_256
 import json
 import os
@@ -252,9 +252,13 @@ root = Path(sys.argv[1])
 def mark(key, path):
     print("DRE-MAP", key, json.dumps(path.stat().st_ino))
 
-for group, count in (("small", 3), ("wide", 144)):
-    p = root/group
-    p.mkdir()
+groups = (("small", 3), ("wide", 144))
+if sys.argv[2].startswith("ntfs-names-root-"):
+    groups = (("small", 3), ("root", 144))
+for group, count in groups:
+    p = root if group == "root" else root/group
+    if p != root:
+        p.mkdir()
     mark(group, p)
     for i in range(count):
         label = ("analysis", "r\u00e9sum\u00e9", "\u6587\u4ef6")[i] if i < 3 else f"entry-{i:03}-"+"z"*13

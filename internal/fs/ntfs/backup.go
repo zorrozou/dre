@@ -11,18 +11,18 @@ import (
 
 // Keep the alternate bootstrap opt-in. In particular, never give an
 // allocation consumer evidence from a possible remnant of an older volume.
-type tailDriver struct{ directoryPages, bitmapMirror bool }
+type tailDriver struct{ directoryPages, rootPages, bitmapMirror bool }
 
 var _ f.MethodSelector = Driver{}
 
 func (Driver) Methods() []string {
-	return []string{"backup-boot", "bitmap-mirror", "directory-index", "standard"}
+	return []string{"backup-boot", "bitmap-mirror", "directory-index", "root-index", "standard"}
 }
 func (Driver) SelectMethods(names []string) (f.Driver, error) {
 	if len(names) == 0 {
 		return nil, f.ErrRange
 	}
-	var primary, tail, pages, mirror bool
+	var primary, tail, pages, root, mirror bool
 	for _, s := range names {
 		switch {
 		case s == "bitmap-mirror" && !primary && !mirror:
@@ -31,6 +31,8 @@ func (Driver) SelectMethods(names []string) (f.Driver, error) {
 			primary = true
 		case s == "backup-boot" && !primary && !tail:
 			tail = true
+		case s == "root-index" && !root:
+			root = true
 		case s == "directory-index" && !pages:
 			pages = true
 		default:
@@ -38,12 +40,12 @@ func (Driver) SelectMethods(names []string) (f.Driver, error) {
 		}
 	}
 	if tail {
-		return tailDriver{directoryPages: pages, bitmapMirror: mirror}, nil
+		return tailDriver{directoryPages: pages, rootPages: root, bitmapMirror: mirror}, nil
 	}
 	if mirror {
-		return bitmapMirrorDriver{directoryPages: pages}, nil
+		return bitmapMirrorDriver{directoryPages: pages, rootPages: root}, nil
 	}
-	return Driver{directoryPages: pages}, nil
+	return Driver{directoryPages: pages, rootPages: root}, nil
 }
 
 func (tailDriver) Spec() f.Spec         { return Driver{}.Spec() }
@@ -207,7 +209,7 @@ func (op tailDriver) Open(ctx context.Context, v f.Volume, p f.Probe) (f.Scanner
 		}
 	}
 	d.alternate = p.Reason + ", " + d.systemDetail
-	if e = d.directories(ctx, op.directoryPages); e != nil {
+	if e = d.directories(ctx, Driver{directoryPages: op.directoryPages, rootPages: op.rootPages}); e != nil {
 		return nil, e
 	}
 	return d, nil

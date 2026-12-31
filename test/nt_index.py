@@ -255,7 +255,8 @@ def detached(exe, source, ids, cluster, group="small", options=(), label="NT03d"
         i, = [n for n in (1, 2) if ids[f"{group}-{n}"] == int(f["key"]["object"])]
         hint, = f["links"]
         assert not hint["proven"] and hint["visibility"] == "unknown"
-        assert hint["path"] == group+"/"+next(iter(NAMES[i]))
+        prefix = "" if group == "root" else group+"/"
+        assert hint["path"] == prefix+next(iter(NAMES[i]))
     assert not job(exe, lost, *options, "--directory", group, live=False)[1]
     # Sequence mismatch on either side of the association hides that
     # hint. The content itself still has a complete resident mapping.

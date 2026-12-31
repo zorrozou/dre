@@ -154,6 +154,8 @@ DRE_RESTART_TEST="$temp/restart" python3 test/ntbitmap_mirror.py "$temp/dre"
 python3 test/ntbitmap_array.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/nt_index.py "$temp/dre"
 DRE_RESTART_TEST="$temp/restart" python3 test/nt_index_pages.py "$temp/dre"
+CGO_ENABLED=0 go test -count=1 -v -run '^TestRootIndex' ./internal/fs/ntfs
+DRE_RESTART_TEST="$temp/restart" python3 test/nt_root_index.py "$temp/dre"
 if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     DRE_RESTART_TEST="$temp/restart" python3 test/ntboot.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/ntmixed_delete.py "$temp/dre"
