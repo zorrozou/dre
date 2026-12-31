@@ -46,6 +46,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [Mach-O](docs/verification/M3-macho.md) 用 `--driver macho`。单架构与通用文件一同保留，只想交付完整外层可加 `--outer-only`。
 
+[复合文档恢复](docs/verification/FC03-cfb.md) 用 `--driver cfb`。先检查扇区分配、目录和各条流能否相互印证。只能确认容器时，不推断文件扩展名。
+
 [PDF 版本恢复](docs/verification/M3-pdf.md) 用 `--driver pdf`。默认保留有引用关系的历史版本，`--outer-only` 只交付最外层的完整范围。正文和页面完整性需另验。
 
 [ZIP 与 ZIP64](docs/verification/M3-zip.md) 用 `--driver zip`，按目录反推整个包的范围。STORE 和 DEFLATE 在预算内复核每个成员的 CRC。只交付原始归档。

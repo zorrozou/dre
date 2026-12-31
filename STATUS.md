@@ -775,3 +775,5 @@
 - [XF07t 核对 XFS V4 块目录和旧名所在的合并空槽](docs/verification/XF07-v4-block.md) 三种布局各核对在用 14 件及已删除 4 件。三个旧槽落入同一空段。旧名仅作线索，按目录选择只返回 14 件。
 
 - [XF07u 无可用日志时单独查询 XFS V4 目录线索](docs/verification/XF07-v4-slots.md) 单独授权 `--method v4-owners --inspect-directories`。三卷日志完全不可读时各查到 4 条旧名，未将它们转换成恢复对象。缺少类型的 4 条单独统计。
+
+- [FC03j 按扇区分配和流目录恢复 CFB 复合文档](docs/verification/FC03-cfb.md) 新增显式 `--driver cfb`。支持常规流、短流和多级分配表，结果只标明容器结构。独立工具复读两份合成工作簿的 1,806 个单元格。
