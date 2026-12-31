@@ -783,3 +783,5 @@
 - [FC03l 在 ZIP 校验过程中核对 XLSX 包和单元格引用](docs/verification/FC03-xlsx.md) `zip/2` 增加 XLSX 结构依据。两种写入器生成的四份表格均逐字节找回，共复读 25,616 个单元格。53 个仅保留有效 ZIP 的改动样本均未标注 XLSX。
 
 - [FC03m 核对 EMF 绘图记录和不同写入器的结束标记](docs/verification/FC03-emf.md) 新增显式 `--driver emf`。九份独立原件逐字节找回，核对三种尾部写法和实物转换结果。两种非标准尾部另列兼容标识。
+
+- [RU03m 离线核对多次恢复的交付份数、重复内容与名称冲突](docs/verification/RU03-inventory.md) 新增 `dre inventory` 和 `dre.QueryInventory`。17 个任务的 25 份普通回执中有 18 份整件，按长度与摘要分为 6 组。2 份通过原件摘要核对。

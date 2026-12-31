@@ -650,3 +650,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC03l 在 ZIP 校验过程中核对 XLSX 包和单元格引用](verification/FC03-xlsx.md) 旧 ZIP 计划与索引需要重建。复跑 `test/xlsx.py`、`test/ziparchives.py` 和原有 ZIP 片段及 ext4 前缀回归。CRC 只核验 ZIP 成员，不代表内容或公式正确。
 
 [FC03m 核对 EMF 绘图记录和不同写入器的结束标记](verification/FC03-emf.md) 复跑 `test/emf.py`。普通记录链与受限的非标准尾部分开统计。调色板和图像内容没有整件校验和，需独立摘要。
+
+[RU03m 离线核对多次恢复的交付份数、重复内容与名称冲突](verification/RU03-inventory.md) 复跑 `test/inventory.py --images`。跨页传入首个结果的 `token`。仅核对历史回执，检查当前输出要另跑 `dre verify`。分组不转移路径、可信等级或原件匹配结论。

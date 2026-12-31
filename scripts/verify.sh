@@ -27,6 +27,7 @@ python3 test/workspacetest.py "$temp/dre"
 python3 test/ruleledger.py
 python3 test/acceptance.py "$temp/dre" "$@"
 python3 test/queryreports.py "$temp/dre"
+python3 test/inventory.py "$temp/dre"
 python3 test/preview.py "$temp/dre"
 python3 test/customrules.py "$temp/dre"
 python3 test/scanselect.py "$temp/dre"
