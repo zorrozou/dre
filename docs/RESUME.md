@@ -670,3 +670,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [IX02h 从作业记录离线查询空间总量和空闲较多的区间](verification/IX02-allocation-brief.md) 用 `test/allocation_brief.py` 复验明细重算、已存摘要、成员哈希、分区、缺口及过期快照。按 `snapshot` 锁定同一版本。快照来自受信的工作目录，`checked_now=false`，不能据此认定原盘未变或文件内容可恢复。
 
 [XF07x 核对旧版 XFS 大目录的多张名称索引与独立空闲表](verification/XF07-v4-node.md) 升级到 `xfs/63` 请重建旧计划和索引。复跑 `test/xfs_v4_node.py` 与之前的短目录、块目录、单叶和间接映射用例。仅支持一级索引、连续数据区和一张空闲表。
+
+[FC07a.4 按窗口查找当前已确认空闲的连续区间](verification/FC07-confirmed-ranges.md) 在专用实验机复跑 `test/xfs_v4_free_ranges.py` 和 `TestFreeRangesScale`。完整检查后才返回可查询对象，未知不作空闲，历史认领另查。下一步验证搜索窗口与正式交付核对。

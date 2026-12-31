@@ -354,6 +354,9 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
         DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_map_directory.py "$temp/dre"
         CGO_ENABLED=0 go test -p 1 -count=1 -v -run '^(TestV4NodeIndex|TestDirectoryNodeSlots)$' ./internal/fs/xfs ./internal/engine
         DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_node.py "$temp/dre"
+        CGO_ENABLED=0 go test -count=1 -v -run '^TestFreeRanges(Scale)?$' ./pkg/usage
+        CGO_ENABLED=0 go test -c -o "$temp/free-range-test" ./internal/fs/xfs
+        python3 test/xfs_v4_free_ranges.py "$temp/free-range-test" "$temp/dre"
     else
         echo "XFS v4 checks skipped. Set DRE_XFS_V4=1 on a kernel and xfsprogs with legacy support."
     fi

@@ -4,7 +4,6 @@ import (
 	"context"
 	"sort"
 
-	c "github.com/zorrozou/dre/internal/contracts"
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
 
@@ -35,19 +34,14 @@ func CheckCarvePartition(ctx context.Context, d PartitionGuard, v f.Volume, prio
 	if e := ctx.Err(); e != nil {
 		return empty, e
 	}
-	if d == nil || !d.OrderedCarveAllocation() || len(targets) == 0 || limit < 1 || limit > 1<<24 || q.Member != "data" || !q.Valid() {
+	if len(targets) == 0 {
 		return empty, f.ErrRange
 	}
 	if len(targets) > 1<<17 {
 		return empty, f.ErrBudget
 	}
-	m, ok := v.Member(q.Member)
-	if !ok || m.View == nil || !accepts(d, m) || m.Role != "data" {
-		return empty, f.ErrRange
-	}
-	desc := m.View.Descriptor()
-	if desc.ID == "" || desc.Version == "" || !desc.Read.Contains(q.Span) {
-		return empty, f.ErrRange
+	if e := guardScope(d, v, q, limit); e != nil {
+		return empty, e
 	}
 	subjects := append([]f.Span(nil), targets...)
 	for _, w := range subjects {
@@ -59,12 +53,9 @@ func CheckCarvePartition(ctx context.Context, d PartitionGuard, v f.Volume, prio
 	if e := ctx.Err(); e != nil {
 		return empty, e
 	}
-	p, err := d.Probe(ctx, v)
+	p, err := guardProbe(ctx, d, v, prior)
 	if err != nil {
 		return empty, err
-	}
-	if p != prior || !p.Matched || p.Unsupported != "" || p.VolumeID == "" || p.BlockSize <= 0 || !f.ValidText(p.VolumeID, 1024) || !f.ValidText(p.Reason, 2048) {
-		return empty, c.ErrIdentity
 	}
 	apply := func(r Observation) error {
 		out.Observations++
