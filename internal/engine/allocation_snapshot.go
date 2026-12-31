@@ -48,7 +48,7 @@ func AllocationSnapshot(ctx context.Context, st *job.State, id string) (c.Alloca
 	if s.Status != status {
 		return empty, c.ErrCorrupt
 	}
-	base, e := savedAllocationBase(p, r)
+	base, e := savedInspectionBase(p, r, a)
 	if e != nil {
 		return empty, e
 	}
@@ -63,8 +63,10 @@ func AllocationSnapshot(ctx context.Context, st *job.State, id string) (c.Alloca
 // explicitly verified member had no missing bytes. Its second hash input
 // is therefore the hash of an empty gap list. This checks a saved claim,
 // not the present state of the original volume.
-func savedAllocationBase(p c.PlanSpec, r *c.Report) (string, error) {
-	q, a := p.Request, r.Allocation
+// With a nil allocation, verify a directory inspection's primary
+// view only. Its member-relative addresses are checked by the caller.
+func savedInspectionBase(p c.PlanSpec, r *c.Report, a *c.AllocationReport) (string, error) {
+	q := p.Request
 	if !p.View.Read.Valid() || p.View.Read != q.Read || (q.Partition != 0) != (r.Layout != nil) {
 		return "", c.ErrCorrupt
 	}
@@ -85,9 +87,9 @@ func savedAllocationBase(p c.PlanSpec, r *c.Report) (string, error) {
 		return "", c.ErrCorrupt
 	}
 	checks := newMemberChecks(q)
-	matched := false
+	matched := a == nil
 	member := func(id string, d c.ViewDescriptor) (string, error) {
-		if id == a.Member {
+		if a != nil && id == a.Member {
 			if matched || d.Kind == "missing" || d.Version != a.Version || !(c.Span{Length: d.Read.Length}).Contains(a.Span) {
 				return "", c.ErrCorrupt
 			}

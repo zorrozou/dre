@@ -857,3 +857,5 @@
 - [XF07z.4 单独列出 XFS V4 缺少文件记录的旧名线索](docs/verification/XF07-v4-untracked.md) 单独选择 `v4-released-names`。只在目录残留、唯一失效哈希、缺少编号记录和空闲块一致时，允许按 `untracked` 查询。两个测试卷额外 217 和 2 条线索，无新增正文读取或交付。
 
 - [RU04h 用部分原名和上级目录名查找离线目录线索](docs/verification/RU04-diagnostic-name-search.md) 目录诊断支持按文件名、上级目录名的字面片段查询。仅匹配观察过的名字节，保留原有冲突与占位符。在 714 行目录中定位一条记录的工具回复中位数为 186 tokens。
+
+- [RU04i 把离线目录分页固定在同一份已完成的检查点上](docs/verification/RU04-directory-snapshot.md) `--with-snapshot` 返回本次目录诊断检查点的摘要。翻页时用 `--snapshot` 核对。续跑改变检查点后旧标识失效。

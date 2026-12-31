@@ -724,3 +724,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF07z.4 单独列出 XFS V4 缺少文件记录的旧名线索](verification/XF07-v4-untracked.md) `xfs/72` 需重建 XFS 计划和索引。运行 `test/xfs_v4_untracked.py`，普通方法和额外诊断分别核对。仅按 `--hint-state untracked` 列出弱线索，不能证明文件存在。
 
 [RU04h 用部分原名和上级目录名查找离线目录线索](verification/RU04-diagnostic-name-search.md) 复测 `test/directory_contains.py`。`--hint-name-contains` 与 `--hint-folder-contains` 在目录诊断作业上运行。大小写敏感，不把显示替代值当成原始名称。
+
+[RU04i 把离线目录分页固定在同一份已完成的检查点上](verification/RU04-directory-snapshot.md) 复测 `test/directory_snapshot.py`。按同一 `snapshot` 翻页，在续跑前后核对标识。仅使用可信工作目录，仍需区分缺名、孤立和未验证名称。

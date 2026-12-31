@@ -10,6 +10,8 @@ dre query --work "$WORK" --job "$ID" --directory-tree --hint-evidence journal --
 dre query --work "$WORK" --job "$ID" --directory-tree --hint-name-source generated --summary
 ```
 
+准备翻页或记录编号时，先[固定目录检查点](RU04-directory-snapshot.md)，防止续跑后误用原来的编号。
+
 三份同名文件都可能叫 `member.dat`。先核对每行的父编号，再缩小范围。查一个编号时可以看到多个别名。未找到仅表示这次采集的目录证据中没有符合条件的行。如果原作业为部分结果，筛选不会改变它的状态。
 
 [五种规模的回复量对照](BM03-directory-replies.md)同时列出完整翻页、引擎查询和已有本地脚本三种情况。

@@ -285,6 +285,14 @@ func inspectDirectories(ctx context.Context, reg driver.Registry, st *job.State,
 	if resume && !reflect.DeepEqual(st.Report.Directories, &report) {
 		return "", c.ErrIdentity
 	}
+	digest, err := directoryDigest(layoutID, report)
+	if err == nil {
+		st.Report.Directories = &report
+	}
+	return digest, err
+}
+
+func directoryDigest(layoutID string, report c.DirectoryReport) (string, error) {
 	b, e := json.Marshal(report)
 	if e != nil {
 		return "", e
@@ -295,7 +303,6 @@ func inspectDirectories(ctx context.Context, reg driver.Registry, st *job.State,
 	h := sha256.New()
 	h.Write([]byte(layoutID))
 	h.Write(b)
-	st.Report.Directories = &report
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 

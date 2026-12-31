@@ -19,6 +19,8 @@ type DirectoryTreeQuery struct {
 }
 
 type DirectoryTreePage struct {
+	// Present only for an explicitly checked saved diagnostic.
+	Snapshot string `json:"snapshot,omitempty"`
 	// A subset of the kind counts. These names lack an indexed record.
 	UntrackedNames int `json:"untracked_names,omitempty"`
 	// SourceRows is present on filtered pages. Remaining counters describe
