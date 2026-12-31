@@ -43,30 +43,12 @@ func (Driver) Allocation(ctx context.Context, v f.Volume, p f.Probe, q u.Query, 
 		}
 		return emit(u.Observation{Span: q.Span, Kind: u.Unknown, Source: "NTFS system reservations unavailable"})
 	}
-	d.system.normalize()
-	d.lists.normalize()
 	if d.unknownMetadata != 0 {
 		label += " with incomplete system mappings"
 	} else {
 		label += " checked against system records"
 	}
-	e = q.Units(ctx, area, d.cluster, label, func(i int64) (u.Kind, error) {
-		used, err := d.allocated.bit(ctx, i)
-		if err != nil {
-			if isolated(err) {
-				return u.Unknown, nil
-			}
-			return "", err
-		}
-		if used {
-			return u.Used, nil
-		}
-		at := i * d.cluster
-		if at == 0 || d.unknownMetadata != 0 || d.system.contains(at) || d.lists.contains(at) {
-			return u.Unknown, nil
-		}
-		return u.Free, nil
-	}, emit)
+	e = d.bitmapAllocation(ctx, q, area, label, emit)
 	if e != nil {
 		return e
 	}

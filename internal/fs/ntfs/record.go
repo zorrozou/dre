@@ -14,7 +14,7 @@ import (
 
 type Driver struct{ directoryPages, rootPages bool }
 
-func (Driver) Spec() f.Spec { return f.Spec{Name: "ntfs", Version: "18"} }
+func (Driver) Spec() f.Spec { return f.Spec{Name: "ntfs", Version: "19"} }
 
 var le = binary.LittleEndian
 

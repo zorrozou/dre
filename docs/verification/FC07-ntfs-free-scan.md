@@ -49,4 +49,4 @@ DRE_REMOTE_LAB=1 DRE_PRIVATE_MOUNT=1 DRE_RESTART_TEST="$LAB/restart" \
   python3 test/ntfs_free_scan.py "$DRE"
 ```
 
-此阶段仍受通用逐单元遍历上限约束。大卷应单独核实分配预算，不能用小卷耗时直接外推。
+上述验证使用 ntfs/18。后续 [ntfs/19 的位图查询](IO01-ntfs-map.md)支持更大范围。大卷应单独核实分配预算，不能用小卷耗时直接外推。

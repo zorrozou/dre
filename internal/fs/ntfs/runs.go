@@ -183,18 +183,28 @@ type bitmap struct {
 	bits *cluster.Table
 }
 
-func (b *bitmap) bit(ctx context.Context, n int64) (bool, error) {
-	if b.view == nil || n < 0 {
-		return false, f.ErrRange
+func (b *bitmap) table() (*cluster.Table, error) {
+	if b.view == nil {
+		return nil, f.ErrRange
 	}
 	if b.bits == nil {
 		table, err := cluster.NewTable(b.view, b.view.Descriptor().Read, 1, cluster.LSB0)
 		if err != nil {
-			return false, err
+			return nil, err
 		}
 		b.bits = table
 	}
-	value, err := b.bits.At(ctx, uint64(n))
+	return b.bits, nil
+}
+func (b *bitmap) bit(ctx context.Context, n int64) (bool, error) {
+	if n < 0 {
+		return false, f.ErrRange
+	}
+	table, e := b.table()
+	if e != nil {
+		return false, e
+	}
+	value, err := table.At(ctx, uint64(n))
 	return value == 1, err
 }
 func (d *disk) fileRuns(ctx context.Context, r record, a attribute) ([]f.Run, error) {

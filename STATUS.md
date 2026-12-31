@@ -829,3 +829,5 @@
 - [FC07a.8 NTFS 空闲区搜索与系统区分配复核](docs/verification/FC07-ntfs-free-scan.md) ntfs/18 支持默认文件恢复时只搜索有空闲依据的区域。当前分配查询和交付过滤同时复核已知系统区，保留卷尾。四组首轮读量降低 8.58% 至 23.18%，仍逐字节核对原件。
 
 - [IO01f 按连续范围遍历带缺口的单比特位图](docs/verification/IO01-packed-runs.md) 新增 Table.WalkBits。按页读取，合并相邻取值，跨读缺口保留未知。用 384 MiB 的按需生成位图核对 12 TiB 地址模型的 32.21 亿个簇，不代表实盘吞吐。
+
+- [IO01g 按连续位段查询大容量 NTFS 分配图](docs/verification/IO01-ntfs-map.md) ntfs/19 使用连续位段核对分配证据。257 GiB、12 TiB 稀疏 NTFS 卷的详细查询和 17 段汇总与独立统计一致，重开后相同。大卷只测元数据查询。

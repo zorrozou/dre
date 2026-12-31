@@ -423,6 +423,8 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     DRE_RESTART_TEST="$temp/restart" python3 test/ext4_free_scan.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/ntfs_free_scan.py "$temp/dre"
     CGO_ENABLED=0 go test -count=1 -v -run '^TestBitRuns' ./pkg/cluster
+    CGO_ENABLED=0 go test -count=1 -v -run '^TestBitmapWalk' ./internal/fs/ntfs
+    python3 -u test/ntfs_large_allocation.py "$temp/dre"
     python3 test/stack.py "$temp/dre"
 else
     echo "Kernel deletion tests skipped. Set DRE_PRIVATE_MOUNT=1 on the isolated lab."
