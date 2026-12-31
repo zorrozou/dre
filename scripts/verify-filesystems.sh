@@ -363,6 +363,8 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
         DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_free_scan.py "$temp/dre"
         CGO_ENABLED=0 go test -count=1 -v -p 1 -run '^Test(FreeScanShortReads|FragmentedScratch)$' ./internal/carve ./internal/content
         python3 test/xfs_v4_free_io.py "$temp/dre"
+        CGO_ENABLED=0 go test -count=1 -p 1 -run '^TestFree(BatchEnd|BatchWide|Next)$' -v ./internal/carve ./pkg/usage
+        DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_free_batches.py "$temp/dre"
         CGO_ENABLED=0 go test -count=1 -p 1 -run '^Test(WorkbookSearch|WorkbookScope|SearchCells)$' -v ./internal/validate/cells ./pkg/filecheck
         CGO_ENABLED=0 go test -c -o "$temp/workbook" ./pkg/filecheck
         python3 test/workbook_xlsx.py "$temp/workbook" "$temp/dre"

@@ -686,3 +686,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [RU04d 逐份核验交付，在相同内容间复用表格检索结果](verification/RU04-workbook-batch.md) 复跑 `test/workbook_batch.py` 及可选的 `test/workbook_batch_tokens.py`。核对全部副本独立验收、不同内容单独计数和超限无部分结果。后续补齐旧版 XFS 多层目录的独立证据。
 
 [XF07y 旧版 XFS 二级节点目录的旧名与父目录证据](verification/XF07-v4-depth.md) 升级 `xfs/64` 请重建计划和索引。复跑 `test/xfs_v4_depth.py`。仍限一张空闲表、两层索引和连续的目录逻辑空间。后续减少连续排除范围的冗余扫描检查点。
+
+[IO01e 合并连续排除范围的扫描检查点](verification/IO01-free-batches.md) 检查 `test/xfs_v4_free_batches.py` 的新旧程序对照与旧版中间游标重开。下一步将有序分配图与原来的文件系统对象认领分开复用，保持原有导出规则。
