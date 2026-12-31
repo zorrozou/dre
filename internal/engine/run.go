@@ -274,7 +274,11 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 	if err != nil {
 		return empty, err
 	}
-	meter, err := content.NewPacedJobMeter(limit, rates)
+	newMeter := content.NewPacedJobMeter
+	if p.Request.ScanConfirmedFree {
+		newMeter = content.NewFragmentedJobMeter
+	}
+	meter, err := newMeter(limit, rates)
 	if err != nil {
 		return empty, err
 	}

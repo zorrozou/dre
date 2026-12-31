@@ -38,27 +38,34 @@ func readFree(ctx context.Context, v content.View, scan c.Span, x *u.FreeRanges,
 		return c.ErrIdentity
 	}
 	area := c.Span{Offset: scan.Offset - bound.Offset, Length: scan.Length}
-	return x.Walk(ctx, area, func(w c.Span) error {
-		reset()
-		w.Offset += bound.Offset
-		next := w.Offset
-		var failed error
-		e := v.Read(ctx, w, func(p content.Piece) error {
-			if failed != nil {
-				return failed
-			}
-			if err := ctx.Err(); err != nil {
-				failed = err
-				return err
-			}
-			if p.Offset != next || !w.Contains(p.Span) || len(p.Bytes) > 0 && int64(len(p.Bytes)) != p.Length {
-				failed = c.ErrCorrupt
-				return failed
-			}
-			next = p.End()
-			failed = emit(p)
+	// Walk and View.Read return only after their callbacks have finished.
+	// Keep a single callback for the batch so the per-run state and
+	// closure do not escape to a new allocation for every tiny interval.
+	var w c.Span
+	var next int64
+	var failed error
+	visit := func(p content.Piece) error {
+		if failed != nil {
 			return failed
-		})
+		}
+		if err := ctx.Err(); err != nil {
+			failed = err
+			return err
+		}
+		if p.Offset != next || !w.Contains(p.Span) || len(p.Bytes) > 0 && int64(len(p.Bytes)) != p.Length {
+			failed = c.ErrCorrupt
+			return failed
+		}
+		next = p.End()
+		failed = emit(p)
+		return failed
+	}
+	return x.Walk(ctx, area, func(r c.Span) error {
+		reset()
+		w = r
+		w.Offset += bound.Offset
+		next = w.Offset
+		e := v.Read(ctx, w, visit)
 		if failed != nil {
 			return failed
 		}
