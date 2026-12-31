@@ -3,8 +3,9 @@ package content
 import "sync"
 
 const (
-	minScratch = 32 << 10
-	maxScratch = 1 << 20
+	minScratch         = 32 << 10
+	minFragmentScratch = 512
+	maxScratch         = 1 << 20
 )
 
 // This is a one-slot cache, not a limit on simultaneous readers. Never
@@ -13,6 +14,8 @@ const (
 type readScratch struct {
 	mu    sync.Mutex
 	spare []byte
+	// Set once when creating a job that walks many small ranges.
+	fragments bool
 }
 
 func (r *readScratch) borrow(size int64) []byte {
@@ -36,4 +39,19 @@ func (r *readScratch) release(b []byte) {
 		r.spare = b[:0]
 	}
 	r.mu.Unlock()
+}
+
+// NewFragmentedJobMeter retains the usual single job-local spare, also
+// lending it to short reads down to one 512-byte sector. It does not
+// align or expand reads or change read admission, pacing or failures.
+func NewFragmentedJobMeter(limit int64, rates map[string]int64) (*Meter, error) {
+	m, e := NewPacedJobMeter(limit, rates)
+	if e != nil {
+		return nil, e
+	}
+	m.scratch.fragments = true
+	return m, nil
+}
+func (r *readScratch) eligible(n int64) bool {
+	return n <= maxScratch && (n >= minScratch || r.fragments && n >= minFragmentScratch)
 }

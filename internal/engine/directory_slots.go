@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"encoding/binary"
 	"encoding/hex"
 	"sort"
 
@@ -33,6 +34,7 @@ func validSlottedReport(r *c.DirectoryReport, w c.Span, opt f.DirectoryOptions) 
 		active      map[string]bool
 	}
 	limits := map[string]*leafBudget{}
+	routes := map[string]*directoryNodeCounts{}
 	groupEnd := 0
 	remaining := opt.Limit - len(r.Pages) - len(r.Entries)
 	for i, p := range r.Pages {
@@ -44,7 +46,7 @@ func validSlottedReport(r *c.DirectoryReport, w c.Span, opt f.DirectoryOptions) 
 			return false
 		}
 		recordSize = a.Length
-		if (p.Leaf != nil) != (p.Kind == "leaf-data") || p.Mapping != nil && (p.Leaf == nil || p.Leaf.Ordinal != 0) {
+		if (p.Leaf != nil) != (p.Kind == "leaf-data") || (p.Mapping != nil || p.Node != nil) && (p.Leaf == nil || p.Leaf.Ordinal != 0) {
 			return false
 		}
 		if i >= groupEnd {
@@ -55,9 +57,9 @@ func validSlottedReport(r *c.DirectoryReport, w c.Span, opt f.DirectoryOptions) 
 			regions = append(regions, *a)
 			if u := p.Leaf; u != nil {
 				if u.Ordinal != 0 || u.Pages < 1 || u.Pages > 256 || u.Pages > len(r.Pages)-i ||
-					u.Entries < 2 || u.Entries > 8192 || u.Stale < 0 || u.Stale > u.Entries-2 ||
+					u.Entries < 2 || u.Entries > 32768 || u.Stale < 0 || u.Stale > u.Entries-2 ||
 					u.Index.Length != p.Length || u.Index.Offset%b != 0 || !w.Contains(u.Index) ||
-					p.Length > (8<<20)/int64(u.Pages) || int64(20+u.Pages*2+u.Entries*8) > p.Length ||
+					p.Length > (8<<20)/int64(u.Pages) || !checkDirectoryNode(p, w, b, &remaining, &regions) ||
 					len(u.IndexSHA256) != 64 {
 					return false
 				}
@@ -83,6 +85,9 @@ func validSlottedReport(r *c.DirectoryReport, w c.Span, opt f.DirectoryOptions) 
 						regions = append(regions, mp.Span)
 					}
 					remaining -= u.MappingPages
+				}
+				if p.Node != nil {
+					routes[p.Owner] = &directoryNodeCounts{node: p.Node}
 				}
 				groupEnd = i + u.Pages
 				regions = append(regions, u.Index)
@@ -179,6 +184,13 @@ func validSlottedReport(r *c.DirectoryReport, w c.Span, opt f.DirectoryOptions) 
 			if pos.Offset%8 != 0 || pos.Length%8 != 0 || s.TagOffset == nil || err != nil || len(h) != 4 || hex.EncodeToString(h) != s.NameHash {
 				return false
 			}
+			if x := routes[p.Owner]; x != nil {
+				if s.Unused != nil {
+					x.slack = append(x.slack, binary.BigEndian.Uint32(h))
+				} else {
+					x.live = append(x.live, binary.BigEndian.Uint32(h))
+				}
+			}
 		} else if s.Unused != nil || s.TagOffset != nil || s.NameHash != "" {
 			return false
 		}
@@ -203,6 +215,11 @@ func validSlottedReport(r *c.DirectoryReport, w c.Span, opt f.DirectoryOptions) 
 			}
 			gap = u
 			until = u.End()
+		}
+	}
+	for _, x := range routes {
+		if !x.fits(x.live, false) || !x.fits(x.slack, true) {
+			return false
 		}
 	}
 	return true

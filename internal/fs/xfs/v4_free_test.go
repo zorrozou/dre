@@ -62,6 +62,9 @@ func TestV4GuardScope(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+	if g, ok := m.(u.PartitionGuard); !ok || !g.OrderedCarveAllocation() {
+		t.Fatal("missing allocation partition")
+	}
 	g, ok := m.(u.CarveGuard)
 	if !ok {
 		t.Fatal("missing claim pass")

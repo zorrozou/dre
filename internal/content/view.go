@@ -91,7 +91,7 @@ func (s *Source) Read(ctx context.Context, w c.Span, emit func(Piece) error) err
 	}
 	size := min(w.Length, s.chunk)
 	var buf []byte
-	if r := s.meter.scratch; r != nil && size >= minScratch && size <= maxScratch {
+	if r := s.meter.scratch; r != nil && r.eligible(size) {
 		buf = r.borrow(size)
 		defer r.release(buf)
 	} else {

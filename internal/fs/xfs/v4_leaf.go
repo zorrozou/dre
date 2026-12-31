@@ -14,42 +14,8 @@ import (
 // of a damaged size or a leaf at a very large logical address.
 const v4LeafOffset int64 = 1 << 35
 
-func (d *disk) v4LeafLocations(in inode) ([]int64, int64, error) {
-	size := d.dirBlock
-	if size < 512 || size > 65536 || d.block < 512 || size%d.block != 0 || in.size < size || in.size%size != 0 ||
-		in.size/size > 256 || in.size > 8<<20 || in.count < 2 || in.count > uint64(len(in.body)/16) {
-		return nil, 0, f.ErrGap
-	}
-	var pages []int64
-	for i := 0; i < int(in.count); i++ {
-		x, e := d.extent(in.body[16*i:])
-		if e != nil || x.unwritten || x.length*d.block%size != 0 {
-			return nil, 0, f.ErrCorrupt
-		}
-		group, start := x.physical/d.agblocks, x.physical%d.agblocks
-		if group < 0 || group >= int64(len(d.groups)) {
-			return nil, 0, f.ErrCorrupt
-		}
-		if end, res := d.groups[group].boundary(start, start+x.length); !res || end != start+x.length {
-			return nil, 0, f.ErrCorrupt
-		}
-		if i == int(in.count)-1 {
-			if x.logical*d.block != v4LeafOffset || x.length*d.block != size || int64(len(pages))*size != in.size {
-				return nil, 0, f.ErrGap
-			}
-			return pages, x.physical * d.block, nil
-		}
-		if x.logical*d.block != int64(len(pages))*size || x.length*d.block > in.size-x.logical*d.block {
-			return nil, 0, f.ErrGap
-		}
-		for delta := int64(0); delta < x.length*d.block; delta += size {
-			pages = append(pages, x.physical*d.block+delta)
-		}
-	}
-	return nil, 0, f.ErrCorrupt
-}
-
 type v4LeafIndex struct {
+	node   *f.DirectoryNode
 	ref    f.DirectoryLeaf
 	owners []map[int64]uint32
 	best   []uint16
@@ -72,8 +38,20 @@ func decodeV4Leaf(ctx context.Context, b []byte, at int64, n int) (v4LeafIndex, 
 	if count < 2 || stale > count-2 || 16+8*count > tail {
 		return empty, f.ErrCorrupt
 	}
+	out, e := startV4Leaf(b, at, n, b, tail)
+	if e != nil {
+		return empty, e
+	}
+	if e = out.appendV4Leaf(ctx, b, count, stale); e != nil {
+		return empty, e
+	}
+	return out, ctx.Err()
+}
+
+func startV4Leaf(b []byte, at int64, n int, free []byte, tail int) (v4LeafIndex, error) {
+	var empty v4LeafIndex
 	out := v4LeafIndex{ref: f.DirectoryLeaf{
-		Index: f.Span{Offset: at, Length: int64(len(b))}, IndexSHA256: fmt.Sprintf("%x", sha256.Sum256(b)), Pages: n, Entries: count, Stale: stale,
+		Index: f.Span{Offset: at, Length: int64(len(b))}, IndexSHA256: fmt.Sprintf("%x", sha256.Sum256(b)), Pages: n,
 	}, owners: make([]map[int64]uint32, n), best: make([]uint16, n),
 		keys: v4Directory{leaves: make(map[uint32]int), stale: make(map[uint32]bool)}}
 	if !out.ref.Index.Valid() {
@@ -81,21 +59,28 @@ func decodeV4Leaf(ctx context.Context, b []byte, at int64, n int) (v4LeafIndex, 
 	}
 	for i := range out.owners {
 		out.owners[i] = make(map[int64]uint32)
-		out.best[i] = u16(b, tail+i*2)
+		out.best[i] = u16(free, tail+i*2)
 		if int(out.best[i]) > len(b)-16 || out.best[i]%8 != 0 {
 			return empty, f.ErrCorrupt
 		}
 	}
+	return out, nil
+}
+
+// Accumulate addresses and hash multiplicity across sibling pages.
+func (out *v4LeafIndex) appendV4Leaf(ctx context.Context, b []byte, count, stale int) error {
+	out.ref.Entries += count
+	out.ref.Stale += stale
 	var last uint32
 	for i := 0; i < count; i++ {
 		if i%256 == 0 {
 			if err := ctx.Err(); err != nil {
-				return empty, err
+				return err
 			}
 		}
 		h, addr := u32(b, 16+8*i), int64(u32(b, 20+8*i))*8
 		if h < last {
-			return empty, f.ErrCorrupt
+			return f.ErrCorrupt
 		}
 		last = h
 		out.keys.leaves[h]++
@@ -105,36 +90,46 @@ func decodeV4Leaf(ctx context.Context, b []byte, at int64, n int) (v4LeafIndex, 
 			continue
 		}
 		page, slot := addr/int64(len(b)), addr%int64(len(b))
-		if page >= int64(n) || slot < 16 || slot > int64(len(b))-16 {
-			return empty, f.ErrCorrupt
+		if page >= int64(len(out.owners)) || slot < 16 || slot > int64(len(b))-16 {
+			return f.ErrCorrupt
 		}
 		if _, exists := out.owners[page][slot]; exists {
-			return empty, f.ErrCorrupt
+			return f.ErrCorrupt
 		}
 		out.owners[page][slot] = h
 	}
 	if stale != 0 {
-		return empty, f.ErrCorrupt
+		return f.ErrCorrupt
 	}
-	return out, nil
+	return nil
 }
 
 // The metadata scan is all-or-nothing for one directory. It never
 // authorizes a file, or reads the first log cycle or a file payload.
 func (c *v4Catalog) leaf(ctx context.Context, in inode, base f.DirectoryPage) ([]f.DirectoryPage, []f.DirectoryEntry, error) {
 	d, n := c.d, in.number
-	addresses, at, e := d.v4LeafLocations(in)
+	m, e := d.v4DirectoryBlocks(in)
 	if e != nil {
 		return nil, nil, e
 	}
-	if len(addresses) > c.options.Limit {
+	addresses, at := m.data, m.root
+	cost := len(addresses)
+	if m.free != 0 {
+		cost += len(m.children) + 1
+	}
+	if cost > c.options.Limit {
 		return nil, nil, f.ErrBudget
 	}
 	index, e := d.read(ctx, at, d.dirBlock)
 	if e != nil {
 		return nil, nil, e
 	}
-	tree, e := decodeV4Leaf(ctx, index, at, len(addresses))
+	var tree v4LeafIndex
+	if m.free != 0 {
+		tree, e = decodeV4Node(ctx, m, d.block, index, func(p int64) ([]byte, error) { return d.read(ctx, p, d.dirBlock) })
+	} else {
+		tree, e = decodeV4Leaf(ctx, index, at, len(addresses))
+	}
 	if e != nil {
 		return nil, nil, e
 	}
@@ -183,6 +178,9 @@ func (c *v4Catalog) leaf(ctx context.Context, in inode, base f.DirectoryPage) ([
 		ref := tree.ref
 		ref.Ordinal = i
 		p := base
+		if i == 0 {
+			p.Node = tree.node
+		}
 		p.Kind, p.Parent, p.Leaf = "leaf-data", v4ID(parent), &ref
 		p.Span = f.Span{Offset: pos, Length: d.dirBlock}
 		pages = append(pages, p)

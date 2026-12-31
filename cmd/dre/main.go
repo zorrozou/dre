@@ -38,6 +38,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre plan --source IMAGE --work DIR --driver FS --stream-rule RULE.json [--report-only | --output DIR]
   dre plan --source IMAGE --work DIR --driver FORMAT (--report-only | --output DIR) [--save-index | --from-index KEY]
   dre plan --source IMAGE --work DIR --driver FS --driver FORMAT (--report-only | --output DIR) [--free-carves-only] [--save-index | --from-index KEY]
+  dre plan --source IMAGE --work DIR --driver xfs --method v4-free --driver FORMAT --free-carves-only --scan-confirmed-free [--scan-workers N] (--report-only | --output DIR)
   dre plan --source IMAGE --work DIR --driver FORMAT [--driver FS] --from-index KEY --candidate ID [--candidate ID ...] (--report-only | --output DIR)
   dre plan --source IMAGE --work DIR --driver FS --list-only [--save-index] [--include-live]
   dre plan --source IMAGE --work DIR --output DIR --driver FS [--check-stream FORMAT] [--save-index | --from-index KEY] [--object ID | --candidate ID]
@@ -250,6 +251,14 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			return e
 		})
 		fs.StringVar(&q.AllocationMember, "allocation-member", "", "member name for --inspect-allocation (default data)")
+		fs.Func("allocation-bins", "summarize current --inspect-allocation in 1 to 256 address bins, without individual observations", func(arg string) error {
+			n, e := strconv.ParseUint(arg, 10, 9)
+			if e != nil || n < 1 || n > 256 || q.AllocationBins != 0 {
+				return dre.ErrRange
+			}
+			q.AllocationBins = int(n)
+			return nil
+		})
 		fs.BoolVar(&q.AllocationHistory, "allocation-history", false, "request available historical observations as well as current allocation")
 		fs.BoolVar(&q.InspectLVM, "inspect-lvm", false, "inspect LVM2 PV labels and referenced metadata only, no recovery")
 		fs.StringVar(&q.LVMBackup, "lvm-backup", "", "ID of a declared offline LVM2 backup input for --inspect-lvm")
@@ -353,7 +362,8 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		fs.StringVar(&q.Output, "output", "", "separate existing output root (optional with --list-only)")
 		fs.StringVar(&q.Directory, "directory", "", "restrict delivery to a relative directory with proven attribution")
 		fs.BoolVar(&q.IncludeLive, "include-live", false, "include live files from selected filesystem drivers")
-		fs.BoolVar(&q.FreeCarvesOnly, "free-carves-only", false, "export carved ranges only when confirmed free and unclaimed by mapped files; still scans all authorized bytes")
+		fs.BoolVar(&q.ScanConfirmedFree, "scan-confirmed-free", false, "limit literal marker discovery to confirmed free runs, requiring --free-carves-only and an ordered guard, still checks the entire source identity")
+		fs.BoolVar(&q.FreeCarvesOnly, "free-carves-only", false, "export carved ranges only when confirmed free and unclaimed by mapped files; normally searches all authorized bytes")
 		fs.BoolVar(&q.OuterOnly, "outer-only", false, "report, without separately exporting, complete carved ranges inside another deliverable complete range")
 		fs.BoolVar(&q.PortableNames, "portable-names", false, "add a confirmed basename to whole file outputs, retaining unique IDs")
 		fs.BoolVar(&q.JoinFragments, "join-fragments", false, "combine adjacent readable ranges of the same partial candidate, requires --allow-partial")
@@ -693,6 +703,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		if command == "query" {
 			summary := fs.Bool("summary", false, "only return counters")
 			stats := fs.Bool("stats", false, "compact checkpoint statistics by driver, grade and disposition")
+			allocationBrief := fs.Bool("allocation-brief", false, "saved current allocation totals only, optionally --limit 1..16 bins by free bytes")
 			jsonl := fs.Bool("jsonl", false, "one summary, a page of compact candidates, then an end record")
 			grade := fs.String("grade", "", "filter --jsonl by exact evidence grade")
 			selected := fs.Bool("selected-only", false, "show only explicitly selected candidates in a finished --jsonl query, including withheld items")
@@ -704,7 +715,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 				receipt = v
 				return nil
 			})
-			seal := fs.String("snapshot", "", "pin a JSONL or receipt page to a saved checkpoint checksum")
+			seal := fs.String("snapshot", "", "pin a JSONL page, receipt page or allocation brief to a saved checkpoint checksum")
 			prior := fs.String("compare", "", "compare committed deliveries against an earlier job")
 			hints := directoryHints(fs)
 			directoryTree := fs.Bool("directory-tree", false, "show directory inspection hints only, never confirmed export paths")
@@ -725,6 +736,23 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 				hints = nil
 			} else if !*directoryTree {
 				return errors.New("directory hints require --directory-tree")
+			}
+			if used["allocation-brief"] {
+				for name := range used {
+					switch name {
+					case "work", "job", "allocation-brief", "limit", "snapshot":
+					default:
+						return errors.New("allocation brief accepts only a snapshot and a bin limit")
+					}
+				}
+				if !*allocationBrief || used["limit"] && q.Limit <= 0 || used["snapshot"] && *seal == "" {
+					return dre.ErrRange
+				}
+				brief, e := dre.QueryAllocationBrief(ctx, *work, *id, dre.AllocationBriefQuery{Snapshot: *seal, Limit: q.Limit})
+				if e != nil {
+					return e
+				}
+				return json.NewEncoder(out).Encode(brief)
 			}
 			if used["receipt-sha256"] {
 				for name := range used {

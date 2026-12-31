@@ -795,3 +795,17 @@
 - [XF07v 跨多个数据页核对 XFS V4 目录和旧名](docs/verification/XF07-v4-leaf-directory.md) `v4-owners` 的目录检查可联合核对由单独一张索引页指向的多个数据页。三种布局都有 204 个原始文件名，去掉日志后各保留 8 条旧名观察。
 
 - [XF07w 核对间接映射的 XFS V4 多页目录](docs/verification/XF07-v4-map-leaf.md) 单叶目录的数据区可经外部 BMAP 页定位。3 组 32 页目录在缺日志时各找到 11 条旧名线索。页地址与整页摘要只证明检查时的映射，不能用来交付文件。
+
+- [FC07a.3 按顺序核对大批分配记录，只保留相关候选的首个阻挡区间](docs/verification/FC07-carve-partition.md) `v4-free` 在 37,000 个穿孔的 Linux 镜像上由预算中止改为逐件判断。三个命中分别为在用、已认领与可交付，只输出最后一件。对 250 万条合成分配观察核对数量和首处相交。
+
+- [IX02g 按字节范围汇总当前分配，保留未知、冲突和连续空闲统计](docs/verification/IX02-allocation-profile.md) `--allocation-bins 1..256` 汇总当前字节归属、空闲段数和最长连续空闲位置。完成 5 种文件系统的 18 组对照。高碎片 V4 上一次汇总与 49 次明细查询在六项统计上吻合。
+
+- [IX02h 从作业记录离线查询空间总量和空闲较多的区间](docs/verification/IX02-allocation-brief.md) `query --allocation-brief` 从已完成的当前分配查询中回答六项统计，保留作业、快照和缺证状态。可选 `--limit 1..16` 查看空闲字节较多的区间。五种文件系统的 36 个明细和摘要输入一致，移走原盘与输出后仍可查询。
+
+- [XF07x 核对旧版 XFS 大目录的多张名称索引与独立空闲表](docs/verification/XF07-v4-node.md) V4 可核对一级节点、多个名称叶和独立的目录空闲表。三个 1,312 文件的 Linux 样本各找回 17 条旧名线索，旧版同卷均为 0。类型没有依据时继续保留未知，不生成文件。
+
+- [FC07a.4 按窗口查找当前已确认空闲的连续区间](docs/verification/FC07-confirmed-ranges.md) `usage.CollectFreeRanges` 按当前分配构建只读区间索引。2,500,000 条观察、1,250,000 个空闲范围编码为 4,995,117 字节。V4 独立核对 37,005 段和 3,097 个非对齐窗口。尚未改变命令行搜索行为。
+
+- [FC07a.5 限定在已确认空闲区查找文件特征](docs/verification/FC07-free-scan.md) XFS V4 联合雕刻可显式使用 `--scan-confirmed-free`，继续要求当前分配和历史认领双重核对。387 MiB 合成卷首轮总读取减少 11.02%，两项预算对照均找回同一原件。完整身份核对仍保留。
+
+- [IO01d 复用碎片卷小范围读取缓冲](docs/verification/IO01-free-read.md) 仅在限定空闲区搜索的任务内扩展缓冲复用。125 万个小范围的扫描基准中，累计分配约 751 MB 降至 0.64 MB。三种 XFS V4 运行的报告、原件和读量与前版一致。

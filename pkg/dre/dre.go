@@ -57,10 +57,14 @@ type (
 	DirectorySlot         = c.DirectorySlot
 	DirectoryPage         = c.DirectoryPage
 	DirectoryLeaf         = c.DirectoryLeaf
+	DirectoryNode         = c.DirectoryNode
+	DirectoryNodeLeaf     = c.DirectoryNodeLeaf
 	DirectoryMapPage      = c.DirectoryMapPage
 	DirectoryMapping      = c.DirectoryMapping
 	CarveSpace            = c.CarveSpace
 	AllocationReport      = c.AllocationReport
+	AllocationProfile     = c.AllocationProfile
+	AllocationBin         = c.AllocationBin
 	AllocationSegment     = c.AllocationSegment
 	AllocationObservation = c.AllocationObservation
 	AllocationStamp       = c.AllocationStamp
@@ -69,6 +73,7 @@ type (
 
 type (
 	CarveFilter       = c.CarveFilter
+	FreeScan          = c.FreeScan
 	CarveSelection    = c.CarveSelection
 	Mapping           = c.Mapping
 	LVMSnapshot       = c.LVMSnapshot

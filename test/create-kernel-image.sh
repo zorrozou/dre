@@ -13,7 +13,7 @@ case "$1" in
   ntfs-mixed-512|ntfs-mixed-1024|ntfs-mixed-2048|ntfs-mixed-4096) size=48M ;;
   ntfs|ntfs-history|ntfs-lz|ntfs-list|ntfs-list-deleted|ntfs-copy-8192|ntfs-copy-16384|ntfs-copy-32768|ntfs-copy-65536) size=64M ;;
   xfs-empty-control|xfs-empty-held|xfs-empty-reset|xfs-timeline|xfs-timeline-held|xfs-timeline-empty|xfs|xfs-payload|xfs-payload-gone|xfs-tree|xfs-join|xfs-reuse|xfs-groups|xfs-groups-v4) size=384M ;;
-  xfs-small|xfs-large|xfs-groups-small|xfs-groups-large|xfs-groups-v4-small|xfs-groups-v4-large|xfs-groups-v4-tree-small|xfs-groups-v4-tree-large|xfs-groups-v4-tree-mid|xfs-groups-v4-block-small|xfs-groups-v4-block-large|xfs-groups-v4-block-mid|xfs-groups-v4-leaf-small|xfs-groups-v4-leaf-large|xfs-groups-v4-leaf-mid|xfs-groups-v4-mapleaf-small|xfs-groups-v4-mapleaf-large|xfs-groups-v4-mapleaf-mid|xfs-groups-dense) size=387M ;;
+  xfs-small|xfs-large|xfs-groups-small|xfs-groups-large|xfs-groups-v4-small|xfs-groups-v4-large|xfs-groups-v4-tree-small|xfs-groups-v4-ranges-small|xfs-groups-v4-tree-large|xfs-groups-v4-tree-mid|xfs-groups-v4-block-small|xfs-groups-v4-block-large|xfs-groups-v4-block-mid|xfs-groups-v4-leaf-small|xfs-groups-v4-leaf-large|xfs-groups-v4-leaf-mid|xfs-groups-v4-mapleaf-small|xfs-groups-v4-mapleaf-large|xfs-groups-v4-mapleaf-mid|xfs-groups-v4-node-small|xfs-groups-v4-node-mid|xfs-groups-v4-node-large|xfs-groups-dense) size=387M ;;
   *) exit 2 ;;
 esac
 lab=$(mktemp -d /tmp/dre-lab.XXXXXXXXXX)
@@ -228,7 +228,7 @@ PY
     mkfs.xfs -f -q -b size=1024 -s size=512 -m crc=1,reflink=1 -i size=512,sparse=0 -d agcount=5 "$lab/disk.img" >&2
     mount -t xfs -o loop,nosuid,nodev,noexec,noatime,nodiscard "$lab/disk.img" "$lab/m"
     verify_fixture_mount ;;
-  xfs-groups-v4|xfs-groups-v4-small|xfs-groups-v4-large|xfs-groups-v4-tree-small|xfs-groups-v4-tree-large|xfs-groups-v4-tree-mid|xfs-groups-v4-block-small|xfs-groups-v4-block-large|xfs-groups-v4-block-mid|xfs-groups-v4-leaf-small|xfs-groups-v4-leaf-large|xfs-groups-v4-leaf-mid|xfs-groups-v4-mapleaf-small|xfs-groups-v4-mapleaf-large|xfs-groups-v4-mapleaf-mid)
+  xfs-groups-v4|xfs-groups-v4-small|xfs-groups-v4-large|xfs-groups-v4-tree-small|xfs-groups-v4-ranges-small|xfs-groups-v4-tree-large|xfs-groups-v4-tree-mid|xfs-groups-v4-block-small|xfs-groups-v4-block-large|xfs-groups-v4-block-mid|xfs-groups-v4-leaf-small|xfs-groups-v4-leaf-large|xfs-groups-v4-leaf-mid|xfs-groups-v4-mapleaf-small|xfs-groups-v4-mapleaf-large|xfs-groups-v4-mapleaf-mid|xfs-groups-v4-node-small|xfs-groups-v4-node-mid|xfs-groups-v4-node-large)
     block=4096 sector=512 groups=4 inode=256 type=1
     if [[ $1 = *-small ]]; then block=1024 groups=5 type=0
     elif [[ $1 = *-large ]]; then sector=4096 inode=512; fi
@@ -553,6 +553,27 @@ if sys.argv[2] == "xfs-tree":
     os.close(fd)
     sys.exit(0)
 
+if sys.argv[2].startswith("xfs-groups-v4-node-"):
+    import hashlib,json
+    folder=root/"catalog"
+    folder.mkdir()
+    commit()
+    print("DRE-MAP","roots",json.dumps([root.stat().st_ino,folder.stat().st_ino]),flush=True)
+    paths=[]
+    for i in range(1312):
+        name="tree-%04d-"%i+hashlib.shake_256(str(i).encode()).hexdigest(115)+".bin"
+        path=folder/name
+        with path.open("xb") as f:
+            os.posix_fallocate(f.fileno(),0,4096)
+        paths.append(path)
+    commit()
+    print("DRE-MAP","entries",json.dumps([p.stat().st_ino for p in paths]),flush=True)
+    for i in (7,8,9,76,114,149,150,183,251,370,446,600,771,909,1032,1169,1297):
+        paths[i].unlink()
+    commit()
+    os.close(fd)
+    sys.exit(0)
+
 if sys.argv[2].startswith("xfs-groups-v4-mapleaf-"):
     import hashlib,json
     folder=root/"catalog"
@@ -611,6 +632,39 @@ if sys.argv[2].startswith("xfs-groups-v4-block-"):
     for i in (6,7,8,14):
         paths[i].unlink()
     commit()
+    os.close(fd)
+    sys.exit(0)
+
+if sys.argv[2]=="xfs-groups-v4-ranges-small":
+    import fcntl,json,struct
+    unit=os.statvfs(root).f_bsize
+    assert unit==1024
+    count=37000
+    obj=root/"extent-file"
+    with obj.open("xb") as f:
+        os.posix_fallocate(f.fileno(),0,(2*count+2)*unit)
+        commit()
+        # Linux FIEMAP records the initial allocation, before any punch.
+        # Every block of this synthetic file was preallocated, not written.
+        arg=bytearray(32+16*56)
+        struct.pack_into("=QQIIII",arg,0,0,(2*count+2)*unit,1,0,16,0)
+        fcntl.ioctl(f.fileno(),0xc020660b,arg,True)
+        n=struct.unpack_from("=I",arg,20)[0]
+        assert 0<n<16
+        runs=[]
+        for j in range(n):
+            loc=32+56*j
+            row=struct.unpack_from("=QQQ",arg,loc)
+            flags=struct.unpack_from("=I",arg,loc+40)[0]
+            assert flags&0x800 and not flags&~0x801
+            runs.append(row)
+        assert flags&1 and sum(r[2] for r in runs)==(2*count+2)*unit
+        print("DRE-MAP","initial",json.dumps(runs),flush=True)
+        for i in range(count):
+            if libc.fallocate(f.fileno(),3,ctypes.c_longlong((2*i+1)*unit),ctypes.c_longlong(unit))!=0:
+                raise OSError(ctypes.get_errno(),"punch")
+        commit()
+    print("DRE-MAP","sparse",json.dumps([obj.stat().st_ino,count]),flush=True)
     os.close(fd)
     sys.exit(0)
 

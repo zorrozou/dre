@@ -339,6 +339,12 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
         CGO_ENABLED=0 go test -count=1 -v -run '^TestV4Owner' ./internal/fs/xfs
         DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_owners.py "$temp/dre"
         DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_free.py "$temp/dre"
+        CGO_ENABLED=0 go test -count=1 -p 1 -v -run '^Test(PartitionCoverage|CarvePartitionMask|CarvePartitionScale|CarveGuardBoundaries|V4GuardScope|CarveMask)$' ./pkg/usage ./internal/engine ./internal/fs/xfs
+        DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_ranges.py "$temp/dre"
+        CGO_ENABLED=0 go test -count=1 -v -run '^TestProfile(Limits|Scale)$' ./pkg/usage
+        DRE_RESTART_TEST="$temp/restart" python3 test/allocation_profile.py "$temp/dre"
+        CGO_ENABLED=0 go test -count=1 -v -run '^TestSavedAllocation$' ./pkg/usage ./pkg/dre
+        DRE_RESTART_TEST="$temp/restart" python3 test/allocation_brief.py "$temp/dre"
         CGO_ENABLED=0 go test -count=1 -v -run '^TestV4Dir' ./internal/fs/xfs
         DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_directory.py "$temp/dre"
         DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_catalog.py "$temp/dre"
@@ -346,6 +352,15 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
         DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_truncated.py "$temp/dre"
         DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_leaf.py "$temp/dre"
         DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_map_directory.py "$temp/dre"
+        CGO_ENABLED=0 go test -p 1 -count=1 -v -run '^(TestV4NodeIndex|TestDirectoryNodeSlots)$' ./internal/fs/xfs ./internal/engine
+        DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_node.py "$temp/dre"
+        CGO_ENABLED=0 go test -count=1 -v -run '^TestFreeRanges(Scale)?$' ./pkg/usage
+        CGO_ENABLED=0 go test -c -o "$temp/free-range-test" ./internal/fs/xfs
+        python3 test/xfs_v4_free_ranges.py "$temp/free-range-test" "$temp/dre"
+        CGO_ENABLED=0 go test -count=1 -v -run '^TestFreeScan(Boundaries|Errors)$' ./internal/carve
+        DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_free_scan.py "$temp/dre"
+        CGO_ENABLED=0 go test -count=1 -v -p 1 -run '^Test(FreeScanShortReads|FragmentedScratch)$' ./internal/carve ./internal/content
+        python3 test/xfs_v4_free_io.py "$temp/dre"
     else
         echo "XFS v4 checks skipped. Set DRE_XFS_V4=1 on a kernel and xfsprogs with legacy support."
     fi

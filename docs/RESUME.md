@@ -662,3 +662,17 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF07v 跨多个数据页核对 XFS V4 目录和旧名](verification/XF07-v4-leaf-directory.md) `xfs/59` 重建计划和索引。复跑 `test/xfs_v4_leaf.py`、短目录和单块目录、ext4 与外部示例。核对索引位置和摘要、每页序号、跨页失效哈希冲突，不能据此授权导出。
 
 [XF07w 核对间接映射的 XFS V4 多页目录](verification/XF07-v4-map-leaf.md) 升级到 `xfs/60` 需重建计划和索引。用 `test/xfs_v4_map_directory.py` 对照各 472 个原始文件名与 `xfs_db -r`，核对全卷归属、间接页复读与错误隔离，再跑旧的直接映射目录测试。
+
+[FC07a.3 按顺序核对大批分配记录，只保留相关候选的首个阻挡区间](verification/FC07-carve-partition.md) 升级到 `xfs/61` 需重建旧计划和索引。复跑 `test/xfs_v4_ranges.py`，以 `xfs_db` 和创建时的 FIEMAP 核对。保留通用重叠检查和原有历史认领。局部异常不得沿用先前判断。
+
+[IX02g 按字节范围汇总当前分配，保留未知、冲突和连续空闲统计](verification/IX02-allocation-profile.md) 升级到 `xfs/62` 重建计划和索引。复跑 `test/allocation_profile.py`。大卷只对声明完整有序覆盖的诊断方法启用逐段统计，缺证或冲突仍计入对应栏。明细与历史查询另做。
+
+[IX02h 从作业记录离线查询空间总量和空闲较多的区间](verification/IX02-allocation-brief.md) 用 `test/allocation_brief.py` 复验明细重算、已存摘要、成员哈希、分区、缺口及过期快照。按 `snapshot` 锁定同一版本。快照来自受信的工作目录，`checked_now=false`，不能据此认定原盘未变或文件内容可恢复。
+
+[XF07x 核对旧版 XFS 大目录的多张名称索引与独立空闲表](verification/XF07-v4-node.md) 升级到 `xfs/63` 请重建旧计划和索引。复跑 `test/xfs_v4_node.py` 与之前的短目录、块目录、单叶和间接映射用例。仅支持一级索引、连续数据区和一张空闲表。
+
+[FC07a.4 按窗口查找当前已确认空闲的连续区间](verification/FC07-confirmed-ranges.md) 在专用实验机复跑 `test/xfs_v4_free_ranges.py` 和 `TestFreeRangesScale`。完整检查后才返回可查询对象，未知不作空闲，历史认领另查。下一步验证搜索窗口与正式交付核对。
+
+[FC07a.5 限定在已确认空闲区查找文件特征](verification/FC07-free-scan.md) 用 `test/xfs_v4_free_scan.py` 核对过滤、候选与恢复原件。分别检查总读量、特征搜索读量、跳过范围和真实缺口。后续评估大量小范围读取的分配开销。
+
+[IO01d 复用碎片卷小范围读取缓冲](verification/IO01-free-read.md) 先用 `TestFragmentedScratch` 与 `TestFreeScanShortReads` 核对计量、回调和并发，再以 `test/xfs_v4_free_io.py` 核对真实 XFS V4 合成卷。后续将工作簿检索按可验证的单元格范围实现。

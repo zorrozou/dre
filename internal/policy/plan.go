@@ -69,10 +69,13 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		if q.InspectMD || q.InspectLVM || q.LayoutOnly || q.FindVolumes || q.OuterOnly || q.Directory != "" || q.AllowPartial || q.IncludeLive || len(q.Drivers) != 1 {
 			return p, fmt.Errorf("%w: allocation inspection requires exactly one driver and no recovery", c.ErrGrant)
 		}
+		if q.AllocationBins != 0 && (q.AllocationBins < 1 || q.AllocationBins > 256 || q.AllocationHistory || q.PriorFile != nil || int64(q.AllocationBins) > q.InspectAllocation.Length) {
+			return p, fmt.Errorf("%w: allocation bins require a current query and a nonempty interval per bin", c.ErrRange)
+		}
 		if q.AllocationMember == "" {
 			q.AllocationMember = "data"
 		}
-	} else if q.AllocationHistory || q.AllocationMember != "" {
+	} else if q.AllocationBins != 0 || q.AllocationHistory || q.AllocationMember != "" {
 		return p, fmt.Errorf("%w: allocation options require an allocation query", c.ErrGrant)
 	}
 	if q.MemberPartitions && !q.InspectMD && !q.InspectLVM {
@@ -345,7 +348,7 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		}
 
 	}
-	if q.ScanWithHash || q.ScanWorkers > 0 || q.ScanShards > 0 || q.CarveFilter != nil || q.Budget.ScanSeconds > 0 {
+	if q.ScanWithHash || q.ScanWorkers > 0 && !q.ScanConfirmedFree || q.ScanShards > 0 || q.CarveFilter != nil || q.Budget.ScanSeconds > 0 {
 		if len(drivers) == 0 || len(filesystems) != 0 || q.RawBlockSize != 0 || q.LayoutOnly || q.FindVolumes || q.InspectMD || q.InspectLVM || q.ListOnly ||
 			q.InspectDirectories || q.InspectAllocation.Valid() || len(q.ProbeBlockSizes) > 0 || q.ProbeBackups {
 			return p, fmt.Errorf("%w: scan combination, block, size, worker and time controls are for standalone carving only", c.ErrGrant)
@@ -462,6 +465,21 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 			return p, err
 		}
 	}
+	if q.ScanConfirmedFree {
+		if !q.FreeCarvesOnly || len(filesystems) != 1 || len(q.Methods) != 1 || q.SaveIndex || q.FromIndex != "" || q.RefreshIndex != "" ||
+			q.TrackBatches || q.ScanWithHash || q.ScanShards != 0 || q.CarveFilter != nil {
+			return p, fmt.Errorf("%w: confirmed free search needs an ordered free-carves-only method without indexes, hash discovery, shards or block selections", c.ErrGrant)
+		}
+		g, ok := filesystems[0].Driver.(usage.PartitionGuard)
+		if !ok || !g.OrderedCarveAllocation() {
+			return p, fmt.Errorf("%w: no complete ordered allocation guard", c.ErrGrant)
+		}
+		for _, d := range drivers {
+			if !d.SupportsFreeScan() {
+				return p, fmt.Errorf("%w: %s requires unfiltered discovery", c.ErrGrant, d.Name)
+			}
+		}
+	}
 	if q.FreeCarvesOnly {
 		if len(filesystems) != 1 || len(drivers) == 0 || q.ListOnly || q.LayoutOnly || q.FindVolumes || q.InspectMD || q.InspectLVM || q.ProbeBackups || len(q.ProbeBlockSizes) > 0 || q.RawBlockSize != 0 || q.InspectAllocation.Valid() || q.PriorVolume != "" || q.CurrentDriver != "" || q.PriorChain != nil {
 			return p, fmt.Errorf("%w: free-carves-only needs one current filesystem and at least one carving driver", c.ErrGrant)
@@ -522,6 +540,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	}
 	if q.Window < 1 || q.Window > 16<<20 || q.MaxRecord < 25 || q.Budget.Candidates < 1 || q.Budget.Candidates > MaxCandidates || q.Budget.ReadBytes < 0 || q.Budget.WriteBytes < 0 {
 		return c.PlanSpec{}, c.ErrRange
+	}
+	if q.AllocationBins > q.Budget.Candidates {
+		return p, c.ErrBudget
 	}
 	if err = driver.CarveOptions(&q); err != nil {
 		return p, err
@@ -696,6 +717,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	}
 	if q.InspectAllocation.Valid() {
 		p.Algorithm += "+allocation/1"
+		if q.AllocationBins > 0 {
+			p.Algorithm += "+allocation-bins/1"
+		}
 		if q.AllocationHistory {
 			p.Algorithm += "+allocation-history/1"
 			if q.PriorFile != nil {
@@ -723,6 +747,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	}
 	if q.FreeCarvesOnly {
 		p.Algorithm += "+free-carves/1"
+		if q.ScanConfirmedFree {
+			p.Algorithm += c.FreeScanVersion
+		}
 	}
 	if q.OuterOnly {
 		p.Algorithm += "+outer-only/1"
