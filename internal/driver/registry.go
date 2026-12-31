@@ -48,6 +48,12 @@ type Driver struct {
 	Prepare         func(context.Context, content.View, []int64, []int64, c.Request) (validate.Prepared, error)
 }
 
+// SupportsFreeScan excludes block grids, displaced and variable probes
+// and drivers whose interpretation depends on omitted neighbouring hits.
+func (d Driver) SupportsFreeScan() bool {
+	return d.Blocks == nil && d.Header != "" && d.Offset == 0 && d.ProbeMin == 0 && !d.UntilNext && !d.PreviousHeaders
+}
+
 var all = []Driver{
 	{Name: "lucene", Revision: "lucene/3", Prepare: lucene.Prepare, Header: "\x3f\xd7\x6c\x17", Footer: "\xc0\x28\x93\xe8", Check: func(ctx context.Context, v content.View, off int64, feet []int64, q c.Request) ([]validate.Match, error) {
 		return lucene.Check(ctx, v, off, feet, q.MaxRecord)

@@ -38,6 +38,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre plan --source IMAGE --work DIR --driver FS --stream-rule RULE.json [--report-only | --output DIR]
   dre plan --source IMAGE --work DIR --driver FORMAT (--report-only | --output DIR) [--save-index | --from-index KEY]
   dre plan --source IMAGE --work DIR --driver FS --driver FORMAT (--report-only | --output DIR) [--free-carves-only] [--save-index | --from-index KEY]
+  dre plan --source IMAGE --work DIR --driver xfs --method v4-free --driver FORMAT --free-carves-only --scan-confirmed-free [--scan-workers N] (--report-only | --output DIR)
   dre plan --source IMAGE --work DIR --driver FORMAT [--driver FS] --from-index KEY --candidate ID [--candidate ID ...] (--report-only | --output DIR)
   dre plan --source IMAGE --work DIR --driver FS --list-only [--save-index] [--include-live]
   dre plan --source IMAGE --work DIR --output DIR --driver FS [--check-stream FORMAT] [--save-index | --from-index KEY] [--object ID | --candidate ID]
@@ -361,7 +362,8 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		fs.StringVar(&q.Output, "output", "", "separate existing output root (optional with --list-only)")
 		fs.StringVar(&q.Directory, "directory", "", "restrict delivery to a relative directory with proven attribution")
 		fs.BoolVar(&q.IncludeLive, "include-live", false, "include live files from selected filesystem drivers")
-		fs.BoolVar(&q.FreeCarvesOnly, "free-carves-only", false, "export carved ranges only when confirmed free and unclaimed by mapped files; still scans all authorized bytes")
+		fs.BoolVar(&q.ScanConfirmedFree, "scan-confirmed-free", false, "limit literal marker discovery to confirmed free runs, requiring --free-carves-only and an ordered guard, still checks the entire source identity")
+		fs.BoolVar(&q.FreeCarvesOnly, "free-carves-only", false, "export carved ranges only when confirmed free and unclaimed by mapped files; normally searches all authorized bytes")
 		fs.BoolVar(&q.OuterOnly, "outer-only", false, "report, without separately exporting, complete carved ranges inside another deliverable complete range")
 		fs.BoolVar(&q.PortableNames, "portable-names", false, "add a confirmed basename to whole file outputs, retaining unique IDs")
 		fs.BoolVar(&q.JoinFragments, "join-fragments", false, "combine adjacent readable ranges of the same partial candidate, requires --allow-partial")

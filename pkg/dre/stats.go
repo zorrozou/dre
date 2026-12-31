@@ -23,6 +23,7 @@ type JobStats struct {
 	TrimFiles      int             `json:"trim_files,omitempty"`
 	TrimWritten    int64           `json:"trim_written,omitempty"`
 	ScanProgress   *ScanProgress   `json:"scan_progress,omitempty"`
+	FreeScan       *FreeScan       `json:"free_scan,omitempty"`
 	CarveSelection *CarveSelection `json:"carve_selection,omitempty"`
 	ReportOnly     bool            `json:"report_only,omitempty"`
 	Preview        *Preview        `json:"preview,omitempty"`
@@ -123,7 +124,7 @@ func summarize(ctx context.Context, st *job.State, seal string) (snapshot, error
 		return snapshot{}, ErrCorrupt
 	}
 	t.Written = s.Written
-	a := JobStats{StopPhase: s.StopPhase, StopCode: s.StopCode, PreviewUsage: s.PreviewUsage, ExportWorkers: s.ExportWorkers, CopyLimit: s.CopyLimit, ScanProgress: s.ScanProgress, CarveSelection: s.CarveSelection, ReportOnly: s.ReportOnly, Preview: s.Preview, JobID: s.JobID, Snapshot: seal, Status: s.Status, Finished: done, Publishing: st.Staging != nil || st.Pending != nil || st.Batch != nil, ListOnly: s.ListOnly,
+	a := JobStats{StopPhase: s.StopPhase, StopCode: s.StopCode, PreviewUsage: s.PreviewUsage, ExportWorkers: s.ExportWorkers, CopyLimit: s.CopyLimit, ScanProgress: s.ScanProgress, FreeScan: s.FreeScan, CarveSelection: s.CarveSelection, ReportOnly: s.ReportOnly, Preview: s.Preview, JobID: s.JobID, Snapshot: seal, Status: s.Status, Finished: done, Publishing: st.Staging != nil || st.Pending != nil || st.Batch != nil, ListOnly: s.ListOnly,
 		IndexRefresh: s.IndexRefresh, IndexRegions: s.IndexRegions, IndexRegionBytes: s.IndexRegionBytes,
 		Scanned: s.Scanned, Unscanned: s.Unscanned, ReadBytes: s.ReadBytes, ReusedDiscoveryBytes: s.ReusedDiscoveryBytes, ReusedMarkers: s.ReusedMarkers, Gaps: len(s.Gaps),
 		DeliveryTotals: t, Withheld: s.Withheld, RawFiles: s.RawFiles, RawWritten: s.RawWritten, TrimFiles: s.TrimFiles, TrimWritten: s.TrimWritten,

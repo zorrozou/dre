@@ -73,6 +73,7 @@ type (
 
 type (
 	CarveFilter       = c.CarveFilter
+	FreeScan          = c.FreeScan
 	CarveSelection    = c.CarveSelection
 	Mapping           = c.Mapping
 	LVMSnapshot       = c.LVMSnapshot
