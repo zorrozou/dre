@@ -196,6 +196,8 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [大批量离线索引](docs/verification/RU03-catalog.md) 用 `dre catalog --build --work DIR --job ID --max-write N` 从历史交付建立索引。按摘要定位所有整件副本。查询只需索引和先前保存的编号。
 
+[按目录浏览交付](docs/verification/RU04-folders.md) 用 `dre folders --work DIR --job ID1 --job ID2 --by-size` 查每个目录已交付的整件。硬链接在同一统计范围内只算一件，附带确认名称数。
+
 [按内容清点交付](docs/verification/RU03-inventory.md) 用 `dre inventory --work DIR --job ID1 --job ID2 --summary` 分别统计普通回执、整件、不同内容、确认名称、同名冲突与原件摘要匹配。分页可用 `--duplicates-only`。当前实物另用 `dre verify` 复读。
 
 [给出摘要后查历史交付](docs/verification/RU03-receipt.md) 用 `dre query --work DIR --job PLAN_ID --receipt-sha256 HEX`。可以断开源盘与输出盘，查当时交付的整件、片段和假设。回执只反映提交时的内容。

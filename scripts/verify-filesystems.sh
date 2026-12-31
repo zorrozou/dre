@@ -324,6 +324,8 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 test/versionmatrix.py "$temp/dre"
     CGO_ENABLED=0 go test -p 1 -count=1 -v -run '^TestFolderContains' ./pkg/dre
     python3 -u test/folder_find.py "$temp/dre"
+    CGO_ENABLED=0 go test -p 1 -count=1 -v -run '^TestFolderIndex' ./pkg/dre
+    python3 -u test/folders.py "$temp/dre"
     python3 test/versionobjects.py "$temp/dre"
     python3 test/nthistory.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/ntselected.py "$temp/dre"

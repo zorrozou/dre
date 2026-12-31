@@ -89,6 +89,8 @@ def simple(exe,root,driver,ids,paths,expected,aliases):
     if driver == "ntfs":
         absent = versions(exe,work,ids,[],"--name","ALIVE","--ignore-case","--stream","NOTES")
         assert absent["rows"] == 0
+    from folders import matrix
+    matrix(exe,work,ids,driver,aliases,expected)
     print("RU03i matrix",driver,len(ids),len(aliases),len(streams),all_rows["contents"],flush=True)
     assert snapshot(work)==saved
 
