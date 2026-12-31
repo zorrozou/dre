@@ -678,3 +678,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [IO01d 复用碎片卷小范围读取缓冲](verification/IO01-free-read.md) 先用 `TestFragmentedScratch` 与 `TestFreeScanShortReads` 核对计量、回调和并发，再以 `test/xfs_v4_free_io.py` 核对真实 XFS V4 合成卷。后续将工作簿检索按可验证的单元格范围实现。
 
 [RU04a 按已知文字定位完整 XLSX 工作簿](verification/RU04-xlsx-text.md) 用 `test/workbook_xlsx.py` 和 `TestWorkbookSearch` 复现 XLSX、ZIP64、乱序部件与不一致输入的查询。下一步复用相同查询结构检查 BIFF8，再接入已交付回执。
+
+[RU04b 在旧版 XLS 的共享字符串中查找文字](verification/RU04-biff-text.md) 用 `test/workbook_biff.py` 对照完整容器、反序扇区和短流，确认不支持的结构返回错误。后续在普通整件交付上用原计划、快照、候选编号和摘要绑定查询。

@@ -811,3 +811,5 @@
 - [IO01d 复用碎片卷小范围读取缓冲](docs/verification/IO01-free-read.md) 仅在限定空闲区搜索的任务内扩展缓冲复用。125 万个小范围的扫描基准中，累计分配约 751 MB 降至 0.64 MB。三种 XFS V4 运行的报告、原件和读量与前版一致。
 
 - [RU04a 按已知文字定位完整 XLSX 工作簿](docs/verification/RU04-xlsx-text.md) `filecheck.SearchWorkbook` 以完整的 XLSX 字节为输入，先完成结构和成员校验，再返回工作表、行、列、命中总量及整件摘要。不输出文本、工作表名称或公式。
+
+- [RU04b 在旧版 XLS 的共享字符串中查找文字](docs/verification/RU04-biff-text.md) `filecheck.SearchWorkbook` 也接收完整的 BIFF8 XLS。检查根目录工作簿流和全部声明记录，按原工作表序号报告可见表内的文字位置。覆盖反序的物理布局和跨记录编码。
