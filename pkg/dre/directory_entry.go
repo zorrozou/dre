@@ -115,36 +115,59 @@ func (e *Engine) QueryDirectoryEntry(ctx context.Context, work, id, pin string, 
 }
 
 func explainDirectoryEntry(ctx context.Context, r Report, index int) (DirectoryEntryDetail, error) {
-	var empty DirectoryEntryDetail
+	rows, err := explainDirectoryEntries(ctx, r, []int{index})
+	if err != nil {
+		return DirectoryEntryDetail{}, err
+	}
+	return rows[0], nil
+}
+
+func explainDirectoryEntries(ctx context.Context, r Report, refs []int) ([]DirectoryEntryDetail, error) {
 	if err := ctx.Err(); err != nil {
-		return empty, err
+		return nil, err
+	}
+	if err := validateEntryRefs(refs); err != nil {
+		return nil, err
 	}
 	d := r.Directories
-	if d == nil || index < 0 || index >= len(d.Entries) {
-		return empty, ErrRange
+	if d == nil {
+		return nil, ErrRange
 	}
-	t := DirectoryEntryDetail{JobID: r.Summary.JobID, Status: r.Summary.Status, Driver: d.Driver.Name, DriverVersion: d.Driver.Version,
-		DiagnosticOnly: true, EntryRef: index, Entry: d.Entries[index]}
-	if r.Layout != nil && r.Layout.Selected != nil {
-		t.Partition = r.Layout.Selected.Number
+	rows := make([]DirectoryEntryDetail, len(refs))
+	traces := make(map[int]*DirectoryEntryDetail, len(refs))
+	for i, index := range refs {
+		if index >= len(d.Entries) {
+			return nil, ErrRange
+		}
+		t := &rows[i]
+		*t = DirectoryEntryDetail{JobID: r.Summary.JobID, Status: r.Summary.Status, Driver: d.Driver.Name, DriverVersion: d.Driver.Version,
+			DiagnosticOnly: true, EntryRef: index, Entry: d.Entries[index]}
+		if r.Layout != nil && r.Layout.Selected != nil {
+			t.Partition = r.Layout.Selected.Number
+		}
+		traces[index] = t
 	}
-	if _, err := browseDirectories(ctx, r, DirectoryTreeQuery{Summary: true}, &t); err != nil {
-		return empty, err
+	if _, err := browseDirectories(ctx, r, DirectoryTreeQuery{Summary: true}, traces); err != nil {
+		return nil, err
 	}
-	if t.Observations == 0 || t.Stop == "" || len(t.Ancestors) == 0 {
-		return empty, ErrCorrupt
-	}
-	p := d.Pages[t.Entry.Page]
-	t.Page = DirectoryWitness{Span: p.Span, Owner: p.Owner, Generation: p.Generation, State: p.State, Kind: p.Kind, Checksum: p.Checksum, InodeRecord: p.InodeRecord}
-	if p.Leaf != nil {
-		t.Page.Ordinal = &p.Leaf.Ordinal
-	}
-	if p.Journal != nil {
-		t.Page.Sequence = &p.Journal.Sequence
-		t.Page.ReleaseSequence = &p.Journal.ReleaseSequence
+	for i := range rows {
+		t := &rows[i]
+		if t.Observations == 0 || t.Stop == "" || len(t.Ancestors) == 0 {
+			return nil, ErrCorrupt
+		}
+		p := d.Pages[t.Entry.Page]
+		t.Page = DirectoryWitness{Span: p.Span, Owner: p.Owner, Generation: p.Generation, State: p.State, Kind: p.Kind, Checksum: p.Checksum, InodeRecord: p.InodeRecord}
+		if p.Leaf != nil {
+			t.Page.Ordinal = &p.Leaf.Ordinal
+		}
+		if p.Journal != nil {
+			t.Page.Sequence = &p.Journal.Sequence
+			t.Page.ReleaseSequence = &p.Journal.ReleaseSequence
+		}
+
 	}
 	if err := ctx.Err(); err != nil {
-		return empty, err
+		return nil, err
 	}
-	return t, nil
+	return rows, nil
 }

@@ -58,6 +58,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre query --work DIR --job PLAN_ID --jsonl [--selected-only] [--driver NAME] [--grade NAME] [--offset N] [--limit N] [--snapshot CHECKSUM]
   dre query --work DIR --job CURRENT_ID --compare PRIOR_ID [--summary | --offset N --limit N]
   dre query --work DIR --job PLAN_ID --directory-entry INDEX --snapshot CHECKSUM
+  dre query --work DIR --job PLAN_ID --directory-entries I,J,... --snapshot CHECKSUM
   dre query --work DIR --job PLAN_ID --directory-tree [--with-snapshot | --snapshot CHECKSUM] [--summary | --offset N --limit N]
             [--hint-name NAME | --hint-name-hex HEX | --hint-name-contains TEXT]
             [--hint-folder-contains TEXT] [--hint-object ID] [--hint-parent ID]
@@ -737,6 +738,20 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 				return nil
 			})
 			prior := fs.String("compare", "", "compare committed deliveries against an earlier job")
+			var batchRefs []int
+			fs.Func("directory-entries", "one to 64 distinct directory references separated by commas", func(s string) error {
+				if batchRefs != nil || len(s) > dre.MaxDirectoryEntries*6-1 {
+					return dre.ErrRange
+				}
+				for piece := range strings.SplitSeq(s, ",") {
+					n, err := strconv.ParseUint(piece, 10, 15)
+					if err != nil || len(batchRefs) >= dre.MaxDirectoryEntries || strconv.FormatUint(n, 10) != piece {
+						return dre.ErrRange
+					}
+					batchRefs = append(batchRefs, int(n))
+				}
+				return nil
+			})
 			entryRef := -1
 			fs.Func("directory-entry", "explain a zero-based directory entry reference from the pinned tree", func(s string) error {
 				n, err := strconv.ParseUint(s, 10, 15)
@@ -767,16 +782,26 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			} else if !*directoryTree {
 				return errors.New("directory hints require --directory-tree")
 			}
-			if used["directory-entry"] {
+			if used["directory-entry"] || used["directory-entries"] {
+				if used["directory-entry"] && used["directory-entries"] {
+					return dre.ErrRange
+				}
 				for name := range used {
 					switch name {
-					case "work", "job", "directory-entry", "snapshot":
+					case "work", "job", "directory-entry", "directory-entries", "snapshot":
 					default:
 						return errors.New("directory entry accepts only a job and its directory snapshot")
 					}
 				}
 				if *seal == "" {
 					return errors.New("directory entry requires --snapshot from --directory-tree --with-snapshot")
+				}
+				if used["directory-entries"] {
+					group, err := dre.QueryDirectoryEntries(ctx, *work, *id, *seal, batchRefs)
+					if err != nil {
+						return err
+					}
+					return json.NewEncoder(out).Encode(group)
 				}
 				item, err := dre.QueryDirectoryEntry(ctx, *work, *id, *seal, entryRef)
 				if err != nil {

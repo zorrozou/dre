@@ -201,6 +201,8 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     DRE_RESTART_TEST="$temp/restart" python3 -u test/directory_snapshot.py "$temp/dre"
     CGO_ENABLED=0 go test -p 1 -count=1 -v -run '^(TestDirectoryEntry|FuzzDirectoryEntry)' ./pkg/dre
     python3 -u test/directory_entry.py "$temp/dre"
+    CGO_ENABLED=0 go test -p 1 -count=1 -v -run '^(TestDirectoryBatch|FuzzDirectoryBatch)' ./pkg/dre
+    python3 -u test/directory_batch.py "$temp/dre"
     python3 test/prior_gzip_linux.py "$temp/dre"
     python3 test/prior_zip_linux.py "$temp/dre"
     python3 test/probe_archives_linux.py "$temp/dre"

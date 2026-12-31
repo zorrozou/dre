@@ -10,6 +10,8 @@ dre query --work "$WORK" --job "$ID" --directory-entry "$REF" --snapshot "$SNAP"
 
 从第一条结果的目标行选一个 `entry_refs` 值作为 `REF`，用同一回复中的 `snapshot` 作为 `SNAP`。从零开始，编号可以为 0。请勿使用行号、`page_refs` 或 inode 编号代替。有多个引用时，分别查看每个引用。引用表示一次观察，同一行可以同时有当前记录和旧痕迹。没有 `entry_refs` 的目录只保留了目录页，不能凭空生成名称记录。
 
+需要比较多个编号时，可以在[同一份检查点上批量查询](RU04-directory-batch.md)。
+
 ## 按证据复核
 
 1. `entry` 是原始的目录观察。核对 `name_hex`、`target`、`evidence`、`page` 和 `offset`。显示名可能因不适合直接显示而被改写。弱线索的 `slot.untracked_record` 仅是推算地址，禁止用它读取数据。

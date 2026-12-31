@@ -728,3 +728,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [RU04i 把离线目录分页固定在同一份已完成的检查点上](verification/RU04-directory-snapshot.md) 复测 `test/directory_snapshot.py`。按同一 `snapshot` 翻页，在续跑前后核对标识。仅使用可信工作目录，仍需区分缺名、孤立和未验证名称。
 
 [RU04j 复查一条名称记录的上级目录和中断原因](verification/RU04-directory-entry.md) 复测 `test/directory_entry.py`。只在同一份 `snapshot` 下传入 `entry_refs` 的值。路径断点及元数据属于诊断，不能确认内容版本。
+
+[RU04k 一次核对多条名称并共用上级目录证据](verification/RU04-directory-batch.md) 复测 `test/directory_batch.py`。`ancestor_indexes` 只索引当前回复。`entry.page` 仍是作业内的页编号。离线词表与系统调用复核可单独重放。

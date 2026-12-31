@@ -3,7 +3,6 @@ package dre
 import (
 	"context"
 	"encoding/hex"
-	"slices"
 	"sort"
 	"strings"
 
@@ -90,7 +89,7 @@ func BrowseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery) (Dir
 // A trace is populated only by the same bounded walk used for a tree
 // page. Do not stop on the selected row. Later rows may still invalidate
 // the report or exhaust the common path budget.
-func browseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery, trace *DirectoryEntryDetail) (DirectoryTreePage, error) {
+func browseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery, traces map[int]*DirectoryEntryDetail) (DirectoryTreePage, error) {
 	var out DirectoryTreePage
 	if e := ctx.Err(); e != nil {
 		return out, e
@@ -223,7 +222,15 @@ func browseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery, trac
 		if e := ctx.Err(); e != nil {
 			return e
 		}
-		tracing := trace != nil && slices.Contains(row.EntryRefs, trace.EntryRef)
+		var trace *DirectoryEntryDetail
+		if len(traces) != 0 {
+			for _, i := range row.EntryRefs {
+				if trace = traces[i]; trace != nil {
+					break
+				}
+			}
+		}
+		tracing := trace != nil
 		if tracing {
 			if trace.Observations != 0 || row.NameSource != "observed" {
 				return ErrCorrupt
@@ -306,6 +313,24 @@ func browseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery, trac
 				} else {
 					trace.Stop = "depth"
 					trace.StopObject = id
+				}
+			}
+
+			// Multiple references to a single resolved identity share the walk,
+			// but the raw records may have different locations or evidence.
+			if len(traces) > 1 {
+				for _, i := range row.EntryRefs {
+					other := traces[i]
+					if other == nil || other == trace {
+						continue
+					}
+					if other.Observations != 0 {
+						return ErrCorrupt
+					}
+					entry := other.Entry
+					*other = *trace
+					other.EntryRef = i
+					other.Entry = entry
 				}
 			}
 		}
