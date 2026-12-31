@@ -252,7 +252,7 @@ func (d *disk) mapping(ctx context.Context, in inode, deleted bool) ([]f.Run, er
 	if e != nil {
 		return nil, e
 	}
-	var out []f.Run
+	var out logicalRuns
 	var cursor int64
 	push := func(end, physical int64, state f.State, reason string) error {
 		end = min(end, in.size)
@@ -262,9 +262,6 @@ func (d *disk) mapping(ctx context.Context, in inode, deleted bool) ([]f.Run, er
 		if end == cursor {
 			return nil
 		}
-		if len(out) >= 32768 {
-			return f.ErrBudget
-		}
 		run := f.Run{Span: f.Span{Offset: cursor, Length: end - cursor}, State: state, Reason: reason}
 		if state == f.Data {
 			run.Physical = physical
@@ -273,7 +270,9 @@ func (d *disk) mapping(ctx context.Context, in inode, deleted bool) ([]f.Run, er
 				run.Member = d.rt.ID
 			}
 		}
-		out = append(out, run)
+		if e := out.add(ctx, run, in.mode == regular && !deleted); e != nil {
+			return e
+		}
 		cursor = end
 		return nil
 	}
@@ -363,5 +362,5 @@ func (d *disk) mapping(ctx context.Context, in inode, deleted bool) ([]f.Run, er
 	if e = push(in.size, 0, f.Zero, "sparse range"); e != nil {
 		return nil, e
 	}
-	return out, nil
+	return out.finish(), nil
 }
