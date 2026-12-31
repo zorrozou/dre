@@ -254,7 +254,10 @@ func Inspect(ctx context.Context, d Provider, v f.Volume, q Query, history bool,
 	if e != nil {
 		return Report{}, e
 	}
-	parts, e := idx.Assess(ctx, m.View.Descriptor(), q.Span, Stamp{}, "")
+	return assessReport(ctx, a, idx, m.View.Descriptor())
+}
+func assessReport(ctx context.Context, a Report, idx *Index, d f.Descriptor) (Report, error) {
+	parts, e := idx.Assess(ctx, d, a.Span, Stamp{}, "")
 	if e != nil {
 		return Report{}, e
 	}

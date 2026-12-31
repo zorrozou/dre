@@ -147,6 +147,28 @@ func (x *allocationTally) finish(a *Report) error {
 	return nil
 }
 
+func (x *allocationTally) reduce(ctx context.Context, a Report) error {
+	for _, r := range a.Evidence {
+		if e := ctx.Err(); e != nil {
+			return e
+		}
+		x.evidence(r)
+	}
+	for _, r := range a.Segments {
+		if e := ctx.Err(); e != nil {
+			return e
+		}
+		k := r.Allocation
+		if k == Free && (r.Unconfirmed || r.Unordered) {
+			k = Unknown
+		}
+		if e := x.segment(r.Span, k); e != nil {
+			return e
+		}
+	}
+	return nil
+}
+
 // InspectBins reports current allocation only. General providers retain
 // all overlap checks and their original record budget. A declared ordered
 // inspection validates at most 2^24 observations, retaining at most 256
@@ -210,23 +232,8 @@ func InspectBins(ctx context.Context, d Provider, v f.Volume, q Query, bins, lim
 		if err != nil {
 			return empty, err
 		}
-		for _, r := range a.Evidence {
-			if e := ctx.Err(); e != nil {
-				return empty, e
-			}
-			x.evidence(r)
-		}
-		for _, r := range a.Segments {
-			if e := ctx.Err(); e != nil {
-				return empty, e
-			}
-			k := r.Allocation
-			if k == Free && (r.Unconfirmed || r.Unordered) {
-				k = Unknown
-			}
-			if e := x.segment(r.Span, k); e != nil {
-				return empty, e
-			}
+		if err = x.reduce(ctx, a); err != nil {
+			return empty, err
 		}
 	}
 	if err = x.finish(&a); err != nil {

@@ -140,7 +140,7 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [用日志核对旧目录名](docs/verification/ET08-history.md) 在目录检查计划中加 `--directory-history`，可用两次相邻提交核对已删除目录的旧名。没有足够证据时保留代号。
 
-[跨文件系统占用查询](docs/ALLOCATION.md) 使用 `--driver ext4 --inspect-allocation 4096:8192` 查卷内一段空间。需要先了解空间分布时，加 [`--allocation-bins 16`](docs/verification/IX02-allocation-profile.md) 汇总当前占用、空闲、未知、冲突和最长连续空闲位置。可选 ext4、XFS、NTFS、FAT、exFAT 和 HFS+ 系列，返回当前占用、空闲、未知、冲突及依据，不交付文件。加 `--allocation-history` 可查询 ext4 与 XFS 的保留事务，以及 FAT32、exFAT 和 NTFS 已删除记录指向的位置。
+[跨文件系统占用查询](docs/ALLOCATION.md) 使用 `--driver ext4 --inspect-allocation 4096:8192` 查卷内一段空间。需要先了解空间分布时，加 [`--allocation-bins 16`](docs/verification/IX02-allocation-profile.md) 汇总当前占用、空闲、未知、冲突和最长连续空闲位置。完成后用 [`query --allocation-brief`](docs/verification/IX02-allocation-brief.md) 查已存统计，可加 `--limit 3` 看空闲字节最多的三个区间。可选 ext4、XFS、NTFS、FAT、exFAT 和 HFS+ 系列，返回当前占用、空闲、未知、冲突及依据，不交付文件。加 `--allocation-history` 可查询 ext4 与 XFS 的保留事务，以及 FAT32、exFAT 和 NTFS 已删除记录指向的位置。
 
 [纯雕刻复用](docs/verification/FC09-index.md) 可在首次报告或交付时保存标记。同一份镜像之后根据原件摘要选图时，省去重复定位。仍须核验完整来源和候选文件。
 
