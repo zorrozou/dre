@@ -11,7 +11,7 @@
 1. [归属遍历](../../internal/fs/xfs/v4_bmap.go)按树高检查子页范围、层级、相邻链接、低键、顺序和计数，将目录的 extent 原始记录、外部映射页位置和整页 SHA-256 保存在本次检查的临时状态中。仅在请求目录检查时保留。分配组计数、元数据、文件与空闲区须先完成[全卷归属核对](IX02-v4-ownership.md)。
 2. [目录检查](../../internal/fs/xfs/v4_catalog.go)复核包含根的完整 inode，再按保存时的原始位置[逐页复读](../../internal/fs/xfs/v4_map_directory.go)。新读页面不能将检查引向其他地址。任一页改变、缺失或有相互矛盾的映射，就不能沿这个目录查找名称。读取前后相同也不能为无元数据校验和的 V4 证明历史真实性。
 3. 仍使用逻辑连续的数据页和独立叶索引，逐项核对文件编号、名称、标签、位置、哈希、父目录和释放区域。第 0 张数据页的 `mapping.blocks` 按原始遍历顺序列出映射页的范围与摘要，各数据页的 `leaf.mapping_pages` 一致。保存的证据必须位于授权范围内。外部页之间以及与记录、索引和数据页不得相交。
-4. 单目录最多保留 257 个 extent、64 张外部映射页。临时保留的原始 extent 记录合计至多 4 MiB。外部页也计入 `--max-candidates`。目录页已有上限继续生效。该功能没有增加普通文件的间接映射导出能力。
+4. 最初单目录最多保留 257 个 extent、64 张外部映射页。新版改为[按块大小推算](XF07-v4-small-maps.md)，保留 64 页限制。临时保留的原始 extent 记录合计至多 4 MiB。外部页也计入 `--max-candidates`。目录页已有上限继续生效。该功能没有增加普通文件的间接映射导出能力。
 
 磁盘编码参考 Linux v6.12 的 [BMAP 字段解码](https://github.com/torvalds/linux/blob/v6.12/fs/xfs/libxfs/xfs_bmap_btree.c)与[目录格式](https://github.com/torvalds/linux/blob/v6.12/fs/xfs/libxfs/xfs_da_format.h)。
 

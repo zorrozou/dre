@@ -129,7 +129,7 @@ func (a *v4Census) slot(ctx context.Context, n uint64, b []byte, free bool) erro
 			used += x.length
 		}
 	case btree:
-		if a.observe != nil && mode == directory && count >= 2 && count <= v4DirectoryExtents && (count <= 257 || a.d.block >= 4096) {
+		if a.observe != nil && mode == directory && canCaptureV4Map(a.d.block, count) {
 			a.mapping = &v4DirMap{records: make([]byte, 0, int(count)*16)}
 		}
 		var e error

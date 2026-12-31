@@ -847,3 +847,5 @@
 - [RU04g 用上级目录编号追查缺名目录下的线索](docs/verification/RU04-diagnostic-subtree.md) `dre query --directory-tree` 可按 `--hint-under` 查看目录编号下的多层线索，按 `--hint-chain` 区分接到根、缺名和脱离根的显示路径。各类结果均为诊断，不授权文件交付。
 
 - [XF07z 在超过报告容量的 XFS V4 目录中保留子目录名](docs/verification/XF07-v4-folder-links.md) XFS V4 `v4-owners` 目录诊断采集现存名称时，超大目录可保留能与子目录当前父页相互印证的名称。旧名仍仅作诊断，输出受报告总容量及作业预算限制。
+
+- [XF07z.1 从小块 XFS V4 目录的较长映射中找回上级名称](docs/verification/XF07-v4-small-maps.md) V4 目录诊断在小块卷按分支最小占用估算保存映射的上限。1、2 KiB 卷上各核对 273 条映射及四条旧名的上级。保留 64 张映射页和 10 层上限。

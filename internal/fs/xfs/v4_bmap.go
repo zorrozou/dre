@@ -16,12 +16,12 @@ func (a *v4Census) tree(ctx context.Context, body []byte, count uint32, reserved
 		return 0, f.ErrCorrupt
 	}
 	depth := int(u16(body, 0))
-	if depth < 1 || depth > 10 {
+	if depth < 1 || depth > v4MapDepthLimit {
 		return 0, f.ErrCorrupt
 	}
 	guard := f.NewWalkGuard(1 << 16)
 	type link struct{ last, next uint64 }
-	var links [10]link
+	var links [v4MapDepthLimit]link
 	var used, lastEnd int64
 	var seen uint32
 	const none = math.MaxUint64
