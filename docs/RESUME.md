@@ -654,3 +654,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [RU03m 离线核对多次恢复的交付份数、重复内容与名称冲突](verification/RU03-inventory.md) 复跑 `test/inventory.py --images`。跨页传入首个结果的 `token`。仅核对历史回执，检查当前输出要另跑 `dre verify`。分组不转移路径、可信等级或原件匹配结论。
 
 [RU03n 按摘要定位跨任务的大批量交付结果](verification/RU03-catalog.md) 按 `test/delivery_catalog.py` 复跑复制、崩溃和冲突用例。先保留外部编号，再用 `--check` 复查索引。交付实物仍须独立复读。
+
+[XF06c.2g 主卷头丢失时按有限位置识别 XFS V4](verification/XF06-v4-secondary.md) `xfs/57` 重建旧计划和索引。在相同边界上复测 `test/xfs_v4_secondary.py`、`test/xfs_v4_primary.py` 和 `test/xfsv4.py`。仍需检查任意位置的布局冲突时选 `v4`。
