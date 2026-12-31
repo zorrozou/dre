@@ -777,3 +777,5 @@
 - [XF07u 无可用日志时单独查询 XFS V4 目录线索](docs/verification/XF07-v4-slots.md) 单独授权 `--method v4-owners --inspect-directories`。三卷日志完全不可读时各查到 4 条旧名，未将它们转换成恢复对象。缺少类型的 4 条单独统计。
 
 - [FC03j 按扇区分配和流目录恢复 CFB 复合文档](docs/verification/FC03-cfb.md) 新增显式 `--driver cfb`。支持常规流、短流和多级分配表，结果只标明容器结构。独立工具复读两份合成工作簿的 1,806 个单元格。
+
+- [FC03k 交叉核对 BIFF8 工作表位置、记录和共享字符串](docs/verification/FC03-biff.md) `cfb/2` 在目录与扇区分配通过后检查根下的 Workbook 流。十份重排件复读 27,024 个单元格。表格依据不足时退回容器结论。

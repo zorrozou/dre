@@ -104,7 +104,7 @@ def good(exe, raw, name):
         result,bodies = j.run("--window",17 if len(raw)<100000 else 8191,"--max-record",len(raw))
         c, = result["candidates"]
         r, = result["receipts"]
-        assert c["grade"]=="structured" and c["driver"]=="cfb" and c["codec"]==f"cfb-v{raw[26]}"
+        assert c["grade"]=="structured" and c["driver"]=="cfb" and c["codec"]==("xls-biff8" if name.startswith("sheet-") else f"cfb-v{raw[26]}")
         assert c["region"]==dict(offset=len(prefix),length=len(raw))
         assert r["sha256"]==digest(raw) and bodies==[raw]
         assert (j.root/"source").read_bytes()==image
