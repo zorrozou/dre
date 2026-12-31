@@ -19,6 +19,8 @@ ASK=(*BASE,"--method","v4-owners")
 
 
 class Probe:
+    ask=ASK
+
     def __init__(self,exe,s,root):
         self.exe,self.s,self.root=exe,s,root
         self.path=root/"image"
@@ -34,7 +36,7 @@ class Probe:
             work.mkdir()
             out.mkdir()
             plan=path/"plan"
-            p=cli(self.exe,"plan","--source",self.path,"--work",work,"--output",out,*ASK,*extra)
+            p=cli(self.exe,"plan","--source",self.path,"--work",work,"--output",out,*self.ask,*extra)
             assert "+directory-slots/1" in p["algorithm"] and p["request"]["inspect_directories"]
             assert not list(out.iterdir()) and not list(work.iterdir())
             plan.write_text(json.dumps(p))

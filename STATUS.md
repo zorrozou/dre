@@ -853,3 +853,5 @@
 - [XF07z.2 核对旧 XFS 大目录跨表的空闲长度记录](docs/verification/XF07-v4-tables.md) 检查旧 XFS 一个目录对应的多张空闲长度表。Linux 实测 2,059 张数据页分属两张表。包含现存名称后可显示四条旧名的上级，表损坏时保留独立的子目录线索。
 
 - [XF07z.3 核对 XFS V4 回收整页后仍在的目录记录](docs/verification/XF07-v4-sparse.md) 保留回收整页后的旧 XFS 目录。三份 Linux 镜像分别有 1、4、58 个内部空位。新增 6、119、36 条旧名与删除前的记录相符，不能据此判断文件正文。
+
+- [XF07z.4 单独列出 XFS V4 缺少文件记录的旧名线索](docs/verification/XF07-v4-untracked.md) 单独选择 `v4-released-names`。只在目录残留、唯一失效哈希、缺少编号记录和空闲块一致时，允许按 `untracked` 查询。两个测试卷额外 217 和 2 条线索，无新增正文读取或交付。

@@ -30,6 +30,7 @@
 | `SurveyBackups` | [`fsdriver.SurveyBackups`](../pkg/fsdriver/backups.go) | 复读每个页面，分开标记主位置、单份、印证和冲突 | [仓库外示例](../examples/backups/backups_test.go) |
 | `DirectoryHistorian` | [`fsdriver.DirectoryHistorian`](../pkg/fsdriver/directory.go) | 单独授权后核对已提交的历史名字、当前父页和释放记录，保留每个观察的来源位置 | [仓库外示例](../examples/directory/inspect_test.go) |
 | `DirectoryInspectionMethod` | [`fsdriver.DirectoryInspectionMethod`](../pkg/fsdriver/directory.go) | 由已选方法单独声明目录槽检查，不继承普通恢复能力 | [仓库外示例](../examples/directory/inspect_test.go) |
+| `UntrackedDirectoryMethod` | [`fsdriver.UntrackedDirectoryMethod`](../pkg/fsdriver/directory.go) | 额外的目录诊断方法，对没有当前索引记录的名称做单独标识，不得用于文件恢复 | [旧 XFS 目录对照](../test/xfs_v4_untracked.py) |
 | `ForDirectoryInspection` | [`fsdriver.ForDirectoryInspection`](../pkg/fsdriver/directory.go) | 计划与执行分别核实方法和目录检查器，不能借用普通驱动的能力 | [仓库外示例](../examples/directory/inspect_test.go) |
 | `DirectorySlot` | [`fsdriver.DirectorySlot`](../pkg/fsdriver/directory.go) | 保存目录项边界、编号保留宽度及空段证据。类型未知单独计数 | [仓库外示例](../examples/directory/inspect_test.go) |
 | `DirectoryInspector` | [`fsdriver.DirectoryInspector`](../pkg/fsdriver/directory.go) | 提供只读的目录页、原始名字节和当前分配依据。与对象恢复及导出授权隔离 | [仓库外示例](../examples/directory/inspect_test.go) |
@@ -109,7 +110,7 @@
 | 输入 | 优先复用 | 专有工作或前置资料 | 样本驱动 |
 | --- | --- | --- | --- |
 | ext2、ext3、ext4 | `DirectoryInspector` `DirectoryHistorian` `Replay` `LocatingDriver` `CheckLocator` `CRC16IBM` `PreparedDriver` `CheckGeometry` `BackupProber` `SurveyBackups` `Targeted` `InitialVerifier` `VerifyInitial` `Provisional` `Reformatted` `PreparePrior` `BlockProber` `BlockFormatProber` `PriorChains` `WalkChains` `PriorLayout` `WalkPages` `filecheck.Scan` `WalkGuard` `usage.Index` `NewRing` `history.Index` `FragmentObject` `MultiDevice` | 块组、extent 与间接页、JBD2 等 | [`ext4`](../test/ext4.py) |
-| XFS | `DirectoryInspectionMethod` `ForDirectoryInspection` `DirectorySlot` `Truncated` `BackupProber` `SurveyBackups` `PreparedDriver` `Replay` `InitialVerifier` `VerifyInitial` `Provisional` `LocatingDriver` `CheckLocator` `CheckGeometry` `WalkChains` `WalkPages` `filecheck.Scan` `MultiDevice` `MemberDigest` `Bitmap` `Buffer` `usage.Index` `FragmentObject` | 分配组、外置日志和传统实时区，按成员分开归属 | [`xfs`](../test/xfs.py) |
+| XFS | `UntrackedDirectoryMethod` `DirectoryInspectionMethod` `ForDirectoryInspection` `DirectorySlot` `Truncated` `BackupProber` `SurveyBackups` `PreparedDriver` `Replay` `InitialVerifier` `VerifyInitial` `Provisional` `LocatingDriver` `CheckLocator` `CheckGeometry` `WalkChains` `WalkPages` `filecheck.Scan` `MultiDevice` `MemberDigest` `Bitmap` `Buffer` `usage.Index` `FragmentObject` | 分配组、外置日志和传统实时区，按成员分开归属 | [`xfs`](../test/xfs.py) |
 | NTFS | `Replay` `LocatingDriver` `CheckLocator` `WalkPages` `filecheck.Scan` `JoinParts` `Key` `Path` `Table` `usage.Index` `Unit` | MFT、属性、流、更新序列和压缩单元 | [`ntfs`](../test/ntfs.py) |
 | FAT12 / FAT16 / FAT32、VFAT | `AllocationOrigin` `WholeUnitHistory` `Grid` `Table` `Path` `usage.Index` | FAT12 跨字节、长短名字、链终止和副本裁决 | [`fat`](../test/fat.py) |
 | exFAT | `AllocationOrigin` `PaddingProvider` `CheckGeometry` `Grid` `Table` `Path` `NewOrder` `usage.Index` | 校验目录项组、连续分配和有效长度 | [`exfat`](../test/fat.py) |

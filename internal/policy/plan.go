@@ -414,6 +414,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		}
 	}
 	for _, entry := range filesystems {
+		if ext, ok := entry.Driver.(f.UntrackedDirectoryMethod); ok && (!ext.UntrackedDirectoryNames() || !q.InspectDirectories || len(q.Methods) != 1 || q.DirectoryHistory) {
+			return p, fmt.Errorf("%w: untracked names require a separate directory inspection", c.ErrGrant)
+		}
 		if _, only := entry.Driver.(usage.CarveGuard); only && (!q.FreeCarvesOnly || len(q.Methods) != 1 || q.IncludeLive || len(q.ObjectIDs) != 0 || q.Directory != "" || q.ExpectedFile != nil || q.ReplayAt != "" || len(q.StreamFormats) > 0) {
 			return p, fmt.Errorf("%w: method supplies only exclusions for free-carves-only", c.ErrGrant)
 		}

@@ -55,6 +55,14 @@ type DirectoryInspectionMethod interface {
 	DirectoryInspector() DirectoryInspector
 }
 
+// UntrackedDirectoryMethod is an explicit diagnostic-only selection.
+// A name whose former record address is now in free space may be
+// retained as untracked. It cannot supply a verified path or a file.
+type UntrackedDirectoryMethod interface {
+	DirectoryInspectionMethod
+	UntrackedDirectoryNames() bool
+}
+
 func ForDirectoryInspection(d Driver, selected bool) (DirectoryInspector, bool) {
 	if selected {
 		m, ok := d.(DirectoryInspectionMethod)

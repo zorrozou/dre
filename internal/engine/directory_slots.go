@@ -14,6 +14,9 @@ import (
 // and contiguous blocks larger than an allocation unit. This evidence
 // has no journal replay, no file runs and no authority to export.
 func validSlottedReport(r *c.DirectoryReport, w c.Span, opt f.DirectoryOptions) bool {
+	return validSlottedEvidence(r, w, opt, false)
+}
+func validSlottedEvidence(r *c.DirectoryReport, w c.Span, opt f.DirectoryOptions, untracked bool) bool {
 	if r == nil || r.Status != "partial" || len(r.Issues) > 96 || len(r.Pages)+len(r.Entries) > opt.Limit ||
 		r.Suppressed < 0 || r.Unmatched < 0 || r.Uninitialized != 0 || r.Scanned != 0 || r.Unreadable != 0 {
 		return false
@@ -142,6 +145,9 @@ func validSlottedReport(r *c.DirectoryReport, w c.Span, opt f.DirectoryOptions) 
 			return false
 		}
 	}
+	if !validUntrackedSlots(r, w, recordSize, regions, owners, untracked) {
+		return false
+	}
 	prev := -1
 	var end, until int64
 	var gap c.Span
@@ -223,7 +229,7 @@ func validSlottedReport(r *c.DirectoryReport, w c.Span, opt f.DirectoryOptions) 
 			continue
 		}
 		u := *s.Unused
-		if e.Evidence != "slack" || e.Target != "deleted" || !p.Contains(u) || u.Offset%8 != 0 || u.Length%8 != 0 ||
+		if e.Evidence != "slack" || e.Target != "deleted" && e.Target != "untracked" || !p.Contains(u) || u.Offset%8 != 0 || u.Length%8 != 0 ||
 			!u.Contains(pos) || s.TagOffset == nil || (*s.TagOffset != pos.Offset && *s.TagOffset != u.Offset) ||
 			(pos.Offset == u.Offset) != (s.ObjectBytes == 4) {
 			return false

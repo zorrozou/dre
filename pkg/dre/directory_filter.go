@@ -40,7 +40,7 @@ func normalizeDirectoryFilter(q *DirectoryHintFilter) (DirectoryHintFilter, erro
 		f.Chain != "" && f.Chain != "rooted" && f.Chain != "gapped" && f.Chain != "detached" ||
 		f.Object != "" && !directoryIdentifier(f.Object) || f.Parent != "" && !directoryIdentifier(f.Parent) ||
 		f.Kind != "" && f.Kind != "file" && f.Kind != "directory" && f.Kind != "unknown" ||
-		f.State != "" && f.State != "active" && f.State != "released" && f.State != "allocated" && f.State != "deleted" ||
+		f.State != "" && f.State != "active" && f.State != "released" && f.State != "allocated" && f.State != "deleted" && f.State != "untracked" ||
 		f.NameSource != "" && f.NameSource != "root" && f.NameSource != "generated" && f.NameSource != "observed" && f.NameSource != "conflict" ||
 		f.Evidence != "" && f.Evidence != "row" && f.Evidence != "slack" && f.Evidence != "journal" {
 		return zero, ErrRange

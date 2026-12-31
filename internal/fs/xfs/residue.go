@@ -31,9 +31,12 @@ const (
 var _ f.MethodSelector = Driver{}
 
 func (Driver) Methods() []string {
-	return []string{"backup", "before-truncate", "current", "journal", "link-target", "no-log", "physical-inodes", "physical-search", "released", "residue", "residue-trim", "standard", "surviving-groups", "truncated", "user-xattr", "v4", "v4-free", "v4-owners", "v4-primary", "v4-secondary", "v4-truncated"}
+	return []string{"backup", "before-truncate", "current", "journal", "link-target", "no-log", "physical-inodes", "physical-search", "released", "residue", "residue-trim", "standard", "surviving-groups", "truncated", "user-xattr", "v4", "v4-free", "v4-owners", "v4-primary", "v4-released-names", "v4-secondary", "v4-truncated"}
 }
 func (Driver) SelectMethods(names []string) (f.Driver, error) {
+	if len(names) == 1 && names[0] == "v4-released-names" {
+		return v4ReleasedNames{cfg: Driver{methods: standard, backup: true, surviving: true, v4: true, v4Primary: true, v4Owners: true}}, nil
+	}
 	if len(names) == 1 && names[0] == "v4-secondary" {
 		return survivingDriver{Driver{methods: standard, backup: true, surviving: true, v4: true, v4Secondary: true}}, nil
 	}

@@ -134,7 +134,7 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [ext4 映射根](docs/verification/ET08-extent-slots.md)与[传统块指针](docs/verification/ET08-pointers.md)共用 `--inode-map`，只解释指定编号中的映射项。按声明和残留分列，不能当作内容恢复凭据。
 
-[XFS V4 目录证据](docs/verification/XF07-v4-slots.md)用 `--driver xfs --method v4-owners --inspect-directories`。日志不可读时也能独立查找旧名，支持短目录、单块和[单叶索引的多页目录](docs/verification/XF07-v4-leaf-directory.md)，包括[间接映射](docs/verification/XF07-v4-map-leaf.md)。更大的目录可查[一级节点和多叶索引](docs/verification/XF07-v4-node.md)、[二级索引](docs/verification/XF07-v4-depth.md)和[跨表目录](docs/verification/XF07-v4-tables.md)。批量删除后可[核对内部空位两侧的目录页](docs/verification/XF07-v4-sparse.md)。现存名称超出报告容量时，可[单独核对子目录名](docs/verification/XF07-v4-folder-links.md)。类型未知和编号残缺会单独标明。查询不交付文件。
+[XFS V4 目录证据](docs/verification/XF07-v4-slots.md)用 `--driver xfs --method v4-owners --inspect-directories`。日志不可读时也能独立查找旧名，支持短目录、单块和[单叶索引的多页目录](docs/verification/XF07-v4-leaf-directory.md)，包括[间接映射](docs/verification/XF07-v4-map-leaf.md)。更大的目录可查[一级节点和多叶索引](docs/verification/XF07-v4-node.md)、[二级索引](docs/verification/XF07-v4-depth.md)和[跨表目录](docs/verification/XF07-v4-tables.md)。批量删除后可[核对内部空位两侧的目录页](docs/verification/XF07-v4-sparse.md)。现存名称超出报告容量时，可[单独核对子目录名](docs/verification/XF07-v4-folder-links.md)。类型未知和编号残缺会单独标明。若需要查[编号已经不在索引中的名称](docs/verification/XF07-v4-untracked.md)，使用单独的 `--method v4-released-names`。查询不交付文件。
 
 [ext4 目录证据](docs/verification/ET08-directories.md) 用 `--driver ext4 --inspect-directories` 单独核对目录页、残留文件名和父子关系。`query --directory-tree` 支持[按原名、父子编号或证据离线筛选](docs/verification/RU03-directory-hints.md)，不能凭目录观察结果导出文件。
 
@@ -328,7 +328,7 @@ mkdir -m 700 "$LAB/work" "$LAB/output"
 - [文件系统统一验收标准](docs/FS_ACCEPTANCE.md) 给出所有新旧驱动的六项判据、造样方法和[逐驱动复测记录](docs/verification/FS05.md)。可将同一套合成样本交给[独立的 Go 验收程序](docs/verification/IT04-replay.md)重跑。
 - [文件系统驱动开发指南](docs/DRIVER_GUIDE.md) 说明第三方注册、只读视图、批次、目录权限和分层目录，并附 [可运行示例](examples/tinyfs/tinyfs.go)。
 - [驱动一致性检查](docs/DRIVER_CHECKS.md) 说明怎样在自己的 Go 模块里验证读范围、断点续扫、批量变化和原件摘要。
-- [文件系统开发方法与样本索引](docs/FS_METHODS.md) 将 75 项输入对应到 77 个公开入口，提供 50 个仓库外示例。按[来源与架构](docs/SOURCES.md)判断是扩展驱动、存储图还是目录层。
+- [文件系统开发方法与样本索引](docs/FS_METHODS.md) 将 75 项输入对应到 78 个公开入口，提供 50 个仓库外示例。按[来源与架构](docs/SOURCES.md)判断是扩展驱动、存储图还是目录层。
 - [验收清单](docs/ACCEPTANCE.md) 区分 29 组行为、45 组存储用例和 246 个格式登记项。
 - [中断后继续开发](docs/RESUME.md) 说明从最新代码、未决事项和远端验证记录恢复工作的方法。
 - [决策记录](docs/DECISIONS.md) 保留选择技术方案的原因、限制和重新评估条件。

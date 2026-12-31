@@ -16,7 +16,10 @@ import (
 
 var _ f.DirectoryInspectionMethod = survivingDriver{}
 
-type v4DirectoryInspector struct{ cfg Driver }
+type v4DirectoryInspector struct {
+	cfg       Driver
+	untracked bool
+}
 
 func (d survivingDriver) DirectoryInspector() f.DirectoryInspector {
 	if !d.v4Owners || !d.v4Primary || !d.v4 || !d.surviving || !d.backup || d.truncated || d.knownStride != 0 {
@@ -32,10 +35,11 @@ type v4DirectoryRef struct {
 }
 
 type v4Catalog struct {
-	links   *v4FolderLinks
-	d       *disk
-	options f.DirectoryOptions
-	report  *f.DirectoryReport
+	untracked bool
+	links     *v4FolderLinks
+	d         *disk
+	options   f.DirectoryOptions
+	report    *f.DirectoryReport
 }
 
 func (v v4DirectoryInspector) InspectDirectories(ctx context.Context, vol f.Volume, p f.Probe, opt f.DirectoryOptions) (f.DirectoryReport, error) {
@@ -61,7 +65,7 @@ func (v v4DirectoryInspector) InspectDirectories(ctx context.Context, vol f.Volu
 	if e = s.loadGroups(ctx, false); e != nil {
 		return empty, e
 	}
-	c := v4Catalog{d: d, report: &out, options: opt}
+	c := v4Catalog{d: d, report: &out, options: opt, untracked: v.untracked}
 	var dirs []v4DirectoryRef
 	var captured, recorded int
 	detail, e := d.visitV4Owners(ctx, func(n uint64, b []byte, m *v4DirMap) error {
@@ -90,6 +94,9 @@ func (v v4DirectoryInspector) InspectDirectories(ctx context.Context, vol f.Volu
 	}
 	out.Issues = append(out.Issues, f.Finding{Check: "XFS V4 ownership", Result: "corroborated", Reason: detail})
 	c.note("current directories only, no metadata CRC or log replay; unused slot names do not establish historic identity, generation, paths or content")
+	if v.untracked {
+		c.note("untracked names have no indexed inode slot; the computed record block is currently free, with no corroborated record, identity or contents")
+	}
 	if opt.IncludeLive {
 		c.links = newV4FolderLinks(dirs)
 	}
@@ -450,7 +457,11 @@ func (c *v4Catalog) collectSlack(ctx context.Context, p f.DirectoryPage, b v4Dir
 			}
 			counts[h]++
 			valid, free := d.slot(number)
-			if number == 0 || !valid || !free || active[number] || width == 4 && !d.shortV4IDs() || kind > 2 {
+			var untracked *f.Span
+			if !valid && c.untracked && p.Kind == "leaf-data" {
+				untracked = d.untrackedV4Record(number)
+			}
+			if number == 0 || ((!valid || !free) && untracked == nil) || active[number] || width == 4 && !d.shortV4IDs() || kind > 2 {
 				c.report.Suppressed++
 				continue
 			}
@@ -462,6 +473,10 @@ func (c *v4Catalog) collectSlack(ctx context.Context, p f.DirectoryPage, b v4Dir
 			if !ok {
 				c.report.Suppressed++
 				continue
+			}
+			if untracked != nil {
+				row.Target = "untracked"
+				row.Slot.UntrackedRecord = untracked
 			}
 			pending = append(pending, row)
 		}

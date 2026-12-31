@@ -19,6 +19,8 @@ type DirectoryTreeQuery struct {
 }
 
 type DirectoryTreePage struct {
+	// A subset of the kind counts. These names lack an indexed record.
+	UntrackedNames int `json:"untracked_names,omitempty"`
 	// SourceRows is present on filtered pages. Remaining counters describe
 	// matching rows and all evidence supporting those rows, before paging.
 	SourceRows    *int               `json:"source_rows,omitempty"`
@@ -133,7 +135,14 @@ func BrowseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery) (Dir
 				return out, e
 			}
 		}
-		if x.Page < 0 || x.Page >= len(d.Pages) || len(x.NameHex) > 510 || !directoryIdentifier(x.Object) || x.Kind != "file" && x.Kind != "directory" && !(x.Kind == "unknown" && x.Slot != nil && x.Slot.Unused != nil && x.Evidence == "slack" && x.Target == "deleted") {
+		if x.Page < 0 || x.Page >= len(d.Pages) || len(x.NameHex) > 510 || !directoryIdentifier(x.Object) || x.Kind != "file" && x.Kind != "directory" && !(x.Kind == "unknown" && x.Slot != nil && x.Slot.Unused != nil && x.Evidence == "slack" && (x.Target == "deleted" || x.Target == "untracked")) {
+			return out, ErrCorrupt
+		}
+		if x.Target == "untracked" {
+			if x.Slot == nil || x.Slot.Unused == nil || x.Slot.UntrackedRecord == nil || !x.Slot.UntrackedRecord.Valid() || x.Evidence != "slack" || nodes[x.Object] != nil || d.Pages[x.Page].Kind != "leaf-data" {
+				return out, ErrCorrupt
+			}
+		} else if x.Slot != nil && x.Slot.UntrackedRecord != nil {
 			return out, ErrCorrupt
 		}
 		b, e := hex.DecodeString(x.NameHex)
@@ -257,6 +266,9 @@ func BrowseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery) (Dir
 			if len(row.EntryRefs) > 0 {
 				out.DistinctNames++
 			}
+		}
+		if row.State == "untracked" {
+			out.UntrackedNames++
 		}
 		if row.Detached {
 			out.Detached++

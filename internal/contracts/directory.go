@@ -190,9 +190,13 @@ type DirectoryEntry struct {
 // trailing tag. A slot within an unused span may retain only part of the
 // object number. It cannot establish an incarnation or a content mapping.
 type DirectorySlot struct {
-	Length      int64  `json:"length"`
-	ObjectBytes int    `json:"object_bytes"`
-	Unused      *Span  `json:"unused,omitempty"`
-	TagOffset   *int64 `json:"tag_offset,omitempty"`
-	NameHash    string `json:"name_hash,omitempty"`
+	// UntrackedRecord is a hypothetical member-relative address, derived
+	// from a number in slack. Its block was confirmed free, but no record
+	// was verified or read here. Never use this field for data access.
+	UntrackedRecord *Span  `json:"untracked_record,omitempty"`
+	Length          int64  `json:"length"`
+	ObjectBytes     int    `json:"object_bytes"`
+	Unused          *Span  `json:"unused,omitempty"`
+	TagOffset       *int64 `json:"tag_offset,omitempty"`
+	NameHash        string `json:"name_hash,omitempty"`
 }

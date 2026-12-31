@@ -275,7 +275,8 @@ func inspectDirectories(ctx context.Context, reg driver.Registry, st *job.State,
 	}
 	read := member.View.Descriptor().Read
 	if selected {
-		if !validSlottedReport(&report, read, options) {
+		ext, ok := fs[0].Driver.(f.UntrackedDirectoryMethod)
+		if !validSlottedEvidence(&report, read, options, ok && ext.UntrackedDirectoryNames()) {
 			return "", c.ErrCorrupt
 		}
 	} else if !validDirectoryReport(&report, read, options, q.DirectoryHistory) {

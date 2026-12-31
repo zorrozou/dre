@@ -720,3 +720,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF07z.2 核对旧 XFS 大目录跨表的空闲长度记录](verification/XF07-v4-tables.md) `xfs/70` 需重建旧 XFS 计划和索引。用 `test/xfs_v4_tables.py` 复核两张物理分散的 XD2F 表、故障隔离和四盘续跑。逻辑缺页未覆盖。
 
 [XF07z.3 核对 XFS V4 回收整页后仍在的目录记录](verification/XF07-v4-sparse.md) `xfs/71` 需重建旧 XFS 计划和索引。复跑 `test/xfs_v4_sparse.py`。区分经过映射和索引核实的目录空位与实际读错。仍不在本项中读取被释放页。
+
+[XF07z.4 单独列出 XFS V4 缺少文件记录的旧名线索](verification/XF07-v4-untracked.md) `xfs/72` 需重建 XFS 计划和索引。运行 `test/xfs_v4_untracked.py`，普通方法和额外诊断分别核对。仅按 `--hint-state untracked` 列出弱线索，不能证明文件存在。

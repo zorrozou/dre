@@ -25,7 +25,7 @@ func directoryHints(fs *flag.FlagSet) *dre.DirectoryHintFilter {
 	bind("chain", "diagnostic chain: rooted, gapped or detached", &h.Chain)
 	bind("object", "object identifier of the diagnostic row", &h.Object)
 	bind("kind", "file, directory or unknown", &h.Kind)
-	bind("state", "active or released directory page, allocated or deleted entry", &h.State)
+	bind("state", "active or released directory page, allocated, deleted or untracked entry", &h.State)
 	bind("name-source", "observed, root, generated or conflict", &h.NameSource)
 	bind("evidence", "match a row supported by row, slack or journal evidence", &h.Evidence)
 	return h
