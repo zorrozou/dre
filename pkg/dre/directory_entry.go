@@ -147,7 +147,7 @@ func explainDirectoryEntries(ctx context.Context, r Report, refs []int) ([]Direc
 		}
 		traces[index] = t
 	}
-	if _, err := browseDirectories(ctx, r, DirectoryTreeQuery{Summary: true}, traces); err != nil {
+	if _, err := browseDirectories(ctx, r, DirectoryTreeQuery{Summary: true}, traces, nil); err != nil {
 		return nil, err
 	}
 	for i := range rows {

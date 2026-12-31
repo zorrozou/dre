@@ -83,13 +83,13 @@ func directoryIdentifier(s string) bool {
 // BrowseDirectories uses current allocation only as a label. It never
 // fills an absent generation from a live file or uses a name for I/O.
 func BrowseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery) (DirectoryTreePage, error) {
-	return browseDirectories(ctx, r, q, nil)
+	return browseDirectories(ctx, r, q, nil, nil)
 }
 
 // A trace is populated only by the same bounded walk used for a tree
 // page. Do not stop on the selected row. Later rows may still invalidate
 // the report or exhaust the common path budget.
-func browseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery, traces map[int]*DirectoryEntryDetail) (DirectoryTreePage, error) {
+func browseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery, traces map[int]*DirectoryEntryDetail, coverage *directoryCoverageIndex) (DirectoryTreePage, error) {
 	var out DirectoryTreePage
 	if e := ctx.Err(); e != nil {
 		return out, e
@@ -246,46 +246,38 @@ func browseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery, trac
 		row.Detached = row.NameSource != "root"
 		chain := directoryChain{generated: row.NameSource == "generated"}
 		size := len(label)
+		var stop, object, unnamed, last string
 		for row.Detached && id != "" && len(parts) <= 128 {
 			if seen[id] {
-				if tracing {
-					trace.Stop = "cycle"
-					trace.StopObject = id
-				}
+				stop, object = "cycle", id
 				chain.cycle = true
 				break
 			}
 			seen[id] = true
 			n := nodes[id]
 			if n == nil {
-				if tracing {
-					trace.Stop = "missing-owner"
-					trace.StopObject = id
-				}
+				stop, object = "missing-owner", id
 				break
 			}
 			if n.row.NameSource == "root" {
+				stop = "root"
 				if tracing {
 					trace.addOwner(d, n)
-					trace.Stop = "root"
 				}
 				chain.under = chain.under || id == filter.Under
 				row.Detached = false
 				break
 			}
 			if size+1+len(n.label) > 4096 {
-				if tracing {
-					trace.Stop = "length"
-					trace.StopObject = id
-				}
+				stop, object = "length", id
 				break
 			}
 			if tracing {
 				trace.addOwner(d, n)
-				if n.row.NameSource == "conflict" {
-					trace.Stop = "conflict"
-					trace.StopObject = id
-				}
+			}
+			last = id
+			if n.row.NameSource == "conflict" {
+				stop, object = "conflict", id
 			}
 			// Only count owners represented in this bounded path. An
 			// ambiguous page cannot serve as the requested ancestor.
@@ -295,6 +287,9 @@ func browseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery, trac
 			chain.folder = chain.folder || n.folderMatch
 			if n.row.NameSource == "generated" {
 				chain.generated = true
+				if unnamed == "" {
+					unnamed = id
+				}
 			}
 			parts = append(parts, n.label)
 			size += 1 + len(n.label)
@@ -304,17 +299,18 @@ func browseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery, trac
 			parts[i], parts[j] = parts[j], parts[i]
 		}
 		row.DisplayPath = strings.Join(parts, "/")
+		if stop == "" && row.Detached {
+			if id == "" {
+				stop = "missing-parent"
+			} else {
+				stop, object = "depth", id
+			}
+		}
 		if tracing {
 			trace.DisplayPath = row.DisplayPath
 			trace.Chain = chain.kind(row.Detached)
-			if trace.Stop == "" {
-				if id == "" {
-					trace.Stop = "missing-parent"
-				} else {
-					trace.Stop = "depth"
-					trace.StopObject = id
-				}
-			}
+			trace.Stop = stop
+			trace.StopObject = object
 
 			// Multiple references to a single resolved identity share the walk,
 			// but the raw records may have different locations or evidence.
@@ -349,6 +345,14 @@ func browseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery, trac
 			out.Observations += len(row.EntryRefs)
 			if len(row.EntryRefs) > 0 {
 				out.DistinctNames++
+			}
+		}
+		if coverage != nil {
+			if stop == "missing-parent" {
+				object = last
+			}
+			if err := coverage.add(row, d, filter, chain.kind(row.Detached), stop, object, unnamed); err != nil {
+				return err
 			}
 		}
 		if row.State == "untracked" {

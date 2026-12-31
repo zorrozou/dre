@@ -1,0 +1,193 @@
+package dre
+
+import (
+	"cmp"
+	"context"
+	"slices"
+)
+
+// DirectoryCoverageQuery requests counts for observed names and, if
+// Limit is positive, up to 32 groups of incomplete parent chains.
+type DirectoryCoverageQuery struct {
+	Filter *DirectoryHintFilter `json:"filter,omitempty"`
+	Limit  int                  `json:"limit,omitempty"`
+}
+
+// DirectoryCoverage measures the evidence in a single saved diagnostic.
+// Its denominator is observed name identities, never files recovered or
+// the original size of the namespace. Whole-report omissions are unfiltered.
+type DirectoryCoverage struct {
+	JobID            string               `json:"job_id"`
+	Snapshot         string               `json:"snapshot"`
+	Status           string               `json:"status"`
+	Driver           string               `json:"driver"`
+	DriverVersion    string               `json:"driver_version"`
+	DiagnosticOnly   bool                 `json:"diagnostic_only"`
+	ReportStatus     string               `json:"report_status"`
+	ProbeMatched     bool                 `json:"probe_matched"`
+	ProbeUnsupported bool                 `json:"probe_unsupported"`
+	ReportSuppressed int64                `json:"report_suppressed_names"`
+	ReportUnmatched  int64                `json:"report_unmatched_leaves"`
+	ReportUnreadable int64                `json:"report_unreadable_blocks"`
+	ReportIssues     int                  `json:"report_issues"`
+	MatchedRows      int                  `json:"matched_rows"`
+	WithoutName      int                  `json:"rows_without_observation"`
+	Names            int                  `json:"observed_names"`
+	Observations     int                  `json:"observations"`
+	Groups           []DirectoryNameCount `json:"groups,omitempty"`
+	GapGroups        int                  `json:"gap_groups"`
+	Gaps             []DirectoryGap       `json:"gaps,omitempty"`
+}
+
+// DirectoryNameCount counts distinct rows. Multiple references to the
+// same raw name, owner, object, kind and target contribute one name.
+// Target is the record classification, not a directory page's state.
+type DirectoryNameCount struct {
+	Target       string `json:"target"`
+	Kind         string `json:"kind"`
+	Names        int    `json:"names"`
+	Observations int    `json:"observations"`
+	Rooted       int    `json:"rooted"`
+	Gapped       int    `json:"gapped"`
+	Detached     int    `json:"detached"`
+}
+
+// DirectoryGap assigns each incomplete name once. A detached path uses
+// its stop reason. For a gapped path use the closest unnamed ancestor.
+// ExampleRef is a zero-based observation reference in this snapshot.
+type DirectoryGap struct {
+	Target       string `json:"target"`
+	Reason       string `json:"reason"`
+	Object       string `json:"object"`
+	Names        int    `json:"names"`
+	Observations int    `json:"observations"`
+	ExampleRef   int    `json:"example_ref"`
+}
+
+type directoryCoverageIndex struct {
+	groups map[[2]string]*DirectoryNameCount
+	gaps   map[[3]string]*DirectoryGap
+}
+
+func (idx *directoryCoverageIndex) add(row DirectoryTreeRow, d *DirectoryReport, filter DirectoryHintFilter, chain, reason, object, unnamed string) error {
+	if len(row.EntryRefs) == 0 {
+		return nil
+	}
+	pick := -1
+	for _, ref := range row.EntryRefs {
+		if filter.Evidence == "" || filter.Evidence == d.Entries[ref].Evidence {
+			pick = ref
+			break
+		}
+	}
+	if pick < 0 {
+		return ErrCorrupt
+	}
+	e := d.Entries[pick]
+	switch e.Target {
+	case "allocated", "deleted", "untracked":
+	default:
+		return ErrCorrupt
+	}
+	key := [2]string{e.Target, e.Kind}
+	g := idx.groups[key]
+	if g == nil {
+		g = &DirectoryNameCount{Target: e.Target, Kind: e.Kind}
+		idx.groups[key] = g
+	}
+	g.Names++
+	g.Observations += len(row.EntryRefs)
+	switch chain {
+	case "rooted":
+		g.Rooted++
+		return nil
+	case "gapped":
+		g.Gapped++
+		reason, object = "missing-name", unnamed
+	case "detached":
+		g.Detached++
+	default:
+		return ErrCorrupt
+	}
+	if object == "" || reason == "" || reason == "root" {
+		return ErrCorrupt
+	}
+	k := [3]string{e.Target, reason, object}
+	gap := idx.gaps[k]
+	if gap == nil {
+		gap = &DirectoryGap{Target: e.Target, Reason: reason, Object: object, ExampleRef: pick}
+		idx.gaps[k] = gap
+	}
+	gap.Names++
+	gap.Observations += len(row.EntryRefs)
+	gap.ExampleRef = min(gap.ExampleRef, pick)
+	return nil
+}
+
+// QueryDirectoryCoverage checks the checkpoint once. An empty pin requests
+// its current version. Pin subsequent queries to the returned Snapshot.
+func QueryDirectoryCoverage(ctx context.Context, work, id, pin string, q DirectoryCoverageQuery) (DirectoryCoverage, error) {
+	return defaultEngine().QueryDirectoryCoverage(ctx, work, id, pin, q)
+}
+
+// QueryDirectoryCoverage also accepts inspectors registered with e.
+func (e *Engine) QueryDirectoryCoverage(ctx context.Context, work, id, pin string, q DirectoryCoverageQuery) (DirectoryCoverage, error) {
+	if err := ctx.Err(); err != nil {
+		return DirectoryCoverage{}, err
+	}
+	if q.Limit < 0 || q.Limit > 32 {
+		return DirectoryCoverage{}, ErrRange
+	}
+	r, seal, err := e.readDirectorySnapshot(ctx, work, id, pin)
+	if err != nil {
+		return DirectoryCoverage{}, err
+	}
+	return summarizeDirectoryCoverage(ctx, r, seal, q)
+}
+
+func summarizeDirectoryCoverage(ctx context.Context, r Report, seal string, q DirectoryCoverageQuery) (DirectoryCoverage, error) {
+	var empty DirectoryCoverage
+	if q.Limit < 0 || q.Limit > 32 {
+		return empty, ErrRange
+	}
+	index := directoryCoverageIndex{groups: make(map[[2]string]*DirectoryNameCount), gaps: make(map[[3]string]*DirectoryGap)}
+	page, err := browseDirectories(ctx, r, DirectoryTreeQuery{Filter: q.Filter, Summary: true}, nil, &index)
+	if err != nil {
+		return empty, err
+	}
+	d := r.Directories
+	out := DirectoryCoverage{JobID: page.JobID, Snapshot: seal, Status: page.Status, Driver: d.Driver.Name, DriverVersion: d.Driver.Version, DiagnosticOnly: true,
+		ReportStatus: d.Status, ProbeMatched: d.Probe.Matched, ProbeUnsupported: d.Probe.Unsupported != "", ReportSuppressed: d.Suppressed, ReportUnmatched: d.Unmatched, ReportUnreadable: d.Unreadable, ReportIssues: len(d.Issues),
+		MatchedRows: page.Rows, Names: page.DistinctNames, Observations: page.Observations, WithoutName: page.Rows - page.DistinctNames, GapGroups: len(index.gaps)}
+	names, refs, missing := 0, 0, 0
+	for _, g := range index.groups {
+		names += g.Names
+		refs += g.Observations
+		missing += g.Gapped + g.Detached
+		out.Groups = append(out.Groups, *g)
+	}
+	if names != out.Names || refs != out.Observations || out.WithoutName < 0 {
+		return empty, ErrCorrupt
+	}
+	slices.SortFunc(out.Groups, func(a, b DirectoryNameCount) int {
+		return cmp.Or(cmp.Compare(a.Target, b.Target), cmp.Compare(a.Kind, b.Kind))
+	})
+	var gaps []DirectoryGap
+	for _, g := range index.gaps {
+		missing -= g.Names
+		if q.Limit > 0 {
+			gaps = append(gaps, *g)
+		}
+	}
+	if missing != 0 {
+		return empty, ErrCorrupt
+	}
+	slices.SortFunc(gaps, func(a, b DirectoryGap) int {
+		return cmp.Or(cmp.Compare(b.Names, a.Names), cmp.Compare(a.Target, b.Target), cmp.Compare(a.Reason, b.Reason), cmp.Compare(a.Object, b.Object))
+	})
+	out.Gaps = slices.Clone(gaps[:min(q.Limit, len(gaps))])
+	if err := ctx.Err(); err != nil {
+		return empty, err
+	}
+	return out, nil
+}

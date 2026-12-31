@@ -60,6 +60,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre query --work DIR --job CURRENT_ID --compare PRIOR_ID [--summary | --offset N --limit N]
   dre query --work DIR --job PLAN_ID --directory-entry INDEX --snapshot CHECKSUM
   dre query --work DIR --job PLAN_ID --directory-entries I,J,... --snapshot CHECKSUM
+  dre query --work DIR --job PLAN_ID --directory-coverage [--snapshot CHECKSUM] [--limit N] [--hint-... as below]
   dre query --work DIR --job PLAN_ID --directory-tree [--with-snapshot | --snapshot CHECKSUM] [--summary | --offset N --limit N]
             [--hint-name NAME | --hint-name-hex HEX | --hint-name-contains TEXT]
             [--hint-folder-contains TEXT] [--hint-object ID] [--hint-parent ID]
@@ -763,6 +764,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 				entryRef = int(n)
 				return nil
 			})
+			coverage := fs.Bool("directory-coverage", false, "count observed names by target and path completeness, with up to 32 gap groups")
 			withSnapshot := fs.Bool("with-snapshot", false, "check and return the current directory inspection snapshot")
 			hints := directoryHints(fs)
 			directoryTree := fs.Bool("directory-tree", false, "show directory inspection hints only, never confirmed export paths")
@@ -781,8 +783,27 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			fs.Visit(func(f *flag.Flag) { used[f.Name] = true })
 			if *hints == (dre.DirectoryHintFilter{}) {
 				hints = nil
-			} else if !*directoryTree {
-				return errors.New("directory hints require --directory-tree")
+			} else if !*directoryTree && !*coverage {
+				return errors.New("directory hints require --directory-tree or --directory-coverage")
+			}
+			if used["directory-coverage"] {
+				if !*coverage || used["limit"] && q.Limit <= 0 {
+					return dre.ErrRange
+				}
+				for k := range used {
+					switch k {
+					case "work", "job", "directory-coverage", "snapshot", "limit":
+					default:
+						if !strings.HasPrefix(k, "hint-") {
+							return errors.New("directory coverage accepts only a snapshot, gap limit and diagnostic filters")
+						}
+					}
+				}
+				report, e := dre.QueryDirectoryCoverage(ctx, *work, *id, *seal, dre.DirectoryCoverageQuery{Filter: hints, Limit: q.Limit})
+				if e != nil {
+					return e
+				}
+				return json.NewEncoder(out).Encode(report)
 			}
 			if used["directory-entry"] || used["directory-entries"] {
 				if used["directory-entry"] && used["directory-entries"] {

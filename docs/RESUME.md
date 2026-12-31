@@ -732,3 +732,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [RU04k 一次核对多条名称并共用上级目录证据](verification/RU04-directory-batch.md) 复测 `test/directory_batch.py`。`ancestor_indexes` 只索引当前回复。`entry.page` 仍是作业内的页编号。离线词表与系统调用复核可单独重放。
 
 [RU04l 按单独授权采集现存目录名，保留删除线索](verification/RU04-directory-parents.md) 复测 `test/directory_parents.py`。仅支持 ext4 及两种 XFS V4 目录方法，不可与 `--include-live` 同用。无能力声明的第三方驱动拒绝计划。
+
+[RU04m 按证据种类清点路径并定位影响最多的缺名层级](verification/RU04-directory-coverage.md) 复测 `test/directory_coverage.py`。`observed_names` 统计原始名称身份，`observations` 统计支撑它们的记录数。两者均不得当成文件恢复数量。
