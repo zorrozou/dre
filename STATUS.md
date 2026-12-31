@@ -859,3 +859,5 @@
 - [RU04h 用部分原名和上级目录名查找离线目录线索](docs/verification/RU04-diagnostic-name-search.md) 目录诊断支持按文件名、上级目录名的字面片段查询。仅匹配观察过的名字节，保留原有冲突与占位符。在 714 行目录中定位一条记录的工具回复中位数为 186 tokens。
 
 - [RU04i 把离线目录分页固定在同一份已完成的检查点上](docs/verification/RU04-directory-snapshot.md) `--with-snapshot` 返回本次目录诊断检查点的摘要。翻页时用 `--snapshot` 核对。续跑改变检查点后旧标识失效。
+
+- [RU04j 复查一条名称记录的上级目录和中断原因](docs/verification/RU04-directory-entry.md) `--directory-entry` 按检查点和引用号解释名称、目录页、逐级父关系和断点。区分缺名、缺页、父编号缺失、循环、冲突及路径限制。

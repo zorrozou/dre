@@ -726,3 +726,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [RU04h 用部分原名和上级目录名查找离线目录线索](verification/RU04-diagnostic-name-search.md) 复测 `test/directory_contains.py`。`--hint-name-contains` 与 `--hint-folder-contains` 在目录诊断作业上运行。大小写敏感，不把显示替代值当成原始名称。
 
 [RU04i 把离线目录分页固定在同一份已完成的检查点上](verification/RU04-directory-snapshot.md) 复测 `test/directory_snapshot.py`。按同一 `snapshot` 翻页，在续跑前后核对标识。仅使用可信工作目录，仍需区分缺名、孤立和未验证名称。
+
+[RU04j 复查一条名称记录的上级目录和中断原因](verification/RU04-directory-entry.md) 复测 `test/directory_entry.py`。只在同一份 `snapshot` 下传入 `entry_refs` 的值。路径断点及元数据属于诊断，不能确认内容版本。

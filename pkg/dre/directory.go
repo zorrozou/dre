@@ -3,6 +3,7 @@ package dre
 import (
 	"context"
 	"encoding/hex"
+	"slices"
 	"sort"
 	"strings"
 
@@ -83,6 +84,13 @@ func directoryIdentifier(s string) bool {
 // BrowseDirectories uses current allocation only as a label. It never
 // fills an absent generation from a live file or uses a name for I/O.
 func BrowseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery) (DirectoryTreePage, error) {
+	return browseDirectories(ctx, r, q, nil)
+}
+
+// A trace is populated only by the same bounded walk used for a tree
+// page. Do not stop on the selected row. Later rows may still invalidate
+// the report or exhaust the common path budget.
+func browseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery, trace *DirectoryEntryDetail) (DirectoryTreePage, error) {
 	var out DirectoryTreePage
 	if e := ctx.Err(); e != nil {
 		return out, e
@@ -215,6 +223,13 @@ func BrowseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery) (Dir
 		if e := ctx.Err(); e != nil {
 			return e
 		}
+		tracing := trace != nil && slices.Contains(row.EntryRefs, trace.EntryRef)
+		if tracing {
+			if trace.Observations != 0 || row.NameSource != "observed" {
+				return ErrCorrupt
+			}
+			trace.Observations = len(row.EntryRefs)
+		}
 		parts := []string{label}
 		seen := map[string]bool{}
 		id := row.Parent
@@ -226,21 +241,44 @@ func BrowseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery) (Dir
 		size := len(label)
 		for row.Detached && id != "" && len(parts) <= 128 {
 			if seen[id] {
+				if tracing {
+					trace.Stop = "cycle"
+					trace.StopObject = id
+				}
 				chain.cycle = true
 				break
 			}
 			seen[id] = true
 			n := nodes[id]
 			if n == nil {
+				if tracing {
+					trace.Stop = "missing-owner"
+					trace.StopObject = id
+				}
 				break
 			}
 			if n.row.NameSource == "root" {
+				if tracing {
+					trace.addOwner(d, n)
+					trace.Stop = "root"
+				}
 				chain.under = chain.under || id == filter.Under
 				row.Detached = false
 				break
 			}
 			if size+1+len(n.label) > 4096 {
+				if tracing {
+					trace.Stop = "length"
+					trace.StopObject = id
+				}
 				break
+			}
+			if tracing {
+				trace.addOwner(d, n)
+				if n.row.NameSource == "conflict" {
+					trace.Stop = "conflict"
+					trace.StopObject = id
+				}
 			}
 			// Only count owners represented in this bounded path. An
 			// ambiguous page cannot serve as the requested ancestor.
@@ -259,6 +297,18 @@ func BrowseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery) (Dir
 			parts[i], parts[j] = parts[j], parts[i]
 		}
 		row.DisplayPath = strings.Join(parts, "/")
+		if tracing {
+			trace.DisplayPath = row.DisplayPath
+			trace.Chain = chain.kind(row.Detached)
+			if trace.Stop == "" {
+				if id == "" {
+					trace.Stop = "missing-parent"
+				} else {
+					trace.Stop = "depth"
+					trace.StopObject = id
+				}
+			}
+		}
 		bytesLeft -= len(row.DisplayPath)
 		if bytesLeft < 0 {
 			return ErrBudget

@@ -57,6 +57,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre query --work DIR --job PLAN_ID --receipt-sha256 HEX [--limit N] [--offset N --snapshot CHECKSUM]
   dre query --work DIR --job PLAN_ID --jsonl [--selected-only] [--driver NAME] [--grade NAME] [--offset N] [--limit N] [--snapshot CHECKSUM]
   dre query --work DIR --job CURRENT_ID --compare PRIOR_ID [--summary | --offset N --limit N]
+  dre query --work DIR --job PLAN_ID --directory-entry INDEX --snapshot CHECKSUM
   dre query --work DIR --job PLAN_ID --directory-tree [--with-snapshot | --snapshot CHECKSUM] [--summary | --offset N --limit N]
             [--hint-name NAME | --hint-name-hex HEX | --hint-name-contains TEXT]
             [--hint-folder-contains TEXT] [--hint-object ID] [--hint-parent ID]
@@ -736,6 +737,15 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 				return nil
 			})
 			prior := fs.String("compare", "", "compare committed deliveries against an earlier job")
+			entryRef := -1
+			fs.Func("directory-entry", "explain a zero-based directory entry reference from the pinned tree", func(s string) error {
+				n, err := strconv.ParseUint(s, 10, 15)
+				if err != nil || entryRef != -1 || strconv.FormatUint(n, 10) != s {
+					return dre.ErrRange
+				}
+				entryRef = int(n)
+				return nil
+			})
 			withSnapshot := fs.Bool("with-snapshot", false, "check and return the current directory inspection snapshot")
 			hints := directoryHints(fs)
 			directoryTree := fs.Bool("directory-tree", false, "show directory inspection hints only, never confirmed export paths")
@@ -756,6 +766,23 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 				hints = nil
 			} else if !*directoryTree {
 				return errors.New("directory hints require --directory-tree")
+			}
+			if used["directory-entry"] {
+				for name := range used {
+					switch name {
+					case "work", "job", "directory-entry", "snapshot":
+					default:
+						return errors.New("directory entry accepts only a job and its directory snapshot")
+					}
+				}
+				if *seal == "" {
+					return errors.New("directory entry requires --snapshot from --directory-tree --with-snapshot")
+				}
+				item, err := dre.QueryDirectoryEntry(ctx, *work, *id, *seal, entryRef)
+				if err != nil {
+					return err
+				}
+				return json.NewEncoder(out).Encode(item)
 			}
 			if used["with-snapshot"] || used["directory-tree"] && used["snapshot"] {
 				if !*directoryTree || used["with-snapshot"] && (!*withSnapshot || used["snapshot"]) || used["snapshot"] && *seal == "" || *summary && (used["offset"] || used["limit"]) || used["limit"] && q.Limit <= 0 {

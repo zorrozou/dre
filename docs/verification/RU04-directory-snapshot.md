@@ -10,6 +10,8 @@ dre query --work "$WORK" --job "$ID" --directory-tree --snapshot "$SNAP" --hint-
 
 把第一页输出的 `snapshot` 和 `next` 分别用于第二条的 `SNAP` 和 `NEXT`。没有 `next` 就已读完。修改筛选条件可以复用同一标识，但要从头分页。标识过期时重新获取第一页并重新选择，禁止忽略错误后继续使用原来的编号。查询命令只接受一个非空的 `--snapshot`，这个约束也适用于 JSONL、交付回执与分配摘要。
 
+从结果的 `entry_refs` 中选一个编号，可[逐级检查名称来源和中断位置](RU04-directory-entry.md)。
+
 ## 能检查什么
 
 - 仅用于可信工作目录里的已完成目录诊断。支持 ext4 普通目录、历史记录及 XFS V4 两种显式目录方式。完成的作业允许报告为 `partial`，包括未匹配的卷。返回零行不能推出源卷没有对应文件。
