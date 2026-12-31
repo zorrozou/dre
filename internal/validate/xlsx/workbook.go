@@ -47,6 +47,10 @@ func (p *Probe) workbook(ctx context.Context, b []byte) bool {
 		default:
 			return false
 		}
+		if s := p.find; s != nil {
+			state := plain(t, "state")
+			s.tabs[ref] = s.query.Tab(state == "hidden" || state == "veryHidden")
+		}
 		names[key], numbers[num], p.ids[ref] = true, true, true
 		return true
 	})
@@ -83,6 +87,9 @@ func (p *Probe) texts(ctx context.Context, b []byte) bool {
 					return false
 				}
 				hasText = false
+				if s := p.find; s != nil {
+					s.text = s.text[:0]
+				}
 			case 3:
 				if path[2] != "t" || hasText {
 					return false
@@ -96,9 +103,15 @@ func (p *Probe) texts(ctx context.Context, b []byte) bool {
 				if !hasText {
 					return false
 				}
+				if s := p.find; s != nil {
+					s.query.Shared(s.text)
+				}
 				p.stats.Strings++
 			}
 		case xml.CharData:
+			if s := p.find; s != nil && len(path) == 3 {
+				s.text = append(s.text, t...)
+			}
 			if len(path) != 3 && len(bytes.TrimSpace(t)) != 0 {
 				return false
 			}
