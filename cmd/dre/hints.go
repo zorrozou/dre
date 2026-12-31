@@ -30,5 +30,8 @@ func directoryHints(fs *flag.FlagSet) *dre.DirectoryHintFilter {
 	bind("state", "active or released directory page, allocated, deleted or untracked entry", &h.State)
 	bind("name-source", "observed, root, generated or conflict", &h.NameSource)
 	bind("evidence", "match a row supported by row, slack or journal evidence", &h.Evidence)
+	bind("gap-target", "target of the name in one saved directory gap (requires gap reason, object and snapshot)", &h.GapTarget)
+	bind("gap-reason", "reason from the selected directory gap", &h.GapReason)
+	bind("gap-object", "object ID from the selected directory gap", &h.GapObject)
 	return h
 }

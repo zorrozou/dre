@@ -31,13 +31,19 @@ func (e *Engine) readDirectorySnapshot(ctx context.Context, work, id, pin string
 
 // QueryDirectorySnapshot validates a saved diagnostic from a built-in
 // driver. Pass an empty pin initially and the returned Snapshot on all
-// subsequent pages. A changed checkpoint is never silently substituted.
+// subsequent pages. A gap filter requires a non-empty pin on every page.
 func QueryDirectorySnapshot(ctx context.Context, work, id, pin string, q DirectoryTreeQuery) (DirectoryTreePage, error) {
 	return defaultEngine().QueryDirectorySnapshot(ctx, work, id, pin, q)
 }
 
 // QueryDirectorySnapshot also accepts inspectors registered with this engine.
 func (e *Engine) QueryDirectorySnapshot(ctx context.Context, work, id, pin string, q DirectoryTreeQuery) (DirectoryTreePage, error) {
+	if err := ctx.Err(); err != nil {
+		return DirectoryTreePage{}, err
+	}
+	if pin == "" && q.Filter.hasGap() {
+		return DirectoryTreePage{}, ErrRange
+	}
 	r, seal, err := e.readDirectorySnapshot(ctx, work, id, pin)
 	if err != nil {
 		return DirectoryTreePage{}, err

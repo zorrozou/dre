@@ -104,6 +104,7 @@ func TestDirectoryCoverageLimits(t *testing.T) {
 		if e != nil || x.Names != 1 || x.Groups[0].Detached != 1 || x.GapGroups != 1 {
 			t.Fatal(x, e)
 		}
+		checkGapGroup(t, Report{Directories: d}, DirectoryHintFilter{Kind: "file"}, x.Gaps[0], []int{len(d.Entries) - 1})
 		if wide {
 			if x.Gaps[0].Reason != "length" || x.Gaps[0].Object != "114" {
 				t.Fatal(x)
@@ -136,21 +137,25 @@ func FuzzDirectoryCoverage(f *testing.F) {
 			id     int
 		}
 		counts := map[gap]int{}
+		matched := map[gap][]int{}
 		var dis int
 		for i := range data {
 			seen := map[int]bool{}
 			for j := i + 1; ; {
 				if j == 0 {
 					counts[gap{"missing-name", i + 1}]++
+					matched[gap{"missing-name", i + 1}] = append(matched[gap{"missing-name", i + 1}], i)
 					break
 				}
 				if j > len(data) {
 					counts[gap{"missing-owner", j}]++
+					matched[gap{"missing-owner", j}] = append(matched[gap{"missing-owner", j}], i)
 					dis++
 					break
 				}
 				if seen[j] {
 					counts[gap{"cycle", j}]++
+					matched[gap{"cycle", j}] = append(matched[gap{"cycle", j}], i)
 					dis++
 					break
 				}
@@ -161,10 +166,13 @@ func FuzzDirectoryCoverage(f *testing.F) {
 		if x.Groups[0].Detached != dis || x.Groups[0].Gapped != len(data)-dis || len(x.Gaps) != len(counts) {
 			t.Fatal(counts, x)
 		}
-		for _, v := range x.Gaps {
+		for ix, v := range x.Gaps {
 			n, err := strconv.Atoi(v.Object)
 			if err != nil || counts[gap{v.Reason, n}] != v.Names {
 				t.Fatal(counts, v)
+			}
+			if ix == int(data[0])%len(x.Gaps) {
+				checkGapGroup(t, r, DirectoryHintFilter{}, v, matched[gap{v.Reason, n}])
 			}
 			delete(counts, gap{v.Reason, n})
 		}

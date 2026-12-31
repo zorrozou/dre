@@ -12,7 +12,7 @@ dre query --work "$WORK" --job "$ID" --directory-tree --hint-name-source generat
 
 只需要现存目录名时，可以[缩小目录诊断的名称范围](RU04-directory-parents.md)。规划时单独选择，无法在离线查询时补采。
 
-先[按证据种类清点完整父链、缺名和断开的位置](RU04-directory-coverage.md)，再按代表编号核对各级来源。
+先[按证据种类清点完整父链、缺名和断开的位置](RU04-directory-coverage.md)，再按代表编号核对各级来源，或[查看同组名称](RU04-directory-gaps.md)。
 
 准备翻页或记录编号时，先[固定目录检查点](RU04-directory-snapshot.md)，防止续跑后误用原来的编号。
 

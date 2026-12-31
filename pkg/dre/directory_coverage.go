@@ -64,12 +64,29 @@ type DirectoryGap struct {
 	ExampleRef   int    `json:"example_ref"`
 }
 
-type directoryCoverageIndex struct {
-	groups map[[2]string]*DirectoryNameCount
-	gaps   map[[3]string]*DirectoryGap
+type directoryGapKey struct{ target, reason, object string }
+
+// Both aggregation and membership use the same decision. Unnamed
+// owner rows do not contribute a name to any gap. A stop before the
+// root takes precedence over a missing intermediate label.
+func classifyGap(row DirectoryTreeRow, d *DirectoryReport, chain, reason, object, unnamed, last string) directoryGapKey {
+	if len(row.EntryRefs) == 0 || chain == "rooted" {
+		return directoryGapKey{}
+	}
+	if chain == "gapped" {
+		reason, object = "missing-name", unnamed
+	} else if reason == "missing-parent" {
+		object = last
+	}
+	return directoryGapKey{d.Entries[row.EntryRefs[0]].Target, reason, object}
 }
 
-func (idx *directoryCoverageIndex) add(row DirectoryTreeRow, d *DirectoryReport, filter DirectoryHintFilter, chain, reason, object, unnamed string) error {
+type directoryCoverageIndex struct {
+	groups map[[2]string]*DirectoryNameCount
+	gaps   map[directoryGapKey]*DirectoryGap
+}
+
+func (idx *directoryCoverageIndex) add(row DirectoryTreeRow, d *DirectoryReport, filter DirectoryHintFilter, chain string, k directoryGapKey) error {
 	if len(row.EntryRefs) == 0 {
 		return nil
 	}
@@ -103,19 +120,18 @@ func (idx *directoryCoverageIndex) add(row DirectoryTreeRow, d *DirectoryReport,
 		return nil
 	case "gapped":
 		g.Gapped++
-		reason, object = "missing-name", unnamed
 	case "detached":
 		g.Detached++
 	default:
 		return ErrCorrupt
 	}
-	if object == "" || reason == "" || reason == "root" {
+	if k.target != e.Target || k.object == "" || k.reason == "" || k.reason == "root" {
 		return ErrCorrupt
 	}
-	k := [3]string{e.Target, reason, object}
+
 	gap := idx.gaps[k]
 	if gap == nil {
-		gap = &DirectoryGap{Target: e.Target, Reason: reason, Object: object, ExampleRef: pick}
+		gap = &DirectoryGap{Target: k.target, Reason: k.reason, Object: k.object, ExampleRef: pick}
 		idx.gaps[k] = gap
 	}
 	gap.Names++
@@ -125,7 +141,7 @@ func (idx *directoryCoverageIndex) add(row DirectoryTreeRow, d *DirectoryReport,
 }
 
 // QueryDirectoryCoverage checks the checkpoint once. An empty pin requests
-// its current version. Pin subsequent queries to the returned Snapshot.
+// its current version unless a gap is selected. Pin subsequent queries to the returned Snapshot.
 func QueryDirectoryCoverage(ctx context.Context, work, id, pin string, q DirectoryCoverageQuery) (DirectoryCoverage, error) {
 	return defaultEngine().QueryDirectoryCoverage(ctx, work, id, pin, q)
 }
@@ -136,6 +152,9 @@ func (e *Engine) QueryDirectoryCoverage(ctx context.Context, work, id, pin strin
 		return DirectoryCoverage{}, err
 	}
 	if q.Limit < 0 || q.Limit > 32 {
+		return DirectoryCoverage{}, ErrRange
+	}
+	if pin == "" && q.Filter.hasGap() {
 		return DirectoryCoverage{}, ErrRange
 	}
 	r, seal, err := e.readDirectorySnapshot(ctx, work, id, pin)
@@ -150,7 +169,7 @@ func summarizeDirectoryCoverage(ctx context.Context, r Report, seal string, q Di
 	if q.Limit < 0 || q.Limit > 32 {
 		return empty, ErrRange
 	}
-	index := directoryCoverageIndex{groups: make(map[[2]string]*DirectoryNameCount), gaps: make(map[[3]string]*DirectoryGap)}
+	index := directoryCoverageIndex{groups: make(map[[2]string]*DirectoryNameCount), gaps: make(map[directoryGapKey]*DirectoryGap)}
 	page, err := browseDirectories(ctx, r, DirectoryTreeQuery{Filter: q.Filter, Summary: true}, nil, &index)
 	if err != nil {
 		return empty, err

@@ -14,6 +14,11 @@ import (
 // whereas Evidence and the raw name select a supporting entry of that row.
 // These options cannot confer authority to read or export file contents.
 type DirectoryHintFilter struct {
+	// Copy all three fields from one DirectoryGap. GapTarget is the
+	// observed name's target, which may differ from a page owner's State.
+	GapTarget string `json:"gap_target,omitempty"`
+	GapReason string `json:"gap_reason,omitempty"`
+	GapObject string `json:"gap_object,omitempty"`
 	// Literal, case-sensitive fragments of original components. Only
 	// observed ancestors in the displayed chain count as folders.
 	NameContains   string `json:"name_contains,omitempty"`
@@ -32,6 +37,27 @@ type DirectoryHintFilter struct {
 	State      string `json:"state,omitempty"`
 	NameSource string `json:"name_source,omitempty"`
 	Evidence   string `json:"evidence,omitempty"`
+}
+
+func (f *DirectoryHintFilter) hasGap() bool {
+	return f != nil && (f.GapTarget != "" || f.GapReason != "" || f.GapObject != "")
+}
+
+func (f DirectoryHintFilter) validGap() bool {
+	if !f.hasGap() {
+		return true
+	}
+	switch f.GapTarget {
+	case "deleted", "allocated", "untracked":
+	default:
+		return false
+	}
+	switch f.GapReason {
+	case "missing-name", "conflict", "cycle", "depth", "length", "missing-owner", "missing-parent":
+	default:
+		return false
+	}
+	return f.GapObject != "" && directoryIdentifier(f.GapObject)
 }
 
 func validHintPart(s string) bool {
@@ -53,7 +79,7 @@ func normalizeDirectoryFilter(q *DirectoryHintFilter) (DirectoryHintFilter, erro
 		return zero, nil
 	}
 	f := *q
-	if f == zero || !validHintPart(f.NameContains) || !validHintPart(f.FolderContains) ||
+	if f == zero || !f.validGap() || !validHintPart(f.NameContains) || !validHintPart(f.FolderContains) ||
 		f.NameContains != "" && (f.Name != "" || f.NameHex != "") || f.Under != "" && !directoryIdentifier(f.Under) ||
 		f.Chain != "" && f.Chain != "rooted" && f.Chain != "gapped" && f.Chain != "detached" ||
 		f.Object != "" && !directoryIdentifier(f.Object) || f.Parent != "" && !directoryIdentifier(f.Parent) ||

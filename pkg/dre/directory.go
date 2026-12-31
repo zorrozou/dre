@@ -71,6 +71,9 @@ func QueryDirectoryTree(ctx context.Context, work, id string, q DirectoryTreeQue
 	if e := ctx.Err(); e != nil {
 		return DirectoryTreePage{}, e
 	}
+	if q.Filter.hasGap() {
+		return DirectoryTreePage{}, ErrRange
+	}
 	r, e := Query(work, id)
 	if e != nil {
 		return DirectoryTreePage{}, e
@@ -104,6 +107,7 @@ func browseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery, trac
 	if err != nil {
 		return out, err
 	}
+	wantGap := filter.hasGap()
 	if q.Limit == 0 {
 		q.Limit = 64
 	}
@@ -345,8 +349,15 @@ func browseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery, trac
 		// Resolve and validate the entire tree before applying the local
 		// predicate. Filtering must never remove a competing parent or
 		// turn a generated path into an observed one.
+		var gap directoryGapKey
+		if wantGap || coverage != nil {
+			gap = classifyGap(row, d, chain.kind(row.Detached), stop, object, unnamed, last)
+		}
 		if out.SourceRows != nil {
 			(*out.SourceRows)++
+			if wantGap && gap != (directoryGapKey{filter.GapTarget, filter.GapReason, filter.GapObject}) {
+				return nil
+			}
 			if !filter.matches(row, d, chain) {
 				return nil
 			}
@@ -356,10 +367,7 @@ func browseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery, trac
 			}
 		}
 		if coverage != nil {
-			if stop == "missing-parent" {
-				object = last
-			}
-			if err := coverage.add(row, d, filter, chain.kind(row.Detached), stop, object, unnamed); err != nil {
+			if err := coverage.add(row, d, filter, chain.kind(row.Detached), gap); err != nil {
 				return err
 			}
 		}
