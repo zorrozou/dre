@@ -421,6 +421,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 test/join.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/freecarves.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/ext4_free_scan.py "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/ntfs_free_scan.py "$temp/dre"
     python3 test/stack.py "$temp/dre"
 else
     echo "Kernel deletion tests skipped. Set DRE_PRIVATE_MOUNT=1 on the isolated lab."

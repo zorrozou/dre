@@ -39,7 +39,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre plan --source IMAGE --work DIR --driver FORMAT (--report-only | --output DIR) [--save-index | --from-index KEY]
   dre plan --source IMAGE --work DIR --driver FS --driver FORMAT (--report-only | --output DIR) [--free-carves-only] [--save-index | --from-index KEY]
   dre plan --source IMAGE --work DIR --driver xfs --method v4-free --driver FORMAT --free-carves-only --scan-confirmed-free [--scan-workers N] (--report-only | --output DIR)
-  dre plan --source IMAGE --work DIR --driver ext4 --driver FORMAT --free-carves-only --scan-confirmed-free [--scan-workers N] (--report-only | --output DIR)
+  dre plan --source IMAGE --work DIR --driver (ext4|ntfs) --driver FORMAT --free-carves-only --scan-confirmed-free [--scan-workers N] (--report-only | --output DIR)
   dre plan --source IMAGE --work DIR --driver FORMAT [--driver FS] --from-index KEY --candidate ID [--candidate ID ...] (--report-only | --output DIR)
   dre plan --source IMAGE --work DIR --driver FS --list-only [--save-index] [--include-live]
   dre plan --source IMAGE --work DIR --output DIR --driver FS [--check-stream FORMAT] [--save-index | --from-index KEY] [--object ID | --candidate ID]
