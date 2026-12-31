@@ -1,9 +1,12 @@
 """ET08w. Compare historical file names with independent pre-delete records."""
+import gzip
+from hashlib import sha256
 import json
+import os
 from collections import Counter
 from pathlib import Path
 import sys
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, mkdtemp
 
 from acceptance import cli, digest, run_job
 from directory import changed, exercise, identity, make
@@ -66,6 +69,54 @@ def proofs(data,d,size):
         assert str(u32(data,a+100))==str(u32(data,b+100))==proof["generation"]!="0"
 
 
+def retain(root, size, data, truth, report, summary):
+    """Only called on a failed, unmounted, locally generated lab fixture."""
+    require_lab()
+    if (not root.is_absolute() or root.resolve(strict=True) != root or not root.is_dir()
+            or root.stat().st_uid != os.geteuid() or root.stat().st_mode & 0o077):
+        raise ValueError("Need a private evidence directory owned by the lab user")
+    target = Path(mkdtemp(dir=root, prefix=f"ext4-names-{size}-"))
+    rows = sorted((n, parent, name.hex()) for n, parent, name in truth)
+    blobs = {"image": data, "truth.json": json.dumps(rows).encode(),
+             "report.json": json.dumps(report, sort_keys=True).encode()}
+    hashes = {}
+    for name, value in blobs.items():
+        with gzip.open(target/(name+".gz"), "xb", compresslevel=1) as out:
+            out.write(value)
+        hashes[name] = sha256(value).hexdigest()
+    # Mark the set complete only after all three files have been closed.
+    with (target/"summary.json").open("x") as out:
+        json.dump(dict(summary, sha256=hashes), out, sort_keys=True)
+    return target.name
+
+
+def check_names(size, data, truth, report):
+    deleted = {row for row in truth if row[2].startswith(b"draft-")}
+    actual = identity(report)
+    count = len(report.get("entries", []))
+    if report.get("status") == "completed" and actual == deleted and count == len(deleted) == 145:
+        return
+    summary = dict(block_size=size, status=report.get("status"), entries=count,
+                   distinct=len(actual), expected=len(deleted), missing=len(deleted-actual),
+                   extra=len(actual-deleted), duplicates=count-len(actual),
+                   issues=len(report.get("issues", [])))
+    try:
+        mapping, commits = records(data, size)
+        summary.update(commits=sorted(commits), pages=dict(Counter(i for i, _ in mapping)))
+    except Exception as exc:
+        # Failure to decode the journal must not suppress the original assertion.
+        summary.update(journal_error=type(exc).__name__)
+    failure = AssertionError("ext4 file history " + json.dumps(summary, sort_keys=True))
+    directory = os.getenv("DRE_EXT4_EVIDENCE")
+    if directory:
+        try:
+            saved = retain(Path(directory), size, data, truth, report, summary)
+            failure.add_note("Saved synthetic evidence in " + saved)
+        except Exception as exc:
+            failure.add_note("Synthetic evidence not saved: " + type(exc).__name__)
+    raise failure
+
+
 def compare(exe,old,size):
     data,truth = make(size,"removed-files")
     deleted = {r for r in truth if r[2].startswith(b"draft-")}
@@ -83,7 +134,7 @@ def compare(exe,old,size):
         assert ordinary(old,data,paths)==normal
     measured = []
     d,_ = exercise(exe,data,HISTORY,FILES,live=False,retry=True,measurements=measured)
-    assert d["status"]=="completed" and identity(d)==deleted and len(d["entries"])==145
+    check_names(size, data, truth, d)
     assert sum("journal" in page for page in d["pages"])==73
     proofs(data,d,size)
     with job(exe,data,*FLAGS,NARROW) as ref:

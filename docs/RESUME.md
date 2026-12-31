@@ -748,3 +748,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF07ab 对照同名替换前后的磁盘记录和跨版本索引](verification/XF07-replacement-evidence.md) 在隔离实验机对照 `test/xfs_replacement_evidence.py`。向 `--previous` 提供 xfs/72 的 CLI 可另查旧版计划和索引隔离，跨版本调用四次均拒绝。
 
 [RU04p 从一条熟悉的名称查找同一处缺失的目录线索](verification/RU04-directory-gap-reference.md) 运行 `test/directory_gap_reference.py`。`--hint-gap-of INDEX` 需保存摘要，索引从零开始，不接受目录页、inode 或行号。不能用同组关系推断内容归属。
+
+[ET08x 拆分 ext4 名称对照的失败原因并保存合成样本](verification/ET08-file-history-evidence.md) 运行 `test/directory_history_evidence.py` 和 `test/directory_file_history.py`。专用测试机上可将 `DRE_EXT4_EVIDENCE` 指向当前账户的私有目录。原 2 KiB 失败缺少镜像，不能归因为内核、样本或引擎。

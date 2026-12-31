@@ -881,3 +881,5 @@
 - [XF07ab 对照同名替换前后的磁盘记录和跨版本索引](docs/verification/XF07-replacement-evidence.md) 同名替换样本分别修改 7 处目录观察和 7 处新旧文件记录。每次只拒绝原目标，其余 4 份的内容、名称和映射照常核对。还原记录后再次交付 5 份。
 
 - [RU04p 从一条熟悉的名称查找同一处缺失的目录线索](docs/verification/RU04-directory-gap-reference.md) `--hint-gap-of` 用同一份快照中的一条名称观察查询缺口。三份作业共 7 组，逐条与原有显式筛选核对。完整父链没有对应缺口。
+
+- [ET08x 拆分 ext4 名称对照的失败原因并保存合成样本](docs/verification/ET08-file-history-evidence.md) 保留 ET08w 的完整断言，分别记录状态、遗漏、额外条目、重复和日志提交。只在独立实验环境按需留样。一次 2 KiB 样本失败仍待复现。
