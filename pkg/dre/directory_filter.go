@@ -2,6 +2,8 @@ package dre
 
 import (
 	"encoding/hex"
+	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/zorrozou/dre/pkg/names"
@@ -12,6 +14,10 @@ import (
 // whereas Evidence and the raw name select a supporting entry of that row.
 // These options cannot confer authority to read or export file contents.
 type DirectoryHintFilter struct {
+	// Literal, case-sensitive fragments of original components. Only
+	// observed ancestors in the displayed chain count as folders.
+	NameContains   string `json:"name_contains,omitempty"`
+	FolderContains string `json:"folder_contains,omitempty"`
 	// Under matches a strict ancestor by directory page identity. It
 	// never matches a generated label, an absent owner or a cycle.
 	Under string `json:"under,omitempty"`
@@ -28,6 +34,17 @@ type DirectoryHintFilter struct {
 	Evidence   string `json:"evidence,omitempty"`
 }
 
+func validHintPart(s string) bool {
+	return len(s) <= 255 && utf8.ValidString(s) && !strings.ContainsAny(s, "/\\:") && strings.IndexFunc(s, unicode.IsControl) < 0
+}
+
+// Directory entries have already been checked against their raw bytes.
+// Search bytes, not hexadecimal characters or the escaped display label.
+func hintContains(rawHex, part string) bool {
+	b, err := hex.DecodeString(rawHex)
+	return err == nil && strings.Contains(string(b), part)
+}
+
 // Return a private copy with one canonical byte representation. Display
 // substitutions, case folding and Unicode normalization are never lookup keys.
 func normalizeDirectoryFilter(q *DirectoryHintFilter) (DirectoryHintFilter, error) {
@@ -36,7 +53,8 @@ func normalizeDirectoryFilter(q *DirectoryHintFilter) (DirectoryHintFilter, erro
 		return zero, nil
 	}
 	f := *q
-	if f == zero || f.Under != "" && !directoryIdentifier(f.Under) ||
+	if f == zero || !validHintPart(f.NameContains) || !validHintPart(f.FolderContains) ||
+		f.NameContains != "" && (f.Name != "" || f.NameHex != "") || f.Under != "" && !directoryIdentifier(f.Under) ||
 		f.Chain != "" && f.Chain != "rooted" && f.Chain != "gapped" && f.Chain != "detached" ||
 		f.Object != "" && !directoryIdentifier(f.Object) || f.Parent != "" && !directoryIdentifier(f.Parent) ||
 		f.Kind != "" && f.Kind != "file" && f.Kind != "directory" && f.Kind != "unknown" ||
@@ -69,6 +87,7 @@ func normalizeDirectoryFilter(q *DirectoryHintFilter) (DirectoryHintFilter, erro
 // directoryChain is computed while following page owners, before
 // filtering or sorting. Never parse a display string for membership.
 type directoryChain struct {
+	folder    bool
 	under     bool
 	cycle     bool
 	generated bool
@@ -85,7 +104,7 @@ func (c directoryChain) kind(detached bool) string {
 }
 
 func (f DirectoryHintFilter) matches(row DirectoryTreeRow, d *DirectoryReport, chain directoryChain) bool {
-	if f.Under != "" && (!chain.under || chain.cycle) || f.Chain != "" && f.Chain != chain.kind(row.Detached) {
+	if f.FolderContains != "" && (!chain.folder || chain.cycle) || f.Under != "" && (!chain.under || chain.cycle) || f.Chain != "" && f.Chain != chain.kind(row.Detached) {
 		return false
 	}
 	if f.Object != "" && f.Object != row.Object || f.Parent != "" && f.Parent != row.Parent ||
@@ -93,12 +112,12 @@ func (f DirectoryHintFilter) matches(row DirectoryTreeRow, d *DirectoryReport, c
 		f.NameSource != "" && f.NameSource != row.NameSource {
 		return false
 	}
-	if f.NameHex == "" && f.Evidence == "" {
+	if f.NameContains == "" && f.NameHex == "" && f.Evidence == "" {
 		return true
 	}
 	for _, i := range row.EntryRefs {
 		x := d.Entries[i]
-		if f.NameHex != "" && x.NameHex != f.NameHex || f.Evidence != "" && x.Evidence != f.Evidence {
+		if f.NameContains != "" && !hintContains(x.NameHex, f.NameContains) || f.NameHex != "" && x.NameHex != f.NameHex || f.Evidence != "" && x.Evidence != f.Evidence {
 			continue
 		}
 		if f.Evidence == "journal" && (x.Release == nil || d.Pages[x.Page].Journal == nil) {

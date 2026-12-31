@@ -53,9 +53,10 @@ type DirectoryTreeRow struct {
 }
 
 type directoryNode struct {
-	row      DirectoryTreeRow
-	conflict bool
-	label    string
+	folderMatch bool
+	row         DirectoryTreeRow
+	conflict    bool
+	label       string
 }
 type directoryIdentity struct {
 	parent, object, kind, raw, target string
@@ -197,6 +198,11 @@ func BrowseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery) (Dir
 			n.row.NameSource = "generated"
 		default:
 			n.row.NameSource = "observed"
+			if filter.FolderContains != "" {
+				// One resolved directory identity groups only identical raw names.
+				// Compute this once, not once per descendant.
+				n.folderMatch = hintContains(d.Entries[n.row.EntryRefs[0]].NameHex, filter.FolderContains)
+			}
 		}
 	}
 	// Follow at most 128 parents per displayed row. A cycle or absent
@@ -239,6 +245,7 @@ func BrowseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery) (Dir
 			if id == filter.Under && n.row.NameSource != "conflict" {
 				chain.under = true
 			}
+			chain.folder = chain.folder || n.folderMatch
 			if n.row.NameSource == "generated" {
 				chain.generated = true
 			}

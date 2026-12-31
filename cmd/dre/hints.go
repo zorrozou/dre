@@ -19,6 +19,8 @@ func directoryHints(fs *flag.FlagSet) *dre.DirectoryHintFilter {
 		})
 	}
 	bind("name", "exact UTF-8 name component from directory evidence", &h.Name)
+	bind("name-contains", "literal UTF-8 bytes within a recorded name", &h.NameContains)
+	bind("folder-contains", "literal UTF-8 bytes within one observed ancestor directory name", &h.FolderContains)
 	bind("name-hex", "raw bytes of one component, in hexadecimal", &h.NameHex)
 	bind("parent", "parent identifier of the diagnostic row", &h.Parent)
 	bind("under", "strict descendants of an observed directory ID in the displayed chain", &h.Under)
