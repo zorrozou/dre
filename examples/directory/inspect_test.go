@@ -238,3 +238,87 @@ func TestExplicitSlots(t *testing.T) {
 		t.Fatal(out, err)
 	}
 }
+
+type parentReader struct {
+	*example
+	mode string
+}
+
+func (p parentReader) InspectDirectoryParents(ctx context.Context, v f.Volume, probe f.Probe, opt f.DirectoryOptions, history bool) (f.DirectoryReport, error) {
+	if history || opt.IncludeLive {
+		return f.DirectoryReport{}, f.ErrRange
+	}
+	r, err := p.InspectDirectories(ctx, v, probe, opt)
+	if err != nil {
+		return r, err
+	}
+	x := &r.Entries[0]
+	x.Evidence = "row"
+	x.Kind = "directory"
+	x.Target = "allocated"
+	switch p.mode {
+	case "file":
+		x.Kind = "file"
+	case "slack":
+		x.Evidence = "slack"
+	case "released":
+		r.Pages[0].State = "released"
+	case "outside":
+		x.Page = 1
+	}
+	return r, nil
+}
+
+func TestDirectoryParentsGrant(t *testing.T) {
+	src := filepath.Join(t.TempDir(), "disk")
+	if e := os.WriteFile(src, []byte("directory-sample"), 0400); e != nil {
+		t.Fatal(e)
+	}
+	q := dre.Request{Source: src, Work: t.TempDir(), Output: t.TempDir(), Drivers: []string{"dirsample"}, InspectDirectories: true, IncludeLiveDirectories: true}
+	plain, err := dre.New(&example{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = plain.Plan(q); !errors.Is(err, dre.ErrGrant) {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"file", "slack", "released", "outside", "valid"} {
+		q.Work = t.TempDir()
+		e, err := dre.New(parentReader{&example{}, mode})
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan, err := e.Plan(q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !plan.Request.IncludeLiveDirectories || plan.Request.IncludeLive {
+			t.Fatal(plan)
+		}
+		grant := dre.Grant{PlanID: plan.ID}
+		result, err := e.Run(t.Context(), plan, grant)
+		if mode != "valid" {
+			if !errors.Is(err, dre.ErrCorrupt) || result.Directories != nil {
+				t.Fatal(mode, result, err)
+			}
+			continue
+		}
+		if err != nil || result.Directories == nil || len(result.Directories.Entries) != 1 || len(result.Receipts) != 0 {
+			t.Fatal(result, err)
+		}
+		snap, err := e.QueryDirectorySnapshot(t.Context(), q.Work, plan.ID, "", dre.DirectoryTreeQuery{})
+		if err != nil || snap.FileNames != 0 || snap.Directories != 2 || snap.Snapshot == "" {
+			t.Fatal(snap, err)
+		}
+		row, err := e.QueryDirectoryEntry(t.Context(), q.Work, plan.ID, snap.Snapshot, 0)
+		if err != nil || row.Entry.Kind != "directory" || row.Entry.Target != "allocated" {
+			t.Fatal(row, err)
+		}
+		if _, err = e.Resume(t.Context(), plan, grant); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if files, err := os.ReadDir(q.Output); err != nil || len(files) != 0 {
+		t.Fatal(files, err)
+	}
+}

@@ -17,6 +17,7 @@ type dirOwner struct {
 	num, gen, seed uint32
 }
 type dirSurvey struct {
+	folders bool
 	d       *disk
 	ctx     context.Context
 	opts    f.DirectoryOptions
@@ -34,14 +35,21 @@ type dirTarget struct {
 func inodeText(n uint32) string { return strconv.FormatUint(uint64(n), 10) }
 
 func (cfg Driver) InspectDirectories(ctx context.Context, vol f.Volume, probe f.Probe, opts f.DirectoryOptions) (f.DirectoryReport, error) {
-	return cfg.inspectDirectories(ctx, vol, probe, opts, false)
+	return cfg.inspectDirectories(ctx, vol, probe, opts, false, false)
 }
 
 func (cfg Driver) InspectDirectoryHistory(ctx context.Context, vol f.Volume, probe f.Probe, opts f.DirectoryOptions) (f.DirectoryReport, error) {
-	return cfg.inspectDirectories(ctx, vol, probe, opts, true)
+	return cfg.inspectDirectories(ctx, vol, probe, opts, true, false)
 }
 
-func (cfg Driver) inspectDirectories(ctx context.Context, vol f.Volume, probe f.Probe, opts f.DirectoryOptions, withHistory bool) (f.DirectoryReport, error) {
+func (cfg Driver) InspectDirectoryParents(ctx context.Context, vol f.Volume, probe f.Probe, opts f.DirectoryOptions, history bool) (f.DirectoryReport, error) {
+	if opts.IncludeLive {
+		return f.DirectoryReport{}, f.ErrRange
+	}
+	return cfg.inspectDirectories(ctx, vol, probe, opts, history, true)
+}
+
+func (cfg Driver) inspectDirectories(ctx context.Context, vol f.Volume, probe f.Probe, opts f.DirectoryOptions, withHistory, folders bool) (f.DirectoryReport, error) {
 	r := f.DirectoryReport{Driver: cfg.Spec(), Probe: probe, Volume: probe.VolumeID, BlockSize: probe.BlockSize, Status: "completed"}
 	if opts.Limit < 1 || opts.Limit > 32768 || len(vol.Members()) != 1 {
 		return r, f.ErrRange
@@ -54,7 +62,7 @@ func (cfg Driver) inspectDirectories(ctx context.Context, vol f.Volume, probe f.
 	if e != nil {
 		return r, e
 	}
-	s := &dirSurvey{d: d, ctx: ctx, report: r, opts: opts, owners: map[uint32]dirOwner{}, pages: map[int64]bool{}, cache: map[uint32]dirTarget{}}
+	s := &dirSurvey{folders: folders, d: d, ctx: ctx, report: r, opts: opts, owners: map[uint32]dirOwner{}, pages: map[int64]bool{}, cache: map[uint32]dirTarget{}}
 	// Without all descriptor ranges there is no basis to exclude metadata
 	// from a scan of free blocks. A partial inventory is safer than guessing.
 	for i, g := range d.groupsData {
@@ -166,7 +174,8 @@ func (s *dirSurvey) add(page, j int, no uint32, kind byte, raw, where string) er
 	if e != nil {
 		return e
 	}
-	if t.state == "" || t.state == "allocated" && !s.opts.IncludeLive || kind == 1 && t.kind != modeFile || kind == 2 && t.kind != modeDir {
+	parent := s.folders && where == "row" && t.kind == modeDir && page >= 0 && page < len(s.report.Pages) && s.report.Pages[page].State == "active" && s.report.Pages[page].Journal == nil
+	if t.state == "" || t.state == "allocated" && !s.opts.IncludeLive && !parent || kind == 1 && t.kind != modeFile || kind == 2 && t.kind != modeDir {
 		s.report.Suppressed++
 		return nil
 	}

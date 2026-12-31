@@ -43,6 +43,16 @@ type DirectoryHistorian interface {
 	InspectDirectoryHistory(context.Context, Volume, Probe, DirectoryOptions) (DirectoryReport, error)
 }
 
+// DirectoryParentInspector is a narrower grant than IncludeLive.
+// In addition to the deleted-only observations, it may return names of
+// allocated directories in active rows only. Filter before spending the
+// observation budget. IncludeLive must be false. History still requires
+// explicit authorization and a DirectoryHistorian.
+type DirectoryParentInspector interface {
+	DirectoryInspector
+	InspectDirectoryParents(ctx context.Context, vol Volume, probe Probe, opt DirectoryOptions, history bool) (DirectoryReport, error)
+}
+
 type DirectoryOptions struct {
 	IncludeLive bool
 	Limit       int // maximum pages plus entries

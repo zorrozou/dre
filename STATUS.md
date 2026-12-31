@@ -863,3 +863,5 @@
 - [RU04j 复查一条名称记录的上级目录和中断原因](docs/verification/RU04-directory-entry.md) `--directory-entry` 按检查点和引用号解释名称、目录页、逐级父关系和断点。区分缺名、缺页、父编号缺失、循环、冲突及路径限制。
 
 - [RU04k 一次核对多条名称并共用上级目录证据](docs/verification/RU04-directory-batch.md) `--directory-entries` 按请求顺序解释一至 64 条目录记录，合并重复的目录页和上级依据。报告可逐条展开核对。
+
+- [RU04l 按单独授权采集现存目录名，保留删除线索](docs/verification/RU04-directory-parents.md) `--include-live-directories` 在删除线索之外只收录符合条件的现存目录名。合成 XFS 的两个大目录合计有 35,044 个现存普通文件，四条旧路径可逐一核对。

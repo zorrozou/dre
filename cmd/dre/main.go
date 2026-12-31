@@ -48,6 +48,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre compose --plan MD_INSPECTION.json --array UUID --missing-slot N [--missing-slot N ...]
   dre compose --plan LVM_INSPECTION.json --vg-digest HEX --lv NAME
   dre plan --storage MEMBERS.json --work DIR --output DIR --inspect-md [--member-partitions [--sector-size N]]
+  dre plan --source IMAGE --work DIR --output DIR --driver FS --inspect-directories [--include-live-directories | --include-live] [--directory-history | --method NAME]
   dre plan --source IMAGE --work DIR --driver ext4 [--inspect-geometry] [--inspect-inode NUMBER ...] [--include-live] [--inode-details] [--inode-map]
   dre plan --storage MEMBERS.json --work DIR --output DIR --inspect-lvm [--member-partitions [--sector-size N]] [--lvm-history] [--lvm-backup INPUT_ID]
   dre plan --storage GRAPH.json --work DIR --output DIR [--read START:LENGTH] [--driver NAME] [--member-sha256 ID=HEX] [--verify-capture] [--source-read-bps N] [--member-read-bps ID=N]
@@ -251,6 +252,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			q.InspectInodes = append(q.InspectInodes, n)
 			return nil
 		})
+		fs.BoolVar(&q.IncludeLiveDirectories, "include-live-directories", false, "also report current directory names, not ordinary live file names, in a directory inspection")
 		fs.BoolVar(&q.InspectDirectories, "inspect-directories", false, "inspect directory page evidence only, no export, takes one filesystem driver")
 		fs.Func("inspect-allocation", "report allocation for member-relative START:LENGTH, requires one filesystem driver, no export", func(arg string) error {
 			v, e := parseSpan(arg)

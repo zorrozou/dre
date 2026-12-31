@@ -179,6 +179,14 @@ def main(binary):
         if record.get("inode_map"):
             assert record["kind"]=="filesystem" and record["inode_inspection"]
             flags.append("inode_map")
+        if record.get("live_directories"):
+            assert record.get("directory_inspection")
+            flags.append("live_directories")
+        if record.get("live_directory_methods"):
+            assert set(record["live_directory_methods"])<=set(record["methods"])
+            flags.append("live_directory_methods")
+        assert bool(record.get("live_directories"))==(record["name"]=="ext4")
+        assert record.get("live_directory_methods",[])==(["v4-owners","v4-released-names"] if record["name"]=="xfs" else [])
         if record.get("directory_history"):
             assert record.get("directory_inspection")
             flags.append("directory_history")

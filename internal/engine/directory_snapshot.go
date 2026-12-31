@@ -40,6 +40,7 @@ func CheckDirectorySnapshot(ctx context.Context, reg driver.Registry, st *job.St
 	tokens := strings.Split(p.Algorithm, "+")
 	selected := len(q.Methods) != 0
 	if !slices.Contains(tokens, "directory/2") || slices.Contains(tokens, "directory-slots/1") != selected ||
+		slices.Contains(tokens, "directory-parents/1") != q.IncludeLiveDirectories ||
 		slices.Contains(tokens, "directory-history/6") != q.DirectoryHistory || q.DirectoryHistory && selected ||
 		len(p.Filesystems) != 1 || p.Filesystems[0] != a.Driver || len(q.Drivers) != 1 || q.Drivers[0] != a.Driver.Name ||
 		len(q.Methods) > 1 || q.InodeInspection() || q.ListOnly || q.SaveIndex || q.FromIndex != "" || q.InspectAllocation.Valid() || q.Selecting() ||
@@ -86,7 +87,13 @@ func CheckDirectorySnapshot(ctx context.Context, reg driver.Registry, st *job.St
 	if !ok {
 		return c.ErrIdentity
 	}
+	if _, ok := inspector.(f.DirectoryParentInspector); q.IncludeLiveDirectories && !ok {
+		return c.ErrIdentity
+	}
 	opts := f.DirectoryOptions{IncludeLive: q.IncludeLive, Limit: min(q.Budget.Candidates, 32768)}
+	if !directoryScope(q, a, &opts) {
+		return c.ErrCorrupt
+	}
 	if selected {
 		ext, ok := systems[0].Driver.(f.UntrackedDirectoryMethod)
 		if !validSlottedEvidence(a, w, opts, ok && ext.UntrackedDirectoryNames()) {

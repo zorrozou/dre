@@ -225,6 +225,28 @@ func validDirectoryReport(r *c.DirectoryReport, w c.Span, options f.DirectoryOpt
 	return len(pending) == 0
 }
 
+// Validate the narrow grant separately before admitting allocated
+// directories to either the ordinary or the slotted report validator.
+func directoryScope(q c.Request, a *c.DirectoryReport, opt *f.DirectoryOptions) bool {
+	if !q.IncludeLiveDirectories {
+		return true
+	}
+	if q.IncludeLive || !q.InspectDirectories {
+		return false
+	}
+	for i := range a.Entries {
+		x := &a.Entries[i]
+		if x.Target != "allocated" {
+			continue
+		}
+		if x.Kind != "directory" || x.Evidence != "row" || x.Page < 0 || x.Page >= len(a.Pages) || a.Pages[x.Page].State != "active" || a.Pages[x.Page].Journal != nil {
+			return false
+		}
+	}
+	opt.IncludeLive = true
+	return true
+}
+
 func inspectDirectories(ctx context.Context, reg driver.Registry, st *job.State, v content.View, resume bool, layoutID string) (string, error) {
 	q := st.Plan.Request
 	_, fs, e := reg.Resolve(q.Drivers)
@@ -256,7 +278,13 @@ func inspectDirectories(ctx context.Context, reg driver.Registry, st *job.State,
 	options := f.DirectoryOptions{IncludeLive: q.IncludeLive, Limit: min(q.Budget.Candidates, 32768)}
 	report := c.DirectoryReport{Driver: fs[0].Spec, Probe: probe, Status: "partial"}
 	if probe.Matched && probe.Unsupported == "" {
-		if q.DirectoryHistory {
+		if q.IncludeLiveDirectories {
+			parents, ok := provider.(f.DirectoryParentInspector)
+			if !ok || q.IncludeLive {
+				return "", c.ErrIdentity
+			}
+			report, e = parents.InspectDirectoryParents(ctx, vol, probe, options, q.DirectoryHistory)
+		} else if q.DirectoryHistory {
 			historian, ok := provider.(f.DirectoryHistorian)
 			if !ok {
 				return "", c.ErrIdentity
@@ -271,6 +299,9 @@ func inspectDirectories(ctx context.Context, reg driver.Registry, st *job.State,
 	}
 	member, ok := vol.Member("data")
 	if !ok || report.Driver != fs[0].Spec || report.Probe != probe {
+		return "", c.ErrCorrupt
+	}
+	if !directoryScope(q, &report, &options) {
 		return "", c.ErrCorrupt
 	}
 	read := member.View.Descriptor().Read

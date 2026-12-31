@@ -113,6 +113,9 @@ type Budget struct {
 	Candidates      int   `json:"candidates,omitempty"`
 }
 type Request struct {
+	// IncludeLiveDirectories permits active directory rows in addition to deletion hints.
+	IncludeLiveDirectories bool `json:"include_live_directories,omitempty"`
+
 	VerifyCapture      bool               `json:"verify_capture,omitempty"`
 	InodeMap           bool               `json:"inode_map,omitempty"`
 	InodeDetails       bool               `json:"inode_details,omitempty"`

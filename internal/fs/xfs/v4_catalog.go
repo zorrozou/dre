@@ -17,6 +17,7 @@ import (
 var _ f.DirectoryInspectionMethod = survivingDriver{}
 
 type v4DirectoryInspector struct {
+	folders   bool
 	cfg       Driver
 	untracked bool
 }
@@ -35,11 +36,21 @@ type v4DirectoryRef struct {
 }
 
 type v4Catalog struct {
+	folders   bool
 	untracked bool
 	links     *v4FolderLinks
 	d         *disk
 	options   f.DirectoryOptions
 	report    *f.DirectoryReport
+}
+
+func (v v4DirectoryInspector) InspectDirectoryParents(ctx context.Context, vol f.Volume, p f.Probe, opt f.DirectoryOptions, history bool) (f.DirectoryReport, error) {
+	if history || opt.IncludeLive {
+		return f.DirectoryReport{}, f.ErrRange
+	}
+	v.folders = true
+	opt.IncludeLive = true
+	return v.InspectDirectories(ctx, vol, p, opt)
 }
 
 func (v v4DirectoryInspector) InspectDirectories(ctx context.Context, vol f.Volume, p f.Probe, opt f.DirectoryOptions) (f.DirectoryReport, error) {
@@ -65,7 +76,7 @@ func (v v4DirectoryInspector) InspectDirectories(ctx context.Context, vol f.Volu
 	if e = s.loadGroups(ctx, false); e != nil {
 		return empty, e
 	}
-	c := v4Catalog{d: d, report: &out, options: opt, untracked: v.untracked}
+	c := v4Catalog{folders: v.folders, d: d, report: &out, options: opt, untracked: v.untracked}
 	var dirs []v4DirectoryRef
 	var captured, recorded int
 	detail, e := d.visitV4Owners(ctx, func(n uint64, b []byte, m *v4DirMap) error {
@@ -314,6 +325,13 @@ func (c *v4Catalog) visible(ctx context.Context, in inode, p f.DirectoryPage, ro
 		if !c.options.IncludeLive {
 			continue
 		}
+		// The owner audit already identified every directory. Suppress
+		// ordinary files before any extra record lookup and before accounting
+		// the report budget. Do not trust an unverified directory type byte.
+		if c.folders && (c.links == nil || !c.links.owners[r.number]) {
+			c.report.Suppressed++
+			continue
+		}
 		kind, e := d.catalogKind(ctx, r.number)
 		if e != nil {
 			if !isolated(e) {
@@ -322,7 +340,7 @@ func (c *v4Catalog) visible(ctx context.Context, in inode, p f.DirectoryPage, ro
 			c.report.Suppressed++
 			continue
 		}
-		if kind == 0 || r.kind != 0 && r.kind != kind {
+		if kind == 0 || c.folders && kind != 2 || r.kind != 0 && r.kind != kind {
 			c.report.Suppressed++
 			continue
 		}

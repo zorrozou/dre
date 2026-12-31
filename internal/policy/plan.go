@@ -263,6 +263,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	if q.InodeDetails && len(q.InspectInodes) == 0 {
 		return p, fmt.Errorf("%w: inode details require record numbers", c.ErrGrant)
 	}
+	if q.IncludeLiveDirectories && (!q.InspectDirectories || q.IncludeLive) {
+		return p, fmt.Errorf("%w: live directory names require a separate directory inspection without include-live", c.ErrGrant)
+	}
 	if q.DirectoryHistory && !q.InspectDirectories {
 		return p, fmt.Errorf("%w: directory history requires a directory inspection", c.ErrGrant)
 	}
@@ -409,7 +412,11 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		}
 	}
 	if q.InspectDirectories {
-		if _, ok := f.ForDirectoryInspection(filesystems[0].Driver, len(q.Methods) > 0); !ok {
+		inspector, ok := f.ForDirectoryInspection(filesystems[0].Driver, len(q.Methods) > 0)
+		if _, supported := inspector.(f.DirectoryParentInspector); q.IncludeLiveDirectories && !supported {
+			return p, fmt.Errorf("%w: inspector does not support live directory names separately", c.ErrGrant)
+		}
+		if !ok {
 			return p, fmt.Errorf("%w: driver does not inspect directories", c.ErrGrant)
 		}
 	}
@@ -710,6 +717,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	}
 	if q.InspectDirectories {
 		p.Algorithm += "+directory/2"
+		if q.IncludeLiveDirectories {
+			p.Algorithm += "+directory-parents/1"
+		}
 		if len(q.Methods) > 0 {
 			p.Algorithm += "+directory-slots/1"
 		}
