@@ -13,11 +13,19 @@ import (
 func checkDirectoryNode(p c.DirectoryPage, w c.Span, b int64, left *int, regions *[]c.Span) bool {
 	u, x := p.Leaf, p.Node
 	if u.NodeLeaves == 0 {
-		return x == nil && u.Entries <= 8192 && int64(20+u.Pages*2+u.Entries*8) <= p.Length
+		return x == nil && u.NodeBranches == 0 && u.Pages <= 256 && u.Entries <= 8192 && int64(20+u.Pages*2+u.Entries*8) <= p.Length
 	}
 	n := u.NodeLeaves
-	if x == nil || n < 2 || n > 64 || n != len(x.Leaves) || n+1 > *left || u.Entries > 32768 ||
-		int64(16+n*8) > p.Length || int64(16+u.Pages*2) > p.Length {
+	branches := u.NodeBranches
+	if x == nil || n < 2 || n > 1024 || n != len(x.Leaves) || branches < 0 || branches == 1 || branches > 1024-n || branches != len(x.Branches) ||
+		n+branches+1 > *left || u.Entries > 1<<18 || int64(16+u.Pages*2) > p.Length {
+		return false
+	}
+	rootItems := n
+	if branches != 0 {
+		rootItems = branches
+	}
+	if int64(16+rootItems*8) > p.Length {
 		return false
 	}
 	record := func(a c.DirectoryMapPage) bool {
@@ -35,6 +43,21 @@ func checkDirectoryNode(p c.DirectoryPage, w c.Span, b int64, left *int, regions
 		return false
 	}
 	seen := map[int64]bool{}
+	end := 0
+	for _, part := range x.Branches {
+		if part.Logical <= 1<<35 || part.Logical >= 1<<36 || part.Logical%p.Length != 0 || seen[part.Logical] ||
+			part.Leaves < 1 || part.Leaves > n-end || int64(16+part.Leaves*8) > p.Length || !record(part.DirectoryMapPage) {
+			return false
+		}
+		end += part.Leaves
+		if x.Leaves[end-1].LastHash != part.LastHash {
+			return false
+		}
+		seen[part.Logical] = true
+	}
+	if branches > 0 && end != n {
+		return false
+	}
 	entries, stale := 0, 0
 	var last uint32
 	for _, r := range x.Leaves {
@@ -49,7 +72,7 @@ func checkDirectoryNode(p c.DirectoryPage, w c.Span, b int64, left *int, regions
 		entries += r.Entries
 		stale += r.Stale
 	}
-	*left -= n + 1
+	*left -= n + branches + 1
 	return entries == u.Entries && stale == u.Stale
 }
 

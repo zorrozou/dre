@@ -133,6 +133,16 @@ func (c *v4Catalog) leaf(ctx context.Context, in inode, base f.DirectoryPage) ([
 	if e != nil {
 		return nil, nil, e
 	}
+	// A newly supported directory may be larger than an entire
+	// directory report. Still corroborate all addresses, and preserve
+	// the verified slack hints and the names from smaller directories.
+	// A lower operator budget never causes a silent reduction.
+	show := *c
+	live := tree.ref.Entries - tree.ref.Stale - 2
+	omit := show.options.IncludeLive && tree.ref.Entries > 32768 && live+cost > 32768
+	if omit {
+		show.options.IncludeLive = false
+	}
 	var parent uint64
 	var pages []f.DirectoryPage
 	var out, slack []f.DirectoryEntry
@@ -184,7 +194,7 @@ func (c *v4Catalog) leaf(ctx context.Context, in inode, base f.DirectoryPage) ([
 		p.Kind, p.Parent, p.Leaf = "leaf-data", v4ID(parent), &ref
 		p.Span = f.Span{Offset: pos, Length: d.dirBlock}
 		pages = append(pages, p)
-		rows, e := c.visible(ctx, in, p, block.rows, n, parent)
+		rows, e := show.visible(ctx, in, p, block.rows, n, parent)
 		if e != nil {
 			return nil, nil, e
 		}
@@ -218,6 +228,10 @@ func (c *v4Catalog) leaf(ctx context.Context, in inode, base f.DirectoryPage) ([
 			continue
 		}
 		out = append(out, r)
+	}
+	if omit {
+		c.report.Suppressed += int64(live)
+		c.note(fmt.Sprintf("inode %d exceeds the directory report capacity, %d live names withheld, deleted-name observations only", n, live))
 	}
 	return pages, out, ctx.Err()
 }
