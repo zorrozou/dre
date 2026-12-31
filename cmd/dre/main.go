@@ -60,7 +60,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre query --work DIR --job CURRENT_ID --compare PRIOR_ID [--summary | --offset N --limit N]
   dre query --work DIR --job PLAN_ID --directory-entry INDEX --snapshot CHECKSUM
   dre query --work DIR --job PLAN_ID --directory-entries I,J,... --snapshot CHECKSUM
-  dre query --work DIR --job PLAN_ID --directory-coverage [--snapshot CHECKSUM] [--limit N] [--hint-... as below]
+  dre query --work DIR --job PLAN_ID --directory-coverage [--snapshot CHECKSUM] [--limit N [--offset GROUPS]] [--hint-... as below]
   dre query --work DIR --job PLAN_ID --directory-tree [--with-snapshot | --snapshot CHECKSUM] [--summary | --offset N --limit N]
             [--hint-name NAME | --hint-name-hex HEX | --hint-name-contains TEXT]
             [--hint-folder-contains TEXT] [--hint-object ID] [--hint-parent ID]
@@ -788,19 +788,19 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 				return errors.New("directory hints require --directory-tree or --directory-coverage")
 			}
 			if used["directory-coverage"] {
-				if !*coverage || used["limit"] && q.Limit <= 0 {
+				if !*coverage || used["limit"] && q.Limit <= 0 || used["offset"] && (!used["limit"] || *seal == "") {
 					return dre.ErrRange
 				}
 				for k := range used {
 					switch k {
-					case "work", "job", "directory-coverage", "snapshot", "limit":
+					case "work", "job", "directory-coverage", "snapshot", "limit", "offset":
 					default:
 						if !strings.HasPrefix(k, "hint-") {
-							return errors.New("directory coverage accepts only a snapshot, gap limit and diagnostic filters")
+							return errors.New("directory coverage accepts only a snapshot, gap pagination and diagnostic filters")
 						}
 					}
 				}
-				report, e := dre.QueryDirectoryCoverage(ctx, *work, *id, *seal, dre.DirectoryCoverageQuery{Filter: hints, Limit: q.Limit})
+				report, e := dre.QueryDirectoryCoverage(ctx, *work, *id, *seal, dre.DirectoryCoverageQuery{Filter: hints, Limit: q.Limit, Offset: q.Offset})
 				if e != nil {
 					return e
 				}

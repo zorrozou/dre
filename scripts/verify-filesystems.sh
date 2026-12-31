@@ -211,6 +211,8 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     python3 -u test/directory_walk.py "$temp/dre"
     CGO_ENABLED=0 go test -p 1 -count=1 -v -run '^TestDirectoryGap' ./pkg/dre
     python3 -u test/directory_gaps.py "$temp/dre"
+    CGO_ENABLED=0 go test -p 1 -count=1 -v -run '^TestCoverageGapPages' ./pkg/dre
+    python3 -u test/directory_gap_pages.py "$temp/dre"
     python3 test/prior_gzip_linux.py "$temp/dre"
     python3 test/prior_zip_linux.py "$temp/dre"
     python3 test/probe_archives_linux.py "$temp/dre"

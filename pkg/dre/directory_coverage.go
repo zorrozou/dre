@@ -8,9 +8,16 @@ import (
 
 // DirectoryCoverageQuery requests counts for observed names and, if
 // Limit is positive, up to 32 groups of incomplete parent chains.
+// Offset skips groups in that same order. Keep the snapshot and filter
+// fixed across pages. Totals cover all the matched rows on every page.
 type DirectoryCoverageQuery struct {
+	Offset int                  `json:"offset,omitempty"`
 	Filter *DirectoryHintFilter `json:"filter,omitempty"`
 	Limit  int                  `json:"limit,omitempty"`
+}
+
+func (q DirectoryCoverageQuery) valid(pin string) bool {
+	return q.Limit >= 0 && q.Limit <= 32 && q.Offset >= 0 && (q.Offset == 0 || q.Limit > 0) && (pin != "" || q.Offset == 0 && !q.Filter.hasGap())
 }
 
 // DirectoryCoverage measures the evidence in a single saved diagnostic.
@@ -141,7 +148,8 @@ func (idx *directoryCoverageIndex) add(row DirectoryTreeRow, d *DirectoryReport,
 }
 
 // QueryDirectoryCoverage checks the checkpoint once. An empty pin requests
-// its current version unless a gap is selected. Pin subsequent queries to the returned Snapshot.
+// its current version unless a gap or a nonzero offset is selected.
+// Pin subsequent queries to the returned Snapshot.
 func QueryDirectoryCoverage(ctx context.Context, work, id, pin string, q DirectoryCoverageQuery) (DirectoryCoverage, error) {
 	return defaultEngine().QueryDirectoryCoverage(ctx, work, id, pin, q)
 }
@@ -151,10 +159,7 @@ func (e *Engine) QueryDirectoryCoverage(ctx context.Context, work, id, pin strin
 	if err := ctx.Err(); err != nil {
 		return DirectoryCoverage{}, err
 	}
-	if q.Limit < 0 || q.Limit > 32 {
-		return DirectoryCoverage{}, ErrRange
-	}
-	if pin == "" && q.Filter.hasGap() {
+	if !q.valid(pin) {
 		return DirectoryCoverage{}, ErrRange
 	}
 	r, seal, err := e.readDirectorySnapshot(ctx, work, id, pin)
@@ -166,7 +171,7 @@ func (e *Engine) QueryDirectoryCoverage(ctx context.Context, work, id, pin strin
 
 func summarizeDirectoryCoverage(ctx context.Context, r Report, seal string, q DirectoryCoverageQuery) (DirectoryCoverage, error) {
 	var empty DirectoryCoverage
-	if q.Limit < 0 || q.Limit > 32 {
+	if !q.valid(seal) {
 		return empty, ErrRange
 	}
 	index := directoryCoverageIndex{groups: make(map[[2]string]*DirectoryNameCount), gaps: make(map[directoryGapKey]*DirectoryGap)}
@@ -194,7 +199,7 @@ func summarizeDirectoryCoverage(ctx context.Context, r Report, seal string, q Di
 	var gaps []DirectoryGap
 	for _, g := range index.gaps {
 		missing -= g.Names
-		if q.Limit > 0 {
+		if q.Limit > 0 && q.Offset < out.GapGroups {
 			gaps = append(gaps, *g)
 		}
 	}
@@ -204,7 +209,9 @@ func summarizeDirectoryCoverage(ctx context.Context, r Report, seal string, q Di
 	slices.SortFunc(gaps, func(a, b DirectoryGap) int {
 		return cmp.Or(cmp.Compare(b.Names, a.Names), cmp.Compare(a.Target, b.Target), cmp.Compare(a.Reason, b.Reason), cmp.Compare(a.Object, b.Object))
 	})
-	out.Gaps = slices.Clone(gaps[:min(q.Limit, len(gaps))])
+	// Bound the start before adding the limit, even on 32-bit hosts.
+	start := min(q.Offset, len(gaps))
+	out.Gaps = slices.Clone(gaps[start:min(start+q.Limit, len(gaps))])
 	if err := ctx.Err(); err != nil {
 		return empty, err
 	}

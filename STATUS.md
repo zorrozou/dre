@@ -871,3 +871,5 @@
 - [IO01h 降低目录汇总、单条复查与按名称筛选的分配量](docs/verification/IO01-directory-walk.md) 大目录清点和证据复查共用查询内的父链遍历空间。未命中的行继续参与冲突检查和路径总量计算。
 
 - [RU04n 逐组核对缺名和断链影响的名称](docs/verification/RU04-directory-gaps.md) 取清点结果中的目标状态、原因和对象编号查看该组包含的名称。继续使用同一检查点，保留原来的筛选条件。
+
+- [RU04o 逐页查完所有路径缺口并对照删除前清单](docs/verification/RU04-directory-gap-pages.md) 清点缺口可在同一检查点按组翻页。实验机分别用三档 ext4 块大小，逐一核对 73 组缺口和 145 个文件路径。

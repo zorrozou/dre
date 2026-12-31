@@ -7,7 +7,7 @@ test "$(id -u)" = 0
 test "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"
 test "$#" = 2
 case "$1" in 1024|2048|4096) ;; *) exit 2 ;; esac
-case "$2" in small|indexed|parent-index|parent-nodes|parent-deep|parent-node-history|parent-history-wrapped|legacy|inline|inline-old|inline-large|slots|sequence|rename-again|later|sequence-gap|tandem|window|interval|between16|between17|child-change|parent-change) ;; *) exit 2 ;; esac
+case "$2" in small|gaps|indexed|parent-index|parent-nodes|parent-deep|parent-node-history|parent-history-wrapped|legacy|inline|inline-old|inline-large|slots|sequence|rename-again|later|sequence-gap|tandem|window|interval|between16|between17|child-change|parent-change) ;; *) exit 2 ;; esac
 lab=$(mktemp -d /tmp/dre-dirs.XXXXXXXX)
 mkdir "$lab/m"
 cleanup(){
@@ -40,7 +40,7 @@ mkfs.ext4 -F -q -b "$1" "${inode_args[@]}" -O "$features" -E lazy_itable_init=0,
 # otherwise add another transaction between the two parent pages.
 layout=loop,noatime,nosuid,nodev,noexec,nodiscard
 case "$2" in
-    small|indexed|parent-index|parent-nodes|parent-deep|parent-node-history|parent-history-wrapped|sequence|rename-again|later|sequence-gap|tandem|window|interval|between16|between17|child-change|parent-change) layout=$layout,nodelalloc,commit=60 ;;
+    small|gaps|indexed|parent-index|parent-nodes|parent-deep|parent-node-history|parent-history-wrapped|sequence|rename-again|later|sequence-gap|tandem|window|interval|between16|between17|child-change|parent-change) layout=$layout,nodelalloc,commit=60 ;;
 esac
 mount -t ext4 -o "$layout" "$img" "$lab/m"
 mountpoint -q "$lab/m"
@@ -80,6 +80,27 @@ def commit():
             raise OSError(ctypes.get_errno(), "syncfs")
     finally:
         os.close(fd)
+
+
+if sys.argv[2] == "gaps":
+    pending = []
+    for i in range(73):
+        parent = b"case-%03d" % i
+        add(parent)
+        parent += b"/removed"
+        add(parent)
+        for j in range(1 + i % 3):
+            path = parent + b"/draft-%d.txt" % j
+            add(path, b"sample-" + path)
+            pending.append(path)
+    commit()
+    print("DRE_TRUTH", json.dumps(rows), flush=True)
+    for path in pending:
+        os.unlink(path)
+    for i in range(73):
+        os.rmdir(b"case-%03d/removed" % i)
+    commit()
+    sys.exit(0)
 
 
 if sys.argv[2] in ("parent-nodes", "parent-deep", "parent-node-history", "parent-history-wrapped"):

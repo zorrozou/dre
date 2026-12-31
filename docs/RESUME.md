@@ -738,3 +738,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [IO01h 降低目录汇总、单条复查与按名称筛选的分配量](verification/IO01-directory-walk.md) 复测 `TestDirectoryWalk` 和 `test/directory_walk.py`。路径总量按完整树计算。基准统计已加载报告的单次累计分配，不含磁盘扫描。
 
 [RU04n 逐组核对缺名和断链影响的名称](verification/RU04-directory-gaps.md) 复测 `test/directory_gaps.py` 和 `FuzzDirectoryCoverage`。缺口三项及检查点摘要必须同时给出。不能把目录页的状态当成被指记录的状态。
+
+[RU04o 逐页查完所有路径缺口并对照删除前清单](verification/RU04-directory-gap-pages.md) 复测 `test/directory_gap_pages.py`。总数跨页不变，偏移按组计，显式偏移需同时给出摘要和页长。

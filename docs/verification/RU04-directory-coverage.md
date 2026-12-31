@@ -11,7 +11,7 @@ dre query --work "$WORK" --job "$ID" --directory-coverage --snapshot "$SNAP" \
 
 第一条读取[已完成的目录诊断](RU04-directory-snapshot.md)，返回 `snapshot` 以及最多 5 组缺口。从一个缺口取 `example_ref`，将其与同一回复中的摘要代入第二条，查看[断开的具体证据](RU04-directory-entry.md)。第三条例子只清点状态为 deleted 且条目类型为 file 的行，有些旧目录项类型未知，需要另查。可使用[目录树筛选条件](RU03-directory-hints.md)。不传 `--limit` 时只返回计数，传入时范围是 1 到 32。
 
-要查看某组包含哪些名称，请[按同一缺口逐项核对](RU04-directory-gaps.md)。
+超过一页时，可按[缺口组的偏移继续翻页](RU04-directory-gap-pages.md)。要查看某组包含哪些名称，请[按同一缺口逐项核对](RU04-directory-gaps.md)。
 
 ## 数字分别表示什么
 

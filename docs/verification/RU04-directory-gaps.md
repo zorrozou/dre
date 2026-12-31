@@ -8,7 +8,7 @@ dre query --work "$WORK" --job "$ID" --directory-tree --snapshot "$SNAP" \
   --hint-gap-target "$TARGET" --hint-gap-reason "$REASON" --hint-gap-object "$OBJECT" --limit 24
 ```
 
-第一步在[路径清点](RU04-directory-coverage.md)的 `gaps` 中选择一组。取顶层 `snapshot` 作为 SNAP，并把同一组中的 `target`、`reason`、`object` 分别代入 TARGET、REASON 和 OBJECT。第二步返回该组名称。使用 `next` 作为下页的 `--offset`，保留原来的摘要和筛选条件。若第一次清点已经限制文件类型或证据来源，第二步也应带上相同限制。
+若缺口很多，第一步还能[分组翻页](RU04-directory-gap-pages.md)。第一步在[路径清点](RU04-directory-coverage.md)的 `gaps` 中选择一组。取顶层 `snapshot` 作为 SNAP，并把同一组中的 `target`、`reason`、`object` 分别代入 TARGET、REASON 和 OBJECT。第二步返回该组名称。使用 `next` 作为下页的 `--offset`，保留原来的摘要和筛选条件。若第一次清点已经限制文件类型或证据来源，第二步也应带上相同限制。
 
 - 目标状态来自名称所指的记录，可为 allocated、deleted、untracked。目录页本身可为 active 或 released，和这里的目标状态分开。一个缺少名字的目录页本身不计入缺口的名称数。
 - 接到根但缺名的条目按最近一级 `missing-name` 归组。断链先查停止原因，可为 missing-owner、missing-parent、cycle、conflict、depth、length。最后两项是显示限制。多个原因同时存在时，一条路径只进入一组。
