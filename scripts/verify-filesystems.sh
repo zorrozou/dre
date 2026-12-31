@@ -425,6 +425,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     CGO_ENABLED=0 go test -count=1 -v -run '^TestBitRuns' ./pkg/cluster
     CGO_ENABLED=0 go test -count=1 -v -run '^TestBitmapWalk' ./internal/fs/ntfs
     python3 -u test/ntfs_large_allocation.py "$temp/dre"
+    CGO_ENABLED=0 go test -p 1 -count=1 -v -run '^TestCarveOverlay' ./pkg/usage ./internal/engine
     python3 test/stack.py "$temp/dre"
 else
     echo "Kernel deletion tests skipped. Set DRE_PRIVATE_MOUNT=1 on the isolated lab."

@@ -22,15 +22,20 @@ type OrderedAllocation interface {
 // must use its full default scanner. A restricted method cannot stand
 // in for the full list of claims.
 func ForFreeScan(d f.Driver, methods int) (OrderedAllocation, bool) {
-	g, ok := d.(OrderedAllocation)
-	if !ok || !g.OrderedCarveAllocation() {
-		return nil, false
-	}
 	_, only := d.(CarveGuard)
 	if only && methods != 1 || !only && methods != 0 {
 		return nil, false
 	}
-	return g, true
+	if g, ok := d.(OrderedAllocation); ok {
+		if !g.OrderedCarveAllocation() {
+			return nil, false
+		}
+		return g, true
+	}
+	if p, ok := d.(CarvePartitioner); ok && !only && p.CarvePartition() != nil {
+		return carveProjection{p}, true
+	}
+	return nil, false
 }
 
 // PartitionGuard is opt-in. Its Allocation method promises a single

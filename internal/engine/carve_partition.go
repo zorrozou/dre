@@ -15,7 +15,10 @@ func (m *carveMask) current(ctx context.Context, d u.Provider, vol f.Volume, p f
 	q := u.Query{Member: "data", Span: area}
 	_, guard := d.(u.CarveGuard)
 	g, ordered := d.(u.OrderedAllocation)
-	if m.orderedFiles && (guard || !ordered || !g.OrderedCarveAllocation()) {
+	if m.orderedFiles {
+		g, ordered = u.ForFreeScan(d, 0)
+	}
+	if m.orderedFiles && (guard || !ordered) {
 		return false, c.ErrIdentity
 	}
 	if m.orderedFiles || guard && ordered && g.OrderedCarveAllocation() {

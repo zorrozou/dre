@@ -831,3 +831,5 @@
 - [IO01f 按连续范围遍历带缺口的单比特位图](docs/verification/IO01-packed-runs.md) 新增 Table.WalkBits。按页读取，合并相邻取值，跨读缺口保留未知。用 384 MiB 的按需生成位图核对 12 TiB 地址模型的 32.21 亿个簇，不代表实盘吞吐。
 
 - [IO01g 按连续位段查询大容量 NTFS 分配图](docs/verification/IO01-ntfs-map.md) ntfs/19 使用连续位段核对分配证据。257 GiB、12 TiB 稀疏 NTFS 卷的详细查询和 17 段汇总与独立统计一致，重开后相同。大卷只测元数据查询。
+
+- [FC07a.9 合并多路分配证据并保留原始冲突](docs/verification/FC07-overlay.md) 文件驱动可另行给出扫描用分配图。缺口、冲突和未确认范围均跳过，原始详细查询保留每条记录。只有完成整段证据采集后才产生该段的扫描范围。

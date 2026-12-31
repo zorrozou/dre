@@ -698,3 +698,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [IO01f 按连续范围遍历带缺口的单比特位图](verification/IO01-packed-runs.md) 复跑 `TestBitRuns` 和 `FuzzBitRuns`。每次回调位于缓存锁之外。收到错误必须丢弃前面所有结论。下一步接入 NTFS、复核剪裁和系统区交集，并单列大卷预算。
 
 [IO01g 按连续位段查询大容量 NTFS 分配图](verification/IO01-ntfs-map.md) 升级至 ntfs/19 后重建计划与索引。复跑 `test/ntfs_large_allocation.py`，设置 `DRE_NTFS_12T=1` 可在隔离实验机复核 12 TiB 稀疏卷。下一步核对同一空间重叠的多路证据。
+
+[FC07a.9 合并多路分配证据并保留原始冲突](verification/FC07-overlay.md) 复跑 `TestCarveOverlay` 与 `FuzzCarveOverlay`。下一步在 XFS V5 上分别核对空闲树、共享引用、反向映射及文件认领。

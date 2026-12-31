@@ -43,6 +43,8 @@
 
 ## 驱动如何接入
 
+同一范围有多路证据的驱动可选择[为雕刻单独合并分配图](verification/FC07-overlay.md)，保留原始详细记录。
+
 连续位图可用[单比特区间遍历](verification/IO01-packed-runs.md)按页读取。位含义和系统区复核由驱动决定，失败时不得保留已发出的前缀。
 
 需要同时输出文件与限制雕刻搜索时，请按[有序分配图与完整文件认领](verification/FC07-ordered-files.md)分别验证两种能力。
