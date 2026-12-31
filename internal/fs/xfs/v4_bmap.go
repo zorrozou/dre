@@ -39,7 +39,7 @@ func (a *v4Census) tree(ctx context.Context, body []byte, count uint32, reserved
 				return f.ErrCorrupt
 			}
 			if a.mapping != nil {
-				if !reserved || count > 257 {
+				if !reserved || count > v4DirectoryExtents {
 					return f.ErrCorrupt
 				}
 				a.mapping.records = append(a.mapping.records, data[:n*16]...)

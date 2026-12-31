@@ -34,7 +34,7 @@ func (m *v4DirMap) recheck(ctx context.Context, d *disk, count uint64) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if m == nil || count < 2 || count > 257 || uint64(len(m.records)) != count*16 || len(m.pages) == 0 || len(m.pages) > 64 || d.block < 512 {
+	if m == nil || count < 2 || count > v4DirectoryExtents || uint64(len(m.records)) != count*16 || len(m.pages) == 0 || len(m.pages) > 64 || d.block < 512 {
 		return f.ErrCorrupt
 	}
 	for _, p := range m.pages {

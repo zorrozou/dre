@@ -817,3 +817,5 @@
 - [RU04c 按原授权和交付回执离线查询工作簿](docs/verification/RU04-workbook-receipt.md) `dre workbook-find` 和 `dre.FindWorkbook` 从已完成作业中按候选编号查询一份整件工作簿。原始盘可离线。仅复用已核对摘要的交付字节，片段、假设和限长文件不参与。
 
 - [RU04d 逐份核验交付，在相同内容间复用表格检索结果](docs/verification/RU04-workbook-batch.md) `dre workbook-batch` 和 `dre.FindWorkbooks` 在同一已完成作业中显式选择 1 至 64 份整件。按回执分别读取，再按摘要和长度分组查询。整批共享字节及位置限额，无法检索的组单列。
+
+- [XF07y 旧版 XFS 二级节点目录的旧名与父目录证据](docs/verification/XF07-v4-depth.md) XFS V4 支持根下再有一层内部节点的目录。20.8 万个合成文件，删除 32 个，逐项核实 28 条线索，排除 4 个哈希不唯一的名称。授权现存名称后能核实小目录中的父级名称。未导出正文。
