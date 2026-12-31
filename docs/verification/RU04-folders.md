@@ -28,7 +28,7 @@ dre versions --work "$WORK" --job "$A@$SA" --directory '业务/北区' --suffix 
 | `first_source`、`first_receipt` | 从零开始的作业位置和该作业中的普通回执位置，提供一个核对样本。先出现不代表更新或更可信。 |
 | `original_matches`、`ntfs_shared_mapping_whole` | 分别统计交付时匹配指定原件摘要的整件、存在 NTFS 共享映射提示的整件。还需检查整批和各来源有无重叠分析未完成的提示。 |
 
-- 只统计原作业允许范围内的已确认路径。查询返回空子树可能是没有整件、授权目录不同、只剩推断名或目录本就不存在。不能据此判断一个目录以前是空的。查看候选用 `dre query --tree`，看[诊断线索](RU03-directory-hints.md)用 `--directory-tree`，按[目录片段](RU04-folder-find.md)查询历史版本用 `dre versions --folder-contains`。
+- 只统计原作业允许范围内的已确认路径。查询返回空子树可能是没有整件、授权目录不同、只剩推断名或目录本就不存在。不能据此判断一个目录以前是空的。查看候选用 `dre query --tree`，看[诊断线索](RU03-directory-hints.md)用 `--directory-tree`，按[上级目录编号](RU04-diagnostic-subtree.md)分组加 `--hint-under`，按[目录片段](RU04-folder-find.md)查询历史版本用 `dre versions --folder-contains`。
 - `checked_now` 固定为假。整件指历史回执记录了完整交付。当前导出物应另用 `dre verify` 回读，业务上的版本和归属仍须单独确认。
 - [Go 接口](../../pkg/dre/folders.go)为 `dre.QueryFolders(ctx, work, dre.FolderQuery{Jobs: refs})`。一次最多 128 个不同任务，各检查点独立核对。部分完成但已结束的任务保留原状态。清单、估算、未完成、重复、快照不符和检查点损坏均不返回部分页。翻页令牌不承担权限认证。
 - 每页默认 64 行，上限 256。按目录名的字节顺序排列，`--by-size` 改为先按整件字节数从大到小，同量再按名称。正偏移必须带令牌。最多 524,288 个直属子目录，保留的不同子目录名合计不超过 32 MiB。逐个复核检查点，仅保留当前层的分组。每次翻页都重新读取作业，摘要省去排序和行输出。目录数和名称字节限制同样适用于摘要。

@@ -99,9 +99,6 @@ func BrowseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery) (Dir
 	if len(d.Pages)+len(d.Entries) > 32768 {
 		return out, ErrBudget
 	}
-	out.JobID = r.Summary.JobID
-	out.Status = r.Summary.Status
-	out.Observations = len(d.Entries)
 	nodes := map[string]*directoryNode{}
 	var order []string
 	for i, p := range d.Pages {
@@ -154,6 +151,9 @@ func BrowseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery) (Dir
 		namesSeen = append(namesSeen, DirectoryTreeRow{Kind: x.Kind, Object: x.Object, Parent: parent, State: x.Target, NameSource: "observed", EntryRefs: []int{i}})
 		labels = append(labels, x.Display)
 	}
+	out.JobID = r.Summary.JobID
+	out.Status = r.Summary.Status
+	out.Observations = len(d.Entries)
 	out.DistinctNames = len(namesSeen)
 	if q.Filter != nil {
 		out.Observations = 0
@@ -205,19 +205,33 @@ func BrowseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery) (Dir
 			seen[row.Object] = true
 		}
 		row.Detached = row.NameSource != "root"
+		chain := directoryChain{generated: row.NameSource == "generated"}
 		size := len(label)
-		for row.Detached && id != "" && len(parts) <= 128 && !seen[id] {
+		for row.Detached && id != "" && len(parts) <= 128 {
+			if seen[id] {
+				chain.cycle = true
+				break
+			}
 			seen[id] = true
 			n := nodes[id]
 			if n == nil {
 				break
 			}
 			if n.row.NameSource == "root" {
+				chain.under = chain.under || id == filter.Under
 				row.Detached = false
 				break
 			}
 			if size+1+len(n.label) > 4096 {
 				break
+			}
+			// Only count owners represented in this bounded path. An
+			// ambiguous page cannot serve as the requested ancestor.
+			if id == filter.Under && n.row.NameSource != "conflict" {
+				chain.under = true
+			}
+			if n.row.NameSource == "generated" {
+				chain.generated = true
 			}
 			parts = append(parts, n.label)
 			size += 1 + len(n.label)
@@ -236,7 +250,7 @@ func BrowseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery) (Dir
 		// turn a generated path into an observed one.
 		if out.SourceRows != nil {
 			(*out.SourceRows)++
-			if !filter.matches(row, d) {
+			if !filter.matches(row, d, chain) {
 				return nil
 			}
 			out.Observations += len(row.EntryRefs)
@@ -275,6 +289,9 @@ func BrowseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery) (Dir
 			return DirectoryTreePage{}, e
 		}
 	}
+	if e := ctx.Err(); e != nil {
+		return DirectoryTreePage{}, e
+	}
 	out.Rows = len(rows)
 	if q.Summary || q.Offset >= out.Rows {
 		return out, nil
@@ -289,6 +306,9 @@ func BrowseDirectories(ctx context.Context, r Report, q DirectoryTreeQuery) (Dir
 		}
 		return a.Object < b.Object
 	})
+	if e := ctx.Err(); e != nil {
+		return DirectoryTreePage{}, e
+	}
 	stop := min(q.Offset+q.Limit, len(rows))
 	out.Entries = append([]DirectoryTreeRow(nil), rows[q.Offset:stop]...)
 	if stop < len(rows) {

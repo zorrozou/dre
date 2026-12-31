@@ -21,6 +21,7 @@ dre query --work "$WORK" --job "$ID" --directory-tree --hint-name-source generat
 | `--hint-name` | 单个 UTF-8 文件名或目录名的原始字节，区分大小写，不做 Unicode 规范化 |
 | `--hint-name-hex` | 单个原名的十六进制字节，允许大小写，适用于非 UTF-8。两个名字参数只能选一个 |
 | `--hint-object`、`--hint-parent` | 行上的对象编号与直接父编号。不能把别处的同名项当成同一对象 |
+| `--hint-under`、`--hint-chain` | [任一上级目录页编号，或诊断路径的状态](RU04-diagnostic-subtree.md)。可与直接父编号组合。 |
 | `--hint-kind` | `directory`、`file` 或 `unknown`，未记录类型的残留名计入 `unknown_names` |
 | `--hint-state` | 目录页用 `active`、`released`。单独的目录项用 `allocated`、`deleted` |
 | `--hint-name-source` | `root`、`observed`、`generated`、`conflict` |

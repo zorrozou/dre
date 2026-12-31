@@ -59,6 +59,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre query --work DIR --job CURRENT_ID --compare PRIOR_ID [--summary | --offset N --limit N]
   dre query --work DIR --job PLAN_ID --directory-tree [--summary | --offset N --limit N]
             [--hint-name NAME | --hint-name-hex HEX] [--hint-object ID] [--hint-parent ID]
+            [--hint-under ID] [--hint-chain rooted|gapped|detached]
             [--hint-kind KIND] [--hint-state STATE] [--hint-name-source ORIGIN] [--hint-evidence TYPE]
   dre query --work DIR --job PLAN_ID --tree [--directory PATH | --unplaced] [--driver NAME] [--object ID] [--offset N] [--limit N]
   dre explain --work DIR --job PLAN_ID --candidate ID

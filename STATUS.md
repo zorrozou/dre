@@ -843,3 +843,5 @@
 - [RU04e 按上级目录的部分名称找回历史版本](docs/verification/RU04-folder-find.md) `dre versions --folder-contains` 可用上级目录中的部分文字检索已保存的文件系统任务。只显示原授权范围内的确认路径。支持结合文件名、大小、状态、流和精确目录查询。
 
 - [RU04f 离线浏览多次交付中的目录和文件数](docs/verification/RU04-folders.md) `dre folders` 按已确认路径逐层浏览最多 128 个交付任务。区分全批、本目录及其后代、直接文件三个范围。硬链接按每个范围中的回执计一次。全局另列无确认名的整件。
+
+- [RU04g 用上级目录编号追查缺名目录下的线索](docs/verification/RU04-diagnostic-subtree.md) `dre query --directory-tree` 可按 `--hint-under` 查看目录编号下的多层线索，按 `--hint-chain` 区分接到根、缺名和脱离根的显示路径。各类结果均为诊断，不授权文件交付。

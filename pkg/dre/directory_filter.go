@@ -12,6 +12,12 @@ import (
 // whereas Evidence and the raw name select a supporting entry of that row.
 // These options cannot confer authority to read or export file contents.
 type DirectoryHintFilter struct {
+	// Under matches a strict ancestor by directory page identity. It
+	// never matches a generated label, an absent owner or a cycle.
+	Under string `json:"under,omitempty"`
+	// Chain classifies the displayed path to the root. This is separate
+	// from NameSource, which describes only the final component.
+	Chain      string `json:"chain,omitempty"`
 	Name       string `json:"name,omitempty"`
 	NameHex    string `json:"name_hex,omitempty"`
 	Object     string `json:"object,omitempty"`
@@ -30,7 +36,9 @@ func normalizeDirectoryFilter(q *DirectoryHintFilter) (DirectoryHintFilter, erro
 		return zero, nil
 	}
 	f := *q
-	if f == zero || f.Object != "" && !directoryIdentifier(f.Object) || f.Parent != "" && !directoryIdentifier(f.Parent) ||
+	if f == zero || f.Under != "" && !directoryIdentifier(f.Under) ||
+		f.Chain != "" && f.Chain != "rooted" && f.Chain != "gapped" && f.Chain != "detached" ||
+		f.Object != "" && !directoryIdentifier(f.Object) || f.Parent != "" && !directoryIdentifier(f.Parent) ||
 		f.Kind != "" && f.Kind != "file" && f.Kind != "directory" && f.Kind != "unknown" ||
 		f.State != "" && f.State != "active" && f.State != "released" && f.State != "allocated" && f.State != "deleted" ||
 		f.NameSource != "" && f.NameSource != "root" && f.NameSource != "generated" && f.NameSource != "observed" && f.NameSource != "conflict" ||
@@ -58,7 +66,28 @@ func normalizeDirectoryFilter(q *DirectoryHintFilter) (DirectoryHintFilter, erro
 	return f, nil
 }
 
-func (f DirectoryHintFilter) matches(row DirectoryTreeRow, d *DirectoryReport) bool {
+// directoryChain is computed while following page owners, before
+// filtering or sorting. Never parse a display string for membership.
+type directoryChain struct {
+	under     bool
+	cycle     bool
+	generated bool
+}
+
+func (c directoryChain) kind(detached bool) string {
+	if detached {
+		return "detached"
+	}
+	if c.generated {
+		return "gapped"
+	}
+	return "rooted"
+}
+
+func (f DirectoryHintFilter) matches(row DirectoryTreeRow, d *DirectoryReport, chain directoryChain) bool {
+	if f.Under != "" && (!chain.under || chain.cycle) || f.Chain != "" && f.Chain != chain.kind(row.Detached) {
+		return false
+	}
 	if f.Object != "" && f.Object != row.Object || f.Parent != "" && f.Parent != row.Parent ||
 		f.Kind != "" && f.Kind != row.Kind || f.State != "" && f.State != row.State ||
 		f.NameSource != "" && f.NameSource != row.NameSource {

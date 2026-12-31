@@ -103,6 +103,9 @@ class Probe:
                 assert "unused" not in slot and entry["evidence"]=="row"
 
         args=("query",*ref,"--directory-tree")
+        chain="rooted" if live else "gapped"
+        from directory_scope import check_xfs
+        check_xfs(self.exe,args,chain,s.root,s.parent,len(want),unknown)
         old=cli(self.exe,*args,"--hint-evidence","slack","--limit",2)
         after=cli(self.exe,*args,"--hint-evidence","slack","--limit",2,"--offset",old["next"])
         assert old["next"]==2 and old["rows"]==after["rows"]==4 and not after.get("next")

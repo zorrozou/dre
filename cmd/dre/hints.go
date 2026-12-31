@@ -21,6 +21,8 @@ func directoryHints(fs *flag.FlagSet) *dre.DirectoryHintFilter {
 	bind("name", "exact UTF-8 name component from directory evidence", &h.Name)
 	bind("name-hex", "raw bytes of one component, in hexadecimal", &h.NameHex)
 	bind("parent", "parent identifier of the diagnostic row", &h.Parent)
+	bind("under", "strict descendants of an observed directory ID in the displayed chain", &h.Under)
+	bind("chain", "diagnostic chain: rooted, gapped or detached", &h.Chain)
 	bind("object", "object identifier of the diagnostic row", &h.Object)
 	bind("kind", "file, directory or unknown", &h.Kind)
 	bind("state", "active or released directory page, allocated or deleted entry", &h.State)

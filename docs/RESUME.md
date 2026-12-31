@@ -710,3 +710,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [RU04e 按上级目录的部分名称找回历史版本](verification/RU04-folder-find.md) 按 `test/folder_find.py` 在镜像与输出均离线时检索目录片段。完整路径和候选名线索仍需分开核对。下一步按交付记录统计每个目录及其下级的结果。
 
 [RU04f 离线浏览多次交付中的目录和文件数](verification/RU04-folders.md) 用 `test/folders.py` 复核离线清点。先用 `--summary` 看全批、子树和本层统计，再按名称或总字节数翻页。历史路径以外的名称线索仍须单独诊断。下一步处理缺名目录的分组查询。
+
+[RU04g 用上级目录编号追查缺名目录下的线索](verification/RU04-diagnostic-subtree.md) 运行 `test/directory_scope.py` 和 `test/xfs_v4_catalog.py` 对照证据及父链。XFS V4 大目录的现存名称可能因报告上限整体省略，下一项核对能否保留其中能独立验证的子目录名称。
