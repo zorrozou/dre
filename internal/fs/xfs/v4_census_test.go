@@ -68,13 +68,79 @@ func TestV4OwnerBmap(t *testing.T) {
 		if change != nil {
 			change(a)
 		}
-		n, e := a.tree(ctx, root, 2*count, false)
+		n, e := a.tree(ctx, root, 2*count, a.mapping != nil)
 		return a, n, e
 	}
 	ctx := t.Context()
 	a, n, e := attempt(ctx, nil)
 	if e != nil || n != 2*count+3 || a.blocks != n || a.pages != 3 || len(a.claims[0]) != count+1 || len(a.claims[1]) != 2 || len(a.claims[2]) != count {
 		t.Fatal(n, e, a)
+	}
+	{
+		capture := func(c *v4Census) { c.mapping = &v4DirMap{} }
+		c, used, err := attempt(ctx, capture)
+		if err != nil || used != n || c.pages != 3 {
+			t.Fatal(used, err)
+		}
+		m := c.mapping
+		if len(m.pages) != 3 || len(m.records) != 2*count*16 {
+			t.Fatal(m)
+		}
+		expected := make([]byte, 0, len(m.records))
+		for i, block := range []int{branch, left, right} {
+			if m.pages[i].Offset != int64(block*size) || m.pages[i].Length != size {
+				t.Fatal(i, m.pages)
+			}
+			if i > 0 {
+				at := block*size + 24
+				expected = append(expected, raw[at:at+count*16]...)
+			}
+		}
+		if !bytes.Equal(m.records, expected) {
+			t.Fatal("record order")
+		}
+		if err := m.recheck(ctx, c.d, 2*count); err != nil {
+			t.Fatal(err)
+		}
+		changes := 0
+		for _, block := range []int{branch, left, right} {
+			for _, off := range []int{0, 17, 31, 24 + 8*cap + 7, size - 1} {
+				raw[block*size+off] ^= 1
+				err := m.recheck(ctx, c.d, 2*count)
+				if !errors.Is(err, f.ErrCorrupt) || !bytes.Equal(m.records, expected) {
+					t.Fatal(block, off, err)
+				}
+				raw[block*size+off] ^= 1
+				changes++
+			}
+			other, _, err := attempt(ctx, nil, f.Span{Offset: int64(block*size + 6), Length: 1})
+			if !errors.Is(err, f.ErrGap) || !errors.Is(m.recheck(ctx, other.d, 2*count), f.ErrGap) {
+				t.Fatal(block, err)
+			}
+		}
+		if err := m.recheck(ctx, c.d, 2*count); err != nil {
+			t.Fatal(err)
+		}
+		for _, cnt := range []uint64{0, 1, count, 2*count - 1, 2*count + 1, 258} {
+			if !errors.Is(m.recheck(ctx, c.d, cnt), f.ErrCorrupt) {
+				t.Fatal(cnt)
+			}
+		}
+		stop, cancel := context.WithCancel(ctx)
+		cancel()
+		if !errors.Is(m.recheck(stop, c.d, 2*count), context.Canceled) {
+			t.Fatal("cancel")
+		}
+		var limit v4DirMap
+		for j := 0; j < 64; j++ {
+			if err := limit.remember(int64(j+1)*size, raw[:size]); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if !errors.Is(limit.remember(size, raw[:size]), f.ErrBudget) || len(limit.pages) != 64 {
+			t.Fatal("map budget")
+		}
+		fmt.Println("XF07w mapping", 2*count, len(m.pages), changes, 3, len(limit.pages))
 	}
 	cases := 0
 	flip := func(b []byte, off int) {

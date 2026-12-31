@@ -8,7 +8,7 @@ import (
 )
 
 // A V4 BMAP page has sibling pointers but no UUID, CRC or owner field.
-// Only use these addresses for exclusions, never to supply file bytes.
+// Use these addresses only for exclusions and checked directory queries.
 // Children are visited in logical order, validating each level's chain
 // and each parent's exact low keys. Pointers are encoded XFS fsblocks.
 func (a *v4Census) tree(ctx context.Context, body []byte, count uint32, reserved bool) (int64, error) {
@@ -37,6 +37,12 @@ func (a *v4Census) tree(ctx context.Context, body []byte, count uint32, reserved
 		if height == 0 {
 			if u64(data, 0)>>9&((1<<54)-1) != key || uint32(n) > count-seen {
 				return f.ErrCorrupt
+			}
+			if a.mapping != nil {
+				if !reserved || count > 257 {
+					return f.ErrCorrupt
+				}
+				a.mapping.records = append(a.mapping.records, data[:n*16]...)
 			}
 			for i := 0; i < n; i++ {
 				x, e := a.d.extent(data[16*i:])
@@ -80,6 +86,11 @@ func (a *v4Census) tree(ctx context.Context, body []byte, count uint32, reserved
 			child, e := a.d.read(ctx, block*a.d.block, a.d.block)
 			if e != nil {
 				return e
+			}
+			if a.mapping != nil {
+				if e = a.mapping.remember(block*a.d.block, child); e != nil {
+					return e
+				}
 			}
 			level := height - 1
 			if len(child) < 40 || string(child[:4]) != "BMAP" || int(u16(child, 4)) != level {
