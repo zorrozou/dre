@@ -26,12 +26,14 @@ import (
 	"github.com/zorrozou/dre/internal/safefs"
 	"github.com/zorrozou/dre/internal/source"
 	"github.com/zorrozou/dre/internal/validate"
+	u "github.com/zorrozou/dre/pkg/usage"
 )
 
 // Hook observes checkpoints and in-progress operations synchronously,
 // without source bytes. Production entry points leave it unset.
 type Hook func(event string) error
 type run struct {
+	free           *u.FreeRanges
 	regionHashes   []byte
 	refresh        *carve.Refresh
 	discovery      *hashDiscovery
@@ -379,6 +381,9 @@ func executeJob(reg driver.Registry, ctx context.Context, p c.PlanSpec, g c.Gran
 			return empty, err
 		}
 	}
+	if err = x.bindFreeScan(resume); err != nil {
+		return empty, err
+	}
 	if err = x.bindRaw(resume); err != nil {
 		return empty, err
 	}
@@ -491,6 +496,9 @@ func (x *run) save(kind string) error {
 		s.Unscanned = 0
 		s.Gaps = nil
 	}
+	if err := x.recordFreeScan(); err != nil {
+		return err
+	}
 	s.Volumes = len(st.Report.Volumes)
 	s.Candidates = len(st.Report.Candidates)
 	s.Delivered = len(st.Report.Receipts)
@@ -533,7 +541,13 @@ func (x *run) scanPass(ctx context.Context, q c.Request, drivers []driver.Driver
 			allowance := q.Budget.Candidates*4 - st.Markers.Count()
 			w := c.Span{Offset: st.Cursor, Length: n}
 			var e error
-			if x.refresh.Reuse(w) {
+			if x.free != nil {
+				before := x.meter.ReadBytes()
+				e = st.Markers.ExtendFree(ctx, x.view, w, allowance, q, x.free, drivers...)
+				if e == nil {
+					s.FreeScan.SearchRead += x.meter.ReadBytes() - before
+				}
+			} else if x.refresh.Reuse(w) {
 				e = x.refresh.Copy(&st.Markers, w, x.losses, allowance, drivers)
 			} else {
 				e = st.Markers.Extend(ctx, x.view, w, allowance, q, drivers...)
@@ -852,7 +866,7 @@ func (x *run) process() error {
 	if st.Report.RawFragments != nil && st.Report.RawFragments.MissingBytes > 0 {
 		s.Status = "partial"
 	}
-	if len(s.UnmatchedSHA256) > 0 || len(s.AmbiguousObjects) > 0 || len(s.Unmatched) != 0 || s.Conflicts > 0 || len(s.Gaps) > 0 || st.Report.Layout != nil && st.Report.Layout.Status != "consistent" {
+	if s.FreeScan != nil && s.FreeScan.Unknown > 0 || len(s.UnmatchedSHA256) > 0 || len(s.AmbiguousObjects) > 0 || len(s.Unmatched) != 0 || s.Conflicts > 0 || len(s.Gaps) > 0 || st.Report.Layout != nil && st.Report.Layout.Status != "consistent" {
 		s.Status = "partial"
 	}
 	if q.SaveIndex {

@@ -169,6 +169,7 @@ type Request struct {
 	MemberPartitions   bool               `json:"member_partitions,omitempty"`
 	InspectMD          bool               `json:"inspect_md,omitempty"`
 	Storage            *Storage           `json:"storage,omitempty"`
+	ScanConfirmedFree  bool               `json:"scan_confirmed_free,omitempty"`
 	FreeCarvesOnly     bool               `json:"free_carves_only,omitempty"`
 	OuterOnly          bool               `json:"outer_only,omitempty"`
 	FindVolumes        bool               `json:"find_volumes,omitempty"`
@@ -341,6 +342,7 @@ type IndexRefresh struct {
 }
 
 type Summary struct {
+	FreeScan     *FreeScan     `json:"free_scan,omitempty"`
 	IndexRefresh *IndexRefresh `json:"index_refresh,omitempty"`
 	// StopSaveFailed is only returned to a live caller when recording the stop failed.
 	StopSaveFailed    bool            `json:"stop_save_failed,omitempty"`
@@ -427,4 +429,27 @@ type Report struct {
 	Summary         Summary            `json:"summary"`
 	Candidates      []Candidate        `json:"candidates"`
 	Receipts        []Receipt          `json:"receipts"`
+}
+
+const FreeScanVersion = "+free-scan/1"
+
+// FreeScan describes marker discovery, not file delivery. Scanned in
+// Summary still tracks the logical cursor over the complete view.
+// Eligible and Skipped partition that prefix, including known read gaps.
+// Read counters describe the initial identity check, initial map pass
+// and successful search batches. Summary.ReadBytes includes retries,
+// validation and subsequent independent allocation and history checks.
+type FreeScan struct {
+	Span
+	EvidenceSHA256 string `json:"evidence_sha256"`
+	Observations   int    `json:"observations"`
+	Runs           int    `json:"free_runs"`
+	Free           int64  `json:"free_bytes"`
+	Occupied       int64  `json:"occupied_bytes"`
+	Unknown        int64  `json:"unknown_bytes"`
+	Eligible       int64  `json:"eligible_bytes"`
+	Skipped        int64  `json:"skipped_bytes"`
+	InitialRead    int64  `json:"initial_read_bytes"`
+	MapRead        int64  `json:"map_read_bytes"`
+	SearchRead     int64  `json:"search_read_bytes"`
 }

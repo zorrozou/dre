@@ -348,7 +348,7 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		}
 
 	}
-	if q.ScanWithHash || q.ScanWorkers > 0 || q.ScanShards > 0 || q.CarveFilter != nil || q.Budget.ScanSeconds > 0 {
+	if q.ScanWithHash || q.ScanWorkers > 0 && !q.ScanConfirmedFree || q.ScanShards > 0 || q.CarveFilter != nil || q.Budget.ScanSeconds > 0 {
 		if len(drivers) == 0 || len(filesystems) != 0 || q.RawBlockSize != 0 || q.LayoutOnly || q.FindVolumes || q.InspectMD || q.InspectLVM || q.ListOnly ||
 			q.InspectDirectories || q.InspectAllocation.Valid() || len(q.ProbeBlockSizes) > 0 || q.ProbeBackups {
 			return p, fmt.Errorf("%w: scan combination, block, size, worker and time controls are for standalone carving only", c.ErrGrant)
@@ -463,6 +463,21 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 		}
 		if err = validateMembers(filesystems, slots); err != nil {
 			return p, err
+		}
+	}
+	if q.ScanConfirmedFree {
+		if !q.FreeCarvesOnly || len(filesystems) != 1 || len(q.Methods) != 1 || q.SaveIndex || q.FromIndex != "" || q.RefreshIndex != "" ||
+			q.TrackBatches || q.ScanWithHash || q.ScanShards != 0 || q.CarveFilter != nil {
+			return p, fmt.Errorf("%w: confirmed free search needs an ordered free-carves-only method without indexes, hash discovery, shards or block selections", c.ErrGrant)
+		}
+		g, ok := filesystems[0].Driver.(usage.PartitionGuard)
+		if !ok || !g.OrderedCarveAllocation() {
+			return p, fmt.Errorf("%w: no complete ordered allocation guard", c.ErrGrant)
+		}
+		for _, d := range drivers {
+			if !d.SupportsFreeScan() {
+				return p, fmt.Errorf("%w: %s requires unfiltered discovery", c.ErrGrant, d.Name)
+			}
 		}
 	}
 	if q.FreeCarvesOnly {
@@ -732,6 +747,9 @@ func PlanWith(reg driver.Registry, q c.Request) (c.PlanSpec, error) {
 	}
 	if q.FreeCarvesOnly {
 		p.Algorithm += "+free-carves/1"
+		if q.ScanConfirmedFree {
+			p.Algorithm += c.FreeScanVersion
+		}
 	}
 	if q.OuterOnly {
 		p.Algorithm += "+outer-only/1"

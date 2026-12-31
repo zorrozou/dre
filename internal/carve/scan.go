@@ -7,6 +7,7 @@ import (
 	c "github.com/zorrozou/dre/internal/contracts"
 	"github.com/zorrozou/dre/internal/driver"
 	"github.com/zorrozou/dre/internal/validate"
+	u "github.com/zorrozou/dre/pkg/usage"
 	"slices"
 	"sync/atomic"
 )
@@ -84,6 +85,9 @@ func Batch(ctx context.Context, v content.View, w c.Span, remaining int, selecte
 // Extend is a checkpointable scan. Charge a continuation that touches the
 // preceding batch only once, even when the marker budget is exhausted.
 func (m *Markers) Extend(ctx context.Context, v content.View, w c.Span, remaining int, q c.Request, selected ...driver.Driver) error {
+	if q.ScanConfirmedFree {
+		return c.ErrGrant
+	}
 	if q.ScanShards < 0 || q.ScanShards > c.MaxScanShards || q.ScanWorkers < 0 || q.ScanWorkers > c.MaxScanWorkers {
 		return c.ErrRange
 	}
@@ -101,6 +105,16 @@ func (m *Markers) Extend(ctx context.Context, v content.View, w c.Span, remainin
 }
 
 func batch(ctx context.Context, v content.View, w c.Span, remaining int, q c.Request, prior []Group, part *scanPart, allowance *atomic.Int64, selected ...driver.Driver) (Markers, error) {
+	if q.ScanConfirmedFree {
+		return Markers{}, c.ErrGrant
+	}
+	return batchWithRanges(ctx, v, w, remaining, q, prior, part, allowance, nil, selected...)
+}
+
+func batchWithRanges(ctx context.Context, v content.View, w c.Span, remaining int, q c.Request, prior []Group, part *scanPart, allowance *atomic.Int64, free *u.FreeRanges, selected ...driver.Driver) (Markers, error) {
+	if (free != nil) != q.ScanConfirmedFree {
+		return Markers{}, c.ErrGrant
+	}
 	var m Markers
 	var readers []*validate.Blocks
 	bound := v.Descriptor().Read
@@ -188,7 +202,7 @@ func batch(ctx context.Context, v content.View, w c.Span, remaining int, q c.Req
 		}
 		return nil
 	}
-	err := part.read(ctx, v, scan, halo, func(p content.Piece) error {
+	visit := func(p content.Piece) error {
 		for _, reader := range readers {
 			if e := reader.Push(p); e != nil {
 				return e
@@ -220,7 +234,13 @@ func batch(ctx context.Context, v content.View, w c.Span, remaining int, q c.Req
 			size = copy(tail, seam[max(0, n-halo):n])
 		}
 		return nil
-	})
+	}
+	var err error
+	if free != nil {
+		err = readFree(ctx, v, scan, free, func() { size = 0 }, visit)
+	} else {
+		err = part.read(ctx, v, scan, halo, visit)
+	}
 	if err != nil {
 		return Markers{}, err
 	}
