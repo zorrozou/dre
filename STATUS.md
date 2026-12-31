@@ -839,3 +839,5 @@
 - [FC07a.11 XFS V5 两棵空闲树逐项核对](docs/verification/FC07-xfs-space-trees.md) xfs/66 对显式限定的空闲区搜索同时核实两棵空闲树。即使记录总量、最长区间和校验码都对，任一位置不同也不再从该组寻找文件头。通过原有认领条件的其他组仍可使用。
 
 - [FC07a.12 保留高度碎片化 XFS 文件的逻辑零段](docs/verification/FC07-xfs-zero-ranges.md) xfs/67 在普通文件映射超过 32,768 段时，可合并相邻的已知空洞和未写入区间。相邻真数据、缺失及来源不明区间仍保留边界。37,000 个空洞的 Linux 测试文件及独立空闲样本均逐字节核对。
+
+- [RU04e 按上级目录的部分名称找回历史版本](docs/verification/RU04-folder-find.md) `dre versions --folder-contains` 可用上级目录中的部分文字检索已保存的文件系统任务。只显示原授权范围内的确认路径。支持结合文件名、大小、状态、流和精确目录查询。

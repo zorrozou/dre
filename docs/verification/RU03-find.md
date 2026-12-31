@@ -19,7 +19,8 @@ dre versions --work "$work" --job "$first@$first_seal" \
 |---|---|
 | `--name` | 精确匹配文件名末段。不能和子串或后缀同时使用 |
 | `--contains`、`--suffix` | 可以单独或同时指定。只按字面匹配，不展开星号或正则表达式 |
-| `--ignore-case` | 仅对以上三个名字条件使用 Unicode 简单大小写折叠。保留原始拼写，不做规范化 |
+| `--folder-contains` | 匹配[任一上级目录名中的字面片段](RU04-folder-find.md)。不会匹配文件名末段。 |
+| `--ignore-case` | 对以上文件名与目录片段条件使用 Unicode 简单大小写折叠。保留原始拼写，不做规范化 |
 | `--directory` | 在原作业允许的路径中再取指定目录及其后代。精确且区分大小写，`docs` 不匹配 `docs2` |
 | `--min-size`、`--max-size` | 含上下界的逻辑文件或流字节数。可单独使用。`--max-size 0` 专查零长度。片段实际交付大小另见 `delivery` |
 | `--driver`、`--status`、`--stream` | 保留原过滤语义。流名区分大小写，空字符串只选未命名流 |

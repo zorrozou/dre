@@ -68,6 +68,10 @@ def simple(exe,root,driver,ids,paths,expected,aliases):
         same = versions(exe,work,ids,[alias],"--status","live")
         exact = versions(exe,work,ids,[],"--directory",directory,"--name",name,"--status","live")
         assert same == exact and exact["rows"] == all_rows["rows"]
+        matched = versions(exe,work,ids,[],"--folder-contains",directory[1:].upper(),"--ignore-case",
+                           "--name",name,"--status","live")
+        assert matched==same
+        assert not versions(exe,work,ids,[],"--folder-contains",directory.upper(),"--name",name)["rows"]
         assert all(row["paths"] == [alias] for row in exact["items"])
         for stream in streams:
             body = expected[0][stream]
@@ -77,6 +81,7 @@ def simple(exe,root,driver,ids,paths,expected,aliases):
             hashes = [sha256(x[stream]).hexdigest() for x in expected if len(x[stream]) == size]
             assert [v["sha256"] for v in hit["items"]] == hashes
     if driver == "xfs":
+        assert not versions(exe,work,ids,[],"--folder-contains","ide")["rows"]
         assert not versions(exe,work,ids,[],"--directory","wide","--min-size",0)["rows"]
         broad = compare_brief(exe,work,ids,[],"--suffix","n"*47)
         assert all(row["paths_truncated"] and len(row["paths"]) == 16 for row in broad["items"])

@@ -706,3 +706,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC07a.11 XFS V5 两棵空闲树逐项核对](verification/FC07-xfs-space-trees.md) 更新 xfs/66 后重建计划和索引。复跑 `test/xfs_space_trees.py`，分别检查三层索引、缺页、计数相同而位置不同的卷。下一步处理极度碎片化的预分配文件。
 
 [FC07a.12 保留高度碎片化 XFS 文件的逻辑零段](verification/FC07-xfs-zero-ranges.md) 升级 xfs/67 后重建计划与索引。复跑 `test/xfs_zero_ranges.py` 与 `TestXFSLogicalRuns`。超过上限且不能安全合并的文件仍可能耗尽预算。后续重点是离线定位有目录线索的候选。
+
+[RU04e 按上级目录的部分名称找回历史版本](verification/RU04-folder-find.md) 按 `test/folder_find.py` 在镜像与输出均离线时检索目录片段。完整路径和候选名线索仍需分开核对。下一步按交付记录统计每个目录及其下级的结果。

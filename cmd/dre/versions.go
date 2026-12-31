@@ -39,10 +39,11 @@ func versions(ctx context.Context, fs *flag.FlagSet, parse func() error, enc *js
 	}
 	var match dre.FileMatch
 	exact("directory", "only confirmed descendants of this exact directory", &match.Directory)
+	exact("folder-contains", "literal part of a confirmed ancestor directory name", &match.FolderContains)
 	exact("name", "exact confirmed base name, no glob expansion", &match.Name)
 	exact("contains", "literal substring of a confirmed base name", &match.Contains)
 	exact("suffix", "literal suffix of a confirmed base name", &match.Suffix)
-	fs.BoolVar(&match.IgnoreCase, "ignore-case", false, "Unicode simple case folding for name predicates only")
+	fs.BoolVar(&match.IgnoreCase, "ignore-case", false, "Unicode simple case folding for folder substring and file name predicates, not the exact directory")
 	size := func(name, help string, dest **int64) {
 		fs.Func(name, help, func(s string) error {
 			v, err := strconv.ParseInt(s, 10, 64)
@@ -83,7 +84,7 @@ func versions(ctx context.Context, fs *flag.FlagSet, parse func() error, enc *js
 	var conflict bool
 	fs.Visit(func(f *flag.Flag) {
 		switch f.Name {
-		case "name", "contains", "suffix", "directory", "min-size", "max-size", "ignore-case":
+		case "name", "contains", "suffix", "directory", "folder-contains", "min-size", "max-size", "ignore-case":
 			q.Match = &match
 		}
 		if q.Summary && (f.Name == "offset" || f.Name == "limit") {

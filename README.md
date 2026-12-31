@@ -252,7 +252,7 @@ XFS 整组释放后，`--method released --allow-partial` 可显式提取有日�
 
 [快照来源](docs/verification/SN02-lvm.md) 核实 LVM2 逻辑卷与版本，单列快照中仍存活的整件交付。
 
-[历史版本查询](docs/verification/SN01-versions.md) 在多个恢复任务中按确认路径核对同号改写、硬链接和独立副本。只记得文件名的一部分时，可用[按名字和大小查找版本](docs/verification/RU03-find.md)。
+[历史版本查询](docs/verification/SN01-versions.md) 在多个恢复任务中按确认路径核对同号改写、硬链接和独立副本。只记得文件名的一部分时，可用[按名字和大小查找版本](docs/verification/RU03-find.md)。只记得目录名的一部分时，可用 [`--folder-contains`](docs/verification/RU04-folder-find.md) 在任一上级目录里匹配。
 
 [存储限制](docs/verification/PF01-storage.md) 区分空间、配额和单文件大小，单独提示停止信息保存失败。参见[工作区建档失败与续跑判断](docs/verification/PF01-limits.md)。
 

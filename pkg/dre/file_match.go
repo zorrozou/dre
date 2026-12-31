@@ -10,27 +10,31 @@ import (
 
 // FileMatch searches confirmed file names in completed filesystem jobs.
 // Directory is an exact relative subtree, independent of IgnoreCase.
+// FolderContains matches a literal part of any ancestor directory
+// component, never the final file name. IgnoreCase applies to this
+// substring and to name predicates but never to Directory.
 // Size bounds apply to the file or stream's logical size, inclusive.
 // A non-nil MaxSize of zero matches empty objects.
 type FileMatch struct {
-	Directory  string `json:"directory,omitempty"`
-	Name       string `json:"name,omitempty"`
-	Contains   string `json:"contains,omitempty"`
-	Suffix     string `json:"suffix,omitempty"`
-	IgnoreCase bool   `json:"ignore_case,omitempty"`
-	MinSize    *int64 `json:"min_size,omitempty"`
-	MaxSize    *int64 `json:"max_size,omitempty"`
+	FolderContains string `json:"folder_contains,omitempty"`
+	Directory      string `json:"directory,omitempty"`
+	Name           string `json:"name,omitempty"`
+	Contains       string `json:"contains,omitempty"`
+	Suffix         string `json:"suffix,omitempty"`
+	IgnoreCase     bool   `json:"ignore_case,omitempty"`
+	MinSize        *int64 `json:"min_size,omitempty"`
+	MaxSize        *int64 `json:"max_size,omitempty"`
 }
 
 func (m FileMatch) valid() bool {
 	names := m.Name != "" || m.Contains != "" || m.Suffix != ""
-	if !names && (m.IgnoreCase || m.Directory == "" && m.MinSize == nil && m.MaxSize == nil) {
+	if !names && m.FolderContains == "" && (m.IgnoreCase || m.Directory == "" && m.MinSize == nil && m.MaxSize == nil) {
 		return false
 	}
 	if m.Directory != "" && !catalog.SafePath(m.Directory) || m.Name != "" && (m.Contains != "" || m.Suffix != "" || m.Name == "." || m.Name == "..") {
 		return false
 	}
-	for _, s := range []string{m.Name, m.Contains, m.Suffix} {
+	for _, s := range []string{m.FolderContains, m.Name, m.Contains, m.Suffix} {
 		if !f.ValidText(s, 4096) || strings.ContainsAny(s, "/\\:") {
 			return false
 		}
@@ -55,6 +59,7 @@ func foldName(s string) string {
 
 func (m FileMatch) prepared() *FileMatch {
 	if m.IgnoreCase {
+		m.FolderContains = foldName(m.FolderContains)
 		m.Name = foldName(m.Name)
 		m.Contains = foldName(m.Contains)
 		m.Suffix = foldName(m.Suffix)
@@ -71,7 +76,25 @@ func (m *FileMatch) allowsPath(path string) bool {
 	if m.Directory != "" && !strings.HasPrefix(path, m.Directory+"/") {
 		return false
 	}
-	name := path[strings.LastIndexByte(path, '/')+1:]
+	cut := strings.LastIndexByte(path, '/')
+	if m.FolderContains != "" {
+		if cut <= 0 {
+			return false
+		}
+		directory := path[:cut]
+		if m.IgnoreCase {
+			directory = foldName(directory)
+		}
+		// The search term cannot contain a slash, so no match can
+		// straddle components, even for an arbitrarily deep path.
+		if !strings.Contains(directory, m.FolderContains) {
+			return false
+		}
+	}
+	if m.Name == "" && m.Contains == "" && m.Suffix == "" {
+		return true
+	}
+	name := path[cut+1:]
 	if m.IgnoreCase {
 		name = foldName(name)
 	}

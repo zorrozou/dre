@@ -66,7 +66,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre catalog --work DIR --id CATALOG_ID [--summary | --check | --sources | --sha256 HEX [--copies]] [--offset N --limit N]
   dre inventory --work DIR --job ID[@CHECKSUM] [--job ...] [--duplicates-only] [--token CHECKSUM] [--summary | --limit N --offset N]
   dre versions --work DIR --job ID[@CHECKSUM] [--job ...] (--path PATH [--path ...] | --object ID [--volume ID] [--generation ID] [--path PATH ...]) [--driver NAME] [--stream NAME] [--status live|deleted|historical] [--summary | [--brief] [--offset N --limit N]]
-  dre versions --work DIR --job ID[@CHECKSUM] [--job ...] [--directory PATH] [--name NAME | --contains TEXT | --suffix ENDING] [--ignore-case] [--min-size N] [--max-size N] [--driver NAME] [--stream NAME] [--status STATUS] [--summary | [--brief] [--offset N --limit N]]
+  dre versions --work DIR --job ID[@CHECKSUM] [--job ...] [--directory PATH] [--folder-contains TEXT] [--name NAME | --contains TEXT | --suffix ENDING] [--ignore-case] [--min-size N] [--max-size N] [--driver NAME] [--stream NAME] [--status STATUS] [--summary | [--brief] [--offset N --limit N]]
   dre diagnose --work DIR --job PLAN_ID [--snapshot CHECKSUM]
   dre ext4-record --raw-linux --include-live --window-start N --inode-size N (--byte-offset N | --inode N --block-size N --inodes-per-group N --inode-table-block N [--group N]) < fragment.bin
   dre ext4-record --raw-linux --include-live [--inode-details] [--inode-map [--assume-classic]] [--sample-sha256 HEX] < record.bin
