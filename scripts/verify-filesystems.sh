@@ -318,6 +318,7 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     fi
     python3 test/versions.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/inventory.py "$temp/dre" --images
+    DRE_RESTART_TEST="$temp/restart" python3 test/delivery_catalog.py "$temp/dre" --images
     python3 test/find_cost.py "$temp/dre"
     python3 test/versionlvm.py "$temp/dre"
     python3 test/versionmatrix.py "$temp/dre"

@@ -652,3 +652,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC03m 核对 EMF 绘图记录和不同写入器的结束标记](verification/FC03-emf.md) 复跑 `test/emf.py`。普通记录链与受限的非标准尾部分开统计。调色板和图像内容没有整件校验和，需独立摘要。
 
 [RU03m 离线核对多次恢复的交付份数、重复内容与名称冲突](verification/RU03-inventory.md) 复跑 `test/inventory.py --images`。跨页传入首个结果的 `token`。仅核对历史回执，检查当前输出要另跑 `dre verify`。分组不转移路径、可信等级或原件匹配结论。
+
+[RU03n 按摘要定位跨任务的大批量交付结果](verification/RU03-catalog.md) 按 `test/delivery_catalog.py` 复跑复制、崩溃和冲突用例。先保留外部编号，再用 `--check` 复查索引。交付实物仍须独立复读。

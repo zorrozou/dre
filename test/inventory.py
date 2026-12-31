@@ -121,7 +121,7 @@ def defaults(exe, prior):
         print("RU03m corrupt 12 resealed contradictions 24 refusals no partial rows")
 
 
-def mixed(exe):
+def mixed(exe, attached=None):
     from squashfs import make
     with TemporaryDirectory() as td:
         root = Path(td)
@@ -195,6 +195,8 @@ def mixed(exe):
         assert dup["items"] == [r for r in rows if r["copies"] > 1]
         assert dup["totals"] == t and dup["rows"] == 2
         assert snapshot(work) == saved
+        if attached is not None:
+            attached(work, pins, all_rows, actual)
         print("RU03m offline", len(jobs), t["receipts"], t["whole"], all_rows["contents"], t["original_matches"],
               all_rows["distinct_labels"], all_rows["conflicting_labels"], "two PDF revisions distinct")
 
