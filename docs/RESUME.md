@@ -634,3 +634,5 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [XF06c.2f 逐层核对 XFS V4 分配树与多记录日志事务](verification/XF06-v4-trees.md) `xfs/51` 需重建计划和索引。运行 `test/xfs_v4_trees.py`、`test/xfs_v4_primary.py` 及 `test/xfsv4.py`。仅扩大分配树和完整首周期事务范围，仍需限制 V4 文件映射和目录布局。
 
 [IX02e 查询 XFS V4 空闲范围并单列保留区](verification/IX02-v4-space.md) `xfs/52` 重建计划和索引。按 `test/xfs_v4_space.py` 复核读范围、9 处组内错误及条带重启。V4 占用查询不授予雕刻权限。仍需单独核查现存文件的映射和元数据归属。
+
+[IX02f 按全卷核对 XFS V4 当前文件和元数据的占用关系](verification/IX02-v4-ownership.md) `xfs/53` 重建计划和索引。复测 `test/xfs_v4_owners.py` 的三态逐块判分、冲突归属、目录选择和条带重启。暂不以当前归属代替历史文件排除或内容证据。

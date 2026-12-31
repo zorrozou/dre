@@ -16,6 +16,7 @@ type chunk struct {
 	free  uint64
 }
 type ag struct {
+	v4Reclaim                uint32
 	shared                   []region
 	pendingRefs              *[]refExtent
 	mismatches               []shareMismatch

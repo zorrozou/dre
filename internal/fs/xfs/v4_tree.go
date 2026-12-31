@@ -174,6 +174,7 @@ func (d *disk) v4Free(ctx context.Context, id int64, h []byte) error {
 		return f.ErrCorrupt
 	}
 	a.flFirst, a.flLast, a.flCount = int64(u32(h, 40)), int64(u32(h, 44)), int64(u32(h, 48))
+	a.v4Reclaim = uint32(expected)
 	a.extents, a.spaceOK = rows, true
 	return nil
 }
@@ -209,6 +210,13 @@ func (d *disk) v4Inodes(ctx context.Context, id int64, h []byte) error {
 	}
 	if int64(len(rows))*64 != int64(u32(h, 16)) || free != int64(u32(h, 28)) {
 		return f.ErrCorrupt
+	}
+	if d.v4OwnerSB != nil {
+		for off := 40; off < 296; off += 4 {
+			if u32(h, off) != math.MaxUint32 {
+				return f.ErrCorrupt
+			}
+		}
 	}
 	a.inodes, a.filesOK = rows, true
 	return nil

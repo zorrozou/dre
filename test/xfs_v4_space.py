@@ -80,7 +80,7 @@ def reference(image, sample):
     return expected, reserved, merged
 
 
-def query(exe, path, lo, size, flags=FLAGS, extra=(), windows=None):
+def query(exe, path, lo, size, flags=FLAGS, extra=(), windows=None, limit=1<<20):
     with TemporaryDirectory() as tmp:
         where = Path(tmp)
         out, work = where/"out",where/"work"
@@ -103,7 +103,7 @@ def query(exe, path, lo, size, flags=FLAGS, extra=(), windows=None):
         r = cli(exe, "query", "--job", p["id"], "--work", work)
         assert r["summary"] == summary and not list(out.iterdir())
         a = checked(r,"xfs",lo,size)
-        assert not a.get("history") and not a.get("prior") and summary["read_bytes"] < 1<<20
+        assert not a.get("history") and not a.get("prior") and summary["read_bytes"] < limit
         again = cli(exe,"resume","--plan",plan,"--approve",p["id"])
         assert again["read_bytes"] == 2*summary["read_bytes"] and not list(out.iterdir())
         assert cli(exe,"query","--job",p["id"],"--work",work)["allocation"] == a

@@ -55,6 +55,23 @@ func (c v4Inspector) Allocation(ctx context.Context, v f.Volume, prior f.Probe, 
 		return f.ErrCorrupt
 	}
 	d := &disk{geometry: g, m: m, vol: v, groups: make([]ag, g.ags)}
+	var detail string
+	if c.cfg.v4Owners {
+		s := &scanner{d: d}
+		if e = s.loadGroups(ctx, false); e != nil {
+			return e
+		}
+		detail, e = d.checkV4Owners(ctx)
+		if e != nil {
+			if !isolated(e) {
+				return e
+			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			return emit(u.Observation{Span: q.Span, Kind: u.Unknown, Source: "XFS V4 ownership incomplete: " + detail})
+		}
+	}
 	stride := g.agblocks * g.block
 	for id := q.Offset / stride; id <= (q.End()-1)/stride; id++ {
 		if err := ctx.Err(); err != nil {
@@ -65,7 +82,12 @@ func (c v4Inspector) Allocation(ctx context.Context, v f.Volume, prior f.Probe, 
 		if !ok || !g.remaining[id] {
 			return f.ErrCorrupt
 		}
-		if e = d.v4Observe(ctx, id, part, emit); e != nil {
+		if c.cfg.v4Owners {
+			e = d.v4Describe(ctx, id, part, detail, emit)
+		} else {
+			e = d.v4Observe(ctx, id, part, emit)
+		}
+		if e != nil {
 			return e
 		}
 		// Keep only this group's tree pages and reservations in memory.
@@ -97,6 +119,14 @@ func (d *disk) v4Observe(ctx context.Context, id int64, part f.Span, emit func(u
 		}
 		return emit(u.Observation{Span: part, Kind: u.Unknown, Source: label + " " + check + " invalid or unavailable"})
 	}
+	return d.v4Describe(ctx, id, part, "", emit)
+}
+
+func (d *disk) v4Describe(ctx context.Context, id int64, part f.Span, owners string, emit func(u.Observation) error) error {
+	label := fmt.Sprintf("XFS V4 AG %d", id)
+	if owners != "" {
+		label += " " + owners
+	}
 	a := &d.groups[id]
 	start := id * d.agblocks * d.block
 	end := (part.End()-start-1)/d.block + 1
@@ -115,6 +145,9 @@ func (d *disk) v4Observe(ctx context.Context, id int64, part f.Span, emit func(u
 		case metadata:
 			kind = u.Reserved
 			why = " fixed and allocation metadata, inode storage or internal log"
+			if owners != "" {
+				why = " fixed metadata, inodes, log, directories, link storage or BMAP pages"
+			}
 		case free:
 			kind = u.Free
 			why = " ABTB and ABTC agree, allocation only, contents unchecked"
