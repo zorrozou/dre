@@ -13,7 +13,7 @@ case "$1" in
   ntfs-mixed-512|ntfs-mixed-1024|ntfs-mixed-2048|ntfs-mixed-4096) size=48M ;;
   ntfs|ntfs-history|ntfs-lz|ntfs-list|ntfs-list-deleted|ntfs-copy-8192|ntfs-copy-16384|ntfs-copy-32768|ntfs-copy-65536) size=64M ;;
   xfs-empty-control|xfs-empty-held|xfs-empty-reset|xfs-timeline|xfs-timeline-held|xfs-timeline-empty|xfs|xfs-payload|xfs-payload-gone|xfs-tree|xfs-join|xfs-reuse|xfs-groups|xfs-groups-v4) size=384M ;;
-  xfs-small|xfs-large|xfs-groups-small|xfs-groups-large|xfs-groups-v4-small|xfs-groups-v4-large|xfs-groups-dense) size=387M ;;
+  xfs-small|xfs-large|xfs-groups-small|xfs-groups-large|xfs-groups-v4-small|xfs-groups-v4-large|xfs-groups-v4-tree-small|xfs-groups-v4-tree-large|xfs-groups-v4-tree-mid|xfs-groups-dense) size=387M ;;
   *) exit 2 ;;
 esac
 lab=$(mktemp -d /tmp/dre-lab.XXXXXXXXXX)
@@ -228,7 +228,7 @@ PY
     mkfs.xfs -f -q -b size=1024 -s size=512 -m crc=1,reflink=1 -i size=512,sparse=0 -d agcount=5 "$lab/disk.img" >&2
     mount -t xfs -o loop,nosuid,nodev,noexec,noatime,nodiscard "$lab/disk.img" "$lab/m"
     verify_fixture_mount ;;
-  xfs-groups-v4|xfs-groups-v4-small|xfs-groups-v4-large)
+  xfs-groups-v4|xfs-groups-v4-small|xfs-groups-v4-large|xfs-groups-v4-tree-small|xfs-groups-v4-tree-large|xfs-groups-v4-tree-mid)
     block=4096 sector=512 groups=4 inode=256 type=1
     if [[ $1 = *-small ]]; then block=1024 groups=5 type=0
     elif [[ $1 = *-large ]]; then sector=4096 inode=512; fi
@@ -553,12 +553,39 @@ if sys.argv[2] == "xfs-tree":
     os.close(fd)
     sys.exit(0)
 
+if sys.argv[2].startswith("xfs-groups-v4-tree"):
+    import json
+    (root/"set-00").mkdir()
+    commit()
+    filler=root/"f"
+    filler.mkdir()
+    unit=os.statvfs(filler).f_bsize
+    assert unit in (1024,4096)
+    # Keep separate runs in one file to force both free-space indexes
+    # to grow. The directory with the test payloads stays small.
+    obj=filler/"pad"
+    intervals=320 if unit==1024 else 930
+    with obj.open("xb") as stream:
+        os.posix_fallocate(stream.fileno(),0,(2*intervals+6)*unit)
+        commit()
+        for i in range(intervals):
+            if libc.fallocate(stream.fileno(),3,ctypes.c_longlong((2*i+1)*unit),ctypes.c_longlong(unit))!=0:
+                raise OSError(ctypes.get_errno(),"punch")
+        commit()
+    print("DRE-MAP","filler",json.dumps([filler.stat().st_ino,obj.stat().st_ino]),flush=True)
+    if unit==1024:
+        for i in range(4900):
+            (filler/str(i)).touch()
+        commit()
+    commit()
+
 if sys.argv[2].startswith("xfs-groups"):
     import hashlib,json
     expired=[]
     for k in range(10):
         folder=root/("set-%02d"%k)
-        folder.mkdir()
+        if k!=0 or not sys.argv[2].startswith("xfs-groups-v4-tree"):
+            folder.mkdir()
         for name, size in (("prior", 16390+k*103), ("live", 4221+k*3), ("empty",0)):
             path=folder/name
             tag="%02d-%s"%(k,name)

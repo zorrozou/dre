@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"math"
 	"slices"
 
 	f "github.com/zorrozou/dre/pkg/fsdriver"
@@ -34,41 +33,13 @@ func v4Superblock(b []byte) bool {
 // These fields precede the extended V5 sections. A secondary copy cannot
 // authenticate an AG on its own, even when both AG numbers are correct.
 func v4AGHeader(b []byte, space bool) bool {
+	depth := func(at int) bool { return u32(b, at) > 0 && u32(b, at) <= v4MaxLevels }
 	if space {
-		return u32(b, 24) == 0 && u32(b, 28) == 1 && u32(b, 32) == 1 && u32(b, 36) == 0 && u32(b, 16) != u32(b, 20) && len(bytes.Trim(b[60:], "\x00")) == 0
+		return u32(b, 24) == 0 && depth(28) && depth(32) && u32(b, 36) == 0 && u32(b, 16) != u32(b, 20) && len(bytes.Trim(b[64:], "\x00")) == 0
 	}
-	return u32(b, 24) == 1 && len(bytes.Trim(b[296:], "\x00")) == 0
+	return depth(24) && len(bytes.Trim(b[296:], "\x00")) == 0
 }
 
-// Require both single-leaf free trees to describe exactly the same
-// intervals in their independent on-disk sort orders.
-func (d *disk) v4Count(ctx context.Context, id int64, h []byte, a *ag) error {
-	k := int64(u32(h, 20))
-	if k < 1 || k >= d.agSize(id) {
-		return f.ErrCorrupt
-	}
-	b, e := d.read(ctx, (id*d.agblocks+k)*d.block, d.block)
-	if e != nil {
-		return e
-	}
-	n := len(a.extents)
-	if string(b[:4]) != "ABTC" || u16(b, 4) != 0 || int(u16(b, 6)) != n || u64(b, 8) != math.MaxUint64 || n > (len(b)-16)/8 {
-		return f.ErrCorrupt
-	}
-	rows := slices.Clone(a.extents)
-	slices.SortFunc(rows, byLength)
-	var longest int64
-	for j, r := range rows {
-		longest = r.end - r.first
-		if int64(u32(b, 16+j*8)) != r.first || int64(u32(b, 20+j*8)) != longest {
-			return f.ErrCorrupt
-		}
-	}
-	if longest != int64(u32(h, 56)) {
-		return f.ErrCorrupt
-	}
-	return nil
-}
 func byLength(a, b region) int {
 	if c := cmp.Compare(a.end-a.first, b.end-b.first); c != 0 {
 		return c
