@@ -59,6 +59,7 @@ type (
 	DirectoryLeaf         = c.DirectoryLeaf
 	DirectoryNode         = c.DirectoryNode
 	DirectoryNodeLeaf     = c.DirectoryNodeLeaf
+	DirectoryNodeBranch   = c.DirectoryNodeBranch
 	DirectoryMapPage      = c.DirectoryMapPage
 	DirectoryMapping      = c.DirectoryMapping
 	CarveSpace            = c.CarveSpace

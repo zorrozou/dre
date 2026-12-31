@@ -7,6 +7,10 @@ import (
 	u "github.com/zorrozou/dre/pkg/usage"
 )
 
+// Only the default scanner is eligible. A method selection may omit
+// historical claims even when it reads the same current bitmap.
+func (cfg Driver) OrderedCarveAllocation() bool { return cfg == (Driver{}) }
+
 func (Driver) Allocation(ctx context.Context, v f.Volume, p f.Probe, q u.Query, emit func(u.Observation) error) error {
 	m, e := dataMember(v)
 	if e != nil || m.ID != q.Member {
@@ -62,5 +66,12 @@ func (Driver) Allocation(ctx context.Context, v f.Volume, p f.Probe, q u.Query, 
 			return e
 		}
 	}
-	return nil
+	// A partition or an image may be longer than the filesystem. Do not
+	// allow a valid bitmap to make any claim past the last filesystem block.
+	if end := d.blocks * d.block; end < m.Size {
+		if w, ok := q.Clip(f.Span{Offset: end, Length: m.Size - end}); ok {
+			return emit(u.Observation{Span: w, Kind: u.Unknown, Source: "ext4 beyond filesystem blocks"})
+		}
+	}
+	return ctx.Err()
 }

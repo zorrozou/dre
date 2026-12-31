@@ -39,6 +39,7 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre plan --source IMAGE --work DIR --driver FORMAT (--report-only | --output DIR) [--save-index | --from-index KEY]
   dre plan --source IMAGE --work DIR --driver FS --driver FORMAT (--report-only | --output DIR) [--free-carves-only] [--save-index | --from-index KEY]
   dre plan --source IMAGE --work DIR --driver xfs --method v4-free --driver FORMAT --free-carves-only --scan-confirmed-free [--scan-workers N] (--report-only | --output DIR)
+  dre plan --source IMAGE --work DIR --driver (ext4|ntfs) --driver FORMAT --free-carves-only --scan-confirmed-free [--scan-workers N] (--report-only | --output DIR)
   dre plan --source IMAGE --work DIR --driver FORMAT [--driver FS] --from-index KEY --candidate ID [--candidate ID ...] (--report-only | --output DIR)
   dre plan --source IMAGE --work DIR --driver FS --list-only [--save-index] [--include-live]
   dre plan --source IMAGE --work DIR --output DIR --driver FS [--check-stream FORMAT] [--save-index | --from-index KEY] [--object ID | --candidate ID]
@@ -70,6 +71,8 @@ const usage = `dre · Data Recovery Engine (experimental)
   dre ext4-record --raw-linux --include-live --window-start N --inode-size N (--byte-offset N | --inode N --block-size N --inodes-per-group N --inode-table-block N [--group N]) < fragment.bin
   dre ext4-record --raw-linux --include-live [--inode-details] [--inode-map [--assume-classic]] [--sample-sha256 HEX] < record.bin
   dre ext4-record --inode N --include-live [--inode-details] [--inode-map] [--allow-unchecked] [--sample-sha256 HEX] < sample.bin
+  dre workbook-batch --plan FILE --approve PLAN_ID --snapshot CHECKSUM --candidate ID [--candidate ID ...] --max-read N --max-expanded N --limit N --text-stdin [--contains]
+  dre workbook-find --plan FILE --approve PLAN_ID --snapshot CHECKSUM --candidate ID --max-record N --max-expanded N --limit N --text-stdin [--contains]
   dre zip-content --plan FILE --approve PLAN_ID --snapshot CHECKSUM --candidate ID --max-record N --max-expanded N [--include-data]
   dre verify --plan FILE --approve PLAN_ID --snapshot CHECKSUM [--offset N --limit N --max-bytes N --details]
   dre preview --plan FILE --approve PLAN_ID --snapshot CHECKSUM --take ID@START:LENGTH [--take ...]
@@ -208,7 +211,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 			Drivers   []string         `json:"drivers"`
 			Commands  []string         `json:"commands"`
 			Profiles  []dre.DriverInfo `json:"profiles,omitempty"`
-		}{dre.Schema, dre.Algorithm, dre.Sources(), dre.Drivers(), []string{"plan", "run", "resume", "query", "explain", "preview", "verify", "diagnose", "versions", "inventory", "catalog", "zip-content", "ext4-record"}, profiles})
+		}{dre.Schema, dre.Algorithm, dre.Sources(), dre.Drivers(), []string{"plan", "run", "resume", "query", "explain", "preview", "verify", "diagnose", "versions", "inventory", "catalog", "zip-content", "workbook-find", "workbook-batch", "ext4-record"}, profiles})
 	case "plan":
 		var q dre.Request
 		var ruleFiles, streamFiles []string
@@ -362,7 +365,7 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		fs.StringVar(&q.Output, "output", "", "separate existing output root (optional with --list-only)")
 		fs.StringVar(&q.Directory, "directory", "", "restrict delivery to a relative directory with proven attribution")
 		fs.BoolVar(&q.IncludeLive, "include-live", false, "include live files from selected filesystem drivers")
-		fs.BoolVar(&q.ScanConfirmedFree, "scan-confirmed-free", false, "limit literal marker discovery to confirmed free runs, requiring --free-carves-only and an ordered guard, still checks the entire source identity")
+		fs.BoolVar(&q.ScanConfirmedFree, "scan-confirmed-free", false, "limit literal marker discovery to confirmed free runs, requiring --free-carves-only and an ordered allocation map, still checks the entire source identity")
 		fs.BoolVar(&q.FreeCarvesOnly, "free-carves-only", false, "export carved ranges only when confirmed free and unclaimed by mapped files; normally searches all authorized bytes")
 		fs.BoolVar(&q.OuterOnly, "outer-only", false, "report, without separately exporting, complete carved ranges inside another deliverable complete range")
 		fs.BoolVar(&q.PortableNames, "portable-names", false, "add a confirmed basename to whole file outputs, retaining unique IDs")
@@ -535,6 +538,10 @@ func execute(ctx context.Context, args []string, out, stderr io.Writer) error {
 		return enc.Encode(report)
 	case "ext4-record":
 		return ext4Record(ctx, fs, parse, enc, os.Stdin)
+	case "workbook-batch":
+		return findWorkbooks(ctx, fs, parse, enc, os.Stdin)
+	case "workbook-find":
+		return findWorkbook(ctx, fs, parse, enc, os.Stdin)
 	case "zip-content":
 		return zipContent(ctx, fs, parse, enc)
 	case "verify":

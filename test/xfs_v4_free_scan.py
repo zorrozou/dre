@@ -81,7 +81,7 @@ def failed(j,p):
 
 def options(exe,root,doc):
     bad = [("--driver","lucene"),MODE[:6],("--driver","xfs","--driver","lucene","--free-carves-only"),
-           ("--driver","ext4","--driver","lucene","--free-carves-only")]
+           ("--driver","ext4","--driver","lucene","--free-carves-only","--method","normal")]
     for opt in (("--scan-with-hash",),("--scan-shards",2),("--max-scan-seconds",5),("--save-index",),
                 ("--save-index","--track-batches"),("--scan-block",1),("--max-size",1024),
                 ("--driver","text"),("--driver","tar"),("--scan-workers",17)):

@@ -54,6 +54,12 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [ZIP 与 ZIP64](docs/verification/M3-zip.md) 用 `--driver zip`，按目录反推整个包的范围。STORE 和 DEFLATE 在预算内复核每个成员的 CRC。只交付原始归档。
 
+[批量工作簿检索](docs/verification/RU04-workbook-batch.md)使用 `dre workbook-batch` 逐份复核 1 至 64 件交付，相同内容只解析一次。支持按全部候选编号回查，不能判断的组单列。
+
+[离线工作簿检索](docs/verification/RU04-workbook-receipt.md) 通过 `dre workbook-find` 选择已完成任务中的一份整件回执。原盘可离线。查询词从标准输入读取，先核对文件摘要，再返回有限的命中位置。
+
+[工作簿文字定位](docs/verification/RU04-xlsx-text.md) 通过 `filecheck.SearchWorkbook` 查询已获授权的完整 XLSX 和 [BIFF8 XLS](docs/verification/RU04-biff-text.md)。默认只返回位置、数量和整件摘要，不输出原文或公式。
+
 [XLSX 结构检查](docs/verification/FC03-xlsx.md) 与 `--driver zip` 共用一次展开。只有包关系、工作表和文本下标等也吻合时，才额外标注表格类型。升级 `zip/2` 后重建旧 ZIP 计划及索引。
 
 如果 ZIP 末尾丢失，单独选择 `--driver zip-entry` 查找[有可核验长度和校验值的成员](docs/verification/FC03-zip-entry.md)。[流式 DEFLATE](docs/verification/FC03-zip-stream.md) 也可在尾部复核长度。输出保留本地头、原有内容和存在的描述符，可能仍是压缩数据。原名和目录未知。两种驱动并用时可加 `--outer-only` 优先保留完整归档。
@@ -90,7 +96,7 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [雕刻内嵌件](docs/verification/M2-carving.md) 默认保留各个通过校验的结果。`--outer-only` 只将可交付外层内的完整雕刻件改为仅报告，保留内嵌位置和证据。
 
-[只交付空闲区的雕刻结果](docs/verification/FC07-free.md) 在文件系统和雕刻联合计划上加 `--free-carves-only`。默认扫描仍覆盖授权范围。旧版 XFS 的 `v4-free` 方法可加 [`--scan-confirmed-free`](docs/verification/FC07-free-scan.md)，只在确认空闲的范围查找支持的文件特征。只有当前空闲且没有文件认领的区间才允许单独雕刻交付。[旧版 XFS 仅雕刻](docs/verification/FC07-v4-free.md)可在满足完整归属和日志条件时显式使用 `--driver xfs --method v4-free --driver pdf --free-carves-only`。分配区间很多时按[顺序核对](docs/verification/FC07-carve-partition.md)，历史认领单独检查。
+[只交付空闲区的雕刻结果](docs/verification/FC07-free.md) 在文件系统和雕刻联合计划上加 `--free-carves-only`。默认扫描仍覆盖授权范围。[ext4](docs/verification/FC07-ext4-free-scan.md)、[NTFS](docs/verification/FC07-ntfs-free-scan.md) 的默认扫描和旧版 XFS 的 `v4-free` 方法可加 [`--scan-confirmed-free`](docs/verification/FC07-free-scan.md)，只在确认空闲的范围查找支持的文件特征。只有当前空闲且没有文件认领的区间才允许单独雕刻交付。[旧版 XFS 仅雕刻](docs/verification/FC07-v4-free.md)可在满足完整归属和日志条件时显式使用 `--driver xfs --method v4-free --driver pdf --free-carves-only`。分配区间很多时按[顺序核对](docs/verification/FC07-carve-partition.md)，历史认领单独检查。
 
 [联合验收](docs/verification/M2-joint.md) 以 `--driver xfs --driver lucene` 为例。两条路径对同一段完整源字节独立判定，符合条件时保留两份证据并共用交付。格式冲突会在摘要中标出。
 
@@ -128,7 +134,7 @@ DRE 是一套开发中的纯 Go 数据恢复库与命令行工具。目标是从
 
 [ext4 映射根](docs/verification/ET08-extent-slots.md)与[传统块指针](docs/verification/ET08-pointers.md)共用 `--inode-map`，只解释指定编号中的映射项。按声明和残留分列，不能当作内容恢复凭据。
 
-[XFS V4 目录证据](docs/verification/XF07-v4-slots.md)用 `--driver xfs --method v4-owners --inspect-directories`。日志不可读时也能独立查找旧名，支持短目录、单块和[单叶索引的多页目录](docs/verification/XF07-v4-leaf-directory.md)，包括[间接映射](docs/verification/XF07-v4-map-leaf.md)。更大的目录可查[一级节点和多叶索引](docs/verification/XF07-v4-node.md)。类型未知和编号残缺会单独标明。查询不交付文件。
+[XFS V4 目录证据](docs/verification/XF07-v4-slots.md)用 `--driver xfs --method v4-owners --inspect-directories`。日志不可读时也能独立查找旧名，支持短目录、单块和[单叶索引的多页目录](docs/verification/XF07-v4-leaf-directory.md)，包括[间接映射](docs/verification/XF07-v4-map-leaf.md)。更大的目录可查[一级节点和多叶索引](docs/verification/XF07-v4-node.md)和[二级索引](docs/verification/XF07-v4-depth.md)。类型未知和编号残缺会单独标明。查询不交付文件。
 
 [ext4 目录证据](docs/verification/ET08-directories.md) 用 `--driver ext4 --inspect-directories` 单独核对目录页、残留文件名和父子关系。`query --directory-tree` 支持[按原名、父子编号或证据离线筛选](docs/verification/RU03-directory-hints.md)，不能凭目录观察结果导出文件。
 
@@ -224,7 +230,7 @@ XFS 整组释放后，`--method released --allow-partial` 可显式提取有日�
 
 [跨记录日志](docs/verification/XF06-spanning.md) `xfs/12` 在 v5 主卷头和内置日志下支持完整连续的跨记录提交。旧 XFS 计划和索引需重建。
 
-[XFS 共享文件分步删除](docs/verification/XF03-shared-retirement.md) 仅在日志、残留映射、当前空闲区和保留克隆吻合时恢复两端。中间仍被占用的范围保留为缺口。[短目录或单块目录扩展](docs/verification/XF07-leaf-growth.md)后，也能核实改名、最后解绑和同名替换时的历史版本。启用了[区间交换](docs/verification/XF07-exchange.md)的已验证布局可用 `--method current --include-live` 提取干净卸载后的现存文件。解除链接后[重复出现的空记录](docs/verification/XF03-empty-checkpoints.md)逐条核对，不能代替原始文件大小。[稀疏文件](docs/verification/XF03-sparse-retirement.md)分别记录可证实的逻辑空洞、实际数据及不可读区间。[待修复的卷](docs/verification/XF03-repair.md)保留能单独核对的正文，路径只作提示。[父目录指针](docs/verification/XF07-parent.md)可在支持的布局下反向核对现存路径。另支持[独立属性页](docs/verification/XF07-parent-trees.md)内的父指针。两种布局都可单独选择[用户属性或链接目标](docs/verification/XF07-parent-streams.md)。[多记录事务](docs/verification/XF07-frame-tail.md)支持两个完整操作间尾部恰余 12 字节的情况。多叶目录下的文件在解除链接后若槽位被清空，可用[三次链表状态](docs/verification/XF07-unlinked-buckets.md)独立核查旧映射。主头已清零或不可读、卷长已知且所有次级组头完好时，可用 [`v4-secondary`](docs/verification/XF06-v4-secondary.md) 减少列举读量。仅取得卷前段时可试 [`v4-truncated`](docs/verification/XF06-v4-truncated.md)。未取得的尾部仍是缺口。升级到 `xfs/63` 需重建旧计划和索引。
+[XFS 共享文件分步删除](docs/verification/XF03-shared-retirement.md) 仅在日志、残留映射、当前空闲区和保留克隆吻合时恢复两端。中间仍被占用的范围保留为缺口。[短目录或单块目录扩展](docs/verification/XF07-leaf-growth.md)后，也能核实改名、最后解绑和同名替换时的历史版本。启用了[区间交换](docs/verification/XF07-exchange.md)的已验证布局可用 `--method current --include-live` 提取干净卸载后的现存文件。解除链接后[重复出现的空记录](docs/verification/XF03-empty-checkpoints.md)逐条核对，不能代替原始文件大小。[稀疏文件](docs/verification/XF03-sparse-retirement.md)分别记录可证实的逻辑空洞、实际数据及不可读区间。[待修复的卷](docs/verification/XF03-repair.md)保留能单独核对的正文，路径只作提示。[父目录指针](docs/verification/XF07-parent.md)可在支持的布局下反向核对现存路径。另支持[独立属性页](docs/verification/XF07-parent-trees.md)内的父指针。两种布局都可单独选择[用户属性或链接目标](docs/verification/XF07-parent-streams.md)。[多记录事务](docs/verification/XF07-frame-tail.md)支持两个完整操作间尾部恰余 12 字节的情况。多叶目录下的文件在解除链接后若槽位被清空，可用[三次链表状态](docs/verification/XF07-unlinked-buckets.md)独立核查旧映射。主头已清零或不可读、卷长已知且所有次级组头完好时，可用 [`v4-secondary`](docs/verification/XF06-v4-secondary.md) 减少列举读量。仅取得卷前段时可试 [`v4-truncated`](docs/verification/XF06-v4-truncated.md)。未取得的尾部仍是缺口。升级到 `xfs/64` 需重建旧计划和索引。
 
 [XFS 实时区删除](docs/verification/XF06-rt-retirement.md) 核对分步释放记录与删除前的完整映射。
 

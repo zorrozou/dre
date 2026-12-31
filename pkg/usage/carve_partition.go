@@ -7,12 +7,38 @@ import (
 	f "github.com/zorrozou/dre/pkg/fsdriver"
 )
 
+// OrderedAllocation opts into a complete, adjacent, non-overlapping
+// partition in order of increasing offset, for every clipped data query.
+// This says nothing about file objects or historical claims. Implement
+// it on a default file provider only when its ordinary Open can still
+// enumerate all claims, independently of the requested output filters.
+type OrderedAllocation interface {
+	Provider
+	OrderedCarveAllocation() bool
+}
+
+// ForFreeScan keeps two roles separate. An exclusion-only guard must
+// be explicitly selected. A provider returning ordinary file objects
+// must use its full default scanner. A restricted method cannot stand
+// in for the full list of claims.
+func ForFreeScan(d f.Driver, methods int) (OrderedAllocation, bool) {
+	g, ok := d.(OrderedAllocation)
+	if !ok || !g.OrderedCarveAllocation() {
+		return nil, false
+	}
+	_, only := d.(CarveGuard)
+	if only && methods != 1 || !only && methods != 0 {
+		return nil, false
+	}
+	return g, true
+}
+
 // PartitionGuard is opt-in. Its Allocation method promises a single
 // ordered partition of the entire query. The generic index remains
 // necessary for providers with overlapping or competing observations.
 type PartitionGuard interface {
 	CarveGuard
-	OrderedCarveAllocation() bool
+	OrderedAllocation
 }
 
 // CarvePartition is a reduction for the supplied candidate regions only.
@@ -30,6 +56,13 @@ type CarvePartition struct {
 // it consumes and validates the suffix of the authorized query. Any hole,
 // overlap or trailing error invalidates all of the answers.
 func CheckCarvePartition(ctx context.Context, d PartitionGuard, v f.Volume, prior f.Probe, q Query, targets []f.Span, limit int) (CarvePartition, error) {
+	return CheckOrderedCarves(ctx, d, v, prior, q, targets, limit)
+}
+
+// CheckOrderedCarves checks only allocation for carved targets. Before
+// delivery, independently check all file mappings via Open (or all
+// CarveClaims for a guard), even for a narrowly filtered job.
+func CheckOrderedCarves(ctx context.Context, d OrderedAllocation, v f.Volume, prior f.Probe, q Query, targets []f.Span, limit int) (CarvePartition, error) {
 	var empty, out CarvePartition
 	if e := ctx.Err(); e != nil {
 		return empty, e

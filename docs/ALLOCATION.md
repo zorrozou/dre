@@ -43,6 +43,8 @@
 
 ## 驱动如何接入
 
+需要同时输出文件与限制雕刻搜索时，请按[有序分配图与完整文件认领](verification/FC07-ordered-files.md)分别验证两种能力。
+
 [外部模块例子](../examples/allocation/allocation_test.go)只依赖公开包。先在 [fsdriver.Driver](../pkg/fsdriver/driver.go) 上增加 [usage.Provider](../pkg/usage/provider.go) 的 `Allocation` 方法。算法按以下顺序执行。
 
 1. 引擎在计划阶段用接口判断能力，执行后才探测有界卷。`Probe` 无法匹配时返回 `not_matched`，无法安全解释时返回 `unsupported`。这两类查询范围全部保持未知。

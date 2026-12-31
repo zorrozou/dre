@@ -36,6 +36,7 @@ type part struct {
 }
 
 type Probe struct {
+	find                 *lookup
 	bad, ready           bool
 	names                map[string]string
 	namesLeft, bytesLeft int
@@ -160,7 +161,7 @@ func (p *Probe) Observe(ctx context.Context, offset int64, body []byte) error {
 	case shared:
 		ok = p.texts(ctx, body)
 	default:
-		ok = p.worksheet(ctx, body)
+		ok = (p.find == nil || p.selectTab(part.name)) && p.worksheet(ctx, body)
 		if ok {
 			p.sheets[part.name] = true
 		}

@@ -29,11 +29,11 @@ func (x *run) bindFreeScan(resume bool) error {
 		return e
 	}
 	names, e := driver.SelectMethods(fs, q.Methods)
-	if e != nil || len(names) != 1 || !slices.Equal(names, q.Methods) || len(ds) == 0 || len(fs) != 1 || len(p.Filesystems) != 1 || fs[0].Spec != p.Filesystems[0] {
+	if e != nil || !slices.Equal(names, q.Methods) || len(ds) == 0 || len(fs) != 1 || len(p.Filesystems) != 1 || fs[0].Spec != p.Filesystems[0] {
 		return c.ErrIdentity
 	}
-	g, ok := fs[0].Driver.(u.PartitionGuard)
-	if !ok || !g.OrderedCarveAllocation() || !q.FreeCarvesOnly {
+	g, ok := u.ForFreeScan(fs[0].Driver, len(names))
+	if !ok || !q.FreeCarvesOnly {
 		return c.ErrGrant
 	}
 	vol, e := catalog.Volume(x.view)
@@ -49,7 +49,7 @@ func (x *run) bindFreeScan(resume bool) error {
 		return c.ErrIdentity
 	}
 	bound := x.view.Descriptor().Read
-	m, e := u.CollectFreeRanges(x.ctx, g, vol, probe, u.Query{Member: "data", Span: c.Span{Length: bound.Length}}, 1<<24)
+	m, e := u.CollectOrderedFreeRanges(x.ctx, g, vol, probe, u.Query{Member: "data", Span: c.Span{Length: bound.Length}}, 1<<24)
 	if e != nil {
 		return e
 	}

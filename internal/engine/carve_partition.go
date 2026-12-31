@@ -13,10 +13,20 @@ import (
 // retaining one source string and index edge pair per allocation record.
 func (m *carveMask) current(ctx context.Context, d u.Provider, vol f.Volume, p f.Probe, area c.Span, items []c.Candidate) (bool, error) {
 	q := u.Query{Member: "data", Span: area}
-	if g, ok := d.(u.PartitionGuard); ok && g.OrderedCarveAllocation() {
+	_, guard := d.(u.CarveGuard)
+	g, ordered := d.(u.OrderedAllocation)
+	if m.orderedFiles && (guard || !ordered || !g.OrderedCarveAllocation()) {
+		return false, c.ErrIdentity
+	}
+	if m.orderedFiles || guard && ordered && g.OrderedCarveAllocation() {
 		targets := make([]f.Span, 0, len(items))
 		for i := range items {
 			a := &items[i]
+			// Mapped objects use file-relative offsets. They are never
+			// targets for carving, but claimMap still checks their runs.
+			if a.File != nil && m.orderedFiles {
+				continue
+			}
 			if a.File != nil || a.ViewID != m.view.ID || !m.view.Read.Contains(a.Region) {
 				return false, c.ErrCorrupt
 			}
@@ -24,7 +34,7 @@ func (m *carveMask) current(ctx context.Context, d u.Provider, vol f.Volume, p f
 			w.Offset -= m.view.Read.Offset
 			targets = append(targets, w)
 		}
-		part, err := u.CheckCarvePartition(ctx, g, vol, p, q, targets, 1<<24)
+		part, err := u.CheckOrderedCarves(ctx, g, vol, p, q, targets, 1<<24)
 		if err != nil {
 			return false, err
 		}

@@ -107,7 +107,7 @@ func (v v4DirectoryInspector) InspectDirectories(ctx context.Context, vol f.Volu
 			mappingPages += len(pages[0].Mapping.Blocks)
 		}
 		if len(pages) > 0 && pages[0].Node != nil {
-			mappingPages += 1 + len(pages[0].Node.Leaves)
+			mappingPages += 1 + len(pages[0].Node.Leaves) + len(pages[0].Node.Branches)
 		}
 		if mappingPages+len(out.Entries)+len(out.Pages)+len(pages)+len(rows) > opt.Limit {
 			return empty, f.ErrBudget
@@ -434,7 +434,11 @@ func (c *v4Catalog) collectSlack(ctx context.Context, p f.DirectoryPage, b v4Dir
 			}
 			start := at
 			at += size
-			if !b.stale[h] || b.leaves[h] != 1 {
+			if !b.stale[h] {
+				continue
+			}
+			if b.leaves[h] != 1 {
+				c.report.Suppressed++
 				continue
 			}
 			counts[h]++

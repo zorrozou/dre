@@ -56,8 +56,8 @@ func validSlottedReport(r *c.DirectoryReport, w c.Span, opt f.DirectoryOptions) 
 			owners[p.Owner] = true
 			regions = append(regions, *a)
 			if u := p.Leaf; u != nil {
-				if u.Ordinal != 0 || u.Pages < 1 || u.Pages > 256 || u.Pages > len(r.Pages)-i ||
-					u.Entries < 2 || u.Entries > 32768 || u.Stale < 0 || u.Stale > u.Entries-2 ||
+				if u.Ordinal != 0 || u.Pages < 1 || u.Pages > 2048 || u.Pages > len(r.Pages)-i ||
+					u.Entries < 2 || u.Entries > 1<<18 || u.Stale < 0 || u.Stale > u.Entries-2 ||
 					u.Index.Length != p.Length || u.Index.Offset%b != 0 || !w.Contains(u.Index) ||
 					p.Length > (8<<20)/int64(u.Pages) || !checkDirectoryNode(p, w, b, &remaining, &regions) ||
 					len(u.IndexSHA256) != 64 {

@@ -809,3 +809,21 @@
 - [FC07a.5 限定在已确认空闲区查找文件特征](docs/verification/FC07-free-scan.md) XFS V4 联合雕刻可显式使用 `--scan-confirmed-free`，继续要求当前分配和历史认领双重核对。387 MiB 合成卷首轮总读取减少 11.02%，两项预算对照均找回同一原件。完整身份核对仍保留。
 
 - [IO01d 复用碎片卷小范围读取缓冲](docs/verification/IO01-free-read.md) 仅在限定空闲区搜索的任务内扩展缓冲复用。125 万个小范围的扫描基准中，累计分配约 751 MB 降至 0.64 MB。三种 XFS V4 运行的报告、原件和读量与前版一致。
+
+- [RU04a 按已知文字定位完整 XLSX 工作簿](docs/verification/RU04-xlsx-text.md) `filecheck.SearchWorkbook` 以完整的 XLSX 字节为输入，先完成结构和成员校验，再返回工作表、行、列、命中总量及整件摘要。不输出文本、工作表名称或公式。
+
+- [RU04b 在旧版 XLS 的共享字符串中查找文字](docs/verification/RU04-biff-text.md) `filecheck.SearchWorkbook` 也接收完整的 BIFF8 XLS。检查根目录工作簿流和全部声明记录，按原工作表序号报告可见表内的文字位置。覆盖反序的物理布局和跨记录编码。
+
+- [RU04c 按原授权和交付回执离线查询工作簿](docs/verification/RU04-workbook-receipt.md) `dre workbook-find` 和 `dre.FindWorkbook` 从已完成作业中按候选编号查询一份整件工作簿。原始盘可离线。仅复用已核对摘要的交付字节，片段、假设和限长文件不参与。
+
+- [RU04d 逐份核验交付，在相同内容间复用表格检索结果](docs/verification/RU04-workbook-batch.md) `dre workbook-batch` 和 `dre.FindWorkbooks` 在同一已完成作业中显式选择 1 至 64 份整件。按回执分别读取，再按摘要和长度分组查询。整批共享字节及位置限额，无法检索的组单列。
+
+- [XF07y 旧版 XFS 二级节点目录的旧名与父目录证据](docs/verification/XF07-v4-depth.md) XFS V4 支持根下再有一层内部节点的目录。20.8 万个合成文件，删除 32 个，逐项核实 28 条线索，排除 4 个哈希不唯一的名称。授权现存名称后能核实小目录中的父级名称。未导出正文。
+
+- [IO01e 合并连续排除范围的扫描检查点](docs/verification/IO01-free-batches.md) 限定空闲扫描时，连续没有可搜索字节的批次共享一个检查点。387 MiB XFS V4 卷的标记搜索由 97 次保存降至 83 次。对照识别、交付、缺口和已计量读量一致。
+
+- [FC07a.6 用有序分配图预筛并保留完整文件认领](docs/verification/FC07-ordered-files.md) 普通文件系统驱动可以独立声明提供完整的有序分配图。指定只搜空闲区时，对象扫描仍检查全部映射，包括未选中的现存文件及尾块。首批使用模型驱动验证，没有默认开启新的文件系统。
+
+- [FC07a.7 ext4 默认恢复与限定空闲区搜索](docs/verification/FC07-ext4-free-scan.md) ext4/41 支持在默认文件恢复中显式限定雕刻起点。两个 48 MiB 卷的首轮计量读取分别减少 64.20% 和 74.98%，独立雕刻与文件系统交付逐字节相同。未初始化位图和额外尾部均列为未知。
+
+- [FC07a.8 NTFS 空闲区搜索与系统区分配复核](docs/verification/FC07-ntfs-free-scan.md) ntfs/18 支持默认文件恢复时只搜索有空闲依据的区域。当前分配查询和交付过滤同时复核已知系统区，保留卷尾。四组首轮读量降低 8.58% 至 23.18%，仍逐字节核对原件。

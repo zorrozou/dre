@@ -79,6 +79,9 @@ func (d *decoder) cells(g *grid, tag uint16, b []byte) bool {
 			if len(b) != 10 || le.Uint32(b[6:]) >= uint32(d.stats.Strings) {
 				return false
 			}
+			if d.query != nil && !d.query.Reference(d.current, int(row)+1, int(col)+1, int(le.Uint32(b[6:]))) {
+				return false
+			}
 			d.refs++
 		case formula:
 			if len(b) < 22 || int(le.Uint16(b[20:])) > len(b)-22 {

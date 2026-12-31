@@ -21,7 +21,34 @@ func Verify(ctx context.Context, p c.PlanSpec, g c.Grant, opt Options) (Result, 
 	return review(ctx, p, g, opt, nil)
 }
 
-func review(ctx context.Context, p c.PlanSpec, g c.Grant, opt Options, target *zipSelection) (Result, error) {
+// receiptSelection resolves and bounds one ordinary receipt after the
+// complete job and its delivery list have been validated.
+type receiptSelection interface {
+	prepare(context.Context, *c.Report, int64) (int, error)
+	buffer() []byte
+}
+
+func review(ctx context.Context, p c.PlanSpec, g c.Grant, opt Options, target receiptSelection) (Result, error) {
+	if target == nil {
+		return reviewPicked(ctx, p, g, opt, nil)
+	}
+	return reviewPicked(ctx, p, g, opt, func(ctx context.Context, r *c.Report, limit int64) (map[int][]byte, error) {
+		i, e := target.prepare(ctx, r, limit)
+		if e != nil {
+			return nil, e
+		}
+		if target.buffer() == nil {
+			return nil, c.ErrCorrupt
+		}
+		return map[int][]byte{i: target.buffer()}, nil
+	})
+}
+
+// A selection is made only after checking the full receipt set. A nil
+// buffer at a selected index verifies a copy without retaining its data.
+type receiptPicker func(context.Context, *c.Report, int64) (map[int][]byte, error)
+
+func reviewPicked(ctx context.Context, p c.PlanSpec, g c.Grant, opt Options, pick receiptPicker) (Result, error) {
 	var empty Result
 	if e := ctx.Err(); e != nil {
 		return empty, e
@@ -95,15 +122,26 @@ func review(ctx context.Context, p c.PlanSpec, g c.Grant, opt Options, target *z
 		return empty, c.ErrCorrupt
 	}
 	result := Result{JobID: p.ID, Snapshot: seal, Total: total, TotalBytes: planned, Offset: opt.Offset, ByKind: map[string]int{}, Issues: map[string]int{}}
-	var capture []byte
-	if target != nil {
-		offset, err := target.prepare(ctx, r, opt.MaxBytes)
-		if err != nil {
-			return empty, err
+	var picked map[int][]byte
+	if pick != nil {
+		picked, e = pick(ctx, r, opt.MaxBytes)
+		if e != nil {
+			return empty, e
 		}
-		opt.Offset = offset
-		result.Offset = offset
-		capture = target.raw
+		if opt.Offset != 0 || len(picked) == 0 || len(picked) != opt.Limit {
+			return empty, c.ErrCorrupt
+		}
+		left := opt.MaxBytes
+		for i, buf := range picked {
+			if i < 0 || i >= len(r.Receipts) {
+				return empty, c.ErrCorrupt
+			}
+			n := r.Receipts[i].Logical.Length
+			if n > left || buf != nil && int64(len(buf)) != n {
+				return empty, c.ErrCorrupt
+			}
+			left -= n
+		}
 	}
 	if total == 0 {
 		result.Status = "no_receipts"
@@ -133,7 +171,11 @@ scan:
 	for _, group := range list {
 		for _, rec := range group.items {
 			index++
-			if index < opt.Offset {
+			if picked != nil && result.Checked == opt.Limit {
+				break scan
+			}
+			capture, chosen := picked[index]
+			if index < opt.Offset || picked != nil && !chosen {
 				continue
 			}
 			n := rec.Logical.Length

@@ -542,6 +542,17 @@ func (x *run) scanPass(ctx context.Context, q c.Request, drivers []driver.Driver
 			if e := ctx.Err(); e != nil {
 				return e
 			}
+			if x.free != nil {
+				bound := x.view.Descriptor().Read
+				if stop != bound.End() {
+					return c.ErrIdentity
+				}
+				end, e := carve.FreeBatchEnd(x.free, bound, st.Cursor, int64(batch))
+				if e != nil {
+					return e
+				}
+				n = end - st.Cursor
+			}
 			allowance := q.Budget.Candidates*4 - st.Markers.Count()
 			w := c.Span{Offset: st.Cursor, Length: n}
 			var e error

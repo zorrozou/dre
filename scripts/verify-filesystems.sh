@@ -354,6 +354,8 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
         DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_map_directory.py "$temp/dre"
         CGO_ENABLED=0 go test -p 1 -count=1 -v -run '^(TestV4NodeIndex|TestDirectoryNodeSlots)$' ./internal/fs/xfs ./internal/engine
         DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_node.py "$temp/dre"
+        CGO_ENABLED=0 go test -p 1 -count=1 -v -run '^(TestV4DirectoryDepth|TestDirectoryNodeBranches)$' ./internal/fs/xfs ./internal/engine
+        DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_depth.py "$temp/dre"
         CGO_ENABLED=0 go test -count=1 -v -run '^TestFreeRanges(Scale)?$' ./pkg/usage
         CGO_ENABLED=0 go test -c -o "$temp/free-range-test" ./internal/fs/xfs
         python3 test/xfs_v4_free_ranges.py "$temp/free-range-test" "$temp/dre"
@@ -361,6 +363,18 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
         DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_free_scan.py "$temp/dre"
         CGO_ENABLED=0 go test -count=1 -v -p 1 -run '^Test(FreeScanShortReads|FragmentedScratch)$' ./internal/carve ./internal/content
         python3 test/xfs_v4_free_io.py "$temp/dre"
+        CGO_ENABLED=0 go test -count=1 -p 1 -run '^TestFree(BatchEnd|BatchWide|Next)$' -v ./internal/carve ./pkg/usage
+        DRE_RESTART_TEST="$temp/restart" python3 test/xfs_v4_free_batches.py "$temp/dre"
+        CGO_ENABLED=0 go test -p 1 -count=1 -v -run '^TestOrderedFiles' ./pkg/usage ./internal/engine ./internal/job
+        CGO_ENABLED=0 go test -count=1 -p 1 -run '^Test(WorkbookSearch|WorkbookScope|SearchCells)$' -v ./internal/validate/cells ./pkg/filecheck
+        CGO_ENABLED=0 go test -c -o "$temp/workbook" ./pkg/filecheck
+        python3 test/workbook_xlsx.py "$temp/workbook" "$temp/dre"
+        CGO_ENABLED=0 go test -count=1 -v -run '^TestBIFFText$' ./internal/validate/biff
+        python3 test/workbook_biff.py "$temp/workbook" "$temp/dre"
+        CGO_ENABLED=0 go test -count=1 -p 1 -run '^Test(WorkbookSelection|WorkbookTerm)$' -v ./internal/audit ./cmd/dre
+        python3 test/workbook_receipt.py "$temp/dre"
+        CGO_ENABLED=0 go test -count=1 -p 1 -run '^TestWorkbookBatch' -v ./internal/audit
+        python3 test/workbook_batch.py "$temp/dre"
     else
         echo "XFS v4 checks skipped. Set DRE_XFS_V4=1 on a kernel and xfsprogs with legacy support."
     fi
@@ -406,6 +420,8 @@ if [ "${DRE_PRIVATE_MOUNT:-}" = 1 ]; then
     DRE_RESTART_TEST="$temp/restart" python3 test/xfsclearhistory.py "$temp/dre"
     python3 test/join.py "$temp/dre"
     DRE_RESTART_TEST="$temp/restart" python3 test/freecarves.py "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/ext4_free_scan.py "$temp/dre"
+    DRE_RESTART_TEST="$temp/restart" python3 test/ntfs_free_scan.py "$temp/dre"
     python3 test/stack.py "$temp/dre"
 else
     echo "Kernel deletion tests skipped. Set DRE_PRIVATE_MOUNT=1 on the isolated lab."

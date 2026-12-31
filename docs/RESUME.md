@@ -676,3 +676,21 @@ Zstandard 独立帧与文件系统单元共用解码实现。额外设置 `DRE_F
 [FC07a.5 限定在已确认空闲区查找文件特征](verification/FC07-free-scan.md) 用 `test/xfs_v4_free_scan.py` 核对过滤、候选与恢复原件。分别检查总读量、特征搜索读量、跳过范围和真实缺口。后续评估大量小范围读取的分配开销。
 
 [IO01d 复用碎片卷小范围读取缓冲](verification/IO01-free-read.md) 先用 `TestFragmentedScratch` 与 `TestFreeScanShortReads` 核对计量、回调和并发，再以 `test/xfs_v4_free_io.py` 核对真实 XFS V4 合成卷。后续将工作簿检索按可验证的单元格范围实现。
+
+[RU04a 按已知文字定位完整 XLSX 工作簿](verification/RU04-xlsx-text.md) 用 `test/workbook_xlsx.py` 和 `TestWorkbookSearch` 复现 XLSX、ZIP64、乱序部件与不一致输入的查询。下一步复用相同查询结构检查 BIFF8，再接入已交付回执。
+
+[RU04b 在旧版 XLS 的共享字符串中查找文字](verification/RU04-biff-text.md) 用 `test/workbook_biff.py` 对照完整容器、反序扇区和短流，确认不支持的结构返回错误。后续在普通整件交付上用原计划、快照、候选编号和摘要绑定查询。
+
+[RU04c 按原授权和交付回执离线查询工作簿](verification/RU04-workbook-receipt.md) 核对 `test/workbook_receipt.py` 的三条离线交付路径，以及 `test/workbook_tokens.py` 的文本、位置和脚本对照。后续按显式选择处理多份回执与重复内容。
+
+[RU04d 逐份核验交付，在相同内容间复用表格检索结果](verification/RU04-workbook-batch.md) 复跑 `test/workbook_batch.py` 及可选的 `test/workbook_batch_tokens.py`。核对全部副本独立验收、不同内容单独计数和超限无部分结果。后续补齐旧版 XFS 多层目录的独立证据。
+
+[XF07y 旧版 XFS 二级节点目录的旧名与父目录证据](verification/XF07-v4-depth.md) 升级 `xfs/64` 请重建计划和索引。复跑 `test/xfs_v4_depth.py`。仍限一张空闲表、两层索引和连续的目录逻辑空间。后续减少连续排除范围的冗余扫描检查点。
+
+[IO01e 合并连续排除范围的扫描检查点](verification/IO01-free-batches.md) 检查 `test/xfs_v4_free_batches.py` 的新旧程序对照与旧版中间游标重开。下一步将有序分配图与原来的文件系统对象认领分开复用，保持原有导出规则。
+
+[FC07a.6 用有序分配图预筛并保留完整文件认领](verification/FC07-ordered-files.md) 复跑 `TestOrderedFiles` 及既有六种卷的交付过滤。只有能连续覆盖查询且完整列举对象的默认扫描器才可接入。下一步验证 ext4 位图、卷尾和重开。
+
+[FC07a.7 ext4 默认恢复与限定空闲区搜索](verification/FC07-ext4-free-scan.md) 升级 ext4/41 后重建计划与索引。复跑 `test/ext4_free_scan.py` 的 1 KiB 和 4 KiB 卷、JBD2、受限读量与条带重开。下一步核对 NTFS 簇位图及系统区域。
+
+[FC07a.8 NTFS 空闲区搜索与系统区分配复核](verification/FC07-ntfs-free-scan.md) 升级 ntfs/18 后重建计划与索引。`test/ntfs_free_scan.py` 对照四组位图、读取上限、系统区不一致和四路条带。后续应验证大卷位图的遍历上限与内存消耗。

@@ -100,6 +100,9 @@ func (s *sheet) enter(path []string, t xml.StartElement) bool {
 		}
 		s.value, s.inline, s.literal, s.formula = false, false, false, false
 		s.length = 0
+		if q := s.p.find; q != nil && s.kind == "inlineStr" {
+			q.text = q.text[:0]
+		}
 	case 5:
 		switch path[4] {
 		case "v":
@@ -144,9 +147,15 @@ func (s *sheet) finish() bool {
 		}
 		s.p.highest = max(s.p.highest, n)
 		s.p.stats.References++
+		if q := s.p.find; q != nil && !q.query.Reference(q.tab, s.row, s.col, n) {
+			return false
+		}
 	case "inlineStr":
 		if !s.inline || !s.literal {
 			return false
+		}
+		if q := s.p.find; q != nil {
+			q.query.Inline(q.tab, s.row, s.col, q.text)
 		}
 	case "b":
 		if raw != "0" && raw != "1" {
@@ -196,7 +205,10 @@ func (s *sheet) visit(path []string, token xml.Token) bool {
 			}
 			s.length += copy(s.text[s.length:], t)
 		} else if len(path) == 5 && path[4] == "f" || len(path) == 6 && path[5] == "t" {
-			// Never evaluate formula tokens or retain inline text.
+			// Only an explicit text query inspects inline text.
+			if q := s.p.find; q != nil && len(path) == 6 {
+				q.text = append(q.text, t...)
+			}
 			return true
 		} else if len(bytes.TrimSpace(t)) != 0 {
 			return false

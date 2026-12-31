@@ -42,17 +42,28 @@ type DirectoryNodeLeaf struct {
 	Stale     int    `json:"stale"`
 }
 
+// DirectoryNodeBranch identifies one interior page in root order. Its
+// Leaves successive leaf records end at LastHash, inclusive.
+type DirectoryNodeBranch struct {
+	DirectoryMapPage
+	Logical  int64  `json:"logical"`
+	Leaves   int    `json:"leaves"`
+	LastHash uint32 `json:"last_hash"`
+}
+
 // DirectoryNode is stored on data page zero only. DirectoryLeaf.Index
 // identifies its root, and Free identifies the separate free-space table.
 type DirectoryNode struct {
-	Leaves []DirectoryNodeLeaf `json:"leaves"`
-	Free   DirectoryMapPage    `json:"free"`
+	Branches []DirectoryNodeBranch `json:"branches,omitempty"`
+	Leaves   []DirectoryNodeLeaf   `json:"leaves"`
+	Free     DirectoryMapPage      `json:"free"`
 }
 
 // DirectoryLeaf relates one logical data page to a physical root
 // index shared by the directory. Ordinal starts at zero. IndexSHA256
 // binds the observed index bytes, not their historical authenticity.
 type DirectoryLeaf struct {
+	NodeBranches int    `json:"node_branches,omitempty"`
 	NodeLeaves   int    `json:"node_leaves,omitempty"`
 	MappingPages int    `json:"mapping_pages,omitempty"`
 	Index        Span   `json:"index"`
