@@ -779,3 +779,5 @@
 - [FC03j 按扇区分配和流目录恢复 CFB 复合文档](docs/verification/FC03-cfb.md) 新增显式 `--driver cfb`。支持常规流、短流和多级分配表，结果只标明容器结构。独立工具复读两份合成工作簿的 1,806 个单元格。
 
 - [FC03k 交叉核对 BIFF8 工作表位置、记录和共享字符串](docs/verification/FC03-biff.md) `cfb/2` 在目录与扇区分配通过后检查根下的 Workbook 流。十份重排件复读 27,024 个单元格。表格依据不足时退回容器结论。
+
+- [FC03l 在 ZIP 校验过程中核对 XLSX 包和单元格引用](docs/verification/FC03-xlsx.md) `zip/2` 增加 XLSX 结构依据。两种写入器生成的四份表格均逐字节找回，共复读 25,616 个单元格。53 个仅保留有效 ZIP 的改动样本均未标注 XLSX。

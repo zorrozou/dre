@@ -84,7 +84,7 @@ FS05 统一执行[六项标准](FS_ACCEPTANCE.md)。驱动开发、公共层迭�
 | NT04 恢复多流与压缩单元 | NT02 CM01 | `internal/fs/ntfs/stream` · 属性列表和扩展记录拼接、命名流、稀疏、有效长度与压缩单元映射 | N03 按流比对原件。缺一段压缩输入时只保留可证实范围，不拿物理字节代替解压结果 |
 | NT05 恢复局部损坏的记录 | NT03 NT04 DI01 | `internal/fs/ntfs/salvage` · 主文件表部分不可读、旧卷定位与受损记录分级，保留损坏范围。已验证[主引导缺失和系统区间隔离](verification/M3-ntboot.md)、[分段主文件表](verification/NT05-linked.md)、[跨簇外置列表](verification/NT05-external.md)、[记录位图分段](verification/NT05-record-bitmap.md)、[同槽的两个实例](verification/NT05-packed-records.md)、[卷位图分段](verification/NT05-volume-bitmap.md)、[卷位图镜像](verification/NT05-bitmap-mirror.md) | N04 分列可证实文件、片段、雕刻和未验证目录，失效记录不生成确定路径 |
 | VL03 迁移 Lucene 分类与多尾处理 | VL01 BA01 | `internal/validate/lucene` · 123 条编码名、35 种后缀、别名、逻辑流与多尾检查器 | 88 份原件及对应改动件独立复测。分类、协议合法、整套索引可读分别记录 |
-| FC03 迁移固定头尾和长度规则 | FC02 BA01 | [复合文档](verification/FC03-cfb.md)、[BIFF8 工作簿](verification/FC03-biff.md) · `internal/validate/binary` · 头尾 22 条、内嵌长度 11 条，保留偏移、通配符、优先级及上限 | 每条有命中和拒绝样本，跨分片、错误长度与尾部多余字节逐一核验 |
+| FC03 迁移固定头尾和长度规则 | FC02 BA01 | [复合文档](verification/FC03-cfb.md)、[BIFF8 工作簿](verification/FC03-biff.md) · [XLSX](verification/FC03-xlsx.md) · `internal/validate/binary` · 头尾 22 条、内嵌长度 11 条，保留偏移、通配符、优先级及上限 | 每条有命中和拒绝样本，跨分片、错误长度与尾部多余字节逐一核验 |
 | FC04 迁移流式和结构定界 | FC02 BA01 | `internal/validate/stream` · 流终止 28 条、记录式 1 条、容器盒 1 条、解码定界 6 条 | 逐条核对真实结束位置。含相邻流、截断、合法尾零、tar 和 MP4 结构反例 |
 | FC05 复核二进制规则与误报 | FC03 FC04 | `internal/carve/registry` · 69 条注册的自检、弱签名裁决、可移植自定义规则与预算检查 | 逐项核对名称、偏移、边界及误报。重叠和嵌套按实际身份计数，输入规则不可执行代码 |
 | FC06 迁移文本与业务线索 | FC02 BA01 | `internal/carve/text` · 33 项文本配置、相邻块合并、零填充、未知回退、translog 与 binlog 特判 | 混合语言、噪声、不同分片和阈值对照旧结果。业务签名命中仅认作线索 |
